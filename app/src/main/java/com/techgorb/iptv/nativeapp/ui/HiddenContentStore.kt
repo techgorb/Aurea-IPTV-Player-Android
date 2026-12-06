@@ -60,8 +60,10 @@ object HiddenContentStore {
 
     fun isHidden(context: Context, item: MediaEntry): Boolean = !visibleFilter(context)(item)
 
-    fun isCategoryHidden(context: Context, sourceId: Long, kind: Kind, categoryId: String): Boolean {
+    /** [categoryName], when known, also hides adult categories in a Kids profile. */
+    fun isCategoryHidden(context: Context, sourceId: Long, kind: Kind, categoryId: String, categoryName: String = ""): Boolean {
         if (categoryId.isBlank()) return false
+        if (categoryName.isNotBlank() && com.techgorb.iptv.nativeapp.data.ProfileStore.hiddenForKids(context, categoryName, "")) return true
         return entries(context).any { it.isCategory && it.sourceId == sourceId && it.kind == kind.name && it.id == categoryId }
     }
 
@@ -80,9 +82,14 @@ object HiddenContentStore {
         // Parental-locked categories: their titles stay out of lists, search, Home and
         // suggestions until the PIN is entered.
         val parental = ParentalControls.configured(context)
+        // Kids profile: adult categories and titles never show, PIN or not.
+        val kids = com.techgorb.iptv.nativeapp.data.ProfileStore.isKids(context)
+        val kidsOk: (MediaEntry) -> Boolean = if (!kids) { _ -> true } else { item ->
+            !com.techgorb.iptv.nativeapp.data.ProfileStore.hiddenForKids(context, item.categoryName, item.name, item.stalkerMeta)
+        }
         if (rows.isEmpty()) {
-            if (!parental) return { true }
-            return { item: MediaEntry -> !ParentalControls.lockedNow(context, item) }
+            if (!parental && !kids) return { true }
+            return { item: MediaEntry -> kidsOk(item) && !(parental && ParentalControls.lockedNow(context, item)) }
         }
         val hiddenMediaKeys = rows.asSequence().filterNot { it.isCategory }
             .map { "${it.sourceId}:${it.kind}:${it.id}" }.toHashSet()
@@ -92,7 +99,7 @@ object HiddenContentStore {
             val prefix = "${item.sourceId}:${item.kind.name}:"
             "$prefix${item.uid}" !in hiddenMediaKeys &&
                 (listOf(item.categoryId) + item.extraCategoryIds).none { it.isNotBlank() && "$prefix$it" in hiddenCategoryKeys } &&
-                !(parental && ParentalControls.lockedNow(context, item))
+                !(parental && ParentalControls.lockedNow(context, item)) && kidsOk(item)
         }
     }
 

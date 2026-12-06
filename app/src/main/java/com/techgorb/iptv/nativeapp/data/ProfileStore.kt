@@ -64,8 +64,40 @@ object ProfileStore {
 
     fun historyStore(c: Context): String = activeId(c).let { if (it == 0) BASE_HISTORY else "${BASE_HISTORY}_p$it" }
 
-    private val adultWords = Regex("(?i)\\b(adult|adults|xxx|18\\+|\\+18|porn|erotic|for adults|playboy|hustler)\\b")
-    /** Extra filter for Kids profiles, applied on top of locked categories. */
-    fun hiddenForKids(c: Context, categoryName: String, title: String): Boolean =
-        isKids(c) && (adultWords.containsMatchIn(categoryName) || adultWords.containsMatchIn(title))
+    // Words providers use for adult groups and titles, in several languages. The
+    // look-arounds stand in for \b so "18+" and "+18" match and "Essex" doesn't.
+    private val adultWords = Regex("(?i)(?<![\\p{L}\\p{N}])(adults?|adults only|for adults|xxx+|18\\s?\\+|\\+\\s?18|18\\s?plus|x-?rated|" +
+        "porno?|erotic[a]?|erotik|erotico|sex|sexy|nsfw|hentai|playboy|hustler|brazzers|penthouse|private|redlight|red light|" +
+        "adulto|adultos|adulte|adultes|erwachsene|vixen|onlyfans)(?![\\p{L}\\p{N}])|🔞")
+
+    /** True for a category or title that looks like adult (18+) content, whatever the profile. */
+    fun looksAdult(text: String): Boolean = text.isNotBlank() && adultWords.containsMatchIn(text)
+
+    /**
+     * Kids profiles always hide adult content: by category name, by title, and by the
+     * provider's own adult flag (Stalker "censored", Xtream "is_adult") when it sends one.
+     */
+    fun hiddenForKids(c: Context, categoryName: String, title: String, meta: String = ""): Boolean =
+        isKids(c) && (looksAdult(categoryName) || looksAdult(title) || providerAdultFlag(meta))
+
+    private fun providerAdultFlag(meta: String): Boolean {
+        if (meta.isBlank() || (!meta.contains("censored") && !meta.contains("is_adult"))) return false
+        val o = runCatching { JSONObject(meta) }.getOrNull() ?: return false
+        return listOf("censored", "is_adult").any { k -> o.optString(k).let { it == "1" || it.equals("true", true) } }
+    }
+
+    // ---- Which profile opens when the app starts ----
+    const val START_LAST = "last"
+    const val START_ASK = "ask"
+    const val START_FIXED = "fixed"
+    fun startMode(c: Context): String = prefs(c).getString("start_mode", START_LAST) ?: START_LAST
+    fun startProfileId(c: Context): Int = prefs(c).getInt("start_profile", 0).takeIf { id -> list(c).any { it.id == id } } ?: 0
+    fun setStartMode(c: Context, mode: String, profileId: Int = startProfileId(c)) {
+        prefs(c).edit().putString("start_mode", mode).putInt("start_profile", profileId).apply()
+    }
+    fun startLabel(c: Context): String = when (startMode(c)) {
+        START_ASK -> "Ask who's watching"
+        START_FIXED -> "Always open " + (list(c).firstOrNull { it.id == startProfileId(c) }?.name ?: "Main")
+        else -> "Open the last used profile"
+    }
 }

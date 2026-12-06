@@ -78,7 +78,7 @@ object ParentalControls {
      * with the locked title visible in the list.
      */
     fun visibleMedia(context:Context,item:MediaEntry):Boolean =
-        !com.techgorb.iptv.nativeapp.data.ProfileStore.hiddenForKids(context,item.categoryName,item.name) &&
+        !com.techgorb.iptv.nativeapp.data.ProfileStore.hiddenForKids(context,item.categoryName,item.name,item.stalkerMeta) &&
         !locked(context,item.sourceId,item.kind,item.categoryId) &&
         item.extraCategoryIds.none {locked(context,item.sourceId,item.kind,it)}
 

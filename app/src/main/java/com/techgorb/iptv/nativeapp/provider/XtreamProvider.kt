@@ -266,7 +266,7 @@ class XtreamProvider(private val source: Source) {
                         var addedAt = 0L
                         val metadata = JSONObject()
                         val metadataFields = setOf(
-                            "plot", "description", "overview", "year", "release_date", "released",
+                            "plot", "description", "overview", "year", "release_date", "released", "is_adult",
                             "rating", "rating_imdb", "imdb_rating", "genres", "genre", "actors", "cast",
                             "director", "directors", "duration", "time", "runtime", "language", "lang", "original_language",
                             "tmdb_id", "tmdb", "tmdbid", "imdb_id", "imdb", "imdbid", "original_title", "original_name", "title", "backdrop_path", "backdrop", "movie_image", "cover",

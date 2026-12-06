@@ -245,7 +245,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val options = withContext(Dispatchers.IO) {
                 sources.filter { sourceId == null || it.id == sourceId }.flatMap { src ->
-                    db.categories(src.id, kind).filterNot { HiddenContentStore.isCategoryHidden(this@MobileAllLibraryActivity, src.id, kind, it.id) }.map { src to it }
+                    db.categories(src.id, kind).filterNot { HiddenContentStore.isCategoryHidden(this@MobileAllLibraryActivity, src.id, kind, it.id, it.name) }.map { src to it }
                 }
             }
             if (selectedSourceId != sourceId || isFinishing) return@launch

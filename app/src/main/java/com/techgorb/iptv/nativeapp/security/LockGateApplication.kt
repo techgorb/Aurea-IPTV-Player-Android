@@ -28,6 +28,8 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
         // Re-queue downloads that were auto-paused for playback if the app was killed.
         com.techgorb.iptv.nativeapp.data.DownloadPlaybackGate.recover(this)
         com.techgorb.iptv.nativeapp.data.FollowedSeries.schedule(this)
+        // "Open when the TV wakes up" listener, if switched on (TVs only).
+        runCatching { com.techgorb.iptv.nativeapp.data.AutoStart.syncWakeService(this) }
         val app = this
         Thread({ runCatching { com.techgorb.iptv.nativeapp.data.OfflineAutoClean.sweep(app) } }, "aurea-auto-clean").apply { priority = Thread.MIN_PRIORITY }.start()
     }
@@ -91,6 +93,7 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
             }
         }
         startedActivities++
+        com.techgorb.iptv.nativeapp.ui.AppVisibility.inForeground = true
         if (activity.javaClass.simpleName == "MobileLiveActivity")
             com.techgorb.iptv.nativeapp.data.DownloadPlaybackGate.acquire(this, gateOwner(activity))
     }
@@ -98,6 +101,7 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
     override fun onActivityStopped(activity: Activity) {
         if (activity is AppLockActivity) return
         startedActivities = (startedActivities - 1).coerceAtLeast(0)
+        com.techgorb.iptv.nativeapp.ui.AppVisibility.inForeground = startedActivities > 0
         if (activity.javaClass.simpleName == "MobileLiveActivity")
             com.techgorb.iptv.nativeapp.data.DownloadPlaybackGate.release(this, gateOwner(activity))
         if (startedActivities == 0 && !launchingLock && SecurityPrefs.isPinEnabled(this)) {

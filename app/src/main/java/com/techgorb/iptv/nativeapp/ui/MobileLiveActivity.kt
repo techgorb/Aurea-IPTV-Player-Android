@@ -144,6 +144,29 @@ class MobileLiveActivity : AppCompatActivity() {
         buildScreen()
         loadCategories()
         reload()
+        if (savedInstanceState == null && intent.getBooleanExtra("autoplay_last", false)) {
+            autoFullScreen = intent.getBooleanExtra("autoplay_full", false)
+            playLastWatchedChannel()
+        }
+    }
+
+    /** Set by "Start with the TV": open the player as soon as the channel is ready. */
+    private var autoFullScreen = false
+
+    /** "Start with the TV": the last channel watched on a visible source. */
+    private fun playLastWatchedChannel() {
+        lifecycleScope.launch {
+            val ids = visibleSources.map { it.id }.toSet()
+            val channel = withContext(Dispatchers.IO) {
+                WatchHistory.list(this@MobileLiveActivity).asSequence()
+                    .filter { it.kind == Kind.LIVE.name && it.sourceId in ids }
+                    .sortedByDescending { it.watchedAt }
+                    .firstNotNullOfOrNull { h -> runCatching { db.mediaById(h.sourceId, Kind.LIVE, h.id) }.getOrNull() }
+                    ?.takeIf { HiddenContentStore.visible(this@MobileLiveActivity, listOf(it)).isNotEmpty() }
+            }
+            if (channel == null || isFinishing) { autoFullScreen = false; return@launch }
+            selectChannel(channel)
+        }
     }
 
     private fun buildScreen() {
@@ -486,7 +509,7 @@ class MobileLiveActivity : AppCompatActivity() {
             if (!visible) return@forEach
             val categories = categoriesBySource[provider.id].orEmpty().ifEmpty {
                 runCatching { db.categories(provider.id, Kind.LIVE).filterNot {
-                    HiddenContentStore.isCategoryHidden(this, provider.id, Kind.LIVE, it.id) } }.getOrDefault(emptyList())
+                    HiddenContentStore.isCategoryHidden(this, provider.id, Kind.LIVE, it.id, it.name) } }.getOrDefault(emptyList())
             }
             if (categories.isEmpty()) {
                 content.addView(MobileUi.text(this, "Categories appear after the first refresh.", 11f).apply {
@@ -690,7 +713,7 @@ class MobileLiveActivity : AppCompatActivity() {
         categoriesBySource = withContext(Dispatchers.IO) {
             availableSources.associate { provider ->
                 provider.id to db.categories(provider.id, Kind.LIVE).filterNot { category ->
-                    HiddenContentStore.isCategoryHidden(this@MobileLiveActivity, provider.id, Kind.LIVE, category.id)
+                    HiddenContentStore.isCategoryHidden(this@MobileLiveActivity, provider.id, Kind.LIVE, category.id, category.name)
                 }
             }
         }
@@ -943,7 +966,10 @@ class MobileLiveActivity : AppCompatActivity() {
                 if (token != previewToken || isDestroyed) return
                 when (state) {
                     Player.STATE_BUFFERING -> { previewStatus.text = "Buffering ${channel.name}…"; previewStatus.visibility = View.VISIBLE }
-                    Player.STATE_READY -> previewStatus.visibility = View.GONE
+                    Player.STATE_READY -> {
+                        previewStatus.visibility = View.GONE
+                        if (autoFullScreen) { autoFullScreen = false; openFullScreenPlayer() }
+                    }
                     Player.STATE_ENDED -> { previewStatus.text = "Stream ended"; previewStatus.visibility = View.VISIBLE }
                     Player.STATE_IDLE -> Unit
                 }

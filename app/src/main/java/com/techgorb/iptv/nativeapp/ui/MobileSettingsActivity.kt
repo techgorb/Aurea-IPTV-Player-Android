@@ -534,9 +534,12 @@ class MobileSettingsActivity : AppCompatActivity() {
         val canAdd = profiles.size < ProfileStore.MAX_PROFILES
         if (canAdd) labels += "+  Add profile"
         if (profiles.size > 1) labels += "–  Remove a profile"
+        val startIndex = labels.size
+        if (profiles.size > 1) labels += "⚙  When the app starts: " + ProfileStore.startLabel(this)
         AlertDialog.Builder(this).setTitle("Profiles")
             .setItems(labels.toTypedArray()) { _, which ->
                 when {
+                    profiles.size > 1 && which == startIndex -> ProfileStartup.chooseStartMode(this) { showProfiles() }
                     which < profiles.size -> switchProfile(profiles[which])
                     canAdd && which == profiles.size -> if (ProfileStore.isKids(this) && ParentalControls.configured(this))
                         ParentalControls.askPin(this, "Add profile") { addProfile() } else addProfile()
@@ -559,7 +562,7 @@ class MobileSettingsActivity : AppCompatActivity() {
     private fun addProfile() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(MobileUi.dp(this@MobileSettingsActivity, 20), 0, MobileUi.dp(this@MobileSettingsActivity, 20), 0) }
         val name = MobileUi.input(this, "Profile name")
-        val kids = android.widget.CheckBox(this).apply { text = "Kids profile (hides adult categories)"; setTextColor(MobileUi.TEXT) }
+        val kids = android.widget.CheckBox(this).apply { text = "Kids profile (always hides adult 18+ content)"; setTextColor(MobileUi.TEXT) }
         box.addView(name); box.addView(kids)
         AlertDialog.Builder(this).setTitle("New profile").setView(box)
             .setPositiveButton("Add") { _, _ ->

@@ -240,7 +240,7 @@ class MobileLibraryActivity : AppCompatActivity() {
 
     private fun loadCategories() {
         lifecycleScope.launch {
-            categoryRows = withContext(Dispatchers.IO) { db.categories(source.id, kind).filterNot { HiddenContentStore.isCategoryHidden(this@MobileLibraryActivity, source.id, kind, it.id) } }
+            categoryRows = withContext(Dispatchers.IO) { db.categories(source.id, kind).filterNot { HiddenContentStore.isCategoryHidden(this@MobileLibraryActivity, source.id, kind, it.id, it.name) } }
             renderCategoryTabs()
         }
     }

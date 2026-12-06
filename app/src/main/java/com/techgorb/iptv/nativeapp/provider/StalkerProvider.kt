@@ -301,7 +301,9 @@ class StalkerProvider(private val source: Source) {
         val genre=liveGenre(c,fallbackGenre)
         val label=categories[genre] ?: c.optString("genre_name").takeIf { it.isNotBlank() }
             ?: if(genre=="0" || genre.isBlank()) "Other" else "Group $genre"
-        MediaEntry(source.id,id,Kind.LIVE,genre,label,c.optString("name",c.optString("title","Channel $id")),c.optString("cmd",""),c.optString("logo",c.optString("icon","")),epgId=c.optString("xmltv_id",c.optString("epg_channel_id","")))
+        MediaEntry(source.id,id,Kind.LIVE,genre,label,c.optString("name",c.optString("title","Channel $id")),c.optString("cmd",""),c.optString("logo",c.optString("icon","")),epgId=c.optString("xmltv_id",c.optString("epg_channel_id","")),
+            // Only the portal's adult flag is kept for channels (Kids profiles hide them).
+            stalkerMeta=if(c.optString("censored")=="1") "{\"censored\":\"1\"}" else "")
     }
     // An ordered-list response also tells us the server's total and page size.
     private data class Page(val entries: JSONArray, val total: Int, val perPage: Int)
@@ -572,7 +574,7 @@ class StalkerProvider(private val source: Source) {
             "tmdb_id","tmdb","tmdbid","imdb_id","imdb","imdbid","original_title","original_name",
             "duration","time","runtime","backdrop","backdrop_path",
             "added","added_at","created_at","date_added","created",
-            "fanart","background","screenshot_uri")) {
+            "fanart","background","screenshot_uri","censored","is_adult")) {
             v.opt(field)?.let { meta.put(field,it) }
         }
         arrayValue(v.opt("series"))?.let { meta.put("series",it) }

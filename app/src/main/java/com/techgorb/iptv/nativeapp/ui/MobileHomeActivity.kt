@@ -65,10 +65,28 @@ class MobileHomeActivity : AppCompatActivity() {
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         render()
         AppDisclaimer.showOnce(this)
+        ProfileStartup.onAppStart(this, onChanged = { render() }, onReady = { handleAutostart(intent) })
         AppUpdater.checkAutomatically(this)
     }
 
     override fun onResume() { super.onResume(); if (::body.isInitialized) render() }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAutostart(intent)
+    }
+
+    /** Opened by "Start with the TV": go straight to Live TV when that's the choice. */
+    private fun handleAutostart(start: Intent?) {
+        val open = start?.getStringExtra(com.techgorb.iptv.nativeapp.data.AutoStart.EXTRA_OPEN) ?: return
+        start.removeExtra(com.techgorb.iptv.nativeapp.data.AutoStart.EXTRA_OPEN)
+        if (open == com.techgorb.iptv.nativeapp.data.AutoStart.OPEN_HOME) return
+        if (runCatching { db.sources() }.getOrDefault(emptyList()).isEmpty()) return
+        startActivity(Intent(this, MobileLiveActivity::class.java)
+            .putExtra("autoplay_last", true)
+            .putExtra("autoplay_full", open == com.techgorb.iptv.nativeapp.data.AutoStart.OPEN_LIVE_FULL))
+    }
 
     private fun render() {
         val previousScroll = if (::homeScroll.isInitialized) homeScroll.scrollY else 0
