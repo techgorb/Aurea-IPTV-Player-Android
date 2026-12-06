@@ -242,71 +242,127 @@ def tap_text(*texts, root=None):
     return False
 
 
+def focus_label():
+    f = focused(dump())
+    return label(f) if f is not None else ""
+
+
+def navigate_to(text, max_moves=40):
+    """Move the selection with the D-pad only (like a remote) until it is on `text`."""
+    text = text.lower()
+    if text in focus_label().lower():
+        return True
+    seen = 0
+    for direction in ("DOWN", "UP", "RIGHT", "LEFT"):
+        last = None
+        for _ in range(max_moves // 4 + 6):
+            key(KEYS[direction], 0.5)
+            seen += 1
+            cur = focus_label()
+            if text in cur.lower():
+                return True
+            if cur == last:
+                break
+            last = cur
+    return False
+
+
+def press_ok():
+    key(23, 2)
+
+
 def dismiss_dialogs():
-    for _ in range(4):
-        if not tap_text("I understand", "Allow", "Got it", "Not now", "Skip this version", "Later"):
-            break
+    for _ in range(3):
+        root = dump()
+        if root is None:
+            return
+        names = " ".join((n.get("text") or "") for n in root.iter("node"))
+        hit = next((t for t in ("I understand", "Not now", "Skip this version", "Later", "Allow") if t in names), None)
+        if not hit:
+            return
+        if navigate_to(hit, 12):
+            press_ok()
 
 
-def back():
-    key(4, 1.5)
+def home():
+    sh("am", "start", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity")
+    time.sleep(4)
+
+
+def type_text(value):
+    sh("input", "text", value.replace(" ", "%s"))
+    time.sleep(0.8)
 
 
 def main():
     sh("pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+    # No on-screen keyboard: typed text goes straight into the selected field.
+    for ime in sh("ime", "list", "-s").split():
+        sh("ime", "disable", ime)
     adb("logcat", "-c")
     report.append("Launch: " + sh("am", "start", "-W", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity").strip().replace("\n", " | "))
     time.sleep(8)
     dismiss_dialogs()
     explore("Welcome (no source)")
 
-    # Add the public test playlist (touch is fine here: we're testing the remote elsewhere).
-    if tap_text("Add your first source", "Add source"):
-        time.sleep(2)
+    # Add the public test playlist using only the remote.
+    if navigate_to("Add your first source") or navigate_to("Add source"):
+        press_ok()
         explore("Source type")
-        tap_text("M3U")
-        time.sleep(2)
-        explore("Add source form")
-        root = dump()
-        fields = [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
-        if len(fields) >= 2:
-            for fld, value in ((fields[0], "Test"), (fields[1], PLAYLIST)):
-                l, t, r, bt = b(fld)
-                sh("input", "tap", str((l + r) // 2), str((t + bt) // 2)); time.sleep(0.8)
-                sh("input", "text", value.replace(" ", "%s")); time.sleep(0.5)
-            key(111)  # escape: close keyboard
-            tap_text("Save and import library")
-            time.sleep(25)
-            dismiss_dialogs()
-    # Back to Home.
-    sh("am", "start", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity")
-    time.sleep(5)
+        if navigate_to("M3U"):
+            press_ok()
+            explore("Add source form")
+            if navigate_to("My IPTV"):
+                type_text("Test")
+                key(KEYS["DOWN"], 0.6)
+                type_text(PLAYLIST)
+                if navigate_to("Save and import library"):
+                    press_ok()
+                    report.append("- source saved; importing")
+                    time.sleep(30)
+                    dismiss_dialogs()
+                else:
+                    note("Add source form", "could not reach 'Save and import library' with the remote")
+            else:
+                note("Add source form", "could not reach the name field with the remote")
+    home()
     dismiss_dialogs()
     explore("Home")
 
     for tab in ("Live", "Movies", "Series", "Settings"):
-        sh("am", "start", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity"); time.sleep(3)
-        if tap_text(tab):
-            time.sleep(5)
+        home()
+        # Bottom menu bar: down until a tab is selected, then across to this tab.
+        if navigate_to(tab):
+            press_ok()
+            time.sleep(4)
             dismiss_dialogs()
             explore(tab)
             if tab == "Live":
-                # Open the selected channel's preview, then the TV guide grid.
-                key(23, 4)
+                press_ok()
+                time.sleep(4)
                 shot("live_after_ok")
-                if tap_text("TV guide grid"):
+                if navigate_to("TV guide grid"):
+                    press_ok()
                     time.sleep(4)
-                    shot("guide_grid")
-                    for k in ("DOWN", "DOWN", "RIGHT", "RIGHT", "UP", "LEFT"):
-                        key(KEYS[k], 0.5)
-                    shot("guide_grid_after_keys")
-                    jank("Guide grid")
-                    back()
+                    explore_grid()
+        else:
+            note(tab, "could not reach this tab in the menu bar with the remote")
     with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("# TV navigation test\n\n")
         f.write("## Problems\n\n" + ("\n".join(f"- {p}" for p in problems) if problems else "None found.") + "\n\n")
         f.write("## Selection order per screen\n" + "\n".join(report) + "\n")
     print(open(os.path.join(OUT, "report.md")).read())
+
+
+def explore_grid():
+    report.append("\n### TV guide grid")
+    report.append(f"- on screen: {top_activity()}")
+    shot("guide_grid")
+    sh("dumpsys", "gfxinfo", PKG, "reset")
+    for k in ("DOWN", "DOWN", "DOWN", "RIGHT", "RIGHT", "UP", "LEFT"):
+        key(KEYS[k], 0.5)
+    shot("guide_grid_after_keys")
+    jank("Guide grid")
 
 
 if __name__ == "__main__":

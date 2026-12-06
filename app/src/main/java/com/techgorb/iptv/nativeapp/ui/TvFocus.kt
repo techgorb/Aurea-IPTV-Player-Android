@@ -37,6 +37,11 @@ object TvFocus {
         val decor = activity.window?.decorView ?: return
         if (decor.getTag(TAG_ATTACHED) == true) { ensureInitialFocus(activity); return }
         decor.setTag(TAG_ATTACHED, true)
+        // Left/right stay in the same row: never jump up to the header or down to the menu bar.
+        activity.window?.let { window ->
+            val original = window.callback
+            if (original != null && original !is RowLockingCallback) window.callback = RowLockingCallback(original, activity)
+        }
         decor.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             old?.let { unmark(it) }
             if (new != null) { mark(new); keepVisible(new) }
@@ -170,4 +175,34 @@ object TvFocus {
     }
 
     private val NONE = Any()
+
+    /**
+     * Wraps the screen's key handling. A left/right press whose nearest target is in
+     * another row (no vertical overlap with the selected item) is ignored, which is
+     * how TV launchers behave. Up/down and everything else pass through unchanged.
+     */
+    private class RowLockingCallback(private val original: android.view.Window.Callback, private val activity: Activity) :
+        android.view.Window.Callback by original {
+        private val a = android.graphics.Rect()
+        private val c = android.graphics.Rect()
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                val current = activity.currentFocus
+                val root = activity.window?.decorView as? ViewGroup
+                if (current != null && root != null && current.isShown && current !is EditText && current !is GuideGridView &&
+                    current !is android.widget.SeekBar) {
+                    val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) View.FOCUS_LEFT else View.FOCUS_RIGHT
+                    val next = android.view.FocusFinder.getInstance().findNextFocus(root, current, direction)
+                    if (next != null && current.getGlobalVisibleRect(a) && next.getGlobalVisibleRect(c)) {
+                        val overlap = minOf(a.bottom, c.bottom) - maxOf(a.top, c.top)
+                        // Let the view handle it itself first (e.g. a player seek, a list scroll); only block the jump.
+                        if (overlap <= 0 && !current.dispatchKeyEvent(event)) return true
+                        if (overlap <= 0) return true
+                    }
+                }
+            }
+            return original.dispatchKeyEvent(event)
+        }
+    }
 }
