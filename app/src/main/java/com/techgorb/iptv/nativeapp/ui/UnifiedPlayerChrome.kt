@@ -177,7 +177,7 @@ class UnifiedPlayerChrome(
             gravity = Gravity.CENTER
             contentDescription = "Playback speed"
             isClickable = true; isFocusable = true
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, null)
+            background = MobileUi.ripple(context)
             setOnClickListener { callbacks.onSpeed(it) }
             visibility = if (isLive) View.GONE else View.VISIBLE
             tag = if (isLive) "live" else null
@@ -198,6 +198,9 @@ class UnifiedPlayerChrome(
         topShade.visibility = if (visible) View.VISIBLE else View.GONE
         middleControls.visibility = if (visible) View.VISIBLE else View.GONE
         bottomControls.visibility = if (visible) View.VISIBLE else View.GONE
+        // Remote: controls appear with Play/Pause selected, unless a control already is.
+        if (visible && TvFocus.isTvContextPublic(playPauseButton.context) &&
+            listOf(topShade, middleControls, bottomControls).none { it.hasFocus() }) playPauseButton.post { playPauseButton.requestFocus() }
     }
 
     fun setPlaying(playing: Boolean) {

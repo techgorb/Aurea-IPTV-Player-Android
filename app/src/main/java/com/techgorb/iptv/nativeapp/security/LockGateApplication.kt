@@ -124,6 +124,8 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
     override fun onActivityResumed(a: Activity) {
         if (SecurityPrefs.hideRecentPreviews(this)) a.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         else if (a !is AppLockActivity) a.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        // TVs and boxes: visible remote focus on every screen.
+        runCatching { com.techgorb.iptv.nativeapp.ui.TvFocus.attach(a) }
     }
     override fun onActivityPaused(a: Activity) = Unit
     override fun onActivitySaveInstanceState(a: Activity, b: Bundle) = Unit

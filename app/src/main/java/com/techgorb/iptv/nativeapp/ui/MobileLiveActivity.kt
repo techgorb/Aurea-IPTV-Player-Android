@@ -283,6 +283,7 @@ class MobileLiveActivity : AppCompatActivity() {
         }
         adapter = ChannelAdapter()
         channels = RecyclerView(this).apply {
+            if (TvFocus.isTv(this@MobileLiveActivity)) TvFocus.holdFocusAtEnds(this)
             layoutManager = LinearLayoutManager(this@MobileLiveActivity)
             adapter = this@MobileLiveActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -546,6 +547,7 @@ class MobileLiveActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.window?.setLayout(dp(380).coerceAtMost(resources.displayMetrics.widthPixels - dp(32)),
                 dp(580).coerceAtMost(resources.displayMetrics.heightPixels - dp(80)))
+            TvFocus.attachWindow(dialog.window?.decorView)
         }
         dialog.show()
     }

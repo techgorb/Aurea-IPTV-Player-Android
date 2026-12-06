@@ -7,12 +7,12 @@ src=root/'app/src/main/java/com/techgorb/iptv/nativeapp'
 manifest=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot()
 ns='{http://schemas.android.com/apk/res/android}'
 features=manifest.findall('uses-feature')
-assert not any(e.get(ns+'name')=='android.software.leanback' for e in features)
-assert any(e.get(ns+'name')=='android.hardware.touchscreen' and e.get(ns+'required')=='true' for e in features)
+assert any(e.get(ns+'name')=='android.software.leanback' and e.get(ns+'required')=='false' for e in features)
+assert any(e.get(ns+'name')=='android.hardware.touchscreen' and e.get(ns+'required')=='false' for e in features)
 launcher=[e for e in manifest.findall('.//activity') if e.get(ns+'name')=='.ui.MobileHomeActivity']
 assert len(launcher)==1 and launcher[0].get(ns+'exported')=='true'
 assert any(c.get(ns+'name')=='android.intent.category.LAUNCHER' for c in launcher[0].findall('.//category'))
-assert not any(c.get(ns+'name')=='android.intent.category.LEANBACK_LAUNCHER' for c in launcher[0].findall('.//category'))
+assert any(c.get(ns+'name')=='android.intent.category.LEANBACK_LAUNCHER' for c in launcher[0].findall('.//category'))
 settings=(root/'app/build.gradle.kts').read_text()
 assert 'applicationId = "com.techgorb.iptvplayer.native"' in settings
 assert int(re.search(r'versionCode = (\d+)',settings).group(1))>=109

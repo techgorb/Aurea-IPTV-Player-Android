@@ -154,6 +154,7 @@ class MobileLibraryActivity : AppCompatActivity() {
         }
         adapter = EntryAdapter({ item -> open(item) })
         list = RecyclerView(this).apply {
+            if (TvFocus.isTv(this@MobileLibraryActivity)) TvFocus.holdFocusAtEnds(this)
             layoutManager = GridLayoutManager(this@MobileLibraryActivity, when { resources.configuration.screenWidthDp >= 900 -> 5; resources.configuration.screenWidthDp >= 700 -> 4; resources.configuration.screenWidthDp >= 520 -> 3; resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE -> 3; else -> 2 })
             adapter = this@MobileLibraryActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -329,6 +330,7 @@ class MobileLibraryActivity : AppCompatActivity() {
             isOutsideTouchable = true
             showAsDropDown(categoryButton, 0, MobileUi.dp(this@MobileLibraryActivity, 5))
         }
+        TvFocus.attachWindow(content)
     }
 
     private fun reload() {

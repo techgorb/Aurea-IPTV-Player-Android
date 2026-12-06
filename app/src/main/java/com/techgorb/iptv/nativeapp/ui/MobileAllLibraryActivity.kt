@@ -136,6 +136,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         empty = MobileUi.text(this, "Loading your library…", 14f).apply { gravity = Gravity.CENTER; setTextColor(MobileUi.MUTED) }
         adapter = Adapter()
         list = RecyclerView(this).apply {
+            if (TvFocus.isTv(this@MobileAllLibraryActivity)) TvFocus.holdFocusAtEnds(this)
             layoutManager = GridLayoutManager(this@MobileAllLibraryActivity, spanCount())
             adapter = this@MobileAllLibraryActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER

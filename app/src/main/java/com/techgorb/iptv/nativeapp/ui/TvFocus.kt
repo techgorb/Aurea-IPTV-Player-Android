@@ -1,0 +1,173 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.app.Activity
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.widget.AbsListView
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
+import androidx.recyclerview.widget.RecyclerView
+import com.techgorb.iptv.nativeapp.R
+import com.techgorb.iptv.nativeapp.data.AutoStart
+
+/**
+ * Remote-control focus for every screen on TVs and boxes, added once per activity:
+ *  - the selected item gets a bright outline and grows slightly (cards and tiles), like
+ *    a TV launcher, so it's always clear where you are;
+ *  - focus always starts on something when a screen opens;
+ *  - the selected item is kept on screen with a margin, so rows scroll smoothly
+ *    instead of jumping and nothing is skipped at the edges.
+ * One listener per screen and no per-item work, so it costs nothing on weak boxes.
+ * Phones are unchanged.
+ */
+object TvFocus {
+    private const val TAG_ATTACHED = R.id.tv_focus_attached
+    private const val TAG_FOREGROUND = R.id.tv_focus_foreground
+
+    @Volatile private var tvCache: Boolean? = null
+    fun isTv(activity: Activity): Boolean = tvCache ?: AutoStart.isTv(activity).also { tvCache = it }
+
+    fun attach(activity: Activity) {
+        if (!isTv(activity)) return
+        val decor = activity.window?.decorView ?: return
+        if (decor.getTag(TAG_ATTACHED) == true) { ensureInitialFocus(activity); return }
+        decor.setTag(TAG_ATTACHED, true)
+        decor.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+            old?.let { unmark(it) }
+            if (new != null) { mark(new); keepVisible(new) }
+            // The selected item was removed (list refreshed): select something again.
+            else ensureInitialFocus(activity)
+        }
+        ensureInitialFocus(activity)
+    }
+
+    /** Same outline inside a dialog or pop-up (they are separate windows). Call after show(). */
+    fun attachWindow(root: View?) {
+        root ?: return
+        if (!isTvContext(root.context) || root.getTag(TAG_ATTACHED) == true) return
+        root.setTag(TAG_ATTACHED, true)
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+            old?.let { unmark(it) }
+            new?.let { mark(it); keepVisible(it) }
+        }
+        root.post {
+            root.findFocus()?.let { mark(it) } ?: run {
+                val rect = android.graphics.Rect()
+                (root as? ViewGroup)?.getFocusables(View.FOCUS_DOWN)
+                    ?.firstOrNull { it.isShown && it.getGlobalVisibleRect(rect) && it !is EditText }?.requestFocus()
+            }
+        }
+    }
+
+    fun isTvContextPublic(c: android.content.Context) = isTvContext(c)
+    private fun isTvContext(c: android.content.Context): Boolean = tvCache ?: AutoStart.isTv(c).also { tvCache = it }
+
+    /** A screen opened (or its list refreshed) with nothing selected: select an item that is on screen. */
+    fun ensureInitialFocus(activity: Activity) {
+        val decor = activity.window?.decorView ?: return
+        decor.postDelayed({
+            if (activity.isFinishing) return@postDelayed
+            val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@postDelayed
+            val current = activity.currentFocus
+            if (current != null && current.isShown) { mark(current); return@postDelayed }
+            firstVisibleFocusable(content)?.requestFocus()
+        }, 120)
+    }
+
+    /** First item actually on screen, preferring buttons and cards over text boxes (which would open the keyboard). */
+    private fun firstVisibleFocusable(content: ViewGroup): View? {
+        val rect = android.graphics.Rect()
+        val visible = content.getFocusables(View.FOCUS_DOWN).filter { v ->
+            v.isShown && v.getGlobalVisibleRect(rect) && rect.width() > 0 && rect.height() > 0
+        }
+        return visible.firstOrNull { it !is EditText } ?: visible.firstOrNull()
+    }
+
+    private fun highlightable(view: View): Boolean {
+        if (view is GuideGridView) return false   // draws its own selection
+        if (view is RecyclerView || view is ScrollView || view is HorizontalScrollView || view is AbsListView) return false
+        val screen = view.resources.displayMetrics
+        // A whole pane taking focus is not an item to outline.
+        return view.width * view.height < screen.widthPixels * screen.heightPixels * 0.5f
+    }
+
+    private fun outline(view: View): Drawable = GradientDrawable().apply {
+        val d = view.resources.displayMetrics.density
+        setColor(0x1FFFFFFF)
+        setStroke((3 * d).toInt(), MobileUi.ACCENT_STRONG)
+        cornerRadius = 12 * d
+    }
+
+    private fun mark(view: View) {
+        if (!highlightable(view)) return
+        if (view.getTag(TAG_FOREGROUND) == null) view.setTag(TAG_FOREGROUND, view.foreground ?: NONE)
+        view.foreground = outline(view)
+        if (view !is EditText) {
+            val small = view.width < view.resources.displayMetrics.widthPixels * 0.4f
+            val scale = if (small) 1.06f else 1.015f
+            // Let the slightly larger item draw over its row instead of being cut off.
+            var parent = view.parent as? ViewGroup
+            repeat(3) { parent?.clipChildren = false; parent = parent?.parent as? ViewGroup }
+            view.animate().scaleX(scale).scaleY(scale).setDuration(110).start()
+            view.translationZ = 8f
+        }
+    }
+
+    private fun unmark(view: View) {
+        val saved = view.getTag(TAG_FOREGROUND) ?: return
+        view.foreground = if (saved === NONE) null else saved as? Drawable
+        view.setTag(TAG_FOREGROUND, null)
+        view.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+        view.translationZ = 0f
+    }
+
+    /** Scroll so the item and a bit of its neighbours stay visible (no edge-hugging, no jumps). */
+    private fun keepVisible(view: View) {
+        val margin = (48 * view.resources.displayMetrics.density).toInt()
+        val rect = android.graphics.Rect(-margin / 2, -margin, view.width + margin / 2, view.height + margin)
+        view.requestRectangleOnScreen(rect, false)
+    }
+
+    /**
+     * For a vertical list or grid of cards: moving down/up to an item that isn't laid
+     * out yet scrolls it in and selects it, instead of focus leaping to another pane
+     * or skipping rows. Left/right keep Android's normal behaviour.
+     */
+    fun holdFocusAtEnds(list: RecyclerView) {
+        list.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(child: View) {
+                child.setOnKeyListener { v, keyCode, event ->
+                    if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                    if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN && keyCode != KeyEvent.KEYCODE_DPAD_UP) return@setOnKeyListener false
+                    val position = list.getChildAdapterPosition(v)
+                    val count = list.adapter?.itemCount ?: 0
+                    if (position == RecyclerView.NO_POSITION) return@setOnKeyListener false
+                    val span = (list.layoutManager as? androidx.recyclerview.widget.GridLayoutManager)?.spanCount ?: 1
+                    val target = if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                        // Last row of a grid: the shorter row's last item.
+                        if (position + span < count) position + span
+                        else if (position / span < (count - 1) / span) count - 1 else return@setOnKeyListener false
+                    } else {
+                        if (position - span >= 0) position - span else return@setOnKeyListener false
+                    }
+                    val holder = list.findViewHolderForAdapterPosition(target)?.itemView
+                    if (holder != null && holder.isShown) {
+                        // Laid out: select it directly (also stops focus entering inner buttons first).
+                        holder.requestFocus(); return@setOnKeyListener true
+                    }
+                    list.scrollToPosition(target)
+                    list.post { list.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus() }
+                    true
+                }
+            }
+            override fun onChildViewDetachedFromWindow(view: View) { view.setOnKeyListener(null) }
+        })
+    }
+
+    private val NONE = Any()
+}

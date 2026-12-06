@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dialog rows and buttons: a clear outline for the remote, a soft fill for touch. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:state_focused="true">
+    <shape android:shape="rectangle">
+      <solid android:color="#253747"/>
+      <corners android:radius="10dp"/>
+      <stroke android:width="2dp" android:color="#A6C5DA"/>
+    </shape>
+  </item>
+  <item android:state_pressed="true">
+    <shape android:shape="rectangle"><solid android:color="#22FFFFFF"/><corners android:radius="10dp"/></shape>
+  </item>
+  <item><shape android:shape="rectangle"><solid android:color="#00000000"/></shape></item>
+</selector>

@@ -3216,6 +3216,8 @@ class MobilePlayerActivity : AppCompatActivity() {
 
     // Hidden controls may still hold focus; route the D-pad to the TV-style keys first.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Moving around the controls keeps them on screen.
+        if (event.action == KeyEvent.ACTION_DOWN && controlsVisible) scheduleControlsHide()
         if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && event.keyCode in PLAYER_DPAD_KEYS &&
             onKeyDown(event.keyCode, event)) return true
         return super.dispatchKeyEvent(event)

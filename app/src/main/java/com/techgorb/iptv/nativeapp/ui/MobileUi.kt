@@ -106,8 +106,10 @@ object MobileUi {
             setBounds(0, 0, dp(context, sizeDp), dp(context, sizeDp))
         }
 
-    private fun ripple(context: Context): android.graphics.drawable.RippleDrawable =
-        android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, null)
+    /** Touch ripple kept inside the view: an unbounded ripple draws a giant moving circle on TV focus. */
+    fun ripple(context: Context): android.graphics.drawable.RippleDrawable =
+        android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null,
+            GradientDrawable().apply { setColor(android.graphics.Color.WHITE); cornerRadius = dp(context, 12).toFloat() })
 
     /** Borderless icon-only button (keeps TextView type so existing code can hold it). */
     fun iconButton(context: Context, res: Int, description: String, color: Int = TEXT, paddingDp: Int = 9,

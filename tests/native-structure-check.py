@@ -4,13 +4,13 @@ root=Path(__file__).resolve().parents[1]
 app=root/'app/src/main'
 manifest=ET.parse(app/'AndroidManifest.xml')
 ns='{http://schemas.android.com/apk/res/android}'
-assert manifest.find('.//uses-feature[@'+ns+'name="android.software.leanback"]') is None
-touchscreen = [f for f in manifest.findall('.//uses-feature') if f.get(ns+'name') == 'android.hardware.touchscreen' and f.get(ns+'required') == 'true']
+assert manifest.find('.//uses-feature[@'+ns+'name="android.software.leanback"]').get(ns+'required') == 'false'
+touchscreen = [f for f in manifest.findall('.//uses-feature') if f.get(ns+'name') == 'android.hardware.touchscreen' and f.get(ns+'required') == 'false']
 assert len(touchscreen) == 1
 assert manifest.find('.//activity[@'+ns+'name=".ui.MobileHomeActivity"]') is not None
 mobile_launcher = manifest.find('.//activity[@'+ns+'name=".ui.MobileHomeActivity"]')
 assert mobile_launcher is not None and mobile_launcher.find('.//category[@'+ns+'name="android.intent.category.LAUNCHER"]') is not None
-assert mobile_launcher.find('.//category[@'+ns+'name="android.intent.category.LEANBACK_LAUNCHER"]') is None
+assert mobile_launcher.find('.//category[@'+ns+'name="android.intent.category.LEANBACK_LAUNCHER"]') is not None
 ET.parse(app/'res/drawable/tv_focus.xml')
 styles=ET.parse(app/'res/values/styles.xml')
 source=(app/'java/com/techgorb/iptv/nativeapp/ui/SourceActivity.kt').read_text()

@@ -20,6 +20,17 @@
         <item name="colorAccent">#83A9C4</item>
         <item name="colorControlNormal">#A0A8B0</item>
         <item name="colorControlActivated">#83A9C4</item>
+        <item name="android:listViewStyle">@style/MobileDialogList</item>
+        <item name="android:listSelector">@drawable/dialog_list_selector</item>
+        <item name="android:selectableItemBackground">@drawable/dialog_list_selector</item>
+        <item name="selectableItemBackground">@drawable/dialog_list_selector</item>
+        <item name="selectableItemBackgroundBorderless">@drawable/dialog_list_selector</item>
+        <item name="android:selectableItemBackgroundBorderless">@drawable/dialog_list_selector</item>
+    </style>
+
+    <style name="MobileDialogList" parent="@android:style/Widget.Material.ListView">
+        <item name="android:listSelector">@drawable/dialog_list_selector</item>
+        <item name="android:drawSelectorOnTop">false</item>
     </style>
 
     <!-- Native dialogs are still used by a small number of platform/SAF flows. -->
@@ -29,6 +40,8 @@
         <item name="android:textColorPrimary">#F1F2F3</item>
         <item name="android:textColorSecondary">#A0A8B0</item>
         <item name="android:colorAccent">#83A9C4</item>
+        <item name="android:listViewStyle">@style/MobileDialogList</item>
+        <item name="android:selectableItemBackground">@drawable/dialog_list_selector</item>
     </style>
 
     <style name="MobileTheme" parent="Theme.AppCompat.NoActionBar">
@@ -40,6 +53,8 @@
         <item name="android:textColorSecondary">#A0A8B0</item>
         <item name="colorBackgroundFloating">#11151A</item>
         <item name="popupMenuStyle">@style/MobilePopupMenu</item>
+        <item name="selectableItemBackgroundBorderless">@drawable/dialog_list_selector</item>
+        <item name="android:selectableItemBackgroundBorderless">@drawable/dialog_list_selector</item>
         <item name="android:statusBarColor">#0B0D10</item>
         <item name="android:navigationBarColor">#0B0D10</item>
         <item name="android:windowLightStatusBar">false</item>

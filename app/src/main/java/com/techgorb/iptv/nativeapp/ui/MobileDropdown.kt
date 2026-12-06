@@ -150,6 +150,7 @@ object MobileDropdown {
             isOutsideTouchable = true
             showAsDropDown(anchor, xOffset, yOffset)
         }
+        TvFocus.attachWindow(shell)
         return popup
     }
 }
