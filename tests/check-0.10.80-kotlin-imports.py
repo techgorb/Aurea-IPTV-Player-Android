@@ -12,8 +12,9 @@ checks = {
         "import android.widget.TextView\n" in settings,
     "font-size button collection has the required TextView type":
         "ArrayList<TextView>()" in settings,
-    "subtitle colour controls instantiate Android TextView":
-        "val button = TextView(this).apply" in settings,
+    "subtitle colours use the swatch-and-name dropdown":
+        "colorDropdown(SubtitleAppearanceSettings.textColors" in settings
+        and "colorDropdown(SubtitleAppearanceSettings.backgroundColors" in settings,
     "MobileUi.button returns Android TextView":
         "fun button(context: Context, label: String, onClick: () -> Unit): TextView" in mobile_ui,
 }

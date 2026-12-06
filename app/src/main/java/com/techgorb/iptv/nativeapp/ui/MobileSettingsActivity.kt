@@ -253,9 +253,6 @@ class MobileSettingsActivity : AppCompatActivity() {
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_edit, "Gemini API key",
             if (com.techgorb.iptv.nativeapp.data.GeminiAi.apiKey(this).isBlank()) "Not set · free key from Google AI Studio"
             else "Saved" + com.techgorb.iptv.nativeapp.data.GeminiAi.modelName(this).let { if (it.isBlank()) "" else " · $it" }) { showGeminiKeyDialog() })
-        addFeatureSwitch(page, "Use portal search for Stalker",
-            "Finds TMDB rows, recommendations and smart search results on Stalker sources with a few background searches (Wi-Fi only, never while you watch).",
-            { FeaturePreferences.portalSearchForTmdb(it) }, { c, v -> FeaturePreferences.setPortalSearchForTmdb(c, v) })
         page.addView(MobileUi.text(this,
             "This product uses the TMDB API but is not endorsed or certified by TMDB.",
             10.5f).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSettingsActivity, 8) })
@@ -352,79 +349,23 @@ class MobileSettingsActivity : AppCompatActivity() {
         appearanceCard.addView(MobileUi.text(this, "Text colour", 13f, true).apply {
             setTextColor(MobileUi.TEXT)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSettingsActivity, 12) })
-        val textColorRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-        }
-        val textColorButtons = ArrayList<TextView>()
-        fun refreshTextColorButtons() {
-            textColorButtons.forEachIndexed { index, button ->
-                val (label, color) = SubtitleAppearanceSettings.textColors[index]
-                val selected = subtitleAppearance.textColor == color
-                button.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(color)
-                    setStroke(MobileUi.dp(this@MobileSettingsActivity, if (selected) 3 else 1),
-                        if (selected) MobileUi.ACCENT else MobileUi.SUBTLE)
-                }
-                button.contentDescription = "$label subtitle text colour${if (selected) ", selected" else ""}"
-            }
-        }
-        SubtitleAppearanceSettings.textColors.forEachIndexed { index, (label, color) ->
-            val button = TextView(this).apply {
-                text = " "
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    saveSubtitleAppearance(subtitleAppearance.copy(textColor = color))
-                    refreshTextColorButtons()
-                }
-            }
-            textColorButtons += button
-            textColorRow.addView(button, LinearLayout.LayoutParams(MobileUi.dp(this, 34), MobileUi.dp(this, 34)).apply {
-                marginEnd = if (index == SubtitleAppearanceSettings.textColors.lastIndex) 0 else MobileUi.dp(this@MobileSettingsActivity, 10)
-                topMargin = MobileUi.dp(this@MobileSettingsActivity, 8)
-            })
-        }
-        appearanceCard.addView(textColorRow)
+        // Colours are dropdowns (a small swatch and the colour's name) so they fit any
+        // screen width; a row of circles was cut off on narrow phones.
+        val textColorDropdown = colorDropdown(SubtitleAppearanceSettings.textColors, "Subtitle text colour",
+            { subtitleAppearance.textColor }) { color -> saveSubtitleAppearance(subtitleAppearance.copy(textColor = color)) }
+        fun refreshTextColorButtons() = textColorDropdown.refresh()
+        appearanceCard.addView(textColorDropdown.view, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 46)).apply {
+            topMargin = MobileUi.dp(this@MobileSettingsActivity, 6)
+        })
         appearanceCard.addView(MobileUi.text(this, "Background colour", 13f, true).apply {
             setTextColor(MobileUi.TEXT)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSettingsActivity, 12) })
-        val colorRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-        }
-        val colorButtons = ArrayList<TextView>()
-        fun refreshColorButtons() {
-            colorButtons.forEachIndexed { index, button ->
-                val (label, color) = SubtitleAppearanceSettings.backgroundColors[index]
-                val selected = subtitleAppearance.backgroundColor == color
-                button.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(color)
-                    setStroke(MobileUi.dp(this@MobileSettingsActivity, if (selected) 3 else 1),
-                        if (selected) MobileUi.ACCENT else MobileUi.SUBTLE)
-                }
-                button.contentDescription = "$label subtitle background${if (selected) ", selected" else ""}"
-            }
-        }
-        SubtitleAppearanceSettings.backgroundColors.forEachIndexed { index, (label, color) ->
-            val button = TextView(this).apply {
-                text = " "
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    saveSubtitleAppearance(subtitleAppearance.copy(backgroundColor = color))
-                    refreshColorButtons()
-                }
-            }
-            colorButtons += button
-            colorRow.addView(button, LinearLayout.LayoutParams(MobileUi.dp(this, 38), MobileUi.dp(this, 38)).apply {
-                marginEnd = if (index == SubtitleAppearanceSettings.backgroundColors.lastIndex) 0 else MobileUi.dp(this@MobileSettingsActivity, 12)
-                topMargin = MobileUi.dp(this@MobileSettingsActivity, 8)
-            })
-        }
-        appearanceCard.addView(colorRow)
+        val backgroundColorDropdown = colorDropdown(SubtitleAppearanceSettings.backgroundColors, "Subtitle background",
+            { subtitleAppearance.backgroundColor }) { color -> saveSubtitleAppearance(subtitleAppearance.copy(backgroundColor = color)) }
+        fun refreshColorButtons() = backgroundColorDropdown.refresh()
+        appearanceCard.addView(backgroundColorDropdown.view, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 46)).apply {
+            topMargin = MobileUi.dp(this@MobileSettingsActivity, 6)
+        })
         val opacityHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1002,5 +943,79 @@ class MobileSettingsActivity : AppCompatActivity() {
                 }
             }.show()
     }
+    private class ColorDropdown(val view: View, val refresh: () -> Unit)
+
+    /** A row showing the chosen colour (swatch + name); tapping opens the full list. */
+    private fun colorDropdown(options: List<Pair<String, Int>>, what: String, current: () -> Int, onPick: (Int) -> Unit): ColorDropdown {
+        fun swatch(color: Int, size: Int) = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color)
+                setStroke(MobileUi.dp(this@MobileSettingsActivity, 1), MobileUi.SUBTLE)
+            }
+        } to LinearLayout.LayoutParams(MobileUi.dp(this, size), MobileUi.dp(this, size))
+        val dot = View(this)
+        val name = MobileUi.text(this, "", 13.5f).apply { setTextColor(MobileUi.TEXT) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(MobileUi.dp(this@MobileSettingsActivity, 12), 0, MobileUi.dp(this@MobileSettingsActivity, 10), 0)
+            background = GradientDrawable().apply {
+                setColor(MobileUi.PANEL_ALT)
+                cornerRadius = MobileUi.dp(this@MobileSettingsActivity, 10).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+        }
+        row.addView(dot, LinearLayout.LayoutParams(MobileUi.dp(this, 18), MobileUi.dp(this, 18)))
+        row.addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = MobileUi.dp(this@MobileSettingsActivity, 11) })
+        row.addView(MobileUi.text(this, "▾", 15f).apply { setTextColor(MobileUi.MUTED) })
+        fun refresh() {
+            val chosen = options.firstOrNull { it.second == current() } ?: options.first()
+            dot.background = swatch(chosen.second, 18).first.background
+            name.text = chosen.first
+            row.contentDescription = "$what: ${chosen.first}. Tap to change"
+        }
+        row.setOnClickListener {
+            val popup = android.widget.ListPopupWindow(this)
+            popup.anchorView = row
+            popup.isModal = true
+            popup.setBackgroundDrawable(GradientDrawable().apply {
+                setColor(MobileUi.PANEL)
+                cornerRadius = MobileUi.dp(this@MobileSettingsActivity, 12).toFloat()
+                setStroke(MobileUi.dp(this@MobileSettingsActivity, 1), MobileUi.STROKE)
+            })
+            popup.setAdapter(object : android.widget.BaseAdapter() {
+                override fun getCount() = options.size
+                override fun getItem(position: Int) = options[position]
+                override fun getItemId(position: Int) = position.toLong()
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View {
+                    val (label, color) = options[position]
+                    val selected = color == current()
+                    return LinearLayout(this@MobileSettingsActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        minimumHeight = MobileUi.dp(this@MobileSettingsActivity, 46)
+                        setPadding(MobileUi.dp(this@MobileSettingsActivity, 14), 0, MobileUi.dp(this@MobileSettingsActivity, 14), 0)
+                        val (sw, lp) = swatch(color, 20)
+                        addView(sw, lp)
+                        addView(MobileUi.text(this@MobileSettingsActivity, label, 14f, selected).apply {
+                            setTextColor(if (selected) MobileUi.ACCENT else MobileUi.TEXT)
+                        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = MobileUi.dp(this@MobileSettingsActivity, 12) })
+                        if (selected) addView(MobileUi.text(this@MobileSettingsActivity, "✓", 15f, true).apply { setTextColor(MobileUi.ACCENT) })
+                    }
+                }
+            })
+            popup.setOnItemClickListener { _, _, position, _ ->
+                onPick(options[position].second)
+                refresh()
+                popup.dismiss()
+            }
+            popup.show()
+        }
+        refresh()
+        return ColorDropdown(row) { refresh() }
+    }
+
     private fun section(parent:LinearLayout,title:String){parent.addView(MobileUi.label(this,title),LinearLayout.LayoutParams(-1,-2).apply{topMargin=MobileUi.dp(this@MobileSettingsActivity,22);bottomMargin=MobileUi.dp(this@MobileSettingsActivity,8)})}
 }

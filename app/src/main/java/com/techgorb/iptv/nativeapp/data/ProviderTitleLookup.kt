@@ -73,7 +73,9 @@ object ProviderTitleLookup {
         if (!portal) return null
         val stalker = sources.filter { it.type == SourceType.STALKER }
         if (stalker.isEmpty()) return null
-        if (!FeaturePreferences.portalSearchForTmdb(context)) { budget.skipped = "switched_off"; return null }
+        // Automatic, no setting: searches the user starts always run; background ones
+        // (TMDB home rows, recommendations) skip mobile data, playback and low data mode.
+        if (!budget.interactive && FeaturePreferences.lowDataActive(context)) { budget.skipped = "low_data"; return null }
         blockedReason(context, budget.interactive)?.let { budget.skipped = it; return null }
         val query = searchTerm(title)
         if (query.length < 2) return null
