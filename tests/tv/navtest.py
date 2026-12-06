@@ -302,7 +302,8 @@ def dismiss_dialogs():
 
 
 def home():
-    sh("am", "start", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity")
+    # New, cleared task: always lands on Home, whatever screen was open.
+    sh("am", "start", "-f", "0x10008000", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity")
     time.sleep(4)
 
 

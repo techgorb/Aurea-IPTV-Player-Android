@@ -194,6 +194,17 @@ object TvFocus {
         private val a = android.graphics.Rect()
         private val c = android.graphics.Rect()
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            // Text fields: up/down always go to the field or button above/below (a text
+            // field would otherwise keep them to move its cursor, trapping the remote).
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                val current = activity.currentFocus
+                val root = activity.window?.decorView as? ViewGroup
+                if (current is EditText && root != null && (current.maxLines <= 1 || current.lineCount <= 1)) {
+                    val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN
+                    android.view.FocusFinder.getInstance().findNextFocus(root, current, direction)?.let { it.requestFocus(direction); return true }
+                }
+            }
             if (event.action == KeyEvent.ACTION_DOWN &&
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
                 val current = activity.currentFocus
