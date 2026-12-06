@@ -72,6 +72,10 @@ streaming app:
 - Full backup and restore of sources, settings, favourites and history. Portable backups are
   password-encrypted (AES-256) and can be restored on another phone.
 
+**Updates**
+- The app tells you when a new version is out on GitHub and downloads and installs it with one tap.
+  You can also use **Settings › Check for updates**.
+
 ## Getting started
 
 1. Download the latest APK from [Releases](../../releases/latest) on your phone and install it
@@ -82,7 +86,7 @@ streaming app:
    - **OpenSubtitles API key** (free at opensubtitles.com) for subtitle downloads.
    - **Google Gemini API key** for AI search and "What should I watch?".
 
-Updates install over the previous version and keep your data.
+Updates install over the previous version and keep your data. The app offers each new version itself.
 
 ## Building
 

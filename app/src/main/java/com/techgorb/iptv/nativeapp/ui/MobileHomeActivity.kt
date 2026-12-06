@@ -65,6 +65,7 @@ class MobileHomeActivity : AppCompatActivity() {
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         render()
         AppDisclaimer.showOnce(this)
+        AppUpdater.checkAutomatically(this)
     }
 
     override fun onResume() { super.onResume(); if (::body.isInitialized) render() }
