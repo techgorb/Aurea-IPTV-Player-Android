@@ -120,6 +120,21 @@ class MobileSourceManagerActivity : AppCompatActivity() {
             val counts = withContext(Dispatchers.IO) { com.techgorb.iptv.nativeapp.data.SourceCounts.summary(db, source) }
             if (counts.isNotBlank()) { countsView.text = counts; countsView.visibility = View.VISIBLE }
         }
+        // Third line: subscription end date, for every source whose provider reports one.
+        val expiryView = MobileUi.text(this, "", 10.5f).apply { maxLines = 1; visibility = View.GONE }
+        names.addView(expiryView)
+        fun showExpiry(at: Long, asked: Boolean) {
+            val (text, color) = expiryLabel(at, asked)
+            if (text.isBlank()) { expiryView.visibility = View.GONE; return }
+            expiryView.text = text; expiryView.setTextColor(color); expiryView.visibility = View.VISIBLE
+        }
+        val app = applicationContext
+        showExpiry(com.techgorb.iptv.nativeapp.data.AccountExpiry.expiresAt(app, source.id),
+            com.techgorb.iptv.nativeapp.data.AccountExpiry.checkedAt(app, source.id) > 0)
+        if (!source.credentialRecoveryNeeded) lifecycleScope.launch {
+            val at = withContext(Dispatchers.IO) { com.techgorb.iptv.nativeapp.data.AccountExpiry.refreshIfDue(app, source) }
+            showExpiry(at, com.techgorb.iptv.nativeapp.data.AccountExpiry.checkedAt(app, source.id) > 0)
+        }
         row.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(android.widget.Switch(this).apply {
             isChecked = enabled
@@ -141,6 +156,20 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         row.addView(MobileUi.iconButton(this, R.drawable.ic_ui_more, "More for ${source.name}") { anchor -> sourceMore(source, anchor) },
             LinearLayout.LayoutParams(d(32), d(40)))
         return row
+    }
+
+    /** "Expires 12 Jan 2027 · 37 days left", amber in the last week, red once expired. */
+    private fun expiryLabel(at: Long, asked: Boolean): Pair<String, Int> {
+        if (at <= 0L) return (if (asked) "Expiry: not reported by provider" else "") to MobileUi.SUBTLE
+        val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
+        val ms = at - System.currentTimeMillis()
+        val days = ms / 86_400_000L
+        return when {
+            ms < 0 -> "Expired $date" to MobileUi.DANGER
+            days == 0L -> "Expires today · $date" to MobileUi.DANGER
+            days <= 7 -> "Expires $date · ${days} day${if (days == 1L) "" else "s"} left" to MobileUi.WARM
+            else -> "Expires $date · $days days left" to MobileUi.SUBTLE
+        }
     }
 
     private fun sourceMore(source: Source, anchor: View) {
@@ -314,6 +343,8 @@ class MobileSourceManagerActivity : AppCompatActivity() {
             Toast.makeText(this, "Enable this source before refreshing it", Toast.LENGTH_LONG).show()
             return
         }
+        // Ask the provider for the expiry date again too (e.g. after renewing).
+        com.techgorb.iptv.nativeapp.data.AccountExpiry.markStale(this, source.id)
         lateinit var refreshJob: kotlinx.coroutines.Job
         val dialog = AlertDialog.Builder(this)
             .setTitle("Refreshing ${source.name}")
