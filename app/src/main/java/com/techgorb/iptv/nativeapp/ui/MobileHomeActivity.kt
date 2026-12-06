@@ -105,10 +105,10 @@ class MobileHomeActivity : AppCompatActivity() {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(MobileUi.label(this, "AUREA  ·  IPTV"))
-        brand.addView(MobileUi.text(this, "Discover", 24f, true))
+        brand.addView(MobileUi.text(this, if (ProfileStore.isKids(this)) "Hi, ${ProfileStore.active(this).name}" else "Discover", 24f, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         // ✨ What should I watch? (mood → type → language) and 🎤 voice search.
-        header.addView(MobileUi.button(this, "✨") { askWhatToWatch() }.apply { contentDescription = "What should I watch?" },
+        if (!ProfileStore.isKids(this)) header.addView(MobileUi.button(this, "✨") { askWhatToWatch() }.apply { contentDescription = "What should I watch?" },
             LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
         header.addView(MobileUi.button(this, "🎤") { startVoiceSearch() }.apply { contentDescription = "Search by voice" },
             LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
@@ -164,6 +164,8 @@ class MobileHomeActivity : AppCompatActivity() {
 
         // Primary destinations are kept in the persistent bottom navigation.
         // Avoid duplicating Home/Live/Movies/Series as a second row on the landing page.
+
+        if (ProfileStore.isKids(this)) { renderKidsHome(sourceIds); homeScroll.post { homeScroll.scrollTo(0, previousScroll) }; return }
 
         renderHero(sourceIds)
         renderContinueWatching(sourceIds)
@@ -253,6 +255,32 @@ class MobileHomeActivity : AppCompatActivity() {
                 }.setNegativeButton("Cancel", null).show()
             }.setNegativeButton("Cancel", null).show()
         }.setNegativeButton("Cancel", null).show()
+    }
+
+    private val kidsTmdbRequested = HashSet<String>()
+
+    /** Kids profile: only children's rows (provider kids categories, plus TMDB family rows when set up). */
+    private fun renderKidsHome(sourceIds: List<Long>) {
+        body.addView(MobileUi.text(this, "Kids", 13f, true).apply { setTextColor(MobileUi.ACCENT) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
+        renderContinueWatching(sourceIds)
+        val tmdb = if (KidsHome.tmdbAvailable(this)) KidsHome.cachedTmdb(this, db, sourceIds) else emptyList()
+        tmdb.forEach { addContentRail(it.title, it.entries) }
+        val provider = runCatching { KidsHome.providerRails(this, db, sourceIds) }.getOrDefault(emptyList())
+        provider.forEach { addContentRail(it.title, it.entries) }
+        renderFavorites(sourceIds)
+        if (tmdb.isEmpty() && provider.isEmpty()) {
+            body.addView(MobileUi.text(this, "No kids categories found in your sources yet. Use search, or ask a parent to add a TMDB key in Settings for family picks.", 14f).apply {
+                setTextColor(MobileUi.MUTED)
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 22) })
+        }
+        val setKey = sourceIds.sorted().joinToString(",")
+        if (!KidsHome.tmdbAvailable(this) || KidsHome.isFresh(this, sourceIds) || setKey in kidsTmdbRequested) return
+        kidsTmdbRequested += setKey
+        lifecycleScope.launch {
+            val rails = withContext(Dispatchers.IO) { runCatching { KidsHome.buildTmdb(this@MobileHomeActivity, db, sourceIds) }.getOrDefault(emptyList()) }
+            if (rails.isNotEmpty() && !isFinishing && !isDestroyed && activeSearch.isBlank()) render()
+        }
     }
 
     private val tmdbRailsRequested = HashSet<String>()

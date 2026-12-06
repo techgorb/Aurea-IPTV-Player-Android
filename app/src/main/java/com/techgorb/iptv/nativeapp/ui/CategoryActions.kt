@@ -25,9 +25,11 @@ object CategoryActions {
     fun show(activity: Activity, sourceId: Long, kind: Kind, categoryId: String, name: String, onChanged: () -> Unit) {
         if (categoryId.isBlank() || categoryId == "*" || categoryId.startsWith("__")) return
         val locked = ParentalControls.locked(activity, sourceId, kind, categoryId)
-        val choices = listOf(
+        val top = com.techgorb.iptv.nativeapp.data.ChannelCustomizations.isTop(activity, sourceId, categoryId)
+        val choices = listOfNotNull(
             "Hide this category",
-            if (locked) "Remove parental lock" else "Lock with parental PIN"
+            if (locked) "Remove parental lock" else "Lock with parental PIN",
+            if (kind == Kind.LIVE) (if (top) "Remove from the top of the list" else "Move to the top of the list") else null
         )
         AlertDialog.Builder(activity)
             .setTitle(name)
@@ -41,6 +43,10 @@ object CategoryActions {
                             onChanged()
                         }
                     } else lock(activity, sourceId, kind, categoryId, name, onChanged)
+                    2 -> {
+                        com.techgorb.iptv.nativeapp.data.ChannelCustomizations.setTop(activity, sourceId, categoryId, !top)
+                        onChanged()
+                    }
                 }
             }
             .setNegativeButton("Cancel", null)

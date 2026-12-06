@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.techgorb.iptv.nativeapp.data.ChannelCustomizations
 import com.techgorb.iptv.nativeapp.data.EpgProgram
 import com.techgorb.iptv.nativeapp.data.EpgRepository
 import com.techgorb.iptv.nativeapp.data.Kind
@@ -141,19 +142,31 @@ class MobileGuideGridActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val page = withContext(Dispatchers.IO) {
                 val out = ArrayList<MediaEntry>()
+                val ctx = this@MobileGuideGridActivity
+                val numberedKeys = ChannelCustomizations.numberedKeys(ctx)
+                if (rows.isEmpty() && sourceIndex == 0 && sourceOffset == 0 && numberedKeys.isNotEmpty()) {
+                    val favourites = if (favouritesOnly) sources.associate { it.id to db.favoriteIds(it.id, Kind.LIVE) } else emptyMap()
+                    out += ChannelCustomizations.numberedChannels(ctx, db, sources.map { it.id }.toSet()).filter { item ->
+                        val selected = LiveBrowsePreferences.selectedCategoryIds(ctx, item.sourceId)
+                        (selected == null || item.categoryId in selected) && (!favouritesOnly || item.uid in favourites[item.sourceId].orEmpty())
+                    }
+                }
                 while (out.size < 60 && sourceIndex < sources.size) {
                     val source = sources[sourceIndex]
                     val raw = db.media(source.id, Kind.LIVE, null, null, onlyFavorites = favouritesOnly, limit = PAGE, offset = sourceOffset)
                     val selected = LiveBrowsePreferences.selectedCategoryIds(this@MobileGuideGridActivity, source.id)
-                    out += raw.filter { selected == null || it.categoryId in selected }
+                    out += raw.filter { (selected == null || it.categoryId in selected) && ChannelCustomizations.key(it.sourceId, it.uid) !in numberedKeys }
                     if (raw.size < PAGE) { sourceIndex++; sourceOffset = 0 } else sourceOffset += PAGE
                 }
-                HiddenContentStore.visible(this@MobileGuideGridActivity, out)
+                ChannelCustomizations.apply(ctx, HiddenContentStore.visible(ctx, out))
             }
             if (myGeneration != generation || isFinishing) return@launch
             if (sourceIndex >= sources.size) exhausted = true
             val base = rows.size
-            page.forEachIndexed { i, entry -> rows += GuideGridView.Row(entry, base + i + 1) }
+            page.forEachIndexed { i, entry ->
+                val custom = ChannelCustomizations.number(this@MobileGuideGridActivity, entry)
+                rows += GuideGridView.Row(entry, custom ?: (base + i + 1))
+            }
             grid.rows = ArrayList(rows)
             loadingChannels = false
             updateStatus()

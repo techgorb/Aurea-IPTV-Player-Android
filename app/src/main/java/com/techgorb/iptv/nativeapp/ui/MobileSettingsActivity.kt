@@ -476,6 +476,30 @@ class MobileSettingsActivity : AppCompatActivity() {
         addFeatureSwitch(page, "Backup channels",
             "If a channel fails or freezes for 20 seconds, switch to another copy of it: HD/FHD/backup feeds in the same playlist, or your other sources.",
             { com.techgorb.iptv.nativeapp.data.FeaturePreferences.backupChannels(it) }, { c, v -> com.techgorb.iptv.nativeapp.data.FeaturePreferences.setBackupChannels(c, v) })
+        section(page, "CHANNEL MANAGEMENT")
+        addFeatureSwitch(page, "Tidy channel names",
+            "Hide country prefixes such as \"UK:\", \"|EN|\" or \"[US]\" and decorative symbols in Live TV and the guide. Quality tags like HD stay.",
+            { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.tidyNames(it) }, { c, v -> com.techgorb.iptv.nativeapp.data.ChannelCustomizations.setTidyNames(c, v) })
+        val channelsRow = MobileUi.settingsRow(this, R.drawable.ic_ui_tune, "Renamed & numbered channels",
+            com.techgorb.iptv.nativeapp.data.ChannelCustomizations.summary(this)) { }
+        channelsRow.setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Channel management")
+                .setMessage("In Live TV, touch and hold a channel to rename it or give it a channel number. Numbered channels come first. Touch and hold a category in the category list to move it to the top.\n\nNow: ${com.techgorb.iptv.nativeapp.data.ChannelCustomizations.summary(this)}")
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Reset all") { _, _ ->
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Reset channel management?")
+                        .setMessage("Channel names, numbers and category order go back to the provider's.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Reset") { _, _ ->
+                            com.techgorb.iptv.nativeapp.data.ChannelCustomizations.resetAll(this)
+                            recreate()
+                        }.show()
+                }.show()
+        }
+        page.addView(channelsRow)
+        section(page, "PLAYER")
         addFeatureSwitch(page, "Picture-in-picture",
             "Keep watching in a small window when you press Home.",
             { com.techgorb.iptv.nativeapp.data.FeaturePreferences.pictureInPicture(it) }, { c, v -> com.techgorb.iptv.nativeapp.data.FeaturePreferences.setPictureInPicture(c, v) })

@@ -18,6 +18,12 @@ object ContentActions {
             actions.add(1, if (WatchLater.contains(context, item)) "Remove from Watch later" else "Add to Watch later")
         if (item.categoryId.isNotBlank()) actions += "Hide category · ${item.categoryName.ifBlank { "Current category" }}"
         if (includeRecentRemoval) { actions += "Mark as watched"; actions += "Remove from Recently Played" }
+        val custom = com.techgorb.iptv.nativeapp.data.ChannelCustomizations
+        if (item.kind == com.techgorb.iptv.nativeapp.data.Kind.LIVE) {
+            actions += "Rename channel"
+            val number = custom.number(context, item)
+            actions += if (number == null) "Set channel number" else "Change channel number ($number)"
+        }
         AlertDialog.Builder(context)
             .setTitle(item.name)
             .setItems(actions.toTypedArray()) { _, which ->
@@ -43,12 +49,14 @@ object ContentActions {
                         Toast.makeText(context, "Marked as watched", Toast.LENGTH_SHORT).show()
                         onChanged()
                     }
+                    "Rename channel" -> ChannelEdit.rename(context, item, onChanged)
+                    "Set channel number" -> ChannelEdit.number(context, item, onChanged)
                     "Remove from Recently Played" -> {
                         WatchHistory.remove(context, item.sourceId, item.kind.name, item.uid)
                         Toast.makeText(context, "Removed from Recently Played", Toast.LENGTH_SHORT).show()
                         onChanged()
                     }
-                    else -> {
+                    else -> if (actions[which].startsWith("Change channel number")) ChannelEdit.number(context, item, onChanged) else {
                         HiddenContentStore.hideCategory(context, item.sourceId, item.kind, item.categoryId, item.categoryName)
                         Toast.makeText(context, "Category hidden for this source", Toast.LENGTH_SHORT).show()
                         onChanged()

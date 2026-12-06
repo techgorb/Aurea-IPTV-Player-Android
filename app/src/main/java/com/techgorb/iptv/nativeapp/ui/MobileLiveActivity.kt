@@ -511,11 +511,12 @@ class MobileLiveActivity : AppCompatActivity() {
                 runCatching { db.categories(provider.id, Kind.LIVE).filterNot {
                     HiddenContentStore.isCategoryHidden(this, provider.id, Kind.LIVE, it.id, it.name) } }.getOrDefault(emptyList())
             }
+            val orderedCategories = ChannelCustomizations.orderCategories(this, provider.id, categories)
             if (categories.isEmpty()) {
                 content.addView(MobileUi.text(this, "Categories appear after the first refresh.", 11f).apply {
                     setTextColor(MobileUi.MUTED); setPadding(dp(24), dp(6), 0, dp(6)) })
             }
-            categories.forEach { category ->
+            orderedCategories.forEach { category ->
                 row(CategoryActions.label(this, provider.id, Kind.LIVE, category.id, category.name),
                     isOnlySelected(provider.id, category.id), if (multiple) 8 else 0,
                     // Touch and hold: hide the category or lock it with the parental PIN.
@@ -796,6 +797,15 @@ class MobileLiveActivity : AppCompatActivity() {
                     more = historyRows.size > offset + pageSize
                     indexed = historyRows.size.toLong()
                 } else {
+                    // Channels the user numbered come first, in number order (Channel management).
+                    val numberedKeys = ChannelCustomizations.numberedKeys(this@MobileLiveActivity)
+                    if (offset == 0 && query.isBlank() && numberedKeys.isNotEmpty()) {
+                        rows.addAll(ChannelCustomizations.numberedChannels(this@MobileLiveActivity, db, visibleSources.map { it.id }.toSet())
+                            .filter { item ->
+                                val selected = LiveBrowsePreferences.selectedCategoryIds(this@MobileLiveActivity, item.sourceId)
+                                selected == null || item.categoryId in selected
+                            })
+                    }
                     visibleSources.forEach { provider ->
                         if (query.length >= 2 && XtreamM3uApiCapability.providerSource(this@MobileLiveActivity, provider) != null) {
                             try {
@@ -811,10 +821,11 @@ class MobileLiveActivity : AppCompatActivity() {
                         indexed += db.count(provider.id, Kind.LIVE).toLong()
                         if (raw.size == pageSize) more = true
                         val selectedCategories = LiveBrowsePreferences.selectedCategoryIds(this@MobileLiveActivity, provider.id)
-                        rows.addAll(raw.filter { item -> selectedCategories == null || item.categoryId in selectedCategories })
+                        rows.addAll(raw.filter { item -> (selectedCategories == null || item.categoryId in selectedCategories) &&
+                            (query.isNotBlank() || ChannelCustomizations.key(item.sourceId, item.uid) !in numberedKeys) })
                     }
                 }
-                PageResult(HiddenContentStore.visible(this@MobileLiveActivity, rows), more, indexed)
+                PageResult(ChannelCustomizations.apply(this@MobileLiveActivity, HiddenContentStore.visible(this@MobileLiveActivity, rows)), more, indexed)
             }
             if (myRevision != revision || isFinishing) return
             if (offset == 0) {
@@ -1510,7 +1521,7 @@ class MobileLiveActivity : AppCompatActivity() {
             val providerName = availableSources.firstOrNull { it.id == item.sourceId }?.name
                 ?: db.source(item.sourceId)?.name ?: "Source"
             holder.name.text = item.name
-            holder.meta.text = "$providerName · ${item.categoryName.ifBlank { "Live channel" }}" + if (item.epgId.isNotBlank()) " · EPG ${item.epgId}" else ""
+            holder.meta.text = (ChannelCustomizations.number(this@MobileLiveActivity, item)?.let { "CH $it · " } ?: "") + "$providerName · ${item.categoryName.ifBlank { "Live channel" }}" + if (item.epgId.isNotBlank()) " · EPG ${item.epgId}" else ""
             holder.root.background = MobileUi.card(this@MobileLiveActivity, 12).apply {
                 setColor(if (selected) MobileUi.ACCENT_SOFT else MobileUi.PANEL)
             }
