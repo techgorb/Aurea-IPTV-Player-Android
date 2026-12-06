@@ -247,23 +247,40 @@ def focus_label():
     return label(f) if f is not None else ""
 
 
-def navigate_to(text, max_moves=40):
-    """Move the selection with the D-pad only (like a remote) until it is on `text`."""
-    text = text.lower()
-    if text in focus_label().lower():
+def norm(t):
+    t = re.sub(r"^[^\w]+", "", t.strip().lower())
+    return t.replace(", selected", "")
+
+
+def matches(lbl, text):
+    n, t = norm(lbl), text.lower()
+    return n == t or (len(t) > 10 and t in n)
+
+
+def navigate_to(text, max_rows=25):
+    """Find `text` with the D-pad only, like a remote: sweep each row left and right,
+    then go down a row; when the bottom is reached, sweep upwards the same way."""
+    if matches(focus_label(), text):
         return True
-    seen = 0
-    for direction in ("DOWN", "UP", "RIGHT", "LEFT"):
-        last = None
-        for _ in range(max_moves // 4 + 6):
-            key(KEYS[direction], 0.5)
-            seen += 1
+    for vertical in ("DOWN", "UP"):
+        for _ in range(max_rows):
+            for horizontal in ("RIGHT", "LEFT"):
+                last = focus_label()
+                for _ in range(10):
+                    key(KEYS[horizontal], 0.45)
+                    cur = focus_label()
+                    if matches(cur, text):
+                        return True
+                    if cur == last:
+                        break
+                    last = cur
+            before = focus_label()
+            key(KEYS[vertical], 0.45)
             cur = focus_label()
-            if text in cur.lower():
+            if matches(cur, text):
                 return True
-            if cur == last:
+            if cur == before:
                 break
-            last = cur
     return False
 
 
@@ -312,7 +329,7 @@ def main():
         if navigate_to("M3U"):
             press_ok()
             explore("Add source form")
-            if navigate_to("My IPTV"):
+            if navigate_to("e.g. My IPTV"):
                 type_text("Test")
                 key(KEYS["DOWN"], 0.6)
                 type_text(PLAYLIST)

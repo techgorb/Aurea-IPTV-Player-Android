@@ -44,9 +44,14 @@ object TvFocus {
         }
         decor.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             old?.let { unmark(it) }
-            if (new != null) { mark(new); keepVisible(new) }
-            // The selected item was removed (list refreshed): select something again.
-            else ensureInitialFocus(activity)
+            when {
+                // A whole page or list took the selection: hand it to its first item on screen.
+                new is ViewGroup && !highlightable(new) && new !is GuideGridView ->
+                    new.post { if (new.isFocused) firstVisibleFocusable(new)?.requestFocus() }
+                new != null -> { mark(new); keepVisible(new) }
+                // The selected item was removed (list refreshed): select something again.
+                else -> ensureInitialFocus(activity)
+            }
         }
         ensureInitialFocus(activity)
     }
@@ -79,7 +84,9 @@ object TvFocus {
             if (activity.isFinishing) return@postDelayed
             val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@postDelayed
             val current = activity.currentFocus
-            if (current != null && current.isShown) { mark(current); return@postDelayed }
+            if (current != null && current.isShown && (highlightable(current) || current is GuideGridView || current is EditText)) {
+                mark(current); return@postDelayed
+            }
             firstVisibleFocusable(content)?.requestFocus()
         }, 120)
     }
@@ -88,7 +95,8 @@ object TvFocus {
     private fun firstVisibleFocusable(content: ViewGroup): View? {
         val rect = android.graphics.Rect()
         val visible = content.getFocusables(View.FOCUS_DOWN).filter { v ->
-            v.isShown && v.getGlobalVisibleRect(rect) && rect.width() > 0 && rect.height() > 0
+            v !== content && v.isShown && v.getGlobalVisibleRect(rect) && rect.width() > 0 && rect.height() > 0 &&
+                (highlightable(v) || v is GuideGridView)
         }
         return visible.firstOrNull { it !is EditText } ?: visible.firstOrNull()
     }
