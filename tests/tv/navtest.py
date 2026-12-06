@@ -257,12 +257,12 @@ def matches(lbl, text):
     return n == t or (len(t) > 10 and t in n)
 
 
-def navigate_to(text, max_rows=25):
+def navigate_to(text, max_rows=25, order=("DOWN", "UP")):
     """Find `text` with the D-pad only, like a remote: sweep each row left and right,
     then go down a row; when the bottom is reached, sweep upwards the same way."""
     if matches(focus_label(), text):
         return True
-    for vertical in ("DOWN", "UP"):
+    for vertical in order:
         for _ in range(max_rows):
             for horizontal in ("RIGHT", "LEFT"):
                 last = focus_label()
@@ -356,7 +356,7 @@ def main():
             dismiss_dialogs()
             explore(tab)
             if tab == "Live":
-                if navigate_to("TV guide grid"):
+                if navigate_to("TV guide grid", 45, ("UP", "DOWN")):
                     press_ok()
                     time.sleep(5)
                     explore_grid()
