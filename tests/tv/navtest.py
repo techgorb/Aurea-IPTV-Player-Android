@@ -356,13 +356,12 @@ def main():
             dismiss_dialogs()
             explore(tab)
             if tab == "Live":
-                press_ok()
-                time.sleep(4)
-                shot("live_after_ok")
                 if navigate_to("TV guide grid"):
                     press_ok()
-                    time.sleep(4)
+                    time.sleep(5)
                     explore_grid()
+                else:
+                    note("Live", "could not reach 'TV guide grid' with the remote")
         else:
             note(tab, "could not reach this tab in the menu bar with the remote")
     with open(os.path.join(OUT, "report.md"), "w") as f:
@@ -377,8 +376,21 @@ def explore_grid():
     report.append(f"- on screen: {top_activity()}")
     shot("guide_grid")
     sh("dumpsys", "gfxinfo", PKG, "reset")
+    act = top_activity()
+    if "GuideGrid" not in act:
+        note("TV guide grid", f"did not open (on screen: {act})")
+        return
+    root = dump()
+    f = root is not None and any(n.get("focused") == "true" and "GuideGridView" in (n.get("class") or "") for n in root.iter("node"))
+    report.append(f"- grid has the selection on open: {f}")
+    if not f:
+        note("TV guide grid", "the grid did not have the selection when it opened")
     for k in ("DOWN", "DOWN", "DOWN", "RIGHT", "RIGHT", "UP", "LEFT"):
         key(KEYS[k], 0.5)
+    after = top_activity()
+    report.append(f"- after D-pad moves still on the grid: {'GuideGrid' in after}")
+    if "GuideGrid" not in after:
+        note("TV guide grid", f"D-pad moves left the grid (now {after})")
     shot("guide_grid_after_keys")
     jank("Guide grid")
 

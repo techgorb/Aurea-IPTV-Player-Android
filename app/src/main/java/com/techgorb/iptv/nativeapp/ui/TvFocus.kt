@@ -48,13 +48,33 @@ object TvFocus {
                 // A whole page or list took the selection: hand it to its first item on screen.
                 new is ViewGroup && !highlightable(new) && new !is GuideGridView ->
                     new.post { if (new.isFocused) firstVisibleFocusable(new)?.requestFocus() }
-                new != null -> { mark(new); keepVisible(new) }
+                new != null -> {
+                    // Arriving in a list from outside onto a button inside a row (e.g. the ♡):
+                    // select the row itself, so the channel/card is what you land on.
+                    val row = rowOf(new)
+                    if (row != null && row !== new && row.isFocusable && (old == null || rowListOf(old) !== row.parent)) row.requestFocus()
+                    else { mark(new); keepVisible(new) }
+                }
                 // The selected item was removed (list refreshed): select something again.
                 else -> ensureInitialFocus(activity)
             }
         }
         ensureInitialFocus(activity)
     }
+
+    /** The list row (direct child of a RecyclerView) holding this view, if any. */
+    private fun rowOf(view: View): View? {
+        var child: View = view
+        var parent = view.parent
+        repeat(6) {
+            if (parent is RecyclerView) return child
+            child = parent as? View ?: return null
+            parent = child.parent
+        }
+        return null
+    }
+
+    private fun rowListOf(view: View): RecyclerView? = rowOf(view)?.parent as? RecyclerView
 
     /** Same outline inside a dialog or pop-up (they are separate windows). Call after show(). */
     fun attachWindow(root: View?) {
@@ -152,33 +172,43 @@ object TvFocus {
      * or skipping rows. Left/right keep Android's normal behaviour.
      */
     fun holdFocusAtEnds(list: RecyclerView) {
+        // Up/down from a row, or from a button inside it (e.g. the ♡), go to the row above/below
+        // itself, not to the same button in the next row.
+        val listener = View.OnKeyListener { v, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@OnKeyListener false
+            if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN && keyCode != KeyEvent.KEYCODE_DPAD_UP) return@OnKeyListener false
+            val row = list.findContainingItemView(v) ?: return@OnKeyListener false
+            val position = list.getChildAdapterPosition(row)
+            val count = list.adapter?.itemCount ?: 0
+            if (position == RecyclerView.NO_POSITION) return@OnKeyListener false
+            val span = (list.layoutManager as? androidx.recyclerview.widget.GridLayoutManager)?.spanCount ?: 1
+            val target = if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                // Last row of a grid: the shorter row's last item.
+                if (position + span < count) position + span
+                else if (position / span < (count - 1) / span) count - 1 else return@OnKeyListener false
+            } else {
+                if (position - span >= 0) position - span else return@OnKeyListener false
+            }
+            val holder = list.findViewHolderForAdapterPosition(target)?.itemView
+            if (holder != null && holder.isShown) {
+                // Laid out: select the row itself (not an inner button).
+                holder.requestFocus(); return@OnKeyListener true
+            }
+            list.scrollToPosition(target)
+            list.post { list.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus() }
+            true
+        }
+        fun each(view: View, action: (View) -> Unit) {
+            action(view)
+            if (view is ViewGroup) for (i in 0 until view.childCount) each(view.getChildAt(i), action)
+        }
         list.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
             override fun onChildViewAttachedToWindow(child: View) {
-                child.setOnKeyListener { v, keyCode, event ->
-                    if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                    if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN && keyCode != KeyEvent.KEYCODE_DPAD_UP) return@setOnKeyListener false
-                    val position = list.getChildAdapterPosition(v)
-                    val count = list.adapter?.itemCount ?: 0
-                    if (position == RecyclerView.NO_POSITION) return@setOnKeyListener false
-                    val span = (list.layoutManager as? androidx.recyclerview.widget.GridLayoutManager)?.spanCount ?: 1
-                    val target = if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                        // Last row of a grid: the shorter row's last item.
-                        if (position + span < count) position + span
-                        else if (position / span < (count - 1) / span) count - 1 else return@setOnKeyListener false
-                    } else {
-                        if (position - span >= 0) position - span else return@setOnKeyListener false
-                    }
-                    val holder = list.findViewHolderForAdapterPosition(target)?.itemView
-                    if (holder != null && holder.isShown) {
-                        // Laid out: select it directly (also stops focus entering inner buttons first).
-                        holder.requestFocus(); return@setOnKeyListener true
-                    }
-                    list.scrollToPosition(target)
-                    list.post { list.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus() }
-                    true
-                }
+                each(child) { if (it === child || it.isFocusable) it.setOnKeyListener(listener) }
             }
-            override fun onChildViewDetachedFromWindow(view: View) { view.setOnKeyListener(null) }
+            override fun onChildViewDetachedFromWindow(view: View) {
+                each(view) { if (it === view || it.isFocusable) it.setOnKeyListener(null) }
+            }
         })
     }
 
@@ -202,7 +232,13 @@ object TvFocus {
                 val root = activity.window?.decorView as? ViewGroup
                 if (current is EditText && root != null && (current.maxLines <= 1 || current.lineCount <= 1)) {
                     val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN
-                    android.view.FocusFinder.getInstance().findNextFocus(root, current, direction)?.let { it.requestFocus(direction); return true }
+                    // Look inside the scrolling page first: items below the fold come before
+                    // the menu bar that is always on screen.
+                    var page: View? = current.parent as? View
+                    while (page != null && page !is ScrollView && page !is androidx.core.widget.NestedScrollView) page = page.parent as? View
+                    val finder = android.view.FocusFinder.getInstance()
+                    ((page as? ViewGroup)?.let { finder.findNextFocus(it, current, direction) } ?: finder.findNextFocus(root, current, direction))
+                        ?.let { it.requestFocus(direction); return true }
                 }
             }
             if (event.action == KeyEvent.ACTION_DOWN &&
