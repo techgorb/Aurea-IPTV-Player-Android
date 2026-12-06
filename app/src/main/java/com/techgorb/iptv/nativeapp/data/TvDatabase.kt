@@ -316,6 +316,11 @@ class TvDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native.db",
         arrayOf(sourceId.toString(),channelId,(now-5*60_000L).toString())).use { cursor ->
         buildList {while(cursor.moveToNext()) add(EpgProgram(channelId,cursor.getLong(0),cursor.getLong(1),cursor.getString(2),cursor.getString(3) ?: ""))}
     }
+    /** Programmes overlapping [fromMs, toMs), for the guide grid. */
+    fun epgWindow(sourceId:Long,channelId:String,fromMs:Long,toMs:Long):List<EpgProgram> = readableDatabase.rawQuery(
+        "SELECT start_ms,end_ms,title,description FROM epg_programs WHERE source_id=? AND channel_id=? AND end_ms>? AND start_ms<? ORDER BY start_ms LIMIT 160",
+        arrayOf(sourceId.toString(),channelId,fromMs.toString(),toMs.toString())
+    ).use { c -> buildList { while(c.moveToNext()) add(EpgProgram(channelId,c.getLong(0),c.getLong(1),c.getString(2).orEmpty(),c.getString(3).orEmpty())) } }
     /** Programmes from [fromMs] onwards, past included (for catch-up lists). */
     fun epgRange(sourceId:Long,channelId:String,fromMs:Long):List<EpgProgram> = readableDatabase.rawQuery(
         "SELECT start_ms,end_ms,title,description FROM epg_programs WHERE source_id=? AND channel_id=? AND end_ms>? ORDER BY start_ms LIMIT 400",

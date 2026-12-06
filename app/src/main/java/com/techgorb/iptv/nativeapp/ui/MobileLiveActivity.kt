@@ -889,17 +889,28 @@ class MobileLiveActivity : AppCompatActivity() {
      * programme timeline beside the playing channel. (It used to open the old TV
      * guide screen, which had no category/source controls and an old player.)
      */
-    private fun openGuideGrid() {
-        if (!horizontalGuide) {
-            channelPaneOpen = true
-            forcedLandscape = true
-            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else if (forcedLandscape) {
-            forcedLandscape = false
-            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        } else {
-            if (!channelPaneOpen) toggleChannelPane()
+    private val guideGridLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data ?: return@registerForActivityResult
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val sourceId = data.getLongExtra(MobileGuideGridActivity.RESULT_SOURCE, -1L)
+        val uid = data.getStringExtra(MobileGuideGridActivity.RESULT_CHANNEL).orEmpty()
+        val action = data.getStringExtra(MobileGuideGridActivity.RESULT_ACTION)
+        lifecycleScope.launch {
+            val channel = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.LIVE, uid) } ?: return@launch
+            if (isFinishing) return@launch
+            if (action == MobileGuideGridActivity.ACTION_GUIDE) { selectChannel(channel); showProgrammeGuide(channel); return@launch }
+            // Watching from the guide goes full screen, like a TV guide.
+            val same = selectedChannel?.let { it.sourceId == channel.sourceId && it.uid == channel.uid } == true
+            val ready = previewPlayer?.let { it.playbackState == Player.STATE_READY && it.isPlaying } == true
+            if (same && ready) { selectChannel(channel); openFullScreenPlayer() }
+            else { autoFullScreen = true; selectChannel(channel) }
         }
+    }
+
+    /** The full channels × time guide. */
+    private fun openGuideGrid() {
+        val ids = visibleSources.ifEmpty { availableSources }.map { it.id }
+        guideGridLauncher.launch(MobileGuideGridActivity.intent(this, ids, selectedChannel?.uid.orEmpty()))
     }
 
     /** Last 10 channels watched (any visible source), as tap-to-play chips. */
@@ -965,7 +976,14 @@ class MobileLiveActivity : AppCompatActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (token != previewToken || isDestroyed) return
                 when (state) {
-                    Player.STATE_BUFFERING -> { previewStatus.text = "Buffering ${channel.name}…"; previewStatus.visibility = View.VISIBLE }
+                    Player.STATE_BUFFERING -> {
+                        previewStatus.text = "Buffering ${channel.name}…"; previewStatus.visibility = View.VISIBLE
+                        // Still buffering after 20 s: treat it as a failed channel.
+                        previewStatus.postDelayed({
+                            if (token == previewToken && !isDestroyed && previewPlayer?.playbackState == Player.STATE_BUFFERING &&
+                                selectedChannel?.uid == channel.uid) tryBackupChannel(channel)
+                        }, 20_000L)
+                    }
                     Player.STATE_READY -> {
                         previewStatus.visibility = View.GONE
                         if (autoFullScreen) { autoFullScreen = false; openFullScreenPlayer() }
@@ -998,8 +1016,8 @@ class MobileLiveActivity : AppCompatActivity() {
         if (!com.techgorb.iptv.nativeapp.data.FeaturePreferences.backupChannels(this)) return
         if (System.currentTimeMillis() - backupChainStart > 60_000L) { backupTried.clear(); backupChainStart = System.currentTimeMillis() }
         backupTried += com.techgorb.iptv.nativeapp.data.ChannelMatcher.linkKey(failed)
-        val otherIds = availableSources.map { it.id }.filter { it != failed.sourceId }
-        if (otherIds.isEmpty()) return
+        // Other copies in the same playlist count too (HD / FHD / backup feeds).
+        val otherIds = availableSources.map { it.id }
         lifecycleScope.launch {
             val matches = withContext(Dispatchers.IO) {
                 runCatching { com.techgorb.iptv.nativeapp.data.ChannelMatcher.findBackups(this@MobileLiveActivity, db, failed, otherIds) }.getOrDefault(emptyList())

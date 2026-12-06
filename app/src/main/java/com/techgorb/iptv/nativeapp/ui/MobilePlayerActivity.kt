@@ -1898,6 +1898,7 @@ class MobilePlayerActivity : AppCompatActivity() {
             }
         }
         active.addListener(playbackUiListener!!)
+        liveStall.start()
         videoSizeUiListener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 playerView.post { applyAspectRatio() }
@@ -3025,53 +3026,8 @@ class MobilePlayerActivity : AppCompatActivity() {
                     }?.takeIf { it.uid != current.uid }
                 }
                 val nextItem = next ?: error("No other live channels are indexed for this source")
-                val url = withContext(Dispatchers.IO) {
-                    SourceMediaResolver.resolve(this@MobilePlayerActivity, source, nextItem)
-                }
-                if (url.isBlank()) error("This channel has no playable URL")
-                val playbackUrl = PlaylistUrls.parse(url).url
-                if (playbackUrl.startsWith("http://", true) && !source.allowInsecureHttp)
-                    error("This source returned HTTP. Approve unencrypted HTTP in source settings first.")
-                if (castOwnsPlayback) {
-                    saveCurrentHistory()
-                    val payload = AureaCastPayloadFactory.fromSource(source, nextItem, url)
-                    val directUrl = AureaCastPayloadFactory.publicDefaultReceiverUrl(payload)
-                    castController?.load(nextItem.name, true, payload.optString("contentType"), 0L, payload, directUrl) { success, reason ->
-                        if (success) {
-                            playingEntry = nextItem
-                            intent.putExtra("itemId", nextItem.id)
-                                .putExtra("title", nextItem.name)
-                                .putExtra("categoryId", nextItem.categoryId)
-                                .putExtra("parentId", nextItem.parentId)
-                            titleView.text = nextItem.name
-                            lastCastPositionMs = 0L
-                            resolvedPlaybackUrl = url
-                            message.text = "Playing on TV"
-                            updateTimeline()
-                        } else {
-                            Toast.makeText(this@MobilePlayerActivity, reason ?: "Could not change TV channel", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                    return@launch
-                }
-                val active = player ?: return@launch
-                saveCurrentHistory()
-                // Reset per-channel transport state. Without this, the next
-                // channel can inherit the previous channel's candidate URLs and
-                // first-frame flag, causing fallback against the wrong stream.
-                liveCandidates = LiveStreamPolicy.candidates(XtreamM3uApiCapability.effectiveType(this@MobilePlayerActivity, source, nextItem), nextItem, url)
-                liveCandidateIndex = 0
-                videoFrameRendered = false
-                ++frameCheckGeneration
-                playingEntry = nextItem
-                active.setMediaItem(mediaItemForPlayback(active, liveCandidates.firstOrNull() ?: url, source.server), 0L)
-                active.prepare()
-                active.playWhenReady = if (castLocalRestorePending) castResumeAfterReturn else true
-                if (castLocalRestorePending) castLocalRestorePending = false
-                if (isLivePlayback && liveCandidates.size > 1) scheduleVideoFrameCheck()
-                titleView.text = nextItem.name
-                intent.putExtra("itemId", nextItem.uid)
-                    } catch (error: Exception) {
+                tuneLive(source, nextItem)
+            } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
             } finally {
@@ -3080,6 +3036,136 @@ class MobilePlayerActivity : AppCompatActivity() {
                 nextChannelButton?.isEnabled = true
             }
         }
+    }
+
+    /**
+     * Plays [nextItem] from [source] in place of the current live channel, on this
+     * device or on the TV when casting. Used by channel up/down and by automatic
+     * backup switching (which may move to another source).
+     */
+    private suspend fun tuneLive(source: Source, nextItem: MediaEntry) {
+        val url = withContext(Dispatchers.IO) {
+            SourceMediaResolver.resolve(this@MobilePlayerActivity, source, nextItem)
+        }
+        if (url.isBlank()) error("This channel has no playable URL")
+        val playbackUrl = PlaylistUrls.parse(url).url
+        if (playbackUrl.startsWith("http://", true) && !source.allowInsecureHttp)
+            error("This source returned HTTP. Approve unencrypted HTTP in source settings first.")
+        if (castOwnsPlayback) {
+            saveCurrentHistory()
+            val payload = AureaCastPayloadFactory.fromSource(source, nextItem, url)
+            val directUrl = AureaCastPayloadFactory.publicDefaultReceiverUrl(payload)
+            castController?.load(nextItem.name, true, payload.optString("contentType"), 0L, payload, directUrl) { success, reason ->
+                if (success) {
+                    playingSource = source
+                    playingEntry = nextItem
+                    intent.putExtra("itemId", nextItem.id)
+                        .putExtra("title", nextItem.name)
+                        .putExtra("categoryId", nextItem.categoryId)
+                        .putExtra("parentId", nextItem.parentId)
+                    titleView.text = nextItem.name
+                    lastCastPositionMs = 0L
+                    resolvedPlaybackUrl = url
+                    message.text = "Playing on TV"
+                    updateTimeline()
+                } else {
+                    Toast.makeText(this@MobilePlayerActivity, reason ?: "Could not change TV channel", Toast.LENGTH_LONG).show()
+                }
+            }
+            return
+        }
+        val active = player ?: return
+        saveCurrentHistory()
+        // Reset per-channel transport state. Without this, the next
+        // channel can inherit the previous channel's candidate URLs and
+        // first-frame flag, causing fallback against the wrong stream.
+        liveCandidates = LiveStreamPolicy.candidates(XtreamM3uApiCapability.effectiveType(this@MobilePlayerActivity, source, nextItem), nextItem, url)
+        liveCandidateIndex = 0
+        videoFrameRendered = false
+        ++frameCheckGeneration
+        playingSource = source
+        playingEntry = nextItem
+        active.setMediaItem(mediaItemForPlayback(active, liveCandidates.firstOrNull() ?: url, source.server), 0L)
+        active.prepare()
+        active.playWhenReady = if (castLocalRestorePending) castResumeAfterReturn else true
+        if (castLocalRestorePending) castLocalRestorePending = false
+        if (isLivePlayback && liveCandidates.size > 1) scheduleVideoFrameCheck()
+        titleView.text = nextItem.name
+        intent.putExtra("itemId", nextItem.uid)
+        liveStall.reset()
+    }
+
+    /**
+     * Live channels only: when the picture has been stuck (error, endless buffering or
+     * a frozen stream) for 20 seconds while it should be playing, move to another copy
+     * of the same channel, from this playlist or another source. Settings › Live TV ›
+     * Backup channels turns it off.
+     */
+    private inner class LiveStallWatch : Runnable {
+        private var stuckMs = 0L
+        private var lastPosition = -1L
+        private var sawProgress = false
+        fun reset() { stuckMs = 0L; lastPosition = -1L; sawProgress = false }
+        fun start() { controlsHandler.removeCallbacks(this); reset(); controlsHandler.postDelayed(this, TICK_MS) }
+        fun stop() { controlsHandler.removeCallbacks(this) }
+        override fun run() {
+            val active = player
+            if (isLivePlayback && active != null && !castOwnsPlayback && !switchingLiveChannel && active.playWhenReady) {
+                val position = runCatching { active.currentPosition }.getOrDefault(0L)
+                val moved = lastPosition >= 0L && position != lastPosition
+                if (moved) sawProgress = true
+                lastPosition = position
+                // A stream whose clock never moves is judged on its state alone, so
+                // channels that report no position aren't mistaken for frozen ones.
+                val healthy = active.playbackState == Player.STATE_READY && active.isPlaying && (!sawProgress || moved)
+                stuckMs = if (healthy) 0L else stuckMs + TICK_MS
+                if (stuckMs >= STALL_LIMIT_MS) { reset(); switchToBackupChannel() }
+            } else stuckMs = 0L
+            controlsHandler.postDelayed(this, TICK_MS)
+        }
+    }
+    private val liveStall = LiveStallWatch()
+    private val backupTried = HashSet<String>()
+    private var backupChainStart = 0L
+
+    private fun switchToBackupChannel() {
+        if (!FeaturePreferences.backupChannels(this) || switchingLiveChannel) return
+        val current = playingEntry ?: return
+        val now = System.currentTimeMillis()
+        if (now - backupChainStart > 5 * 60_000L) { backupTried.clear(); backupChainStart = now }
+        backupTried += ChannelMatcher.linkKey(current)
+        if (backupTried.size > 4) return // several copies failed in a row: stop hopping
+        switchingLiveChannel = true
+        lifecycleScope.launch {
+            try {
+                val sourceIds = withContext(Dispatchers.IO) { SourceSelection.enabled(this@MobilePlayerActivity, db.sources()).map { it.id } }
+                val matches = withContext(Dispatchers.IO) {
+                    runCatching { ChannelMatcher.findBackups(this@MobilePlayerActivity, db, current, sourceIds) }.getOrDefault(emptyList())
+                }.filterNot { ChannelMatcher.linkKey(it.channel) in backupTried }
+                val best = matches.firstOrNull { it.strength == ChannelMatcher.Strength.STRONG } ?: matches.firstOrNull()
+                if (best == null) {
+                    message.text = "${current.name} isn't playing, and no other copy of it was found"
+                    message.visibility = View.VISIBLE
+                    return@launch
+                }
+                val backupSource = withContext(Dispatchers.IO) { db.source(best.channel.sourceId) } ?: return@launch
+                AppLog.record(this@MobilePlayerActivity, "PLAYBACK", "BACKUP_CHANNEL_AUTO",
+                    "strength=${best.strength} reason=\"${best.reason}\" sameSource=${backupSource.id == current.sourceId}")
+                Toast.makeText(this@MobilePlayerActivity, "${current.name} stopped · playing ${best.channel.name}" +
+                    if (backupSource.id != current.sourceId) " from ${backupSource.name}" else "", Toast.LENGTH_LONG).show()
+                tuneLive(backupSource, best.channel)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                AppLog.recordError(this@MobilePlayerActivity, "PLAYBACK", "BACKUP_CHANNEL_FAILED", error)
+            } finally {
+                switchingLiveChannel = false
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        liveStall.stop()
+        super.onDestroy()
     }
 
     private fun accountPlaybackBytes(
@@ -3189,3 +3275,6 @@ class MobilePlayerActivity : AppCompatActivity() {
         super.onStop()
     }
 }
+
+private const val TICK_MS = 2_000L
+private const val STALL_LIMIT_MS = 20_000L

@@ -474,7 +474,7 @@ class MobileSettingsActivity : AppCompatActivity() {
             topMargin = MobileUi.dp(this@MobileSettingsActivity, 7)
         })
         addFeatureSwitch(page, "Backup channels",
-            "If a channel fails, play the same channel from your other source.",
+            "If a channel fails or freezes for 20 seconds, switch to another copy of it: HD/FHD/backup feeds in the same playlist, or your other sources.",
             { com.techgorb.iptv.nativeapp.data.FeaturePreferences.backupChannels(it) }, { c, v -> com.techgorb.iptv.nativeapp.data.FeaturePreferences.setBackupChannels(c, v) })
         addFeatureSwitch(page, "Picture-in-picture",
             "Keep watching in a small window when you press Home.",

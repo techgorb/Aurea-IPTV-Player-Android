@@ -47,6 +47,7 @@
         <activity android:name=".ui.MobileSourceActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.MobileSourceManagerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.MobileLiveActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".ui.MobileGuideGridActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".ui.MobileLibraryActivity" android:exported="false" />
         <activity android:name=".ui.MobileAllLibraryActivity" android:exported="false" />
         <activity android:name=".ui.MobileVodDetailsActivity" android:exported="false" />

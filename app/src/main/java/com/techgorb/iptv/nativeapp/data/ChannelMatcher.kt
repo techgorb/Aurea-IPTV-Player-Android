@@ -5,7 +5,8 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Finds the same live channel on the user's other sources when one fails.
+ * Finds the same live channel when one fails: another copy in the same playlist
+ * (e.g. "Star Plus HD" when "Star Plus FHD" stops) or on the user's other sources.
  *
  * Evidence, strongest first:
  *  1. Same TV-guide id (tvg-id / epg_channel_id / xmltv_id)  -> STRONG
@@ -47,10 +48,14 @@ object ChannelMatcher {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(linkKey(channel)).apply()
     }
 
-    /** Best backups on other enabled sources, strongest first (max 5). DB/IO thread. */
-    fun findBackups(context: Context, db: TvDatabase, failed: MediaEntry, otherSourceIds: List<Long>): List<Match> {
-        val others = otherSourceIds.filter { it != failed.sourceId }
+    /**
+     * Best backups among [sourceIds] (the failed channel's own source may be included:
+     * other copies in the same playlist count), strongest first (max 5). DB/IO thread.
+     */
+    fun findBackups(context: Context, db: TvDatabase, failed: MediaEntry, sourceIds: List<Long>): List<Match> {
+        val others = sourceIds.distinct()
         if (others.isEmpty()) return emptyList()
+        val self = linkKey(failed)
         val out = LinkedHashMap<String, Match>()
         // 0) remembered pairing
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(linkKey(failed), null)?.let { link ->
@@ -68,6 +73,7 @@ object ChannelMatcher {
                 k.base == mine.base && (k.country == mine.country || (k.country.isEmpty() && mine.country.isEmpty()))
             }.forEach { c -> out.putIfAbsent(linkKey(c), Match(c, Strength.CANDIDATE, "same name and country")) }
         }
+        out.remove(self) // never "back up" a channel with itself
         // 2) same programme on air now -> STRONG
         val myNow = nowTitle(db, failed)
         val upgraded = out.values.map { m ->
