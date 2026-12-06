@@ -821,7 +821,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(active.title)
             .setContentText(PlaybackRecoveryManager.uiMessage(active.player)
-                ?: if (player.playbackState == Player.STATE_BUFFERING) "Buffering… · AUREA TV" else "AUREA TV · ${if (player.isPlaying) "Playing" else "Paused"}")
+                ?: if (player.playbackState == Player.STATE_BUFFERING) "Buffering… · Aurea IPTV Player" else "Aurea IPTV Player · ${if (player.isPlaying) "Playing" else "Paused"}")
             .setContentIntent(contentIntent)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setVisibility(Notification.VISIBILITY_PUBLIC)

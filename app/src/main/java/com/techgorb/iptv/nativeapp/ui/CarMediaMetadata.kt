@@ -10,7 +10,7 @@ object CarMediaMetadata {
     fun forEntry(source: Source, item: MediaEntry, browsable: Boolean = false, playable: Boolean = true): MediaMetadata = MediaMetadata.Builder()
         .setTitle(item.name)
         .setArtist(source.name)
-        .setAlbumTitle(item.categoryName.ifBlank { if (item.kind == com.techgorb.iptv.nativeapp.data.Kind.LIVE) "Live TV" else "AUREA TV" })
+        .setAlbumTitle(item.categoryName.ifBlank { if (item.kind == com.techgorb.iptv.nativeapp.data.Kind.LIVE) "Live TV" else "Aurea IPTV Player" })
         .setDisplayTitle(item.name)
         .setSubtitle(item.subtitle)
         .setIsBrowsable(browsable)
