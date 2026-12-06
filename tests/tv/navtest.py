@@ -255,7 +255,7 @@ def back():
 def main():
     sh("pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
     adb("logcat", "-c")
-    report.append("Launch: " + sh("am", "start", "-W", "-n", f"{PKG}/.ui.MobileHomeActivity").strip().replace("\n", " | "))
+    report.append("Launch: " + sh("am", "start", "-W", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity").strip().replace("\n", " | "))
     time.sleep(8)
     dismiss_dialogs()
     explore("Welcome (no source)")
@@ -279,13 +279,13 @@ def main():
             time.sleep(25)
             dismiss_dialogs()
     # Back to Home.
-    sh("am", "start", "-n", f"{PKG}/.ui.MobileHomeActivity")
+    sh("am", "start", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity")
     time.sleep(5)
     dismiss_dialogs()
     explore("Home")
 
     for tab in ("Live", "Movies", "Series", "Settings"):
-        sh("am", "start", "-n", f"{PKG}/.ui.MobileHomeActivity"); time.sleep(3)
+        sh("am", "start", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity"); time.sleep(3)
         if tap_text(tab):
             time.sleep(5)
             dismiss_dialogs()
