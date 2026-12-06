@@ -259,7 +259,8 @@ object SmartSearch {
             val rows = ArrayList<org.json.JSONObject>()
             val list = if (plan.personIsDirector) credits.optJSONArray("crew") else credits.optJSONArray("cast")
             if (list != null) for (i in 0 until list.length()) list.optJSONObject(i)?.let { row ->
-                if (!plan.personIsDirector || row.optString("job") == "Director") rows += row
+                if (plan.personIsDirector) { if (row.optString("job") == "Director") rows += row }
+                else if (isRealRole(row, plan)) rows += row
             }
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             val filtered = rows.filter { row ->
@@ -299,7 +300,60 @@ object SmartSearch {
         }
         // Studio/topic lists: skip obscure entries so the known titles come first.
         if ((plan.companyId > 0L || plan.keywordId > 0L) && plan.order == Order.POPULAR) params["vote_count.gte"] = "50"
-        return TmdbClient.list(context, "discover/$type", type, params, pages = 3)
+        if (plan.genreIds.isEmpty()) return TmdbClient.list(context, "discover/$type", type, params, pages = 3)
+        return genreRanked(context, type, params, plan.genreIds)
+    }
+
+    /**
+     * Genre lists, with films that are only loosely tagged moved back or left out.
+     * TMDB tags many romantic dramas "Comedy" too (Dilwale Dulhania Le Jayenge, Kal Ho
+     * Naa Ho), so a "comedy" list sorted by popularity is led by them. Titles tagged with
+     * neither Drama nor Romance come first, then those with one of them; titles with both
+     * are left out. Asking for "romantic comedy" or "comedy drama" keeps them, since
+     * then those genres are wanted.
+     */
+    private fun genreRanked(context: Context, type: String, params: Map<String, String>, wanted: List<Int>): List<TmdbClient.ListItem> {
+        val diluters = setOf(DRAMA, ROMANCE) - wanted.toSet()
+        val tiers = List(3) { ArrayList<TmdbClient.ListItem>() }
+        val seen = HashSet<Long>()
+        for (page in 1..5) {
+            val json = TmdbClient.json(context, "discover/$type", params + ("page" to page.toString())) ?: break
+            val results = json.optJSONArray("results") ?: break
+            for (i in 0 until results.length()) {
+                val row = results.optJSONObject(i) ?: continue
+                val id = row.optLong("id").takeIf { it > 0L && seen.add(it) } ?: continue
+                val title = row.optString("title").ifBlank { row.optString("name") }.takeIf { it.isNotBlank() } ?: continue
+                val ids = row.optJSONArray("genre_ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty()
+                val tier = ids.count { it in diluters }
+                if (tier >= 2) continue
+                tiers[tier] += TmdbClient.ListItem(id, type, title,
+                    row.optString("release_date").ifBlank { row.optString("first_air_date") }.take(4),
+                    TmdbClient.posterUrl(row.optString("poster_path")))
+            }
+            if (page >= json.optInt("total_pages", 1) || tiers[0].size + tiers[1].size >= 60) break
+        }
+        return (tiers[0] + tiers[1]).take(60)
+    }
+
+    private const val DRAMA = 18
+    private const val ROMANCE = 10749
+    private const val DOCUMENTARY = 99
+
+    /**
+     * A role that makes it "their" film: not a cameo, guest or special appearance, not
+     * playing themselves (talk shows, award nights, documentaries), not a dubbed voice
+     * (Hindi dub of The Lion King) and not a bit part far down the billing.
+     */
+    private fun isRealRole(row: org.json.JSONObject, plan: Plan): Boolean {
+        val character = row.optString("character").lowercase()
+        if (Regex("\\b(himself|herself|themselves|self|cameo|special appearance|guest appearance|guest|uncredited|narrator|voice|host|archive footage)\\b")
+                .containsMatchIn(character)) return false
+        val genres = row.optJSONArray("genre_ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty()
+        if (DOCUMENTARY in genres && DOCUMENTARY !in plan.genreIds) return false
+        // TV: one-off guest spots show up as credits with only an episode or two.
+        if (plan.kind == Kind.SERIES && row.optInt("episode_count", 99) < 3) return false
+        val order = row.optInt("order", 0)
+        return order <= 15
     }
 
     /** (id, name, isDirector) for a confidently matched actor or director. */

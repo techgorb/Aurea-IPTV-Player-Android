@@ -6,7 +6,12 @@ package com.techgorb.iptv.nativeapp.data
  * and a release year is used to tell remakes apart when both sides have one.
  */
 object LibraryMatch {
-    fun find(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, year: String = ""): MediaEntry? {
+    /**
+     * [person]: for actor/director searches, the person's name. When the provider
+     * lists a cast for a candidate and that person isn't in it, the candidate is a
+     * different film that only shares the title ("Dilwale" 1994 vs 2015).
+     */
+    fun find(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, year: String = "", person: String = ""): MediaEntry? {
         val wanted = key(title)
         if (wanted.length < 2 || sourceIds.isEmpty()) return null
         // Search by the longest punctuation-free part so "Spider-Man: No Way Home"
@@ -20,10 +25,21 @@ object LibraryMatch {
             // The cleaned name, or one of its parts ("Spider Man - No Way Home" → whole / parts).
             val names = (listOf(parsed.title) + parsed.alternatives).map(::norm)
             if (wanted !in names && norm(entry.name.replace(Regex("\\(.*?\\)|\\[.*?\\]"), " ")) != wanted) return@mapNotNull null
-            val theirYear = parsed.year.toIntOrNull()
+            val theirYear = parsed.year.toIntOrNull() ?: metaYear(entry.stalkerMeta)
             if (wantedYear != null && theirYear != null && kotlin.math.abs(wantedYear - theirYear) > 1) return@mapNotNull null
-            entry to (if (wantedYear != null && theirYear == wantedYear) 2 else 1)
-        }.maxByOrNull { it.second }?.first ?: fuzzy(db, sourceIds, kind, title, wantedYear)
+            val cast = castMatch(entry.stalkerMeta, person)
+            if (cast == false) return@mapNotNull null
+            // Prefer: same year, then a confirmed cast, then a near year; an entry with
+            // no year at all only wins when nothing better exists.
+            var score = when {
+                wantedYear == null -> 2
+                theirYear == wantedYear -> 3
+                theirYear != null -> 2
+                else -> 1
+            }
+            if (cast == true) score += 2
+            entry to score
+        }.maxByOrNull { it.second }?.first ?: fuzzy(db, sourceIds, kind, title, wantedYear, person)
     }
 
     /**
@@ -32,7 +48,7 @@ object LibraryMatch {
      * Compares a consonant skeleton; short titles also need the same year so "Darr"
      * isn't mistaken for "Door".
      */
-    private fun fuzzy(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, wantedYear: Int?): MediaEntry? {
+    private fun fuzzy(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, wantedYear: Int?, person: String): MediaEntry? {
         val wantedSkeleton = skeleton(key(title))
         if (wantedSkeleton.replace(" ", "").length < 2) return null
         val initials = norm(title).split(' ').filter { it.length >= 3 }.take(3).map { it.first().toString() }
@@ -43,12 +59,55 @@ object LibraryMatch {
             val parsed = runCatching { TitleCleaner.parse(entry.name) }.getOrNull() ?: return@firstOrNull false
             val names = (listOf(parsed.title) + parsed.alternatives).map { skeleton(norm(it)) }
             if (wantedSkeleton !in names) return@firstOrNull false
-            val theirYear = parsed.year.toIntOrNull()
+            if (castMatch(entry.stalkerMeta, person) == false) return@firstOrNull false
+            val theirYear = parsed.year.toIntOrNull() ?: metaYear(entry.stalkerMeta)
             when {
                 wantedYear != null && theirYear != null -> kotlin.math.abs(wantedYear - theirYear) <= 1
                 else -> wantedSkeleton.replace(" ", "").length >= 6
             }
         }
+    }
+
+    /** Release year from the provider's own details (Stalker "year", "release_date"…), if any. */
+    internal fun metaYear(meta: String): Int? {
+        if (meta.isBlank()) return null
+        val root = runCatching { org.json.JSONObject(meta) }.getOrNull() ?: return null
+        val nested = root.optJSONObject("info") ?: root.optJSONObject("movie_data")
+        for (k in listOf("year", "release_year", "release_date", "released", "releasedate")) {
+            val v = (root.opt(k)?.takeUnless { it == org.json.JSONObject.NULL } ?: nested?.opt(k))?.toString().orEmpty()
+            Regex("(19|20)\\d{2}").find(v)?.value?.toIntOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * true: the provider's cast/director list names [person]; false: it lists people
+     * and [person] isn't one of them; null: no person asked for, or no list to check.
+     */
+    internal fun castMatch(meta: String, person: String): Boolean? {
+        if (person.isBlank() || meta.isBlank()) return null
+        val root = runCatching { org.json.JSONObject(meta) }.getOrNull() ?: return null
+        val nested = root.optJSONObject("info") ?: root.optJSONObject("movie_data")
+        val people = listOf("actors", "cast", "stars", "director", "directors").flatMap { k ->
+            when (val v = root.opt(k)?.takeUnless { it == org.json.JSONObject.NULL } ?: nested?.opt(k)) {
+                is org.json.JSONArray -> (0 until v.length()).map { v.optString(it) }
+                null -> emptyList()
+                else -> v.toString().split(Regex("[,;/|]+"))
+            }
+        }.map { squashName(it) }.filter { it.length >= 3 && it != "null" && it != "na" }
+        if (people.isEmpty()) return null
+        val wanted = squashName(person).takeIf { it.length >= 4 } ?: return null
+        return people.any { it == wanted || it.contains(wanted) || wanted.contains(it) && it.length >= 6 || pairSimilarity(it, wanted) >= 0.8 }
+    }
+
+    private fun squashName(s: String) = s.lowercase().replace(Regex("[^\\p{L}]"), "")
+
+    private fun pairSimilarity(a: String, b: String): Double {
+        if (a.length < 2 || b.length < 2) return if (a == b) 1.0 else 0.0
+        val pa = a.windowed(2).groupingBy { it }.eachCount()
+        val pb = b.windowed(2).groupingBy { it }.eachCount()
+        val common = pa.entries.sumOf { (k, v) -> minOf(v, pb[k] ?: 0) }
+        return 2.0 * common / (a.length - 1 + b.length - 1)
     }
 
     private fun skeleton(s: String): String = s.split(' ').filter { it.isNotBlank() }.joinToString(" ") { w ->

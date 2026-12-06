@@ -44,6 +44,7 @@ object ProviderTitleLookup {
      */
     suspend fun findEach(context: Context, db: TvDatabase, sources: List<Source>,
                          wanted: List<Triple<Kind, String, String>>, budget: Budget, maxHits: Int,
+                         person: String = "",
                          onHit: suspend (index: Int, entry: MediaEntry) -> Unit) {
         val seen = HashSet<String>()
         val missing = ArrayList<Int>()
@@ -51,7 +52,7 @@ object ProviderTitleLookup {
         for ((i, w) in wanted.withIndex()) {
             if (hits >= maxHits) return
             currentCoroutineContext().ensureActive()
-            val hit = find(context, db, sources, w.first, w.second, w.third, budget, portal = false)
+            val hit = find(context, db, sources, w.first, w.second, w.third, budget, portal = false, person = person)
             if (hit == null) { missing += i; continue }
             if (seen.add("${hit.sourceId}:${hit.uid}")) { hits++; onHit(i, hit) }
         }
@@ -59,15 +60,16 @@ object ProviderTitleLookup {
             if (hits >= maxHits || budget.remaining <= 0) return
             currentCoroutineContext().ensureActive()
             val w = wanted[i]
-            val hit = find(context, db, sources, w.first, w.second, w.third, budget, local = false) ?: continue
+            val hit = find(context, db, sources, w.first, w.second, w.third, budget, local = false, person = person) ?: continue
             if (seen.add("${hit.sourceId}:${hit.uid}")) { hits++; onHit(i, hit) }
         }
     }
 
     suspend fun find(context: Context, db: TvDatabase, sources: List<Source>, kind: Kind,
-                     title: String, year: String, budget: Budget, portal: Boolean = true, local: Boolean = true): MediaEntry? {
+                     title: String, year: String, budget: Budget, portal: Boolean = true, local: Boolean = true,
+                     person: String = ""): MediaEntry? {
         val ids = sources.map { it.id }
-        if (local) LibraryMatch.find(db, ids, kind, title, year)?.let { budget.localHits++; return it }
+        if (local) LibraryMatch.find(db, ids, kind, title, year, person)?.let { budget.localHits++; return it }
         if (!portal) return null
         val stalker = sources.filter { it.type == SourceType.STALKER }
         if (stalker.isEmpty()) return null
@@ -90,7 +92,7 @@ object ProviderTitleLookup {
                     runCatching { repository.searchStalkerVodGlobal(source, term, maxPages = 1, quiet = true) }
                     delay(if (budget.interactive) 120L else 350L) // gentle on the portal
                 }
-                val hit = LibraryMatch.find(db, listOf(source.id), kind, title, year)
+                val hit = LibraryMatch.find(db, listOf(source.id), kind, title, year, person)
                 if (hit != null) { budget.portalHits++; return hit }
             }
             rememberMiss(context, missKey)

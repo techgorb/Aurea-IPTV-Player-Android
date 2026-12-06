@@ -287,6 +287,7 @@ class MobileHomeActivity : AppCompatActivity() {
         val token = term.trim()
         smartResult = null
         lastSearchRender = null
+        expandedGrids.clear()
         searchJob = lifecycleScope.launch {
             // Smart search (rules + TMDB) and, when that doesn't understand the words,
             // AI search (Gemini) run alongside the normal search and add a row on top.
@@ -306,6 +307,9 @@ class MobileHomeActivity : AppCompatActivity() {
                         val wanted: List<Triple<String, String, String>>
                         val label: String
                         val ordered: Boolean
+                        // Actor/director searches: a same-title film whose provider cast
+                        // doesn't name this person is a different film.
+                        val person = plan?.personName.orEmpty()
                         if (plan != null) {
                             wanted = SmartSearch.titles(this@MobileHomeActivity, plan).map { Triple(it.title, it.year, it.mediaType) }
                             label = plan.describe(); ordered = plan.ordered
@@ -319,10 +323,12 @@ class MobileHomeActivity : AppCompatActivity() {
                             ordered = Regex("(?i)\\b(order|sequence|chronolog)").containsMatchIn(token)
                         }
                         // Show matches as they arrive: local ones at once, portal ones one by one.
-                        val byIndex = java.util.TreeMap<Int, MediaEntry>()
+                        // New finds are added at the end so tiles already on screen never
+                        // move; franchises ("in order") stay in part order, as they're numbered.
+                        val byIndex: MutableMap<Int, MediaEntry> = if (ordered) java.util.TreeMap() else LinkedHashMap()
                         var lastShown = 0L
                         val want = wanted.map { Triple(if (it.third == "tv") Kind.SERIES else Kind.MOVIE, it.first, it.second) }
-                        ProviderTitleLookup.findEach(this@MobileHomeActivity, db, configured, want, budget, 40) { index, hit ->
+                        ProviderTitleLookup.findEach(this@MobileHomeActivity, db, configured, want, budget, 40, person) { index, hit ->
                             byIndex[index] = hit
                             if (ordered) numbers["${hit.sourceId}:${hit.uid}"] = index + 1 // part number in the franchise
                             val now = android.os.SystemClock.elapsedRealtime()
@@ -502,7 +508,7 @@ class MobileHomeActivity : AppCompatActivity() {
         smartResult?.takeIf { it.first == term }?.let { (_, label, entries) ->
             val heading = (if (label.startsWith("AI")) label else "Smart results · $label") +
                 if (smartPendingFor == term) " · finding more…" else ""
-            if (entries.isNotEmpty()) addContentGrid(heading, entries, initialRows = 2, numbers = smartNumbers)
+            if (entries.isNotEmpty()) addContentGrid(heading, entries, initialRows = 2, numbers = smartNumbers, key = "smart")
             else body.addView(MobileUi.text(this, if (label.startsWith("AI · ")) label else "${if (label.startsWith("AI")) label else "Smart search · $label"} · none of these are in your sources", 12f).apply { setTextColor(MobileUi.MUTED) },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
         }
@@ -512,11 +518,14 @@ class MobileHomeActivity : AppCompatActivity() {
         val channels = HiddenContentStore.visible(this, channelsInput).distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }
         // These are horizontally scrollable rails, so show the whole ordinary
         // provider result set (including all 51 Pushpa rows), not an arbitrary 18.
-        if (movies.isNotEmpty()) addContentGrid("Movies · ${movies.size}", movies)
-        if (series.isNotEmpty()) addContentGrid("Series · ${series.size}", series)
-        if (channels.isNotEmpty()) addContentGrid("Channels · ${channels.size}", channels, initialRows = 2)
+        if (movies.isNotEmpty()) addContentGrid("Movies · ${movies.size}", movies, key = "movies")
+        if (series.isNotEmpty()) addContentGrid("Series · ${series.size}", series, key = "series")
+        if (channels.isNotEmpty()) addContentGrid("Channels · ${channels.size}", channels, initialRows = 2, key = "channels")
         val smartShown = smartResult?.let { it.first == term && it.third.isNotEmpty() } == true
-        if (movies.isEmpty() && series.isEmpty() && channels.isEmpty() && status == null && !smartShown) {
+        // While smart search is still looking, "No matches" would be premature: it often
+        // finds titles a little later (portal look-ups take a while).
+        val smartStillLooking = smartPendingFor == term
+        if (movies.isEmpty() && series.isEmpty() && channels.isEmpty() && status == null && !smartShown && !smartStillLooking) {
             body.addView(MobileUi.text(this,
                 "No matches.", 13.5f)
                 .apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 16) })
@@ -620,7 +629,10 @@ class MobileHomeActivity : AppCompatActivity() {
      * Search results as a poster grid (like Netflix search) instead of long sideways
      * rows. Shows the first rows; "Show all" expands the rest.
      */
-    private fun addContentGrid(title: String, entries: List<MediaEntry>, initialRows: Int = 3, numbers: Map<String, Int> = emptyMap()) {
+    /** Grids the user expanded with "Show all" in the current search; they stay open while results keep arriving. */
+    private val expandedGrids = HashSet<String>()
+
+    private fun addContentGrid(title: String, entries: List<MediaEntry>, initialRows: Int = 3, numbers: Map<String, Int> = emptyMap(), key: String = title) {
         val visibleEntries = HiddenContentStore.visible(this, entries)
         if (visibleEntries.isEmpty()) return
         val available = resources.displayMetrics.widthPixels - body.paddingLeft - body.paddingRight
@@ -640,11 +652,12 @@ class MobileHomeActivity : AppCompatActivity() {
             }
         }
         val firstCount = columns * initialRows
-        fill(firstCount)
+        val expanded = key in expandedGrids
+        fill(if (expanded) visibleEntries.size else firstCount)
         body.addView(grid, LinearLayout.LayoutParams(-1, -2))
-        if (visibleEntries.size > firstCount) {
+        if (!expanded && visibleEntries.size > firstCount) {
             val more = MobileUi.button(this, "Show all ${visibleEntries.size}") { }
-            more.setOnClickListener { fill(visibleEntries.size); more.visibility = View.GONE }
+            more.setOnClickListener { expandedGrids += key; fill(visibleEntries.size); more.visibility = View.GONE }
             body.addView(more, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 40)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 8) })
         }
     }
