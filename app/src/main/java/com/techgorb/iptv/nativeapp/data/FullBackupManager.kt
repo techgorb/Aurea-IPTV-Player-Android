@@ -75,6 +75,12 @@ object FullBackupManager {
             listOf("aurea_watch_later_$it", "aurea_watched_marks_$it")
         } + listOf("aurea_series_tracks", "aurea_channel_links")
     private val mediaFolders = listOf("recordings", "downloads", "subtitles")
+    // Backups hold accounts, keys, settings and history, not downloaded videos or
+    // recordings (they can be gigabytes, and the user downloads them again). Their
+    // index is left out too, so a restore never lists downloads that aren't there.
+    // Restore still accepts older backups that included them.
+    private val exportedFolders = listOf("subtitles")
+    private val exportedPreferenceFiles get() = preferenceFiles - "native_tv_offline"
 
     fun validatePortablePassword(password: CharArray) {
         require(password.size >= MIN_PASSWORD_LENGTH) { "Use a backup password of at least 12 characters." }
@@ -128,9 +134,9 @@ object FullBackupManager {
                 put("createdAt", System.currentTimeMillis())
                 put("protection", mode.name)
                 put("catalogueTables", JSONArray(databaseTables))
-                put("preferences", JSONArray(preferenceFiles))
+                put("preferences", JSONArray(exportedPreferenceFiles))
                 put("sourceCredentials", "included-inside-encrypted-payload")
-                put("files", JSONArray(mediaFolders))
+                put("files", JSONArray(exportedFolders))
             }.toString())
 
             val snapshot = db.readableDatabase
@@ -439,6 +445,7 @@ object FullBackupManager {
     }
 
     private fun writePreferences(zip: ZipOutputStream, context: Context) {
+        val preferenceFiles = exportedPreferenceFiles
         val root = JSONObject()
         preferenceFiles.forEach { name ->
             val values = JSONObject()
@@ -465,7 +472,7 @@ object FullBackupManager {
     }
 
     private fun writePrivateMediaFiles(zip: ZipOutputStream, context: Context) {
-        mediaFolders.forEach { folder ->
+        exportedFolders.forEach { folder ->
             val base = mediaFolderBase(context, folder)
             if (!base.exists()) return@forEach
             base.walkTopDown().filter { it.isFile }.forEach { file ->

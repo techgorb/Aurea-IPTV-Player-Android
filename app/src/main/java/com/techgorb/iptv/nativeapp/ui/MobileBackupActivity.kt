@@ -82,6 +82,11 @@ class MobileBackupActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileBackupActivity, 6) })
         header.addView(MobileUi.text(this, "Backup & restore", 26f, true), LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
+        root.addView(MobileUi.text(this,
+            "Saves your sources with their logins, API keys (TMDB, OpenSubtitles, Gemini), settings, profiles, " +
+                "favourites, watch history, Watch later, watched marks and parental controls. " +
+                "Downloaded videos and recordings are not included.", 12.5f).apply { setTextColor(MobileUi.MUTED) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileBackupActivity, 6) })
 
         section(root, "BACK UP NOW")
         val now = group(root)

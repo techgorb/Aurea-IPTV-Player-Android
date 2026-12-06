@@ -61,6 +61,9 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         // ---- Everything else: one tap opens the page directly ----
         page.addView(MobileUi.label(this, "App"), LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(22); bottomMargin = d(2) })
         fun open(category: String) = startActivity(Intent(this, MobileSettingsActivity::class.java).putExtra("category", category))
+        page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_storage, "Backup & restore", "Sources, logins, API keys, settings, favourites, history") {
+            startActivity(Intent(this, MobileBackupActivity::class.java))
+        })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_play, "Playback", "Background play, skip intro, decoder") { open("playback") })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_download, "Downloads & data", "Smart downloads, low data mode, backup") { open("downloads") })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_subtitles, "Subtitles", "OpenSubtitles, appearance, auto subtitles") { open("subtitles") })
