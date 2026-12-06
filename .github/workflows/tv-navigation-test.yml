@@ -5,7 +5,7 @@ name: TV navigation test
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   tv-nav:
@@ -49,6 +49,18 @@ jobs:
           script: |
             adb install -r app.apk
             PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/tv/sample.m3u" OUT=tv-out python3 tests/tv/navtest.py
+
+      # Also attach to a pre-release named tv-test, readable without artifact storage.
+      - name: Publish report to tv-test release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d tv-out ] || exit 0
+          cd tv-out && zip -q -r ../tv-report.zip . && cd ..
+          gh release view tv-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create tv-test -R "$GITHUB_REPOSITORY" --prerelease --title "TV navigation test report" --notes "Latest Android TV emulator navigation test (not an app release)." --target "$GITHUB_SHA"
+          gh release upload tv-test tv-report.zip -R "$GITHUB_REPOSITORY" --clobber
 
       - name: Upload report
         if: always()

@@ -192,8 +192,26 @@ def jank(screen):
     sh("dumpsys", "gfxinfo", PKG, "reset")
 
 
+def top_activity():
+    out = sh("dumpsys", "activity", "activities")
+    m = re.search(r"(?:mResumedActivity|topResumedActivity)[^\n]*?\{[^}]*? ([\w.]+/[\w.$]+)", out)
+    return m.group(1) if m else "?"
+
+
+def crash_log():
+    log = adb("logcat", "-d", "-b", "crash", timeout=60)[-6000:]
+    return log or adb("logcat", "-d", "*:E", timeout=60)[-4000:]
+
+
 def explore(screen):
     report.append(f"\n### {screen}")
+    top = top_activity()
+    report.append(f"- on screen: {top}")
+    if PKG not in top:
+        note(screen, f"the app is not on screen (top activity: {top}); skipped")
+        report.append("```\n" + crash_log()[-3000:] + "\n```")
+        shot(re.sub(r"\W+", "_", screen.lower()) + "_not_app")
+        return
     time.sleep(1.5)
     root = dump()
     f = focused(root)
@@ -236,8 +254,9 @@ def back():
 
 def main():
     sh("pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
-    sh("am", "start", "-n", f"{PKG}/.ui.MobileHomeActivity")
-    time.sleep(6)
+    adb("logcat", "-c")
+    report.append("Launch: " + sh("am", "start", "-W", "-n", f"{PKG}/.ui.MobileHomeActivity").strip().replace("\n", " | "))
+    time.sleep(8)
     dismiss_dialogs()
     explore("Welcome (no source)")
 
