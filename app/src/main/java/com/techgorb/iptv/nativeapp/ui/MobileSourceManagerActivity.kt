@@ -67,6 +67,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_image, "Movie info (TMDB)", "Ratings, trailers, artwork") { open("library") })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_shield, "Privacy & profiles", "Profiles, app lock, hidden content") { open("privacy") })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_info, "App log", "Sources, playback and downloads · no passwords") { AppLogViewer.show(this) })
+        page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_info, "About & disclaimer", "Version · media player only, no content included") { AppDisclaimer.show(this) })
     }
 
     override fun onResume() {

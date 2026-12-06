@@ -64,6 +64,7 @@ class MobileHomeActivity : AppCompatActivity() {
         setContentView(shell)
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         render()
+        AppDisclaimer.showOnce(this)
     }
 
     override fun onResume() { super.onResume(); if (::body.isInitialized) render() }
@@ -500,9 +501,20 @@ class MobileHomeActivity : AppCompatActivity() {
     ) {
         if (activeSearch != term || isFinishing || isDestroyed) return
         lastSearchRender = SearchRender(moviesInput, seriesInput, channelsInput, status)
+        // Results are redrawn each time more arrive. Keep the reader where they are:
+        // without this, removing the old tiles (and the "Show all" button that had
+        // focus) sends focus back to the search box and the page jumps to the top,
+        // which looks as if the expanded list collapsed.
+        val keepScrollY = homeScroll.scrollY
+        val typing = homeSearch.hasFocus()
+        if (!typing) homeScroll.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         // Preserve the search EditText and replace only its result section.
         val resultsStart = resultsStartIndex()
         while (body.childCount > resultsStart) body.removeViewAt(resultsStart)
+        homeScroll.post {
+            if (!typing) homeScroll.descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+            if (keepScrollY > 0) homeScroll.scrollTo(0, keepScrollY)
+        }
         if (smartPendingFor == term && smartResult?.first != term) body.addView(MobileUi.text(this, "✨ Smart search · finding matching titles in your sources…", 12.5f).apply { setTextColor(MobileUi.ACCENT) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
         smartResult?.takeIf { it.first == term }?.let { (_, label, entries) ->
