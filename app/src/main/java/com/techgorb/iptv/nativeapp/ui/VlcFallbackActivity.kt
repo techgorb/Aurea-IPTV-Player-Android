@@ -590,11 +590,12 @@ class VlcFallbackActivity : AppCompatActivity() {
         }
     }
 
-    private fun maybeAutoPlayNextEpisode(endedPlayer: MediaPlayer) {
+    /** [immediate]: the remote's Next button, so no countdown and no auto-next setting needed. */
+    private fun maybeAutoPlayNextEpisode(endedPlayer: MediaPlayer, immediate: Boolean = false) {
         if (isLive || kindName != Kind.SERIES.name || parentId.isBlank() ||
-            !TvPreferences.autoNextEpisode(this)) return
+            (!immediate && !TvPreferences.autoNextEpisode(this))) return
         val endedUid = itemUid
-        if (!AutoNextEpisodeGuard.claim(sourceId, endedUid)) return
+        if (!immediate && !AutoNextEpisodeGuard.claim(sourceId, endedUid)) return
         lifecycleScope.launch {
             try {
                 val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
@@ -603,9 +604,12 @@ class VlcFallbackActivity : AppCompatActivity() {
                 } ?: return@launch
                 val next = AutoNextEpisodeResolver.findNext(db, source, current) ?: return@launch
                 saveHistory()
-                val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
-                NextEpisodeCountdown.show(this@VlcFallbackActivity, next.name) { accepted.complete(true) }
-                kotlinx.coroutines.withTimeoutOrNull(60_000L) { accepted.await() } ?: return@launch
+                if (immediate) Toast.makeText(this@VlcFallbackActivity, "Next: ${next.name}", Toast.LENGTH_SHORT).show()
+                else {
+                    val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                    NextEpisodeCountdown.show(this@VlcFallbackActivity, next.name) { accepted.complete(true) }
+                    kotlinx.coroutines.withTimeoutOrNull(60_000L) { accepted.await() } ?: return@launch
+                }
                 if (isFinishing || isDestroyed || mediaPlayer !== endedPlayer || itemUid != endedUid) return@launch
                 val rawUrl = withContext(Dispatchers.IO) {
                     SourceMediaResolver.resolve(this@VlcFallbackActivity, source, next)
@@ -2118,11 +2122,40 @@ class VlcFallbackActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { togglePlayback(); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (castOwnsPlayback) castController?.let { if (!it.isPlaying()) it.togglePlayback() } else mediaPlayer?.play(); updatePlayButton(); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (castOwnsPlayback) castController?.let { if (it.isPlaying()) it.togglePlayback() } else mediaPlayer?.pause(); updatePlayButton(); return true }
-            KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000L); return true }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_HEADSETHOOK -> { togglePlayback(); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> { seekBy(-10_000L); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> { remoteNext(1); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { remoteNext(-1); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { closePlayer(); return true }
             KeyEvent.KEYCODE_BACK -> { closePlayer(); return true }
         }
+        // With the controls hidden, the D-pad works like a TV: up/down change channel,
+        // left/right seek, OK shows the controls. With controls shown it moves focus.
+        if (!controlsVisible) when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (isLive) { switchLiveChannel(1); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (isLive) { switchLiveChannel(-1); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (!isLive) { seekBy(-10_000L); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!isLive) { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showControls(); return true }
+        }
         return super.onKeyDown(keyCode, event)
+    }
+
+    // Hidden controls may still hold focus; route the D-pad to the TV-style keys first.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && event.keyCode in TV_DPAD_KEYS &&
+            onKeyDown(event.keyCode, event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** Remote Next / Previous: channel for live, episode (or 30 s skip) otherwise. */
+    private fun remoteNext(direction: Int) {
+        when {
+            isLive -> switchLiveChannel(direction)
+            direction > 0 && kindName == Kind.SERIES.name && parentId.isNotBlank() -> mediaPlayer?.let { maybeAutoPlayNextEpisode(it, immediate = true) }
+            else -> seekBy(direction * 30_000L)
+        }
     }
 
     override fun onStart() {
@@ -2256,3 +2289,6 @@ class VlcFallbackActivity : AppCompatActivity() {
         const val EXTRA_PLAYBACK_SPEED = "vlc_playback_speed"
     }
 }
+
+private val TV_DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)

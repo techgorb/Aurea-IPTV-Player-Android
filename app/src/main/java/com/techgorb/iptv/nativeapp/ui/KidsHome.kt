@@ -31,8 +31,16 @@ object KidsHome {
 
     fun looksKids(text: String) = text.isNotBlank() && kidsWords.containsMatchIn(text) && !ProfileStore.looksAdult(text)
 
-    /** Rows from the provider's kids categories. DB only. */
+    @Volatile private var memo: Triple<String, Long, List<Rail>>? = null
+
+    /** Rows from the provider's kids categories. DB only; kept 10 minutes so Home stays instant on TV boxes. */
     fun providerRails(context: Context, db: TvDatabase, sourceIds: List<Long>): List<Rail> {
+        val k = key(sourceIds)
+        memo?.let { (mk, at, rails) -> if (mk == k && System.currentTimeMillis() - at < 10 * 60_000L) return rails }
+        return buildProviderRails(context, db, sourceIds).also { memo = Triple(k, System.currentTimeMillis(), it) }
+    }
+
+    private fun buildProviderRails(context: Context, db: TvDatabase, sourceIds: List<Long>): List<Rail> {
         val rails = ArrayList<Rail>()
         val perCategory = ArrayList<Rail>()
         for ((kind, label) in listOf(Kind.MOVIE to "Kids movies", Kind.SERIES to "Kids series", Kind.LIVE to "Kids channels")) {
@@ -40,7 +48,7 @@ object KidsHome {
             for (sourceId in sourceIds) {
                 val categories = runCatching { db.categories(sourceId, kind) }.getOrDefault(emptyList())
                     .filter { looksKids(it.name) && !HiddenContentStore.isCategoryHidden(context, sourceId, kind, it.id, it.name) }
-                for (category in categories.take(12)) {
+                for (category in categories.take(8)) {
                     val items = runCatching { db.media(sourceId, kind, category.id, limit = 24) }.getOrDefault(emptyList())
                         .let { HiddenContentStore.visible(context, it) }.filter { suitable(context, it) }
                     if (items.isEmpty()) continue

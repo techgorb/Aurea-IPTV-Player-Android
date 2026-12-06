@@ -21,6 +21,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Toast
+import android.view.KeyEvent
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.appcompat.app.AppCompatActivity
@@ -1661,12 +1662,13 @@ class MobilePlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun maybeAutoPlayNextEpisode(endedPlayer: androidx.media3.exoplayer.ExoPlayer) {
-        if (!TvPreferences.autoNextEpisode(this)) return
+    /** [immediate]: the remote's Next button, so no countdown and no auto-next setting needed. */
+    private fun maybeAutoPlayNextEpisode(endedPlayer: androidx.media3.exoplayer.ExoPlayer, immediate: Boolean = false) {
+        if (!immediate && !TvPreferences.autoNextEpisode(this)) return
         val source = playingSource ?: return
         val current = playingEntry ?: return
         if (current.kind != Kind.SERIES || current.parentId.isBlank()) return
-        if (!AutoNextEpisodeGuard.claim(source.id, current.uid)) return
+        if (!immediate && !AutoNextEpisodeGuard.claim(source.id, current.uid)) return
         lifecycleScope.launch {
             try {
                 val next = AutoNextEpisodeResolver.findNext(db, source, current)
@@ -1675,9 +1677,12 @@ class MobilePlayerActivity : AppCompatActivity() {
                 val runtime = PlayerBackgroundRuntime.snapshot()
                 if (runtime != null && (runtime.player !== endedPlayer || runtime.item.uid != current.uid)) return@launch
                 saveCurrentHistory()
-                val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
-                NextEpisodeCountdown.show(this@MobilePlayerActivity, next.name) { accepted.complete(true) }
-                kotlinx.coroutines.withTimeoutOrNull(60_000L) { accepted.await() } ?: return@launch
+                if (immediate) Toast.makeText(this@MobilePlayerActivity, "Next: ${next.name}", Toast.LENGTH_SHORT).show()
+                else {
+                    val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                    NextEpisodeCountdown.show(this@MobilePlayerActivity, next.name) { accepted.complete(true) }
+                    kotlinx.coroutines.withTimeoutOrNull(60_000L) { accepted.await() } ?: return@launch
+                }
                 if (isFinishing || isDestroyed || player !== endedPlayer || playingEntry?.uid != current.uid) return@launch
                 intent.putExtra("sourceId", source.id)
                 intent.putExtra("kind", Kind.SERIES.name)
@@ -3168,6 +3173,54 @@ class MobilePlayerActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun remotePlayPause(play: Boolean?) {
+        if (castOwnsPlayback) castController?.let { if (play == null || play != it.isPlaying()) it.togglePlayback() }
+        else player?.let { active -> val wantPlay = play ?: !active.isPlaying; if (wantPlay) active.play() else active.pause() }
+        updateTransportState(); showPlayerControls()
+    }
+
+    /** Remote Next / Previous: channel for live, episode (or 30 s skip) otherwise. */
+    private fun remoteNext(direction: Int) {
+        val entry = playingEntry
+        when {
+            isLivePlayback -> switchLiveChannel(direction)
+            direction > 0 && entry?.kind == Kind.SERIES && entry.parentId.isNotBlank() && !castOwnsPlayback ->
+                player?.let { maybeAutoPlayNextEpisode(it, immediate = true) }
+            else -> seekBy(direction * 30_000L)
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { remotePlayPause(null); return true }
+            KeyEvent.KEYCODE_SPACE -> if (currentFocus !is android.widget.EditText) { remotePlayPause(null); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { remotePlayPause(true); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { remotePlayPause(false); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> { seekBy(-10_000L); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> { remoteNext(1); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { remoteNext(-1); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { finish(); return true }
+        }
+        // With the controls hidden, the D-pad works like a TV: up/down change channel,
+        // left/right seek, OK shows the controls. With controls shown it moves focus.
+        if (!controlsVisible) when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (isLivePlayback) { switchLiveChannel(1); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (isLivePlayback) { switchLiveChannel(-1); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (!isLivePlayback) { seekBy(-10_000L); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!isLivePlayback) { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showPlayerControls(); return true }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    // Hidden controls may still hold focus; route the D-pad to the TV-style keys first.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && event.keyCode in PLAYER_DPAD_KEYS &&
+            onKeyDown(event.keyCode, event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     private fun accountPlaybackBytes(
         meter: UsageLedger,
         sourceId: Long,
@@ -3278,3 +3331,5 @@ class MobilePlayerActivity : AppCompatActivity() {
 
 private const val TICK_MS = 2_000L
 private const val STALL_LIMIT_MS = 20_000L
+private val PLAYER_DPAD_KEYS = setOf(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+    android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
