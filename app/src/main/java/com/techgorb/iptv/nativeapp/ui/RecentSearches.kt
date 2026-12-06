@@ -1,0 +1,112 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * Recent search terms per screen, shown as chips under the search box while it is
+ * focused and empty. Tap a chip to search again, tap × to remove it. Terms are saved
+ * once typing pauses, so each keystroke is not stored. Kept only on this device.
+ */
+object RecentSearches {
+    private const val PREFS = "aurea_recent_searches"
+    private const val MAX = 8
+
+    fun list(context: Context, key: String): List<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, "").orEmpty()
+            .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun save(context: Context, key: String, items: List<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(key, items.take(MAX).joinToString("\n")).apply()
+    }
+
+    fun add(context: Context, key: String, term: String) {
+        val t = term.trim().replace('\n', ' ')
+        if (t.length < 2) return
+        // Typing "brea" then "breaking bad" keeps only the longer, final term.
+        val rest = list(context, key).filterNot { it.equals(t, true) || t.startsWith(it, true) }
+        save(context, key, listOf(t) + rest)
+    }
+
+    fun remove(context: Context, key: String, term: String) =
+        save(context, key, list(context, key).filterNot { it == term })
+
+    fun attach(field: EditText, key: String) {
+        val ctx = field.context
+        val parent = field.parent as? ViewGroup ?: return
+        val anchor: View = if (parent is LinearLayout && parent.orientation == LinearLayout.HORIZONTAL) parent else field
+        val container = anchor.parent as? ViewGroup ?: return
+        val chips = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val strip = HorizontalScrollView(ctx).apply {
+            tag = "recent_searches_strip"
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(chips)
+        }
+        container.addView(strip, container.indexOfChild(anchor) + 1,
+            if (container is LinearLayout) LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(ctx, 6) }
+            else ViewGroup.LayoutParams(-1, -2))
+
+        fun refresh() {
+            val terms = list(ctx, key)
+            val show = field.hasFocus() && field.text.isNullOrBlank() && terms.isNotEmpty()
+            strip.visibility = if (show) View.VISIBLE else View.GONE
+            if (!show) return
+            chips.removeAllViews()
+            terms.forEach { term ->
+                val chip = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = MobileUi.card(ctx, 16)
+                    setPadding(MobileUi.dp(ctx, 12), 0, MobileUi.dp(ctx, 2), 0)
+                }
+                chip.addView(MobileUi.text(ctx, term, 12.5f).apply {
+                    maxLines = 1
+                    isClickable = true
+                    setOnClickListener { field.setText(term); field.setSelection(term.length) }
+                })
+                chip.addView(TextView(ctx).apply {
+                    text = "×"
+                    textSize = 16f
+                    setTextColor(MobileUi.MUTED)
+                    gravity = Gravity.CENTER
+                    contentDescription = "Remove $term"
+                    isClickable = true
+                    setOnClickListener { remove(ctx, key, term); refresh() }
+                }, LinearLayout.LayoutParams(MobileUi.dp(ctx, 32), MobileUi.dp(ctx, 34)))
+                chips.addView(chip, LinearLayout.LayoutParams(-2, MobileUi.dp(ctx, 34)).apply { marginEnd = MobileUi.dp(ctx, 7) })
+            }
+        }
+
+        val handler = Handler(Looper.getMainLooper())
+        val commit = Runnable { add(ctx, key, field.text?.toString().orEmpty()) }
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                handler.removeCallbacks(commit)
+                if (!s.isNullOrBlank()) handler.postDelayed(commit, 2_000L)
+                refresh()
+            }
+        })
+        val previousFocus = field.onFocusChangeListener
+        field.setOnFocusChangeListener { v, has ->
+            previousFocus?.onFocusChange(v, has)
+            if (!has && !field.text.isNullOrBlank()) { handler.removeCallbacks(commit); commit.run() }
+            refresh()
+        }
+        field.setOnEditorActionListener { _, _, _ -> handler.removeCallbacks(commit); commit.run(); false }
+        refresh()
+    }
+}

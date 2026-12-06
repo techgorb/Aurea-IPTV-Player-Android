@@ -1,13 +1,25 @@
 .gradle/
-build/
-*/build/
-local.properties
 .idea/
 *.iml
-.DS_Store
-captures/
+local.properties
+**/build/
 *.apk
 *.aab
 *.jks
 *.keystore
-node_modules/
+*.log
+*.pcap
+*.pcapng
+*.har
+capture/
+
+# Generated Python test bytecode
+__pycache__/
+*.py[cod]
+
+# Local build output and personal files (never upload)
+build-log.txt
+AUREA-IPTV.apk
+*.zip
+debug.keystore
+app-log*.txt

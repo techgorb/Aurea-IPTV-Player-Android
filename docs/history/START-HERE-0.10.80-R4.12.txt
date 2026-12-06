@@ -1,0 +1,106 @@
+AUREA IPTV PLAYER — R4.12 LIVE/VOD UX, TMDB AND FLOATING PLAYER UPDATE
+Version name: 0.10.80
+Version code: 173
+
+START HERE
+==========
+
+1. Extract the complete ZIP into a NEW, empty folder. Do not merge it into an
+   earlier AUREA source folder.
+2. On Windows, make sure JDK 17, Android SDK Platform 36, Android Build Tools
+   35.0.0, Windows PowerShell 5.1 and internet access for Gradle/Maven downloads
+   are available.
+3. Run BUILD-IPTV-PLAYER-WINDOWS.bat from the extracted project folder.
+4. Let all 12 stages complete. Install only the APK from this exact folder when
+   the script reports BUILD SUCCESSFUL.
+5. If any stage fails, do not install a stale APK. Share build-output.txt and,
+   when generated, app\build\reports\lint-results-debug.txt after removing
+   account secrets, credential-bearing URLs, cookies and signed links.
+
+WHAT CHANGED
+============
+
+- Live TV supports multiple visible sources at once. The category picker has
+  All, source visibility checkboxes and source-specific category groups.
+- Live source visibility checkboxes only filter the Live screen. They do not
+  enable/disable providers in Manage Sources and do not change background-play
+  permissions.
+- Channel search is above the category picker and searches the selected Live
+  collection. Selecting a channel plays it in the top preview; the selected
+  channel row expands into its own horizontal programme-guide timeline.
+- Landscape Live uses full-screen video and a translucent channel drawer with
+  channel search and the source/category picker. The same playing session is
+  transferred to the full player; it is not opened as a duplicate stream.
+- VOD portrait keeps the video at the top and title/description/details below.
+  Landscape is full screen. Rotation lock is available in the player controls.
+- The floating mini-player remains available for retained VOD and Live sessions
+  when the player screen is covered by another app section. It shows Connecting
+  while a stream is resolving and enables transport controls after media loads.
+- TMDB metadata is also shown in the VOD player information panel when a
+  confident match is available. The title matcher tests windows across the
+  decorated provider title, including prefixes and suffixes.
+- OpenSubtitles API/account settings and subtitle search/download remain in the
+  compact player sheet. Audio and subtitle selectors remain compact sheets;
+  they are not changed into full-screen pages.
+- VOD downloads, offline playback, measured download speed and remaining-time
+  estimates remain in the existing Downloads workflow.
+
+IMPORTANT: BACKGROUND PLAYBACK SETTINGS
+=======================================
+
+Background playback remains OFF by default. To permit it:
+
+1. Open Settings > Playback.
+2. Enable the appropriate default: Live TV, Movies or Series; OR configure an
+   exact provider/category override under Category Overrides.
+3. For Live TV, the setting must apply to the exact provider and category being
+   played. The Live picker source checkboxes do not grant this permission.
+
+The player requests the foreground media service while the playback screen is
+visible, before Live provider URL resolution finishes. Source-level regression
+checks verify this ownership flow, but only the Android device test below can
+confirm that the service is accepted and continues playing on your phone.
+
+DEVICE TEST CHECKLIST
+=====================
+
+[ ] Add two or more providers and complete their category scans.
+[ ] Open Live TV. Confirm there is no source chooser on entry.
+[ ] In the category picker, toggle two providers on. Confirm each provider's
+    categories remain grouped and are not merged by category name.
+[ ] Toggle a provider off in the Live picker. Confirm its categories/channels
+    disappear but Manage Sources still shows the provider globally enabled.
+[ ] Search for a channel within the currently selected source/category set.
+[ ] Play a channel. Confirm the inline player appears at the top and its row
+    expands with a horizontally scrolling guide timeline.
+[ ] Rotate to landscape. Confirm video is full screen and the left channel
+    drawer opens/closes. Confirm the drawer's source/category picker stays at
+    the top and channel search remains available.
+[ ] Select another channel from the drawer. Confirm the same full-screen player
+    changes channel without starting a second overlapping stream.
+[ ] Enable Settings > Playback > Live TV default (or the exact category override).
+    Start a Live channel, open another AUREA section, and confirm the floating
+    mini-player appears and playback continues. Also verify the media
+    notification controls.
+[ ] Repeat with Live background permission disabled; confirm the app follows
+    the foreground-only policy and releases playback when leaving Live TV.
+[ ] Open a movie. In portrait, verify video above title/description/TMDB details.
+    Rotate to landscape and verify full screen. Test rotation lock and unlock.
+[ ] Cover the VOD player with another AUREA section. Confirm mini-player and
+    playback continue only when the applicable Movies/Series background policy
+    is enabled.
+[ ] Open audio and subtitle controls. Confirm compact sheets, not full-screen
+    panels. Test OpenSubtitles key/account options, search and subtitle download.
+[ ] Test a VOD offline download. Confirm progress, speed, ETA, pause/resume and
+    cancel remain available.
+[ ] Test TMDB enabled with a saved API key on titles that include provider
+    prefix/suffix text. Confirm only confident matches show metadata.
+
+VALIDATION LIMITS
+=================
+
+The delivered checks are source-level regression tests, Kotlin syntax parsing,
+XML validation and archive integrity. They are NOT an Android Gradle type
+compile, official Android Lint run, APK assembly or device test. Complete the
+12-stage Windows build before installing. Background playback is not claimed
+as device-verified until the device checklist passes.

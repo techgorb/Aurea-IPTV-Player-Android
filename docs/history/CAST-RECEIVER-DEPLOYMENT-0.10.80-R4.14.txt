@@ -1,0 +1,37 @@
+AUREA CAST RECEIVER — ONE-TIME SETUP
+
+WHY THIS IS NEEDED
+The phone app includes the Cast button and sender. Authenticated Xtream playback on the TV needs AUREA's own Custom Web Receiver. Google supplies an ID only after you register this receiver in the Google Cast SDK Developer Console.
+
+WHAT YOU NEED
+- A Google account for the Google Cast SDK Developer Console.
+- A stable HTTPS web host for three small static files: index.html, receiver.js and receiver.css.
+- The Custom Receiver Application ID issued by Google.
+
+STEPS
+1. Open https://cast.google.com/publish/ and sign in.
+2. Register a new Custom Receiver application and register your Chromecast device for testing.
+3. Set the receiver application URL to the HTTPS address where index.html is hosted.
+4. Upload the contents of the cast-receiver folder, keeping index.html, receiver.js and receiver.css together.
+5. Copy the Application ID from the Google console.
+6. In app/src/main/res/values/strings.xml, replace the empty value of aurea_cast_receiver_app_id with that ID.
+7. Rebuild AUREA using BUILD-IPTV-PLAYER-WINDOWS.bat. Install only after BUILD SUCCESSFUL.
+
+UNTIL THAT IS DONE
+The Cast button can discover devices using Google's Default Media Receiver. Only compatible public, header-free M3U URLs can be sent to it. Xtream credentials are not sent to Google's Default Media Receiver.
+
+PROVIDER SUPPORT IN THIS REVISION
+- Xtream: custom receiver builds the TV-side URL and authenticates with the transferred provider login. Provider-specific account/IP/device restrictions can still reject it.
+- M3U: custom receiver uses the selected URL and a small allowlist of supported request headers. Browser-restricted headers and CORS restrictions can prevent playback.
+- Stalker/MAG: only phone-resolved URLs are handed off. Independent MAG login using the configured MAC, portal handshake and session renewal are not included yet.
+
+SECURITY
+Credentials are sent in the Cast LOAD credentials fields only for the AUREA custom receiver. Never paste credentials, tokens, MAC identities or signed stream URLs into receiver URLs, page names, screenshots or logs.
+
+
+R4.15 VOD handoff additions
+---------------------------
+- The VOD information screen has a Cast action. For Xtream sources the TV's custom receiver authenticates and resolves the provider's media endpoint itself.
+- In-player handoff starts only after the user has selected a Cast display. AUREA pauses/stops the phone request, the TV authenticates/resolves/starts playback, and the phone releases its stream only after remote PLAYING is confirmed. A failed TV start restores the phone at the saved position.
+- Offline single-file and progressive-cache downloads use a temporary random-token LAN HTTP endpoint with byte-range support. HLS/DASH/SmoothStreaming cached downloads are not yet exposed for Cast. No transcoding is performed.
+- The Custom Receiver application ID must be registered and entered into the Android resource. The provider API must allow the Cast receiver web origin via CORS for TV-side Xtream authentication. Stalker/MAG independent portal authentication is not included.

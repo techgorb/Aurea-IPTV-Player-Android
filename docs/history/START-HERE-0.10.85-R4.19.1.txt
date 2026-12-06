@@ -1,0 +1,21 @@
+AUREA IPTV PLAYER 0.10.85 / R4.19.1
+CREDENTIALED GET.PHP / SELECTED XTREAM CATALOGUE FIX
+
+1. Extract the complete ZIP into a NEW folder. Do not copy individual files into an older source folder.
+2. Confirm these files remain together:
+   - gradlew.bat
+   - gradle\wrapper\gradle-wrapper.jar
+   - gradle\wrapper\gradle-wrapper.properties
+3. Run BUILD-IPTV-PLAYER-WINDOWS.bat from the extracted project root.
+4. Expected toolchain: JDK 17, Android SDK Platform 36, Android Build Tools 35.0.0, plus internet access for the first Gradle distribution and dependency download.
+5. Do not bypass a failed stage or edit the preflight checks. Save the complete console output and send the first failing stage with its full error block.
+
+IMPORTANT SOURCE-IMPORT BEHAVIOUR
+- A credentialed M3U get.php source with a matching Xtream API companion must authenticate and import the Xtream Live/Movies/Series catalogue.
+- If API authentication fails, a catalogue module is incomplete, or the selected catalogue has no playable records, the scan aborts and the previously committed library is retained. The app does NOT silently import every row from the full M3U playlist.
+- A normal M3U playlist without a credentialed get.php companion continues to import directly. Existing signed stream URLs remain authoritative.
+- The source remains saved after a failed first import so the user can correct its details and retry.
+
+R4.19.1 is a source-only correction to the 0.10.85 / versionCode 180 candidate. It contains no APK. See CHANGES-0.10.85-R4.19.1-GETPHP-SELECTED-XTREAM-CATALOGUE-FIX.md and VALIDATION-0.10.85-R4.19.1.md.
+
+Build verification boundary: all 130 Python regression/preflight scripts passed individually, focused Kotlin/JVM fixtures and source/Gradle audits passed, and Stage 7 PowerShell expressions were source-mirrored. This environment does not have PowerShell, an Android SDK, or network DNS access to services.gradle.org; therefore it could not execute the Windows batch, Android Gradle compile, official Android Lint, APK assembly/signing or device tests. These are not claimed as passed.

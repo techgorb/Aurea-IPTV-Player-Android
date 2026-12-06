@@ -1,0 +1,28 @@
+AUREA CAST RECEIVER DEPLOYMENT - R4.15
+
+1. Open https://cast.google.com/publish/ and register a Custom Web Receiver.
+2. Register the Google Cast display for testing.
+3. Host the entire cast-receiver/ directory at a stable HTTPS origin. Do not
+   separate index.html, receiver.js or receiver.css.
+4. Set the registered receiver URL to the hosted index.html.
+5. Copy the Google-issued Application ID into
+   app/src/main/res/values/strings.xml -> aurea_cast_receiver_app_id.
+6. Run the complete BUILD-IPTV-PLAYER-WINDOWS.bat in a new extraction folder;
+   install only after BUILD SUCCESSFUL.
+
+TV-side Xtream login uses browser fetch() from the hosted receiver origin. The
+provider must allow that origin with CORS. If the provider blocks CORS, the TV
+cannot call player_api.php or get_vod_info/get_series_info directly from this
+receiver, even though the phone can call the same API natively. Ask the provider
+for a Cast-compatible receiver API or browser-origin permission. Never proxy
+credentials through a public third-party website.
+
+R4.15 resolves server_info and provider direct_source on the TV. The VOD player
+handoff pauses/stops the phone's active stream before the TV opens a new session;
+the phone is released after PLAYING confirmation and restored if startup fails.
+
+Offline Cast supports completed single-file downloads and progressive Media3
+cache records over the same LAN through a token-protected HTTP range server.
+Segmented HLS/DASH/SmoothStreaming offline-cache records are not supported.
+The Cast device must decode the downloaded container/codecs; there is no
+transcoding. Stalker/MAG independent portal login is not implemented.

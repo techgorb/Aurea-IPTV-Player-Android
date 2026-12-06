@@ -1,0 +1,76 @@
+AUREA IPTV PLAYER — R4.16 MULTI-SOURCE RELIABILITY
+
+App version: 0.10.82
+Version code: 177
+Package: com.techgorb.iptvplayer.native
+
+THIS IS A COMPLETE ANDROID STUDIO SOURCE PROJECT. IT IS NOT A BUILT APK.
+
+WHAT R4.16 ADDRESSES
+
+R4.16 consolidates M3U, Xtream and Stalker/MAG media URL resolution so that a
+change for one source type does not overwrite the valid URL from another.
+
+M3U
+- A real playlist item URL remains authoritative, including signed query strings.
+- A verified Xtream get.php companion is used only for API-only rows that do not
+  have their own media URL.
+- Common playlist header suffixes are retained.
+- URL-embedded HTTP Basic credentials are converted to an Authorization header
+  for the first origin, then removed from the URL. Authorization is not forwarded
+  to a different host.
+
+XTREAM
+- Reads server_info to select the streaming host, protocol and correct port.
+- Reads movie and series/episode detail responses for provider stream IDs and
+  container extensions.
+- Uses a validated provider direct_source URL when one is supplied.
+- Playback and downloads share the provider media-location logic.
+- A rejected VOD URL is refreshed once; it is retried only when the media URL or
+  provider request headers have actually changed.
+
+STALKER / MAG
+- Live and VOD media requests use MAG-compatible User-Agent and X-User-Agent
+  defaults, while retaining explicit playlist/media header overrides.
+- A rejected VOD link triggers one fresh portal/session lookup for downloads.
+- Portal cookies and bearer credentials are not copied to unrelated media/CDN hosts.
+
+PLAYBACK AND DOWNLOADS
+- Major foreground, browse, background and recovery entry points use the shared
+  source resolver.
+- Download detection supports progressive files, HLS, DASH and SmoothStreaming.
+- Cross-origin CDN requests preserve safe client identity and range headers while
+  stripping Authorization, cookies, Origin and Referer.
+- Existing pause, resume, cancel, byte-range verification, private storage and
+  offline-library behavior remain part of the project.
+
+GOOGLE CAST
+- R4.15 VOD casting work is retained: Cast from the VOD information page or player,
+  TV-side provider lookup, phone-to-TV playback handoff and local progressive-file
+  casting over the home network.
+- A Google Cast Custom Receiver Application ID and HTTPS hosting are external setup
+  requirements. The source does not invent or prefill a developer Application ID.
+- Offline segmented HLS/DASH/SmoothStreaming Cast remains unsupported in this build.
+
+BUILD ON WINDOWS
+
+1. Extract this ZIP into a NEW, empty folder. Do not overwrite an older project.
+2. Open the extracted folder.
+3. Double-click BUILD-IPTV-PLAYER-WINDOWS.bat (or run it from Command Prompt).
+4. Allow all 12 stages to finish.
+5. Install the generated APK only if the final output is exactly BUILD SUCCESSFUL.
+
+Stage 7 includes the new R4.16 multi-source PowerShell preflight. Stage 8 checks
+progressive, HLS, DASH and SmoothStreaming download source contracts. The final
+release gate runs Kotlin compilation, Android unit tests, Android Lint and APK
+assembly; these are mandatory and have not been disabled.
+
+IF THE BUILD FAILS
+
+Send build-output.txt. If Android Lint ran and failed, also send
+app/build/reports/lint-results-debug.txt. Do not send provider passwords,
+credential-bearing URLs, cookies, Authorization headers, signed URLs or account
+secrets. Use the redacted AUREA diagnostics instead.
+
+A clean source/static audit is not a substitute for the real Windows Gradle build,
+Android Lint, APK assembly or playback/download testing on your device and providers.

@@ -1,0 +1,27 @@
+AUREA IPTV PLAYER 0.10.80 — R4.4 VLC RECOVERY / PREFLIGHT SOURCE
+
+Complete Android Studio source project. No patch scripts are required.
+Application identity: versionName 0.10.80 / versionCode 171.
+R4.4 is a source-package revision only; it does not change the app version.
+
+WHAT CHANGED
+- Replaced the opaque stage [7/12] VLC-first/Media3 recovery failure with granular source diagnostics.
+- Fixed the known unsupported-setting decoder path to try the alternate Media3 decoder before compatibility fallback.
+- Added background-service-owned Media3 decoder recovery for when Android has destroyed the player Activity. It retains the same playback item, position, speed, track selection, URL, session owner and offline/cache namespace.
+- Kept encrypted adaptive CACHE playback cache-only after decoder retry exhaustion; it cannot silently use provider/network access or VLC.
+- Prevented foreground-only decoder refresh from starting a background foreground service.
+- Cancelled stale decoder overrides when a different Live TV transport format succeeds and retained the selected Live URL for service recovery.
+- Kept the common player UI, VLC-first foreground routing, Media3 fallback, decoder settings and historical compiler/Lint protections.
+
+BUILD ON WINDOWS
+1. Extract the ZIP into a new, clean folder. The project files, app folder, gradle folder and build batch are at the ZIP root.
+2. Configure JDK 17, Android SDK Platform 36, Android Build Tools 35.0.0, Windows PowerShell 5.1 and network access for Gradle/Maven dependencies.
+3. Run BUILD-IPTV-PLAYER-WINDOWS.bat from the extracted project root.
+4. Let all 12 stages finish. Require the final BUILD SUCCESSFUL result.
+5. Install only the APK from that successful build. A failed release gate removes any APK created during that attempt.
+
+RELEASE LIMIT
+110/110 source regression scripts passed in four bounded batches. Targeted preflight and recovery contracts passed. Windows PowerShell, Android Gradle compilation, unit tests, official Android Lint, APK assembly and physical-device playback tests were not run in this environment: Android SDK Platform 36 and PowerShell are unavailable, and the Gradle 8.11.1 download failed DNS resolution.
+
+Do not treat this source package as a built or device-tested APK.
+See VALIDATION-0.10.80-R4.4.md and AUDIT-0.10.80-R4.4.md.

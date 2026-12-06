@@ -1,0 +1,32 @@
+AUREA IPTV Player 0.10.77 — Windows Android build
+
+1. Extract the complete ZIP into a NEW folder. Do not overwrite an older source folder.
+2. Open the extracted project folder.
+3. Run BUILD-IPTV-PLAYER-WINDOWS.bat.
+4. The release script runs PowerShell preflight, Kotlin compilation, Android unit tests,
+   Android Lint and APK assembly. It removes a stale APK and only retains the new APK
+   when every mandatory stage succeeds.
+5. If a stage fails, share the complete build-output.txt and (for Lint) the generated
+   lint-results-debug.txt. Do not share provider passwords or full stream URLs.
+
+Expected local toolchain:
+- JDK 17 (supported range enforced by preflight: 17–22)
+- Android SDK Platform 36 and Build Tools 35.0.0
+- compileSdk 36 is required by LibVLC 3.7.7; targetSdk remains 34 and minSdk remains 29
+- Gradle wrapper 8.11.1 (downloaded by the wrapper if not already cached)
+- Android Gradle Plugin 8.10.1
+- Kotlin Gradle Plugin 2.2.21
+- Maven Central access to resolve org.videolan.android:libvlc-all:3.7.7 and dependencies
+- Windows PowerShell 5.1 for the release preflight
+
+Playback behaviour:
+- AUREA automatically uses its built-in LibVLC player first for ordinary online streams and downloaded files. No player choice or technical prompt is shown.
+- When LibVLC cannot open or play a stream, AUREA automatically retries with AndroidX Media3/ExoPlayer. It can also try alternate live-stream output formats first.
+- The app carries the current title, playback position, speed and saved downloaded subtitle into recovery where supported. Audio-track, subtitle-track and playback-speed choices remain available inside the VLC player.
+- Encrypted adaptive-cache downloads and sessions with background playback enabled remain on Media3 to preserve protected offline playback and background audio/video behaviour.
+- Media3 retains its decoder-recovery logic and can still use LibVLC as a compatibility route when Media3-only playback fails.
+- LibVLC has broad format support but cannot guarantee every desktop VLC format on every Android device. Provider outages, invalid credentials, DRM and custom-header requirements may still prevent playback. LibVLC only receives a validated User-Agent across redirects; Media3 is retried for streams that need additional headers.
+
+Validation:
+- See VALIDATION-0.10.77.md for completed checks and the explicit items not verified.
+- Do not include PCAP files or real IPTV credentials in diagnostic reports.

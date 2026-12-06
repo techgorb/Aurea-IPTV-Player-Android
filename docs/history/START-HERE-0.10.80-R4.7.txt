@@ -1,0 +1,24 @@
+AUREA IPTV PLAYER 0.10.80 — R4.7
+OPENSUBTITLES PERSISTENCE AND ATTACHMENT FIX
+
+This ZIP is the complete Android Studio source project, based on R4.6.
+App identity remains versionName 0.10.80 / versionCode 171.
+
+WHAT CHANGED
+- Fixed VLC-first OpenSubtitles downloads being imported twice and then deleted.
+- The same validated app-private subtitle file is now saved, indexed, shown in the subtitle menu and passed to VLC media as :sub-file.
+- Playback position and speed are preserved while VLC attaches the downloaded subtitle.
+- Added permanent source regression tests and extended Windows stage [9/12].
+- Kept the Media3 independent caption overlay and existing R4.6 features.
+
+BUILD ON WINDOWS
+1. Extract the ZIP into a new, clean folder. Do not overwrite the current project.
+2. Run BUILD-IPTV-PLAYER-WINDOWS.bat from the extracted project root.
+3. Keep build-output.txt and lint-results-debug.txt.
+4. Install the APK only when all 12 stages finish and the result is BUILD SUCCESSFUL.
+
+THEME REFERENCE NOTE
+The actual sample HTML/CSS theme file and its assets were not present in the available conversation uploads or Library files. This revision does not guess at missing layout, typography or artwork. See THEME-COVERAGE-0.10.80-R4.7.md; attach the sample HTML and any referenced assets for an exact native Android theme pass.
+
+VALIDATION LIMIT
+Source regression checks and standalone subtitle parser/importer tests are listed in VALIDATION-0.10.80-R4.7.md. This authoring environment did not run Windows PowerShell, Android Gradle compilation, Android Lint or APK assembly. Install only after the actual Windows 12-stage build succeeds.

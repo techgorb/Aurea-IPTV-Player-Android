@@ -1,0 +1,37 @@
+AUREA IPTV PLAYER 0.10.80 — R4.14 GOOGLE CAST INTEGRATION
+Version code: 175 (kept because the R4.13.x source candidates have not produced a verified APK)
+
+WHAT IS INCLUDED
+- Cast button in the top-right of the shared phone player, used by both phone playback paths.
+- Google Cast sender integration, device route selection and session lifecycle.
+- AUREA Custom Web Receiver files in cast-receiver/.
+- Independent Xtream stream URL construction on the TV receiver.
+- M3U direct playback for supported URLs and limited browser-settable headers.
+- VOD position handoff, Live channel changes, sender-disconnect continuity and phone restore attempts.
+- The sender stops the phone's provider request before the TV authenticates, and waits up to 30 seconds for the TV to report actual PLAYING state before confirming handoff.
+- The R4.13.2 Kotlin compiler corrections and all previous feature fixes are retained.
+- Cast sender and receiver validate provider handoff payloads against bounded sizes.
+
+IMPORTANT CAST SETUP
+The Android source includes a blank aurea_cast_receiver_app_id resource. Google requires a registered Custom Receiver Application ID and an HTTPS-hosted receiver page for the custom AUREA receiver. This cannot be generated locally.
+1. Follow cast-receiver/README.md.
+2. Register a Custom Receiver and test Chromecast in Google Cast SDK Developer Console.
+3. Host the cast-receiver folder over HTTPS.
+4. Put the issued Application ID in app/src/main/res/values/strings.xml and rebuild.
+
+Until this external setup is complete, AUREA uses Google's Default Media Receiver. This supports only public, header-free M3U streams whose URLs pass credential-safety checks. Xtream independent receiver authentication requires the custom receiver. Stalker/MAG independent TV-side login is not implemented in this revision.
+
+PROVIDER LIMITATIONS
+- Xtream: receiver constructs a new URL using the credentials transferred in the Cast LOAD credentials fields. Providers with proprietary authentication, IP/device rules or extra headers may refuse it.
+- M3U: receiver uses the current stream URL; only Authorization and the listed X-token headers can be applied to the same origin when CORS permits. Cookie/User-Agent/Referer/Origin and other browser-restricted headers are not supported.
+- Stalker/MAG: this revision transfers the phone-resolved URL only. It does not perform a new MAG portal handshake or token renewal on TV. Short-lived/session-bound URLs may expire after handoff.
+- Offline-only downloads and provider DRM/device-bound streams are not supported by this receiver build.
+
+BUILD
+1. Extract this ZIP into a NEW, empty folder.
+2. Run BUILD-IPTV-PLAYER-WINDOWS.bat.
+3. Install only if all 12 stages finish and report BUILD SUCCESSFUL.
+4. If Kotlin compilation fails, send the complete build-output.txt. If Android Lint runs and fails, include lint-results-debug.txt.
+
+VALIDATION LIMIT
+Cast source contracts, Kotlin syntax parsing and source regression checks are not Android Gradle type compilation, official Lint, APK assembly or device testing. This environment does not have the Android SDK or Windows PowerShell. The Cast receiver must also be registered/hosted by the user and tested with a real Cast device before release.

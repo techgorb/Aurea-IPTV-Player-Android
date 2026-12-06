@@ -1,0 +1,321 @@
+package com.techgorb.iptv.nativeapp.provider
+
+import androidx.annotation.OptIn
+
+import android.content.Context
+import android.media.MediaCodecList
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.PlaceholderDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.datasource.HttpDataSource
+import com.techgorb.iptv.nativeapp.data.PlaybackStreamCache
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.net.ConnectException
+import java.io.EOFException
+import com.techgorb.iptv.nativeapp.data.OfflineMediaCache
+import androidx.media3.common.util.UnstableApi
+import java.io.IOException
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.common.MediaItem
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import java.util.WeakHashMap
+import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+
+/** Media3 streaming tuned for IPTV: fast channel start, per-source user agent, redirect-friendly. */
+@OptIn(UnstableApi::class)
+object IptvPlaybackFactory {
+    private data class HttpProfile(val factory: HttpDataSource.Factory, val userAgent: String)
+    private val httpFactories=WeakHashMap<ExoPlayer,HttpProfile>()
+
+    /** Retry only transient transport/server failures. Bad requests and authorization
+     * failures are surfaced promptly so MobilePlayerActivity can refresh the provider URL. */
+    private class IptvLoadErrorPolicy : DefaultLoadErrorHandlingPolicy(4) {
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val error = loadErrorInfo.exception
+            val responseCode = generateSequence<Throwable>(error) { it.cause }
+                .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                .firstOrNull()?.responseCode
+            if (responseCode != null) {
+                if (responseCode in setOf(408, 425, 429, 500, 502, 503, 504)) {
+                    if (loadErrorInfo.errorCount > 4) return androidx.media3.common.C.TIME_UNSET
+                    return (500L shl (loadErrorInfo.errorCount - 1).coerceIn(0, 3)).coerceAtMost(4_000L)
+                }
+                // Do not repeatedly issue an identical rejected HTTP request.
+                if (responseCode in 400..499) return androidx.media3.common.C.TIME_UNSET
+            }
+            val causes = generateSequence<Throwable>(error) { it.cause }.toList()
+            val transientTransport = causes.any {
+                it is SocketTimeoutException || it is SocketException || it is UnknownHostException ||
+                    it is ConnectException || it is EOFException
+            }
+            if (transientTransport) {
+                if (loadErrorInfo.errorCount > 4) return androidx.media3.common.C.TIME_UNSET
+                return (500L shl (loadErrorInfo.errorCount - 1).coerceIn(0, 3)).coerceAtMost(4_000L)
+            }
+            return super.getRetryDelayMsFor(loadErrorInfo)
+        }
+    }
+    /** IPTV providers routinely bounce http<->https between portal and edge servers. */
+    const val CROSS_PROTOCOL_DEFAULT=true
+    fun allowCrossProtocol(context:Context,sourceId:Long):Boolean =
+        context.getSharedPreferences("native_tv_playback_network",Context.MODE_PRIVATE)
+            .getBoolean("allow_cross_protocol_$sourceId",CROSS_PROTOCOL_DEFAULT)
+
+    fun create(
+        context:Context, sourceId:Long=-1L, live:Boolean=true,
+        allowInsecureHttp:Boolean=false, backgroundAllowed:Boolean=false,
+        offlineCacheId:String?=null, offlineFilePlayback:Boolean=false
+    ):ExoPlayer {
+        // A player may outlive MobilePlayerActivity while the foreground media
+        // service keeps it alive. Never retain an Activity context in the player,
+        // renderers or DataSource factory.
+        val appContext = context.applicationContext
+        val prefs=appContext.getSharedPreferences("native_tv_playback_network",Context.MODE_PRIVATE)
+        val chosen=prefs.getString("user_agent_$sourceId","").orEmpty().trim()
+        val agent=chosen.takeIf {it.length in 1..150 && !it.contains('\r') && !it.contains('\n')}
+            ?: IptvRequestProfiles.aureaUserAgent(android.os.Build.VERSION.RELEASE)
+        val allowMediaRedirectsAcrossSchemes = allowInsecureHttp && allowCrossProtocol(context, sourceId)
+        // Use OkHttp with AUREA's explicit redirect policy. DefaultHttpDataSource
+        // reuses request properties across manual cross-protocol redirects; that can
+        // leak M3U Cookie/Authorization headers to a CDN. This interceptor preserves
+        // safe playback headers while stripping secrets on every cross-origin hop.
+        val mediaHttpClient = OkHttpClient.Builder()
+            .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            // IPTV edge servers can pause briefly between large media chunks.
+            .readTimeout(35, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .addInterceptor(ProviderMediaRedirectInterceptor(allowMediaRedirectsAcrossSchemes))
+            .build()
+        val dataSource = OkHttpDataSource.Factory(mediaHttpClient)
+            .setUserAgent(agent)
+            .setDefaultRequestProperties(IptvRequestProfiles.mediaHeaders(android.os.Build.VERSION.RELEASE) + mapOf("User-Agent" to agent))
+        val extractors=DefaultExtractorsFactory()
+            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+            .setConstantBitrateSeekingEnabled(true)
+        // Start playing after ~1 s of media instead of the 2.5 s default, which is
+        // what made every channel switch feel slow. Rebuffer a little more for stability.
+        // Low data mode (Settings > Low data mode): cap quality and keep a shorter
+        // read-ahead so stopping early does not waste already-downloaded minutes.
+        val lowData = offlineCacheId.isNullOrBlank() && !offlineFilePlayback &&
+            com.techgorb.iptv.nativeapp.data.FeaturePreferences.lowDataActive(appContext)
+        val loadControl=if (lowData && !live) DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 30_000, 1_500, 5_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build() else DefaultLoadControl.Builder()
+            // VOD gets a deeper forward buffer (60–90 seconds) so brief network
+            // interruptions can be hidden. Live TV remains responsive to channel changes.
+            .setBufferDurationsMs(if (live) 15_000 else 60_000, if (live) 45_000 else 90_000, if (live) 1_000 else 1_000, if (live) 3_000 else 4_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        // A decoder retry is an ordered preference, never a codec whitelist. Both
+        // hardware and software candidates remain available to Media3 for fallback.
+        // The pending marker is consumed here so a failed old session cannot force
+        // a future, unrelated title to keep using the same decoder order.
+        val decoderModeKey = "decoder_mode_$sourceId"
+        val decoderModePendingKey = "decoder_mode_pending_$sourceId"
+        val decoderModePending = prefs.getBoolean(decoderModePendingKey, false)
+        val requestedDecoderMode = if (decoderModePending) {
+            prefs.edit().remove(decoderModePendingKey).apply()
+            prefs.getString(decoderModeKey, PlayerDecoderPreference.media3Order(appContext)).orEmpty()
+        } else {
+            // Recovery overrides are one-shot. Normal sessions follow the user's
+            // global Hardware / Software / Auto choice from Playback settings.
+            prefs.edit().remove(decoderModeKey).remove("prefer_software_decoder_$sourceId").apply()
+            PlayerDecoderPreference.media3Order(appContext)
+        }
+        val decoderMode = requestedDecoderMode.takeIf {
+            it == "default" || it == "hardware_first" || it == "software_first"
+        } ?: "hardware_first"
+        // Prefer the device's real hardware decoder on the first attempt. Keep
+        // every platform candidate in the returned list so Media3 can still
+        // fall back where the hardware codec rejects a particular HEVC profile.
+        // The decoder inventory is logged once per player for HEVC only; no URLs,
+        // credentials or request headers are included.
+        val hevcCandidatesLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+        val decoderSelector = MediaCodecSelector { mimeType, secure, tunneling ->
+            val available = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
+            if (mimeType.equals(MimeTypes.VIDEO_H265, ignoreCase = true) &&
+                hevcCandidatesLogged.compareAndSet(false, true)) {
+                val summary = available.take(16).joinToString(separator = ";") { info ->
+                    val safeName = info.name.filter { it.isLetterOrDigit() || it in "._-" }.take(80)
+                    "$safeName:hardware=${info.hardwareAccelerated}:software=${info.softwareOnly}"
+                }
+                android.util.Log.i(
+                    "AUREADecoder",
+                    "source=$sourceId mime=$mimeType secure=$secure tunneling=$tunneling candidates=${available.size} list=$summary"
+                )
+            }
+            when (decoderMode) {
+                // Some Android builds report a Google software codec as
+                // hardwareAccelerated. Treat well-known software codec names as
+                // software regardless of that flag, and put Qualcomm/QTI and other
+                // OEM codec names ahead of unknown implementations when the flag is
+                // incomplete. Keep every candidate in the list for genuine fallback.
+                "hardware_first" -> available.sortedBy { info -> hardwareDecoderRank(info.name, info.hardwareAccelerated, info.softwareOnly) }
+                "software_first" -> available.sortedBy { info ->
+                    if (isKnownSoftwareCodec(info.name) || info.softwareOnly || !info.hardwareAccelerated) 0 else 1
+                }
+                else -> available
+            }
+        }
+        val renderers=DefaultRenderersFactory(appContext)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector(decoderSelector)
+            // Enable optional Media3 extension renderers when present. Core Android
+            // MediaCodec renderers remain available; ON lets extensions provide a
+            // fallback for formats the device platform cannot decode.
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        // Enforce the per-source HTTP choice on every fetched resource, not only
+        // the top-level stream URL. HLS/DASH manifests may reference separate
+        // absolute HTTP segment URLs even when the manifest itself is HTTPS.
+        val guardedDataSource = ResolvingDataSource.Factory(
+            DefaultDataSource.Factory(appContext, dataSource),
+            object : ResolvingDataSource.Resolver {
+                override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
+                    val scheme = dataSpec.uri.scheme.orEmpty()
+                    // file:// is permitted only when MobilePlayerActivity resolved and
+                    // validated a persisted FILE offline record. Online items cannot use it.
+                    if (!(offlineFilePlayback && scheme.equals("file", true)) &&
+                        !PlaybackNetworkPolicy.isAllowedScheme(scheme, allowInsecureHttp)) {
+                        throw IOException("This source has not approved this media URL scheme")
+                    }
+                    return dataSpec
+                }
+            }
+        )
+        // Offline CACHE records use a cache-only source. A cache miss fails instead of
+        // silently contacting the provider, so completed downloads remain genuinely offline.
+        val activeDataSource: androidx.media3.datasource.DataSource.Factory = if (!offlineCacheId.isNullOrBlank()) {
+            // Offline-only records deliberately fail closed on cache miss. Do not
+            // fall back to a provider URL for content the user expects to be offline.
+            CacheDataSource.Factory()
+                .setCache(OfflineMediaCache.get(appContext))
+                .setCacheKeyFactory(OfflineMediaCache.cacheKeyFactory(offlineCacheId))
+                .setUpstreamDataSourceFactory(PlaceholderDataSource.FACTORY)
+        } else {
+            // Online playback must never fail merely because the optional stream
+            // cache cannot be created (low disk, filesystem issue, stale index, etc.).
+            // In that case bypass caching and use the same guarded network source.
+            runCatching {
+                CacheDataSource.Factory()
+                    .setCache(PlaybackStreamCache.get(appContext))
+                    .setCacheKeyFactory(PlaybackStreamCache.cacheKeyFactory())
+                    .setUpstreamDataSourceFactory(guardedDataSource)
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            }.getOrElse { guardedDataSource }
+        }
+        val sourceFactory = DefaultMediaSourceFactory(activeDataSource,extractors)
+            .setLoadErrorHandlingPolicy(IptvLoadErrorPolicy())
+        android.util.Log.i("AUREADecoder", "source=$sourceId mode=$decoderMode")
+        val player=ExoPlayer.Builder(appContext,renderers)
+            // Keep the CPU/network path alive only when the user explicitly enabled
+            // background playback for this session. This never forces the display on.
+            .setWakeMode(if (backgroundAllowed) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
+            // Media audio with audio focus: required for Android Auto / Bluetooth car
+            // kits to route sound to the car, and pauses for calls / other media apps.
+            .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setMediaSourceFactory(sourceFactory)
+            .setLoadControl(loadControl)
+            // The 10-second increments are builder configuration in Media3 1.5.1.
+            // The session wrapper removes seek commands for non-seekable Live streams.
+            .setSeekBackIncrementMs(10_000L)
+            .setSeekForwardIncrementMs(10_000L)
+            .build()
+        com.techgorb.iptv.nativeapp.data.AppLog.record(appContext, "PLAYBACK", "PLAYER_CREATED",
+            "engine=Media3 live=$live offline=${!offlineCacheId.isNullOrBlank() || offlineFilePlayback} lowData=$lowData")
+        if (lowData) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setMaxVideoSize(com.techgorb.iptv.nativeapp.data.FeaturePreferences.LOW_DATA_MAX_WIDTH,
+                    com.techgorb.iptv.nativeapp.data.FeaturePreferences.LOW_DATA_MAX_HEIGHT)
+                .setMaxVideoBitrate(com.techgorb.iptv.nativeapp.data.FeaturePreferences.LOW_DATA_MAX_BITRATE)
+                .build()
+        }
+        if (offlineCacheId.isNullOrBlank()) synchronized(httpFactories) {httpFactories[player]=HttpProfile(dataSource,agent)}
+        return player
+    }
+
+    private fun isKnownSoftwareCodec(codecName: String): Boolean {
+        val name = codecName.lowercase()
+        return name.startsWith("omx.google.") || name.startsWith("c2.android.") ||
+            name.contains("google.software") || name.contains("software.decoder")
+    }
+
+    private fun hardwareDecoderRank(codecName: String, hardwareAccelerated: Boolean, softwareOnly: Boolean): Int {
+        if (softwareOnly || isKnownSoftwareCodec(codecName)) return 3
+        if (hardwareAccelerated) return 0
+        val name = codecName.lowercase()
+        val likelyOemHardware = listOf("qcom", "qti", "exynos", "mtk", "mediatek", "kirin", "hisilicon", "amlogic")
+            .any(name::contains)
+        return if (likelyOemHardware) 1 else 2
+    }
+
+    /** Compact HEVC decoder inventory suitable for the credential-safe support log. */
+    fun hevcDecoderInventory(context: Context): String = runCatching {
+        MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
+            .asSequence()
+            .filterNot { it.isEncoder }
+            .filter { info -> info.supportedTypes.any { it.equals(MimeTypes.VIDEO_H265, ignoreCase = true) } }
+            .sortedBy { info -> hardwareDecoderRank(info.name, info.isHardwareAccelerated, info.isSoftwareOnly) }
+            .take(10)
+            .joinToString(",") { info ->
+                val caps = runCatching { info.getCapabilitiesForType(MimeTypes.VIDEO_H265) }.getOrNull()
+                val profiles = caps?.profileLevels?.map { it.profile }?.distinct()?.sorted()?.joinToString(".").orEmpty()
+                val safeName = info.name.filter { it.isLetterOrDigit() || it in "._-" }.take(42)
+                "$safeName:h${if (info.isHardwareAccelerated) 1 else 0}s${if (info.isSoftwareOnly) 1 else 0}p${profiles.ifBlank { "na" }}"
+            }
+            .ifBlank { "none" }
+    }.getOrDefault("unavailable")
+
+    /** Headers after a playlist's `|` suffix apply to all HLS segments and
+     * subsequent redirects, not just to the top-level manifest request. */
+    fun mediaItem(player:ExoPlayer,url:String,playlistUrl:String="",mimeTypeHint:String="",customCacheKey:String=""):MediaItem {
+        val stream=PlaylistUrls.parse(url)
+        val defaults=PlaylistUrls.parse(playlistUrl).headers
+        synchronized(httpFactories) {
+            httpFactories[player]?.let { profile ->
+                // Reference traffic showed identity transfer encoding on media
+                // requests. Keep byte representation stable for manifests/segments;
+                // explicit source and playlist headers still override these defaults.
+                profile.factory.setDefaultRequestProperties(
+                    IptvRequestProfiles.mediaHeaders(android.os.Build.VERSION.RELEASE) +
+                        mapOf("User-Agent" to profile.userAgent) + defaults + stream.headers
+                )
+            }
+        }
+        val path=stream.url.substringBefore('?').substringBefore('#')
+        val inferredMimeType = PlaybackFormatPolicy.mimeType(stream.url, mimeTypeHint)
+        return MediaItem.Builder().setUri(stream.url).apply {
+            // ProgressiveDownloader caches using DownloadRequest.id as the DataSpec
+            // key. Reuse that identical key for offline playback; otherwise playback
+            // looks up a URL-derived key and reports a cache miss for a completed file.
+            if (customCacheKey.isNotBlank()) setCustomCacheKey(customCacheKey)
+            when {
+                inferredMimeType.equals("application/x-mpegURL", true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                inferredMimeType.equals("application/dash+xml", true) -> setMimeType(MimeTypes.APPLICATION_MPD)
+                !inferredMimeType.isNullOrBlank() -> setMimeType(inferredMimeType)
+                path.endsWith(".m3u8",true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                path.endsWith(".mpd",true) -> setMimeType(MimeTypes.APPLICATION_MPD)
+            }
+        }.build()
+    }
+}

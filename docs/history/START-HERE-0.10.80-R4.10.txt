@@ -1,0 +1,59 @@
+AUREA IPTV Player 0.10.80 R4.10 — Atlantic Noir UI refresh
+============================================================
+
+This is the complete native Android source project. It is not a prebuilt APK.
+R4.10 applies the latest AUREA Atlantic Noir UI/UX reference across the native
+phone and TV interfaces while preserving the existing playback, provider,
+download, subtitle, background playback, Android Auto and auto-next features.
+
+DESIGN UPDATE
+- Atlantic Noir: deep graphite/navy surfaces, ocean-blue actions and cool-aqua
+  highlights. Purple, pink/magenta and brown are excluded from the shared UI
+  palette.
+- Shared phone/TV colours, typography surfaces, cards, primary actions, selected
+  states, dialogs, dropdowns, navigation, player chrome and TV focus surfaces.
+- Live TV retains portrait preview-above-list and landscape two-pane layouts.
+- Existing compact category controls, Now/Next EPG, title rails, settings groups,
+  player controls and download queue remain native Android UI.
+- All 27-screen reference assets are included under docs/design. The HTML is a
+  design/review artifact only; it is not loaded by the app or packaged as a
+  runtime WebView.
+
+BUILD
+1. Extract the complete ZIP into a NEW folder. Do not overlay an older project.
+2. Install/select JDK 17 (preflight accepts the supported 17–22 range), Android
+   SDK Platform 36, Android Build-Tools 35.0.0 and Windows PowerShell 5.1.
+3. Ensure internet access for the first Gradle/Maven dependency resolution.
+4. Run BUILD-IPTV-PLAYER-WINDOWS.bat from the extracted project folder.
+5. Let all 12 stages finish. The final release gate requires Kotlin compilation,
+   Android unit tests, Android Lint and debug APK assembly.
+6. Install app\build\outputs\apk\debug\app-debug.apk only when the script prints
+   BUILD SUCCESSFUL. A stale APK is removed if a mandatory gate fails.
+
+EXPECTED TOOLCHAIN
+- JDK 17 (preflight-supported runtime: 17–22)
+- Gradle wrapper 8.11.1
+- Android Gradle Plugin 8.10.1
+- Kotlin Gradle Plugin 2.2.21
+- compileSdk 36 / targetSdk 34 / minSdk 29
+- LibVLC Android 3.7.7 / Media3 1.5.1
+- Windows PowerShell 5.1
+
+RELEASE IDENTITY
+- versionName 0.10.80
+- versionCode 171
+- applicationId com.techgorb.iptvplayer.native
+
+VALIDATION LIMIT
+The authoring environment used for this package does not have Android SDK
+Platform 36, a Gradle installation or Windows PowerShell. Static source and
+regression checks can pass here, but cannot certify Android Gradle compilation,
+Android Lint, APK assembly, runtime rendering, gestures, TV remote operation,
+Android Auto head-unit behaviour or Samsung S25 testing. The Windows 12-stage
+build is the authoritative release gate. Do not install an APK from a failed
+build.
+
+IF A BUILD GATE FAILS
+Keep build-output.txt and lint-results-debug.txt. Share the first actual error
+and final summary. Remove or redact provider passwords, credential-bearing
+URLs, cookies, signed URLs, tokens and private diagnostics before sharing logs.

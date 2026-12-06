@@ -1,0 +1,75 @@
+<resources>
+    <style name="TVTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">#83A9C4</item>
+        <item name="colorAccent">#83A9C4</item>
+        <item name="android:windowBackground">#0B0D10</item>
+        <item name="android:navigationBarColor">#0B0D10</item>
+    </style>
+
+    <!-- AppCompat dialogs inherit this from MobileTheme so every phone dialog has
+         the same dark surface, readable labels and accent as the rest of the app. -->
+    <style name="MobileAlertDialogTheme" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/mobile_dialog_background</item>
+        <item name="android:colorBackground">#11151A</item>
+        <item name="colorBackgroundFloating">#11151A</item>
+        <item name="android:textColorPrimary">#F1F2F3</item>
+        <item name="android:textColorSecondary">#A0A8B0</item>
+        <item name="android:colorAccent">#83A9C4</item>
+        <item name="colorAccent">#83A9C4</item>
+        <item name="colorControlNormal">#A0A8B0</item>
+        <item name="colorControlActivated">#83A9C4</item>
+    </style>
+
+    <!-- Native dialogs are still used by a small number of platform/SAF flows. -->
+    <style name="MobilePlatformAlertDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/mobile_dialog_background</item>
+        <item name="android:colorBackground">#11151A</item>
+        <item name="android:textColorPrimary">#F1F2F3</item>
+        <item name="android:textColorSecondary">#A0A8B0</item>
+        <item name="android:colorAccent">#83A9C4</item>
+    </style>
+
+    <style name="MobileTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#0B0D10</item>
+        <item name="android:colorBackground">#0B0D10</item>
+        <item name="android:textColorPrimary">#F1F2F3</item>
+        <item name="android:textColorSecondary">#A0A8B0</item>
+        <item name="colorBackgroundFloating">#11151A</item>
+        <item name="popupMenuStyle">@style/MobilePopupMenu</item>
+        <item name="android:statusBarColor">#0B0D10</item>
+        <item name="android:navigationBarColor">#0B0D10</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#83A9C4</item>
+        <item name="colorAccent">#83A9C4</item>
+        <item name="alertDialogTheme">@style/MobileAlertDialogTheme</item>
+        <item name="android:alertDialogTheme">@style/MobilePlatformAlertDialogTheme</item>
+        <!-- Quick cross-fade instead of sliding screens: the bottom bar stays in place. -->
+        <item name="android:windowAnimationStyle">@style/MobileScreenFade</item>
+    </style>
+
+    <style name="MobileScreenFade" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@android:anim/fade_in</item>
+        <item name="android:activityOpenExitAnimation">@android:anim/fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@android:anim/fade_in</item>
+        <item name="android:activityCloseExitAnimation">@android:anim/fade_out</item>
+        <item name="android:taskOpenEnterAnimation">@android:anim/fade_in</item>
+        <item name="android:taskOpenExitAnimation">@android:anim/fade_out</item>
+        <item name="android:taskCloseEnterAnimation">@android:anim/fade_in</item>
+        <item name="android:taskCloseExitAnimation">@android:anim/fade_out</item>
+    </style>
+
+    <style name="MobilePopupMenu" parent="Widget.AppCompat.PopupMenu">
+        <item name="android:popupBackground">@drawable/mobile_popup_background</item>
+    </style>
+
+    <style name="MobilePopupTheme" parent="ThemeOverlay.AppCompat.Dark">
+        <item name="android:colorAccent">#83A9C4</item>
+        <item name="colorAccent">#83A9C4</item>
+        <item name="android:textColorPrimary">#F1F2F3</item>
+        <item name="android:textColorSecondary">#A0A8B0</item>
+    </style>
+</resources>

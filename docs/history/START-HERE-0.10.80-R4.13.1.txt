@@ -1,0 +1,28 @@
+AUREA IPTV Player 0.10.80 — R4.13.1 Stage-7 preflight alignment repair
+
+WHAT THIS PACKAGE IS
+This is the complete native Android source package based on R4.13. It corrects the two false failures reported at Windows build stage [7/12] and updates the related regression tests. The app remains native Kotlin/Android; the supplied Minimal Dark HTML prototype is retained as design documentation only, not embedded or loaded as a WebView.
+
+IMPORTANT BUILD STATUS
+The source-level regression suite passed, but Android Gradle compilation, unit tests, official Android Lint and APK assembly have NOT been run in this environment. This container has no Android SDK and no Windows PowerShell runtime. Do not treat source checks as a successful APK build.
+
+BUILD ON WINDOWS
+1. Extract the complete ZIP into a new folder (do not overlay an older source folder).
+2. Open the extracted folder.
+3. Run BUILD-IPTV-PLAYER-WINDOWS.bat.
+4. Wait for all 12 stages to finish. Install only if the final result is BUILD SUCCESSFUL.
+5. If any stage fails, send the complete build-output.txt. If Gradle reaches Lint and fails, also send the full lint-results-debug.txt, not only the console summary.
+
+WHAT CHANGED IN R4.13.1
+- The shared player action sheet now references the named Minimal Dark MobileUi.PANEL_OVERLAY token. Media3 and LibVLC still instantiate the same UnifiedPlayerChrome and PlayerActionSheet.
+- Stage [7/12] no longer expects the retired R4.8 Settings category-grid labels. It checks the current Minimal Dark prototype-style clean-list navigation, all six Settings categories and native page routing.
+- Historical regression checks were aligned to the current shipped contracts for Add Source back navigation, connecting mini-player visibility, bounded two-pass TMDB title search, and grouped per-provider Live source/category selection.
+- No new runtime UI framework, WebView, Gradle dependency, or heavy visual effect was added.
+
+VERSION
+Version name: 0.10.80
+Android version code: 175
+The code remains 175 because R4.13 did not complete stage [7/12] and therefore did not produce a successful APK candidate. This repair is intended to replace that unbuilt candidate.
+
+FEATURES RETAINED
+Live TV multi-source selection with provider-specific categories, phone/TV browsing, VOD portrait/landscape behaviour, shared playback chrome, floating mini-player, background playback policy, Android Auto media session, TMDB metadata, OpenSubtitles, subtitle appearance/sync controls, offline downloads with speed/ETA, and existing diagnostics/backups.

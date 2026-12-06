@@ -1,0 +1,310 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import coil.load
+import androidx.appcompat.app.AppCompatActivity
+import androidx.annotation.OptIn
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import com.techgorb.iptv.nativeapp.R
+import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.Kind
+
+/** Shared bottom navigation with a session-aware compact player above the tabs. */
+@OptIn(UnstableApi::class)
+object MobileNavigation {
+    private data class Destination(val label: String, val icon: Int)
+
+    fun create(activity: AppCompatActivity, selected: String, liveSourceId: Long? = null): LinearLayout {
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(MobileUi.BG)
+        }
+        val miniHost = FrameLayout(activity).apply { visibility = View.GONE }
+        root.addView(miniHost, LinearLayout.LayoutParams(-1, 0))
+
+        val destinations = listOf(
+            Destination("Home", R.drawable.ic_nav_home),
+            Destination("Live", R.drawable.ic_nav_live),
+            Destination("Movies", R.drawable.ic_nav_movies),
+            Destination("Series", R.drawable.ic_nav_series),
+            Destination("Settings", R.drawable.ic_nav_settings)
+        )
+        val tabs = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(MobileUi.BG)
+            setPadding(MobileUi.dp(activity, 5), MobileUi.dp(activity, 5), MobileUi.dp(activity, 5), MobileUi.dp(activity, 4))
+            elevation = MobileUi.dp(activity, 8).toFloat()
+            destinations.forEach { destination ->
+                val active = destination.label == selected
+                val tint = if (active) MobileUi.ACCENT else MobileUi.SUBTLE
+                val tab = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    background = GradientDrawable().apply {
+                        setColor(if (active) MobileUi.ACCENT_SOFT else 0x00000000)
+                        cornerRadius = MobileUi.dp(activity, 13).toFloat()
+                    }
+                    setPadding(0, MobileUi.dp(activity, 3), 0, MobileUi.dp(activity, 2))
+                    contentDescription = if (active) "${destination.label}, selected" else destination.label
+                    setOnClickListener { navigate(activity, destination.label, liveSourceId, this) }
+                }
+                val icon = ImageView(activity).apply {
+                    setImageResource(destination.icon)
+                    setColorFilter(tint)
+                    contentDescription = null
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
+                tab.addView(icon, LinearLayout.LayoutParams(MobileUi.dp(activity, 24), MobileUi.dp(activity, 24)))
+                tab.addView(TextView(activity).apply {
+                    text = destination.label
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(tint)
+                    setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+                    maxLines = 1
+                }, LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 17)))
+                addView(tab, LinearLayout.LayoutParams(0, MobileUi.dp(activity, 50), 1f).apply {
+                    marginStart = MobileUi.dp(activity, 2)
+                    marginEnd = MobileUi.dp(activity, 2)
+                })
+            }
+        }
+        root.addView(tabs, LinearLayout.LayoutParams(-1, -2))
+
+        var observedPlayer: Player? = null
+        var observedListener: Player.Listener? = null
+        var miniPlayPause: TextView? = null
+        var miniClose: TextView? = null
+        var miniTitle: TextView? = null
+        var miniStatus: TextView? = null
+        var miniContainer: View? = null
+
+        fun detachPlayerListener() {
+            observedListener?.let { listener -> observedPlayer?.removeListener(listener) }
+            observedListener = null
+            observedPlayer = null
+        }
+
+        fun updateMiniPlaybackButton(player: Player) {
+            miniPlayPause?.apply {
+                val ready = player.currentMediaItem != null && player.playbackState != Player.STATE_IDLE
+                text = if (!ready) "…" else if (player.playWhenReady) "Ⅱ" else "▶"
+                isEnabled = ready
+                alpha = if (ready) 1f else 0.55f
+                contentDescription = when {
+                    !ready -> "Playback connecting"
+                    player.playWhenReady -> "Pause playback"
+                    else -> "Resume playback"
+                }
+            }
+            miniStatus?.text = when (player.playbackState) {
+                Player.STATE_BUFFERING, Player.STATE_IDLE -> "CONNECTING"
+                Player.STATE_READY -> if (player.playWhenReady) "NOW PLAYING" else "PAUSED"
+                Player.STATE_ENDED -> "ENDED"
+                else -> "NOW PLAYING"
+            }
+        }
+
+        fun openCurrentPlayer() {
+            val snapshot = PlayerBackgroundRuntime.snapshot() ?: return
+            if (snapshot.kind == Kind.LIVE) {
+                // Back to the Live screen: it re-attaches the running session to its
+                // preview without re-tuning, so playback never stops.
+                activity.startActivity(
+                    Intent(activity, MobileLiveActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        .putExtra("sourceId", snapshot.source.id)
+                )
+                activity.overridePendingTransition(0, 0)
+                return
+            }
+            activity.startActivity(
+                Intent(activity, MobilePlayerActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra("sourceId", snapshot.source.id)
+                    .putExtra("itemId", snapshot.item.uid)
+                    .putExtra("kind", snapshot.kind.name)
+                    .putExtra("title", snapshot.title)
+            )
+        }
+
+        fun renderMiniPlayer() {
+            val snapshot = PlayerBackgroundRuntime.snapshot()
+            val active = snapshot?.player
+            if (snapshot == null || active == null || PlayerBackgroundRuntime.isPlayerUiVisible() ||
+                PlayerBackgroundRuntime.isMiniPlayerDismissed() || active.playbackState == Player.STATE_ENDED) {
+                detachPlayerListener()
+                miniHost.removeAllViews()
+                miniHost.visibility = View.GONE
+                miniHost.layoutParams = miniHost.layoutParams.apply { height = 0 }
+                miniContainer = null
+                miniPlayPause = null
+                miniClose = null
+                miniTitle = null
+                miniStatus = null
+                return
+            }
+            miniHost.visibility = View.VISIBLE
+            miniHost.layoutParams = miniHost.layoutParams.apply { height = MobileUi.dp(activity, 56) }
+            if (miniContainer == null || observedPlayer !== active) {
+                detachPlayerListener()
+                miniHost.removeAllViews()
+                val card = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = GradientDrawable().apply {
+                        setColor(0xF511151A.toInt())
+                        cornerRadius = MobileUi.dp(activity, 16).toFloat()
+                        setStroke(MobileUi.dp(activity, 1), 0x5528313A)
+                    }
+                    elevation = MobileUi.dp(activity, 7).toFloat()
+                    setPadding(MobileUi.dp(activity, 12), 0, MobileUi.dp(activity, 8), 0)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { openCurrentPlayer() }
+                }
+                val poster = ImageView(activity).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "Open full player"
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { openCurrentPlayer() }
+                    setBackgroundColor(MobileUi.PANEL_RAISED)
+                    snapshot.item.artwork.takeIf { it.isNotBlank() }?.let { load(it) }
+                }
+                card.addView(poster, LinearLayout.LayoutParams(MobileUi.dp(activity, 38), MobileUi.dp(activity, 38)).apply {
+                    marginEnd = MobileUi.dp(activity, 10)
+                })
+                val info = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    setOnClickListener { openCurrentPlayer() }
+                }
+                val eyebrow = MobileUi.text(activity, "CONNECTING", 8.5f, true).apply {
+                    setTextColor(MobileUi.ACCENT)
+                    letterSpacing = 0.1f
+                    isClickable = true
+                    setOnClickListener { openCurrentPlayer() }
+                }
+                val title = MobileUi.text(activity, snapshot.title, 12.5f, true).apply {
+                    setTextColor(MobileUi.TEXT)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    isClickable = true
+                    setOnClickListener { openCurrentPlayer() }
+                }
+                info.addView(eyebrow)
+                info.addView(title, LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = MobileUi.dp(activity, 2)
+                })
+                card.addView(info, LinearLayout.LayoutParams(0, -1, 1f))
+                val play = TextView(activity).apply {
+                    gravity = Gravity.CENTER
+                    textSize = 20f
+                    setTextColor(MobileUi.TEXT)
+                    contentDescription = "Pause playback"
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        val current = PlayerBackgroundRuntime.player() ?: return@setOnClickListener
+                        if (current.playWhenReady) current.pause() else PlayerBackgroundRuntime.play()
+                        updateMiniPlaybackButton(current)
+                    }
+                }
+                card.addView(play, LinearLayout.LayoutParams(MobileUi.dp(activity, 42), -1))
+                val close = TextView(activity).apply {
+                    text = "×"
+                    gravity = Gravity.CENTER
+                    textSize = 24f
+                    setTextColor(MobileUi.TEXT)
+                    contentDescription = "Close floating player"
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        // X means close playback, not merely hide the floating controls.
+                        // Stop the foreground service and release the shared Media3 player.
+                        PlaybackKeepAliveService.stop(activity)
+                        renderMiniPlayer()
+                    }
+                }
+                card.addView(close, LinearLayout.LayoutParams(MobileUi.dp(activity, 34), -1))
+                miniHost.addView(card, FrameLayout.LayoutParams(-1, MobileUi.dp(activity, 48), Gravity.CENTER_VERTICAL).apply {
+                    marginStart = MobileUi.dp(activity, 10); marginEnd = MobileUi.dp(activity, 10)
+                })
+                miniContainer = card
+                miniPlayPause = play
+                miniClose = close
+                miniTitle = title
+                miniStatus = eyebrow
+                val listener = object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) = updateMiniPlaybackButton(active)
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updateMiniPlaybackButton(active)
+                    override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = renderMiniPlayer()
+                    override fun onPlaybackStateChanged(playbackState: Int) = renderMiniPlayer()
+                }
+                observedPlayer = active
+                observedListener = listener
+                active.addListener(listener)
+            }
+            miniTitle?.text = snapshot.title
+            updateMiniPlaybackButton(active)
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> renderMiniPlayer()
+                Lifecycle.Event.ON_DESTROY -> detachPlayerListener()
+                else -> Unit
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        renderMiniPlayer()
+        return root
+    }
+
+    /** Tab switches are instant: no slide animation, so the bottom bar never moves. */
+    private fun go(activity: AppCompatActivity, intent: Intent) {
+        activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        @Suppress("DEPRECATION") activity.overridePendingTransition(0, 0)
+    }
+
+    private fun navigate(activity: AppCompatActivity, tab: String, liveSourceId: Long?, anchor: View) {
+        when (tab) {
+            "Home" -> go(activity, Intent(activity, MobileHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            "Movies", "Series" -> go(activity, Intent(activity, MobileAllLibraryActivity::class.java).putExtra("kind", if (tab == "Movies") Kind.MOVIE.name else Kind.SERIES.name))
+            "Settings" -> go(activity, Intent(activity, MobileSourceManagerActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            "Live" -> {
+                val allSources = TvDatabase(activity).sources()
+                val sources = SourceSelection.enabled(activity, allSources)
+                when {
+                    sources.isEmpty() && allSources.isEmpty() -> go(activity, Intent(activity, MobileSourceActivity::class.java))
+                    sources.isEmpty() -> go(activity, Intent(activity, MobileSourceManagerActivity::class.java))
+                    else -> {
+                        // Live TV now owns its multi-source browser. Never force a
+                        // source chooser on entry; visibility and category selection
+                        // are managed independently inside the Live category menu.
+                        val launch = Intent(activity, MobileLiveActivity::class.java)
+                        liveSourceId?.takeIf { id -> sources.any { it.id == id } }?.let { launch.putExtra("sourceId", it) }
+                        go(activity, launch)
+                    }
+                }
+            }
+        }
+    }
+}

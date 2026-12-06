@@ -1,0 +1,63 @@
+AUREA IPTV PLAYER 0.10.80 — SOURCE REVISION R4.9
+CATEGORY BACKGROUND PLAYBACK · ANDROID AUTO · CROSS-SEASON AUTO-NEXT
+
+This is the complete Android Studio source project. It supersedes R4.8.1.
+No patch files need to be applied.
+
+APP IDENTITY
+- versionName: 0.10.80
+- versionCode: 171
+- Source revision: R4.9
+- Media3: 1.5.1
+- LibVLC: 3.7.7
+
+WHAT CHANGED
+1. Background playback is configurable independently for each provider category.
+   The Live TV, Movies and Series switches remain defaults. A category override
+   takes precedence, so switching one category off does not disable another.
+   Find the controls in Settings > Playback > Category overrides.
+2. The background player is now a Media3 MediaLibraryService. Android Auto can
+   browse enabled Live TV sources, categories and channels. Live next/previous
+   changes channel. VOD seek-forward/seek-back are ten seconds and are exposed
+   only for seekable VOD items. Live TV does not advertise time seeking.
+3. Auto-play next episode is available in phone Playback settings as an On/Off
+   preference. It is off by default. It is supported by the VLC-first player,
+   foreground Media3 player and retained background Media3 service.
+4. For Xtream and Stalker, the resolver loads and validates provider season and
+   episode ordering before crossing a season boundary. For M3U, cross-season
+   discovery is only possible when a supported Xtream companion API supplies a
+   complete verified episode list. Plain M3U has no reliable all-season endpoint;
+   it only advances to the immediately consecutive cached episode in the same
+   season. It never invents episode URLs or skips an unknown/missing episode.
+5. Category defaults, overrides and the auto-next preference are included in
+   preference backups. Older version-1 backups remain importable.
+
+ANDROID AUTO NOTES
+- The Android Auto integration is an audio-media browsing surface. It exposes
+  Live channels as playable audio items, not in-car video playback. Android's
+  car media interface uses a media-library service and media session for browse
+  and transport controls. See Android documentation:
+  https://developer.android.com/media/implement/surfaces/cars
+  https://developer.android.com/media/media3/session/background-playback
+- In the car, select AUREA, then a Live TV source, category and channel.
+- Previous/Next changes to the adjacent indexed channel in the same category.
+- Ten-second rewind/forward applies only to seekable VOD. It is deliberately
+  unavailable for Live TV.
+- Actual Android Auto head-unit behaviour, account restrictions, car compatibility
+  and device playback still require testing on your phone/car. This source package
+  does not claim that real-device test has been completed.
+
+BUILD ON WINDOWS
+1. Extract this ZIP into a NEW, clean folder. Do not merge it into R4.8.1.
+2. Run BUILD-IPTV-PLAYER-WINDOWS.bat from the extracted project root.
+3. Let all 12 stages finish. Keep build-output.txt and the Android Lint report.
+4. Install the APK only when the batch reports BUILD SUCCESSFUL.
+
+IMPORTANT VALIDATION LIMIT
+The source regression suite, Kotlin syntax parser, XML parser, source audits and
+Windows script encoding checks passed in the authoring environment. This
+container does not have Windows PowerShell 5.1 or Android SDK Platform 36, and
+could not download the pinned Gradle 8.11.1 distribution. Therefore the actual
+Windows batch, Android Gradle Kotlin type compilation, Gradle unit-test task,
+Android Lint, APK assembly/signing, installation and Android Auto device test
+were NOT run here. Do not treat this source ZIP as a verified APK.

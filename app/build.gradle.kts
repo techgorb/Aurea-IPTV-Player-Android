@@ -1,0 +1,65 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+android {
+    namespace = "com.techgorb.iptv.nativeapp"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "com.techgorb.iptvplayer.native"
+        minSdk = 29
+        targetSdk = 34
+        versionCode = 209
+        versionName = "0.13.4"
+        // Phones and TV boxes are ARM. Dropping the x86/x86_64 emulator copies of
+        // LibVLC halves the APK; armeabi-v7a stays for older 32-bit TV boxes/sticks.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+    // Store native libraries compressed inside the APK (they were stored raw,
+    // which is what pushed the APK past 200 MB). Android unpacks them on install.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += listOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "DebugProbesKt.bin") }
+    }
+    buildTypes {
+        debug { signingConfig = signingConfigs.getByName("debug") }
+        release { isMinifyEnabled = false }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+dependencies {
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.annotation:annotation:1.9.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.coil-kt:coil:2.7.0")
+    implementation("androidx.media3:media3-common:1.5.1")
+    implementation("androidx.media3:media3-datasource:1.5.1")
+    implementation("androidx.media3:media3-extractor:1.5.1")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-smoothstreaming:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-rtsp:1.5.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.5.1")
+    implementation("androidx.media3:media3-database:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
+    // Google Cast sender; keep the stable Cast SDK / MediaRouter line (avoid the 23.0.0 beta MediaRouter dependency).
+    implementation("androidx.mediarouter:mediarouter:1.8.0")
+    implementation("com.google.android.gms:play-services-cast-framework:22.3.1")
+    // Internal LibVLC first-choice player for broad stream/container support; Media3 remains the automatic fallback.
+    implementation("org.videolan.android:libvlc-all:3.7.7")
+    testImplementation("junit:junit:4.13.2")
+}

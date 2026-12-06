@@ -1,0 +1,2258 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.content.pm.ActivityInfo
+import android.media.AudioManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.OfflineContentStore
+import com.techgorb.iptv.nativeapp.data.SourceType
+import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.nativeapp.data.OpenSubtitlesClient
+import com.techgorb.iptv.nativeapp.data.AutoSubtitles
+import com.techgorb.iptv.nativeapp.data.SubtitleFileImporter
+import com.techgorb.iptv.nativeapp.data.SubtitleMemory
+import com.techgorb.iptv.nativeapp.provider.LocalStreamProxy
+import com.techgorb.iptv.nativeapp.provider.SourceMediaResolver
+import com.techgorb.iptv.nativeapp.provider.PlayerDecoderPreference
+import com.techgorb.iptv.nativeapp.provider.StalkerProvider
+import com.techgorb.iptv.nativeapp.provider.XtreamProvider
+import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
+import com.techgorb.iptv.nativeapp.provider.LiveStreamPolicy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.provider.IptvRequestProfiles
+import com.techgorb.iptv.nativeapp.provider.PlaylistUrls
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
+import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.util.VLCVideoLayout
+import java.io.File
+
+/**
+ * Internal LibVLC playback surface. AUREA uses it first for ordinary online
+ * streams and offline files. When it cannot open a stream, the owning phone
+ * player automatically retries through Media3 without asking the viewer.
+ * It also remains available as a last compatibility route for Media3 failures.
+ *
+ * The URL and headers are received only through an explicit internal Activity
+ * intent. They are never written to logs, history or saved preferences.
+ */
+class VlcFallbackActivity : AppCompatActivity() {
+    private var libVlc: LibVLC? = null
+    private var mediaPlayer: MediaPlayer? = null
+    private lateinit var videoLayout: VLCVideoLayout
+    private lateinit var playerRoot: FrameLayout
+    private lateinit var videoHost: FrameLayout
+    private var vodInfoPanel: LinearLayout? = null
+    private var orientationLocked = false
+    private var fullscreenOverride = false
+    private var windowedOverride = false
+    private lateinit var controls: LinearLayout
+    private lateinit var playerChrome: UnifiedPlayerChrome
+    private lateinit var playerActionSheet: PlayerActionSheet
+    private var castController: AureaCastController? = null
+    private var castOwnsPlayback = false
+    private var castLoadPending = false
+    private var castPreviousLocalPlaying = false
+    private var currentRawUrl = ""
+    private var activityStarted = false
+    private lateinit var playButton: TextView
+    private lateinit var speedButton: TextView
+    private lateinit var seekBar: SeekBar
+    private lateinit var elapsedLabel: TextView
+    private lateinit var durationLabel: TextView
+    private lateinit var statusLabel: TextView
+    private lateinit var titleLabel: TextView
+    private lateinit var aspectButton: TextView
+    private lateinit var audioButton: TextView
+    private lateinit var subtitleButton: TextView
+    private lateinit var moreButton: TextView
+    private lateinit var gestureSurface: View
+    private lateinit var gestureHint: TextView
+    private var isLive = false
+    private var switchingLiveChannel = false
+    private var gestureMode = 0 // 0 tap, 1 seek/channel, 2 brightness, 3 volume
+    private var gestureDownX = 0f
+    private var gestureDownY = 0f
+    private var gestureStartPosition = 0L
+    private var gestureSeekTarget = 0L
+    private var gestureStartVolume = 0
+    private var gestureStartBrightness = 0.5f
+    private var aspectModeIndex = 0
+    private val aspectModes = listOf("Best fit", "Fill screen", "Stretch", "16:9", "4:3", "21:9")
+    private val db by lazy { TvDatabase(this) }
+    private val gestureHintHide = Runnable { if (::gestureHint.isInitialized) gestureHint.visibility = View.GONE }
+    private val subtitleFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            lifecycleScope.launch {
+                try {
+                    val contentKey = "${sourceId}_${itemUid}"
+                    val imported = withContext(Dispatchers.IO) {
+                        val result = SubtitleFileImporter.importUri(this@VlcFallbackActivity, uri, contentKey)
+                        SubtitleMemory.save(this@VlcFallbackActivity, sourceId, itemUid, result.file, 0L, "local")
+                        result
+                    }
+                    activateDownloadedSubtitle(imported.file)
+                    Toast.makeText(this@VlcFallbackActivity, "Subtitle added: ${imported.displayName}", Toast.LENGTH_LONG).show()
+                } catch (failure: Exception) {
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    Toast.makeText(this@VlcFallbackActivity, failure.message ?: "Could not import subtitle", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    private var controlsVisible = true
+    private var seeking = false
+    private var resumeWhenForeground = false
+    private var startPositionMs = 0L
+    private var lastKnownPositionMs = 0L
+    private var sourceId = -1L
+    private var sourceType = "M3U"
+    private var kindName = Kind.MOVIE.name
+    private var itemUid = ""
+    private var itemLegacyId = ""
+    private var title = "Now playing"
+    private var categoryId = ""
+    private var parentId = ""
+    private var lastHistoryWriteAt = 0L
+    private var isPrimaryAttempt = false
+    private var primaryPlaybackStarted = false
+    private var primaryFallbackIssued = false
+    private var alternateUrls: List<String> = emptyList()
+    private var alternateUrlIndex = 0
+    private var requestedTracksApplied = false
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val hideControls = Runnable { setControlsVisible(false) }
+    private val primaryStartupTimeout = Runnable {
+        if (isPrimaryAttempt && !primaryPlaybackStarted && !isFinishing && !isDestroyed) {
+            PlaybackDiagnostics.record(
+                this, "PRIMARY_VLC_STARTUP_TIMEOUT", sourceType, kindName,
+                safeTime(), 0L, 1, null, "automatic=true next_engine=media3"
+            )
+            returnToMedia3("startup_timeout")
+        }
+    }
+    private val timelineTask = object : Runnable {
+        override fun run() {
+            updateTimeline()
+            if (!isFinishing && !isDestroyed) handler.postDelayed(this, 500L)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        val rawUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
+        currentRawUrl = rawUrl
+        isPrimaryAttempt = intent.getBooleanExtra(EXTRA_PRIMARY_ATTEMPT, false)
+        alternateUrls = intent.getStringArrayListExtra(EXTRA_ALTERNATE_URLS)
+            ?.map { it.trim() }?.filter { it.isNotBlank() }?.distinct().orEmpty()
+        if (alternateUrls.isEmpty() && rawUrl.isNotBlank()) alternateUrls = listOf(rawUrl)
+        alternateUrlIndex = 0
+        if (rawUrl.isBlank()) {
+            if (isPrimaryAttempt) returnToMedia3("empty_url") else {
+                Toast.makeText(this, "This stream couldn't be opened.", Toast.LENGTH_LONG).show()
+                finish()
+            }
+            return
+        }
+        sourceId = intent.getLongExtra(EXTRA_SOURCE_ID, -1L)
+        sourceType = intent.getStringExtra(EXTRA_SOURCE_TYPE).orEmpty().ifBlank { "M3U" }
+        kindName = intent.getStringExtra(EXTRA_KIND).orEmpty().ifBlank { Kind.MOVIE.name }
+        itemUid = intent.getStringExtra(EXTRA_ITEM_UID).orEmpty()
+        itemLegacyId = intent.getStringExtra(EXTRA_ITEM_ID).orEmpty()
+        title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Now playing" }
+        categoryId = intent.getStringExtra(EXTRA_CATEGORY_ID).orEmpty()
+        parentId = intent.getStringExtra(EXTRA_PARENT_ID).orEmpty()
+        isLive = kindName == Kind.LIVE.name
+        requestedOrientation = if (isLive) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        enterImmersiveMode()
+        aspectModeIndex = getSharedPreferences("mobile_player", MODE_PRIVATE)
+            .getInt("aspect_ratio_index", 0).coerceIn(aspectModes.indices)
+        startPositionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L).coerceAtLeast(0L)
+        lastKnownPositionMs = startPositionMs
+
+        val request = PlaylistUrls.parse(rawUrl)
+        val streamUri = Uri.parse(request.url)
+        val scheme = streamUri.scheme.orEmpty().lowercase()
+        val allowInsecureHttp = intent.getBooleanExtra(EXTRA_ALLOW_HTTP, false)
+        if (scheme == "http" && !allowInsecureHttp) {
+            if (isPrimaryAttempt) returnToMedia3("http_not_allowed")
+            else showFatal("This source needs a secure connection. Check its connection settings.")
+            return
+        }
+        if (scheme !in setOf("http", "https", "rtsp", "rtsps", "file", "content")) {
+            if (isPrimaryAttempt) returnToMedia3("unsupported_scheme")
+            else showFatal("This stream type isn't supported on this device.")
+            return
+        }
+
+        buildPlayerUi()
+        initializeVlc(request.url, request.headers)
+    }
+
+    private fun buildPlayerUi() {
+        val root = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
+        playerRoot = root
+        videoHost = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        root.addView(videoHost, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
+        if (!isLive) {
+            vodInfoPanel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(16), dp(18), dp(28))
+                setBackgroundColor(MobileUi.BG)
+                addView(TextView(this@VlcFallbackActivity).apply {
+                    text = title; textSize = 19f; setTextColor(Color.WHITE); maxLines = 2
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                }, LinearLayout.LayoutParams(-1, -2))
+                addView(TextView(this@VlcFallbackActivity).apply {
+                    text = "NOW PLAYING  ·  VIDEO"; textSize = 10f; setTextColor(MobileUi.MUTED); letterSpacing = 0.12f
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+                addView(TextView(this@VlcFallbackActivity).apply {
+                    text = "Rotate your phone for full-screen playback. Use the lock button to keep the current orientation."
+                    textSize = 12f; setTextColor(MobileUi.MUTED)
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            }
+            root.addView(vodInfoPanel, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
+        }
+        videoLayout = VLCVideoLayout(this).apply {
+            isClickable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        videoHost.addView(videoLayout, FrameLayout.LayoutParams(-1, -1))
+
+        // This Activity-owned surface receives touch input independently of the
+        // LibVLC SurfaceView. The shared chrome is non-clickable except for its
+        // own buttons, so gestures remain available across VLC surface recreation.
+        gestureSurface = View(this).apply {
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Video gesture area"
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        videoHost.addView(gestureSurface, FrameLayout.LayoutParams(-1, -1))
+
+        playerChrome = UnifiedPlayerChrome(
+            this, videoHost, title, isLive,
+            UnifiedPlayerChrome.Callbacks(
+                onClose = { closePlayer() },
+                onPlayPause = { togglePlayback() },
+                onSeekBackward = { seekBy(-10_000L) },
+                onSeekForward = { seekBy(10_000L) },
+                onPreviousChannel = { switchLiveChannel(-1) },
+                onNextChannel = { switchLiveChannel(1) },
+                onAudio = { showAudioTracks(it) },
+                onSubtitles = { showSubtitleTracks(it) },
+                onSpeed = { showPlaybackSpeeds(it) },
+                onAspectRatio = { setAspectRatio((aspectModeIndex + 1) % aspectModes.size) },
+                onMore = { showAdvancedControls(it) },
+                onToggleRotationLock = { toggleRotationLock() },
+                onToggleFullscreen = { toggleFullscreen() }
+            )
+        )
+        castController = AureaCastController(this, playerChrome.castButton, object : AureaCastController.Listener {
+            override fun onCastSessionConnected(restored: Boolean) {
+                if (restored && castController?.isPlayingTitle(title) == true) {
+                    castOwnsPlayback = true; showCastPanel()
+                    castLoadPending = false
+                    castPreviousLocalPlaying = false
+                    lastKnownPositionMs = castController?.positionMs() ?: lastKnownPositionMs
+                    runCatching { mediaPlayer?.stop() }
+                    updatePlayButton()
+                    Toast.makeText(this@VlcFallbackActivity, "Connected to TV", Toast.LENGTH_SHORT).show()
+                } else {
+                    startCastHandoff()
+                }
+            }
+            override fun onCastSessionEnded(lastPositionMs: Long) {
+                castLoadPending = false
+                val wasCasting = castOwnsPlayback
+                if (!wasCasting) { castOwnsPlayback = false; hideCastPanel(); return }
+                if (lastPositionMs > 0L) lastKnownPositionMs = lastPositionMs
+                // Wait for an automatic reconnect before touching the phone player
+                // (a second provider connection drops the TV on one-connection accounts).
+                castEndGraceToken++
+                val token = castEndGraceToken
+                setStatus("TV connection lost · reconnecting…")
+                handler.postDelayed({
+                    if (token != castEndGraceToken || isFinishing || isDestroyed) return@postDelayed
+                    if (castController?.hasSession() == true) {
+                        setStatus("")
+                        if (castController?.isConnected() == true) showCastPanel()
+                        else { castOwnsPlayback = false; startCastHandoff() }
+                        return@postDelayed
+                    }
+                    castOwnsPlayback = false; hideCastPanel()
+                    AureaOfflineCastServer.stop()
+                    awaitingPhoneResumeAfterCast = true
+                    setStatus("Casting ended · tap ▶ to continue on this phone")
+                    updatePlayButton(); showControls()
+                }, 8_000L)
+            }
+            override fun onCastError(message: String) {
+                Toast.makeText(this@VlcFallbackActivity, message, Toast.LENGTH_LONG).show()
+            }
+            override fun onCastItemFinished() { castAutoNextEpisode() }
+        })
+        controls = playerChrome.overlay
+        titleLabel = playerChrome.titleView
+        seekBar = playerChrome.seekBar
+        elapsedLabel = playerChrome.elapsedView
+        durationLabel = playerChrome.durationView
+        playButton = playerChrome.playPauseButton
+        speedButton = playerChrome.speedButton
+        aspectButton = playerChrome.aspectButton
+        audioButton = playerChrome.audioButton
+        subtitleButton = playerChrome.subtitlesButton
+        moreButton = playerChrome.moreButton
+        playerChrome.setSpeed(intent.getFloatExtra(EXTRA_PLAYBACK_SPEED, 1.0f).coerceIn(0.5f, 2.0f))
+        playerChrome.setAspectLabel(aspectModes[aspectModeIndex])
+
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val length = mediaPlayer?.getLength()?.coerceAtLeast(0L) ?: 0L
+                    if (length > 0L) elapsedLabel.text = formatTime(length * progress / 1000L)
+                }
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {
+                seeking = true
+                showControls()
+            }
+            override fun onStopTrackingTouch(bar: SeekBar?) {
+                if (castOwnsPlayback) {
+                    val length = castController?.durationMs() ?: 0L
+                    if (!isLive && length > 0L) {
+                        val target = length * (bar?.progress ?: 0) / 1000L
+                        castController?.seekTo(target)
+                        lastKnownPositionMs = target
+                    }
+                } else {
+                    val player = mediaPlayer
+                    val length = player?.getLength()?.coerceAtLeast(0L) ?: 0L
+                    if (!isLive && player != null && length > 0L) {
+                        val target = length * (bar?.progress ?: 0) / 1000L
+                        player.setTime(target)
+                        lastKnownPositionMs = target
+                    }
+                }
+                seeking = false
+                updateTimeline()
+                scheduleHide()
+            }
+        })
+
+        statusLabel = TextView(this).apply {
+            text = "Connecting…"
+            textSize = 13f
+            setTextColor(MobileUi.TEXT)
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            background = roundedBackground(0xCC11151A.toInt(), dp(12))
+        }
+        videoHost.addView(statusLabel, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        gestureHint = TextView(this).apply {
+            textSize = 12f
+            setTextColor(MobileUi.TEXT)
+            gravity = Gravity.CENTER
+            setPadding(dp(15), dp(9), dp(15), dp(9))
+            background = roundedBackground(0xEE11151A.toInt(), dp(12))
+            visibility = View.GONE
+            isClickable = false
+        }
+        videoHost.addView(gestureHint, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(88)
+        })
+        playerActionSheet = PlayerActionSheet(this, root) {
+            ViewCompat.setOnApplyWindowInsetsListener(playerRoot, null)
+            scheduleHide()
+        }
+        configureGestureControls(gestureSurface)
+        setContentView(root)
+        applyResponsivePlayerLayout()
+        updatePlayButton()
+    }
+
+    private fun initializeVlc(url: String, headers: Map<String, String>) {
+        try {
+            val networkCachingMs = networkCachingMs()
+            val appearance = SubtitleAppearanceSettings.load(this)
+            val options = arrayListOf(
+                "--network-caching=$networkCachingMs",
+                "--file-caching=1500",
+                "--no-http-forward-cookies",
+                "--no-video-title-show",
+                "--freetype-rel-fontsize=${vlcRelativeSubtitleSize(appearance.fontSizeSp)}",
+                "--freetype-color=${appearance.textColor and 0x00FFFFFF}",
+                "--freetype-opacity=255",
+                "--freetype-background-color=${appearance.backgroundColor and 0x00FFFFFF}",
+                "--freetype-background-opacity=${(appearance.backgroundOpacityPercent * 255f / 100f).toInt().coerceIn(0, 255)}",
+                "--freetype-shadow-color=0",
+                "--freetype-shadow-opacity=160"
+            )
+            val vlc = LibVLC(this, options)
+            libVlc = vlc
+            val player = MediaPlayer(vlc)
+            mediaPlayer = player
+            applySubtitleScale(player)
+            player.attachViews(videoLayout, null, true, false)
+            player.setEventListener(object : MediaPlayer.EventListener {
+                override fun onEvent(event: MediaPlayer.Event) {
+                    handler.post {
+                        when (event.type) {
+                            MediaPlayer.Event.Opening -> setStatus("Connecting…")
+                            MediaPlayer.Event.Buffering -> {
+                                if (!player.isPlaying()) setStatus("Buffering…")
+                            }
+                            MediaPlayer.Event.Playing -> {
+                                requestCarAudioFocus()
+                                applySubtitleScale(player)
+                                if (!requestedTracksApplied) {
+                                    requestedTracksApplied = true
+                                    handler.postDelayed({ restoreRequestedTracks(player) }, 550L)
+                                }
+                                primaryPlaybackStarted = true
+                                handler.removeCallbacks(primaryStartupTimeout)
+                                setStatus("")
+                                updatePlayButton()
+                                if (startPositionMs > 0L) {
+                                    val resumeAt = startPositionMs
+                                    startPositionMs = 0L
+                                    handler.postDelayed({
+                                        if (!isFinishing && mediaPlayer === player && resumeAt > 0L) {
+                                            runCatching { player.setTime(resumeAt) }
+                                            lastKnownPositionMs = resumeAt
+                                        }
+                                    }, 250L)
+                                }
+                                scheduleHide()
+                            }
+                            MediaPlayer.Event.Paused -> {
+                                updatePlayButton()
+                                showControls()
+                            }
+                            MediaPlayer.Event.Stopped -> updatePlayButton()
+                            MediaPlayer.Event.EndReached -> {
+                                updatePlayButton()
+                                saveHistory()
+                                showControls()
+                                maybeAutoPlayNextEpisode(player)
+                            }
+                            MediaPlayer.Event.EncounteredError -> {
+                                PlaybackDiagnostics.record(
+                                    this@VlcFallbackActivity, "VLC_PLAYBACK_ERROR", sourceType, kindName,
+                                    safeTime(player), 0L, 1, null, "engine=libvlc mediaError=true alternateIndex=$alternateUrlIndex"
+                                )
+                                if (tryNextAlternate(player)) return@post
+                                if (isPrimaryAttempt) {
+                                    returnToMedia3("libvlc_media_error")
+                                } else {
+                                    setStatus("This stream couldn't be played. Try another title or check that the provider is available.")
+                                    updatePlayButton()
+                                    showControls()
+                                }
+                            }
+                        }
+                    }
+                }
+            })
+
+            val preferredAgent = getSharedPreferences("native_tv_playback_network", MODE_PRIVATE)
+                .getString("user_agent_$sourceId", "").orEmpty().trim()
+            val playlistAgent = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value.orEmpty().trim()
+            val agent = validHeader(playlistAgent).ifBlank {
+                validHeader(preferredAgent).ifBlank { IptvRequestProfiles.aureaUserAgent(android.os.Build.VERSION.RELEASE) }
+            }
+            val playUri = vlcPlaybackUri(url, headers, agent)
+            com.techgorb.iptv.nativeapp.data.AppLog.record(this, "PLAYBACK", "PLAYER_STARTED",
+                "engine=VLC kind=$kindName live=$isLive relay=${playUri.host == "127.0.0.1"} title=\"${title.take(60)}\" caching=${networkCachingMs}ms")
+            val media = Media(vlc, playUri)
+            // The user's global Hardware (default), Software or Auto choice is
+            // applied to both the first LibVLC media and every alternate URL.
+            PlayerDecoderPreference.applyTo(media, this)
+            media.addOption(":network-caching=$networkCachingMs")
+            media.addOption(":file-caching=1500")
+            media.addOption(":no-http-forward-cookies")
+            if (isLive) media.addOption(":http-reconnect")
+        if (com.techgorb.iptv.nativeapp.data.FeaturePreferences.lowDataActive(this)) {
+            media.addOption(":adaptive-maxheight=${com.techgorb.iptv.nativeapp.data.FeaturePreferences.LOW_DATA_MAX_HEIGHT}")
+            media.addOption(":adaptive-maxwidth=${com.techgorb.iptv.nativeapp.data.FeaturePreferences.LOW_DATA_MAX_WIDTH}")
+        }
+            applySubtitleAppearance(media, appearance)
+            media.addOption(":http-user-agent=$agent")
+            // LibVLC follows redirects internally and does not expose AUREA's
+            // per-hop cross-origin header filter. Only the User-Agent is sent;
+            // Referer, Origin, Cookie and Authorization stay on the header-aware
+            // Media3 path so they can be limited to the original origin.
+            val subtitlePath = intent.getStringExtra(EXTRA_SUBTITLE_PATH).orEmpty()
+            if (subtitlePath.isNotBlank()) {
+                val file = File(subtitlePath)
+                if (file.isFile) media.addOption(":sub-file=${file.absolutePath}")
+            }
+
+            player.setMedia(media)
+            media.release()
+            // Already casting: this title goes to the TV, not to the phone as well
+            // (a second provider connection drops the TV on one-connection accounts).
+            if (castController?.hasSession() == true && !castOwnsPlayback) {
+                com.techgorb.iptv.nativeapp.data.AppLog.record(this, "CAST", "SENT_TO_TV_INSTEAD_OF_PHONE", "kind=${kindName.lowercase()}")
+                setStatus("Sending to TV…")
+                startCastHandoff()
+                return
+            }
+            PlaybackDiagnostics.record(
+                this, if (isPrimaryAttempt) "PRIMARY_VLC_STARTED" else "VLC_FALLBACK_STARTED",
+                sourceType, kindName, startPositionMs, 0L, 1, null,
+                "engine=libvlc version=3.7.7 decoderPreference=${PlayerDecoderPreference.get(this)} surface=surface_view networkCachingMs=$networkCachingMs primary=$isPrimaryAttempt"
+            )
+            player.play()
+            schedulePrimaryStartupTimeout()
+            val speed = intent.getFloatExtra(EXTRA_PLAYBACK_SPEED, 1.0f).coerceIn(0.5f, 2.0f)
+            if (speed != 1.0f) player.setRate(speed)
+            if (::speedButton.isInitialized) speedButton.text = if (speed == 1.0f) "1×" else "${speed}×"
+            handler.removeCallbacks(timelineTask)
+            handler.post(timelineTask)
+        } catch (failure: Throwable) {
+            PlaybackDiagnostics.record(
+                this, "VLC_FALLBACK_INIT_FAILED", sourceType, kindName, safeTime(), 0L, 1, null,
+                "engine=libvlc failure=${failure.javaClass.simpleName}"
+            )
+            if (isPrimaryAttempt) returnToMedia3("libvlc_initialization_failed")
+            else {
+                setStatus("This stream couldn't be played. Try another title or check that the provider is available.")
+                showControls()
+            }
+        }
+    }
+
+    /** Auto-next for the LibVLC-first path, including cross-season transitions. */
+    /** Auto next episode while casting: countdown on the phone, next episode goes to the TV. */
+    private fun castAutoNextEpisode() {
+        if (!castOwnsPlayback || isLive || kindName != Kind.SERIES.name || parentId.isBlank() ||
+            !TvPreferences.autoNextEpisode(this)) return
+        val endedUid = itemUid
+        if (!AutoNextEpisodeGuard.claim(sourceId, endedUid)) return
+        lifecycleScope.launch {
+            val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+            val current = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.SERIES, endedUid) } ?: return@launch
+            val next = runCatching { AutoNextEpisodeResolver.findNext(db, source, current) }.getOrNull() ?: return@launch
+            runCatching { WatchedMarks.set(this@VlcFallbackActivity, sourceId, endedUid, true) }
+            val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            NextEpisodeCountdown.show(this@VlcFallbackActivity, next.name) { accepted.complete(true) }
+            kotlinx.coroutines.withTimeoutOrNull(60_000L) { accepted.await() } ?: return@launch
+            if (isFinishing || isDestroyed || itemUid != endedUid || castController?.hasSession() != true) return@launch
+            com.techgorb.iptv.nativeapp.data.AppLog.record(this@VlcFallbackActivity, "CAST", "AUTO_NEXT_EPISODE")
+            val nextUrl = runCatching { withContext(Dispatchers.IO) { SourceMediaResolver.resolve(this@VlcFallbackActivity, source, next) } }.getOrDefault("")
+            if (nextUrl.isBlank() && source.type != SourceType.M3U) {
+                Toast.makeText(this@VlcFallbackActivity, "Couldn't load the next episode", Toast.LENGTH_SHORT).show(); return@launch
+            }
+            itemUid = next.uid
+            itemLegacyId = next.id
+            title = next.name
+            categoryId = next.categoryId
+            parentId = next.parentId
+            currentRawUrl = nextUrl
+            intent.putExtra(EXTRA_ITEM_UID, next.uid).putExtra(EXTRA_ITEM_ID, next.id)
+                .putExtra(EXTRA_TITLE, next.name).putExtra(EXTRA_CATEGORY_ID, next.categoryId)
+                .putExtra(EXTRA_PARENT_ID, next.parentId)
+            startPositionMs = 0L
+            lastKnownPositionMs = 0L
+            titleLabel.text = next.name
+            castOwnsPlayback = false
+            startCastHandoff()
+        }
+    }
+
+    private fun maybeAutoPlayNextEpisode(endedPlayer: MediaPlayer) {
+        if (isLive || kindName != Kind.SERIES.name || parentId.isBlank() ||
+            !TvPreferences.autoNextEpisode(this)) return
+        val endedUid = itemUid
+        if (!AutoNextEpisodeGuard.claim(sourceId, endedUid)) return
+        lifecycleScope.launch {
+            try {
+                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+                val current = withContext(Dispatchers.IO) {
+                    db.mediaById(sourceId, Kind.SERIES, endedUid)
+                } ?: return@launch
+                val next = AutoNextEpisodeResolver.findNext(db, source, current) ?: return@launch
+                saveHistory()
+                val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                NextEpisodeCountdown.show(this@VlcFallbackActivity, next.name) { accepted.complete(true) }
+                kotlinx.coroutines.withTimeoutOrNull(60_000L) { accepted.await() } ?: return@launch
+                if (isFinishing || isDestroyed || mediaPlayer !== endedPlayer || itemUid != endedUid) return@launch
+                val rawUrl = withContext(Dispatchers.IO) {
+                    SourceMediaResolver.resolve(this@VlcFallbackActivity, source, next)
+                }
+                require(rawUrl.isNotBlank()) { "Provider returned no URL for the next episode" }
+                val streamUrl = PlaylistUrls.parse(rawUrl).url
+                require(!streamUrl.startsWith("http://", true) || source.allowInsecureHttp) {
+                    "The next episode returned HTTP but this source does not allow unencrypted connections"
+                }
+                if (isFinishing || isDestroyed || mediaPlayer !== endedPlayer || itemUid != endedUid) return@launch
+                val vlc = libVlc ?: return@launch
+                val speed = runCatching { endedPlayer.getRate() }.getOrDefault(1.0f).coerceIn(0.5f, 2.0f)
+                saveHistory()
+                val savedSubtitlePath = withContext(Dispatchers.IO) {
+                    SubtitleMemory.get(this@VlcFallbackActivity, source.id, next.uid)
+                        ?.file?.takeIf { it.isFile }?.absolutePath.orEmpty()
+                }
+                itemUid = next.uid
+                itemLegacyId = next.id
+                currentRawUrl = rawUrl
+                title = next.name
+                categoryId = next.categoryId
+                parentId = next.parentId
+                intent.putExtra(EXTRA_ITEM_UID, next.uid)
+                    .putExtra(EXTRA_ITEM_ID, next.id)
+                    .putExtra(EXTRA_TITLE, next.name)
+                    .putExtra(EXTRA_CATEGORY_ID, next.categoryId)
+                    .putExtra(EXTRA_PARENT_ID, next.parentId)
+                    .putExtra(EXTRA_URL, rawUrl)
+                    .putExtra(EXTRA_SUBTITLE_PATH, savedSubtitlePath)
+                    .putExtra(EXTRA_AUDIO_TRACK_LABEL, "")
+                    .putExtra(EXTRA_AUDIO_TRACK_LANGUAGE, "")
+                    .putExtra(EXTRA_VIDEO_TRACK_LABEL, "")
+                    .putExtra(EXTRA_VIDEO_TRACK_LANGUAGE, "")
+                    .putExtra(EXTRA_SUBTITLE_TRACK_LABEL, "")
+                    .putExtra(EXTRA_SUBTITLE_TRACK_LANGUAGE, "")
+                    .putExtra(EXTRA_SUBTITLE_TRACK_STATE_KNOWN, false)
+                    .putExtra(EXTRA_SUBTITLE_TRACK_ENABLED, true)
+                    .putExtra(EXTRA_PLAYBACK_SPEED, speed)
+                startPositionMs = 0L
+                lastKnownPositionMs = 0L
+                requestedTracksApplied = false
+                titleLabel.text = next.name
+                setStatus("Loading next episode…")
+                val media = createVlcMedia(vlc, streamUrl)
+                endedPlayer.setMedia(media)
+                media.release()
+                endedPlayer.play()
+                handler.postDelayed({
+                    if (!isFinishing && mediaPlayer === endedPlayer) runCatching { endedPlayer.setRate(speed) }
+                }, 450L)
+                updatePlayButton()
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                PlaybackDiagnostics.record(
+                    this@VlcFallbackActivity, "VLC_AUTO_NEXT_EPISODE_FAILED", sourceType, kindName,
+                    safeTime(endedPlayer), 0L, 1, failure,
+                    "parent=${parentId.take(48)}"
+                )
+                setStatus("Couldn't load the next episode")
+                showControls()
+            }
+        }
+    }
+
+    private fun createVlcMedia(vlc: LibVLC, rawUrl: String): Media {
+        val request = PlaylistUrls.parse(rawUrl)
+        val preferredAgent = getSharedPreferences("native_tv_playback_network", MODE_PRIVATE)
+            .getString("user_agent_$sourceId", "").orEmpty().trim()
+        val playlistAgent = request.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value.orEmpty().trim()
+        val agent = validHeader(playlistAgent).ifBlank {
+            validHeader(preferredAgent).ifBlank { IptvRequestProfiles.aureaUserAgent(android.os.Build.VERSION.RELEASE) }
+        }
+        val media = Media(vlc, vlcPlaybackUri(request.url, request.headers, agent))
+        PlayerDecoderPreference.applyTo(media, this)
+        media.addOption(":network-caching=${networkCachingMs()}")
+        media.addOption(":file-caching=1500")
+        media.addOption(":no-http-forward-cookies")
+        if (isLive) media.addOption(":http-reconnect")
+        if (com.techgorb.iptv.nativeapp.data.FeaturePreferences.lowDataActive(this)) {
+            media.addOption(":adaptive-maxheight=${com.techgorb.iptv.nativeapp.data.FeaturePreferences.LOW_DATA_MAX_HEIGHT}")
+            media.addOption(":adaptive-maxwidth=${com.techgorb.iptv.nativeapp.data.FeaturePreferences.LOW_DATA_MAX_WIDTH}")
+        }
+        applySubtitleAppearance(media, SubtitleAppearanceSettings.load(this))
+        media.addOption(":http-user-agent=$agent")
+        // Origin, Cookie and Authorization are not forwarded by this backend.
+        val subtitlePath = intent.getStringExtra(EXTRA_SUBTITLE_PATH).orEmpty()
+        if (subtitlePath.isNotBlank()) {
+            val file = File(subtitlePath)
+            if (file.isFile) media.addOption(":sub-file=${file.absolutePath}")
+        }
+        return media
+    }
+
+    /**
+     * Route progressive provider media through the loopback relay so every LibVLC
+     * request (including seeks) re-follows the provider redirect with fresh tokens,
+     * exactly like the reference player. Manifests and local files stay direct.
+     */
+    private fun vlcPlaybackUri(url: String, headers: Map<String, String>, agent: String): Uri {
+        if (!LocalStreamProxy.shouldProxy(url)) return Uri.parse(url)
+        return runCatching {
+            val relayHeaders = LinkedHashMap<String, String>()
+            headers.forEach { (k, v) -> if (!k.equals("User-Agent", true)) relayHeaders[k] = v }
+            relayHeaders["User-Agent"] = agent
+            val proxied = LocalStreamProxy.register(url, relayHeaders)
+            activeProxyUrls += proxied
+            Uri.parse(proxied)
+        }.getOrElse { Uri.parse(url) }
+    }
+
+    private val activeProxyUrls = mutableListOf<String>()
+
+    /** IPTV CDNs are bursty: a few seconds of cache prevents most stalls. */
+    private fun networkCachingMs(): Int = if (isLive) 1_500 else 1_500
+
+    private fun applySubtitleAppearance(media: Media, appearance: SubtitleAppearance) {
+        media.addOption(":freetype-rel-fontsize=${vlcRelativeSubtitleSize(appearance.fontSizeSp)}")
+        media.addOption(":freetype-color=${appearance.textColor and 0x00FFFFFF}")
+        media.addOption(":freetype-opacity=255")
+        media.addOption(":freetype-background-color=${appearance.backgroundColor and 0x00FFFFFF}")
+        media.addOption(":freetype-background-opacity=${(appearance.backgroundOpacityPercent * 255f / 100f).toInt().coerceIn(0, 255)}")
+        media.addOption(":freetype-shadow-color=0")
+        media.addOption(":freetype-shadow-opacity=160")
+    }
+
+    /** LibVLC's relative subtitle scale is inverse to perceived font size. */
+    private fun vlcRelativeSubtitleSize(fontSizeSp: Float): Int = when {
+        fontSizeSp >= 25f -> 6
+        fontSizeSp >= 21f -> 12
+        fontSizeSp <= 16.5f -> 18
+        else -> 16
+    }
+
+    private fun applySubtitleScale(player: MediaPlayer?) {
+        // Subtitle font sizing is set through the documented LibVLC Freetype
+        // options on each Media object. Keep this no-op hook so existing call sites
+        // remain stable if the packaged LibVLC exposes a runtime SPU scaling API.
+        if (player == null) return
+    }
+
+    private fun restoreRequestedTracks(player: MediaPlayer) {
+        if (isFinishing || isDestroyed || mediaPlayer !== player) return
+        val hasDownloadedSubtitleFile = intent.getStringExtra(EXTRA_SUBTITLE_PATH).orEmpty().let { path ->
+            path.isNotBlank() && File(path).isFile
+        }
+        val seriesChoice = if (kindName == Kind.SERIES.name) SeriesTrackMemory.get(this, sourceId, parentId) else null
+        val audioLabel = intent.getStringExtra(EXTRA_AUDIO_TRACK_LABEL).orEmpty().trim().ifBlank { seriesChoice?.audio.orEmpty() }
+        val audioLanguage = intent.getStringExtra(EXTRA_AUDIO_TRACK_LANGUAGE).orEmpty().trim()
+        val videoLabel = intent.getStringExtra(EXTRA_VIDEO_TRACK_LABEL).orEmpty().trim()
+        val videoLanguage = intent.getStringExtra(EXTRA_VIDEO_TRACK_LANGUAGE).orEmpty().trim()
+        val intentSubtitleKnown = intent.getBooleanExtra(EXTRA_SUBTITLE_TRACK_STATE_KNOWN, false)
+        val useSeriesSubtitle = !intentSubtitleKnown && seriesChoice != null && (seriesChoice.subtitleOff || seriesChoice.subtitle.isNotBlank())
+        val subtitleLabel = if (useSeriesSubtitle) seriesChoice!!.subtitle else intent.getStringExtra(EXTRA_SUBTITLE_TRACK_LABEL).orEmpty().trim()
+        val subtitleLanguage = if (useSeriesSubtitle) "" else intent.getStringExtra(EXTRA_SUBTITLE_TRACK_LANGUAGE).orEmpty().trim()
+        val subtitleKnown = intentSubtitleKnown || useSeriesSubtitle
+        val subtitleEnabled = if (useSeriesSubtitle) !seriesChoice!!.subtitleOff else intent.getBooleanExtra(EXTRA_SUBTITLE_TRACK_ENABLED, true)
+        var audioRestored = false
+        var videoRestored = false
+        var subtitleRestored = false
+        if (audioLabel.isNotBlank()) {
+            val tracks = runCatching { player.getAudioTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+            val target = findVlcTrack(tracks, audioLabel, audioLanguage)
+            if (target != null) audioRestored = runCatching { player.setAudioTrack(target.id) }.getOrDefault(false)
+        }
+        if (videoLabel.isNotBlank()) {
+            val tracks = runCatching { player.getVideoTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+            val target = findVlcTrack(tracks, videoLabel, videoLanguage)
+            if (target != null) videoRestored = runCatching { player.setVideoTrack(target.id) }.getOrDefault(false)
+        }
+        if (!hasDownloadedSubtitleFile && subtitleKnown) {
+            if (!subtitleEnabled) {
+                subtitleRestored = runCatching { player.setSpuTrack(-1) }.getOrDefault(false)
+            } else if (subtitleLabel.isNotBlank()) {
+                val tracks = runCatching { player.getSpuTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+                val target = findVlcTrack(tracks, subtitleLabel, subtitleLanguage)
+                if (target != null) subtitleRestored = runCatching { player.setSpuTrack(target.id) }.getOrDefault(false)
+            }
+        }
+        if (hasDownloadedSubtitleFile && sourceId > 0L && itemUid.isNotBlank()) {
+            val saved = runCatching { SubtitleMemory.get(this, sourceId, itemUid) }.getOrNull()
+            saved?.let { runCatching { player.setSpuDelay(it.offsetMs * 1_000L) } }
+        }
+        PlaybackDiagnostics.record(
+            this, "VLC_TRACK_HANDOFF_RESTORED", sourceType, kindName, safeTime(player), 0L, 1, null,
+            "audio=${if (audioRestored) "matched" else "default"} video=${if (videoRestored) "matched" else "default"} subtitle=${if (hasDownloadedSubtitleFile) "downloaded_file" else if (subtitleRestored) "matched" else if (subtitleKnown && !subtitleEnabled) "off" else "default"}"
+        )
+    }
+
+    private fun findVlcTrack(
+        tracks: List<MediaPlayer.TrackDescription>,
+        requestedLabel: String,
+        requestedLanguage: String
+    ): MediaPlayer.TrackDescription? {
+        fun normalized(value: String): String = value.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+        val label = normalized(requestedLabel)
+        val language = normalized(requestedLanguage)
+        if (label.isBlank() && language.isBlank()) return null
+        return tracks.firstOrNull { track ->
+            val candidate = normalized(track.name.orEmpty())
+            candidate.isNotBlank() && (
+                (label.isNotBlank() && (candidate == label || candidate.contains(label) || label.contains(candidate))) ||
+                    (language.isNotBlank() && (candidate == language || candidate.contains(" $language ") || candidate.startsWith("$language ")))
+                )
+        }
+    }
+
+    private fun tryNextAlternate(player: MediaPlayer): Boolean {
+        if (alternateUrlIndex + 1 >= alternateUrls.size || isFinishing || isDestroyed) return false
+        val nextIndex = alternateUrlIndex + 1
+        val rawUrl = alternateUrls.getOrNull(nextIndex)?.takeIf { it.isNotBlank() } ?: return false
+        val vlc = libVlc ?: return false
+        return runCatching {
+            alternateUrlIndex = nextIndex
+            currentRawUrl = rawUrl
+            primaryPlaybackStarted = false
+            setStatus("Trying another stream format…")
+            val media = createVlcMedia(vlc, rawUrl)
+            player.setMedia(media)
+            media.release()
+            player.play()
+            schedulePrimaryStartupTimeout()
+            PlaybackDiagnostics.record(
+                this, "VLC_ALTERNATE_FORMAT_STARTED", sourceType, kindName,
+                safeTime(player), 0L, nextIndex + 1, null, "automatic=true candidateIndex=$nextIndex"
+            )
+            true
+        }.getOrElse {
+            PlaybackDiagnostics.record(
+                this, "VLC_ALTERNATE_FORMAT_FAILED", sourceType, kindName,
+                safeTime(player), 0L, nextIndex + 1, null, "failure=${it.javaClass.simpleName}"
+            )
+            false
+        }
+    }
+
+    private fun schedulePrimaryStartupTimeout() {
+        if (!isPrimaryAttempt || primaryPlaybackStarted || isFinishing || isDestroyed) return
+        handler.removeCallbacks(primaryStartupTimeout)
+        handler.postDelayed(primaryStartupTimeout, 35_000L)
+    }
+
+    private fun returnToMedia3(reason: String) {
+        if (!isPrimaryAttempt || primaryFallbackIssued || isFinishing || isDestroyed) return
+        primaryFallbackIssued = true
+        handler.removeCallbacks(primaryStartupTimeout)
+        // Preserve the incoming resume point when LibVLC fails before reporting
+        // a valid timeline; never overwrite the user's saved position with zero.
+        val position = safeTime().takeIf { it > 0L }
+            ?: lastKnownPositionMs.takeIf { it > 0L }
+            ?: startPositionMs.coerceAtLeast(0L)
+        saveHistory(position)
+        PlaybackDiagnostics.record(
+            this, "PRIMARY_VLC_FALLBACK_TO_MEDIA3", sourceType, kindName,
+            position, 0L, 1, null, "automatic=true reason=$reason"
+        )
+        val result = android.content.Intent()
+            .putExtra(EXTRA_RESULT_POSITION_MS, position)
+            .putExtra(EXTRA_RESULT_ITEM_UID, itemUid)
+            .putExtra(EXTRA_RESULT_ITEM_ID, itemLegacyId)
+            .putExtra(EXTRA_RESULT_TITLE, title)
+            .putExtra(EXTRA_RESULT_CATEGORY_ID, categoryId)
+            .putExtra(EXTRA_RESULT_PARENT_ID, parentId)
+        val active = mediaPlayer
+        if (active != null) {
+            val speed = runCatching { active.getRate() }.getOrDefault(1.0f).coerceIn(0.5f, 2.0f)
+            result.putExtra(EXTRA_RESULT_PLAYBACK_SPEED, speed)
+            val audioTracks = runCatching { active.getAudioTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+            val selectedAudioId = runCatching { active.getAudioTrack() }.getOrDefault(-1)
+            audioTracks.firstOrNull { it.id == selectedAudioId }?.name?.take(120)?.let {
+                result.putExtra(EXTRA_RESULT_AUDIO_TRACK_LABEL, it)
+            }
+            val videoTracks = runCatching { active.getVideoTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+            val selectedVideoId = runCatching { active.getVideoTrack() }.getOrDefault(-1)
+            videoTracks.firstOrNull { it.id == selectedVideoId }?.name?.take(120)?.let {
+                result.putExtra(EXTRA_RESULT_VIDEO_TRACK_LABEL, it)
+            }
+            val subtitleTracks = runCatching { active.getSpuTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+            if (subtitleTracks.isNotEmpty()) {
+                val selectedSubtitleId = runCatching { active.getSpuTrack() }.getOrDefault(-1)
+                result.putExtra(EXTRA_RESULT_SUBTITLE_TRACK_STATE_KNOWN, true)
+                result.putExtra(EXTRA_RESULT_SUBTITLE_TRACK_ENABLED, selectedSubtitleId != -1)
+                subtitleTracks.firstOrNull { it.id == selectedSubtitleId }?.name?.take(120)?.let {
+                    result.putExtra(EXTRA_RESULT_SUBTITLE_TRACK_LABEL, it)
+                }
+            }
+        }
+        setResult(RESULT_RETRY_WITH_MEDIA3, result)
+        // Free the provider connection before Media3 opens its own one; many
+        // accounts allow a single concurrent stream.
+        runCatching { active?.stop() }
+        releaseProxyUrls()
+        finish()
+        overridePendingTransition(0, 0)
+    }
+
+    private fun releaseProxyUrls() {
+        activeProxyUrls.forEach { runCatching { LocalStreamProxy.release(it) } }
+        activeProxyUrls.clear()
+    }
+
+    private fun closePlayer() {
+        if (isPrimaryAttempt) {
+            saveHistory()
+            setResult(RESULT_USER_CLOSED)
+        }
+        finish()
+        overridePendingTransition(0, 0)
+    }
+
+    private fun startCastHandoff() {
+        val controller = castController ?: return
+        if (castLoadPending || castOwnsPlayback || isFinishing) return
+        if (sourceId <= 0L || itemUid.isBlank()) {
+            Toast.makeText(this, "This item is not linked to a saved provider source.", Toast.LENGTH_LONG).show()
+            controller.endSession(true)
+            return
+        }
+        castLoadPending = true
+        castPreviousLocalPlaying = mediaPlayer?.isPlaying() == true
+        val position = safeTime().takeIf { it > 0L } ?: lastKnownPositionMs
+        runCatching { mediaPlayer?.pause() }
+        updatePlayButton()
+        var localStopped = false
+        lifecycleScope.launch {
+            var localStarted = false
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    val kind = Kind.valueOf(kindName)
+                    // A downloaded item must remain castable even when its original
+                    // provider or catalogue entry has since been removed/expired.
+                    val offline = if (kind == Kind.LIVE) null else OfflineContentStore.find(this@VlcFallbackActivity, sourceId, kind, itemUid)
+                    if (offline != null && (currentRawUrl.startsWith("file:", true) || intent.getBooleanExtra("offlineOnly", false))) {
+                        val localUrl = AureaOfflineCastServer.start(this@VlcFallbackActivity, offline)
+                        Triple(AureaCastPayloadFactory.localFile(localUrl, offline.mimeType, offline.extension), localUrl, offline.mimeType)
+                    } else {
+                        AureaOfflineCastServer.stop()
+                        val source = db.source(sourceId) ?: error("The IPTV source is no longer available")
+                        val item = db.mediaById(sourceId, kind, itemUid)
+                            ?: db.mediaById(sourceId, kind, itemLegacyId)
+                            ?: error("The current item is no longer indexed")
+                        val companion = XtreamM3uApiCapability.providerSource(this@VlcFallbackActivity, source)
+                        val payload = if (source.type == SourceType.M3U && item.url.isBlank() && companion != null) {
+                            AureaCastPayloadFactory.fromSource(companion, item, XtreamProvider(companion).playbackUrl(item))
+                        } else {
+                            AureaCastPayloadFactory.fromSource(source, item, if (source.type == SourceType.M3U) item.url else currentRawUrl)
+                        }
+                        Triple(payload, AureaCastPayloadFactory.publicDefaultReceiverUrl(payload), payload.optString("contentType"))
+                    }
+                }
+                localStarted = prepared.first.optString("type") == "local-file"
+                lastKnownPositionMs = position
+                // Stop the phone's provider/file request before the receiver performs
+                // its own provider login or opens the private-file LAN bridge.
+                localStopped = mediaPlayer?.let { active -> runCatching { active.stop() }.isSuccess } == true
+                controller.load(title, isLive, prepared.third, position, prepared.first, prepared.second,
+                    relayRawUrl = if (localStarted) null else currentRawUrl,
+                    relaySourceId = sourceId, relayKind = kindName, relayUid = itemUid) { success, reason ->
+                    castLoadPending = false
+                    if (success) {
+                        castOwnsPlayback = true; showCastPanel()
+                        awaitingPhoneResumeAfterCast = false; castEndGraceToken++
+                        lastKnownPositionMs = position
+                        resumeWhenForeground = false
+                        setStatus("")
+                        Toast.makeText(this@VlcFallbackActivity, "Playing on TV", Toast.LENGTH_SHORT).show()
+                        updateTimeline()
+                    } else {
+                        castOwnsPlayback = false; hideCastPanel()
+                        if (localStarted) AureaOfflineCastServer.stop()
+                        Toast.makeText(this@VlcFallbackActivity, reason ?: "Could not start casting", Toast.LENGTH_LONG).show()
+                        controller.endSession(true)
+                        if (localStopped) restoreLocalAfterCast(position)
+                        else if (castPreviousLocalPlaying && !isFinishing) runCatching { mediaPlayer?.play() }
+                        updatePlayButton()
+                    }
+                }
+            } catch (failure: Exception) {
+                castLoadPending = false
+                if (localStarted) AureaOfflineCastServer.stop()
+                if (localStopped) restoreLocalAfterCast(position)
+                else if (castPreviousLocalPlaying && !isFinishing) runCatching { mediaPlayer?.play() }
+                Toast.makeText(this@VlcFallbackActivity, failure.message ?: "Could not prepare this item for casting", Toast.LENGTH_LONG).show()
+                controller.endSession(true)
+                updatePlayButton()
+            }
+        }
+    }
+
+    private var castPanel: CastRemotePanel? = null
+
+    /** Phone remote over the video area while the TV plays (YouTube-style). */
+    private fun showCastPanel() {
+        if (!::videoHost.isInitialized) return
+        val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLive }) {
+            castController?.endSession(true)
+        }.also { castPanel = it }
+        if (panel.parent == null) videoHost.addView(panel, FrameLayout.LayoutParams(-1, -1))
+        panel.show()
+    }
+
+    private fun hideCastPanel() { castPanel?.hide() }
+
+    private fun restoreLocalAfterCast(positionMs: Long) {
+        AureaOfflineCastServer.stop()
+        castLoadPending = false
+        castOwnsPlayback = false; hideCastPanel()
+        if (positionMs > 0L) lastKnownPositionMs = positionMs
+        if (!activityStarted || isFinishing || isDestroyed) {
+            resumeWhenForeground = !isFinishing
+            return
+        }
+        resumeWhenForeground = false
+        lifecycleScope.launch {
+            try {
+                val resumeUrl = withContext(Dispatchers.IO) {
+                    val source = db.source(sourceId) ?: error("The IPTV source is no longer available")
+                    val kind = Kind.valueOf(kindName)
+                    val item = db.mediaById(sourceId, kind, itemUid)
+                        ?: db.mediaById(sourceId, kind, itemLegacyId)
+                        ?: error("The current item is no longer indexed")
+                    SourceMediaResolver.resolve(this@VlcFallbackActivity, source, item, forceProviderRefresh = true)
+                }
+                if (resumeUrl.isBlank()) error("The provider did not return a new playback URL")
+                currentRawUrl = resumeUrl
+                val vlc = libVlc ?: error("The phone player is unavailable")
+                val active = mediaPlayer ?: error("The phone player is unavailable")
+                val media = createVlcMedia(vlc, resumeUrl)
+                active.setMedia(media)
+                media.release()
+                active.play()
+                val target = if (isLive) 0L else lastKnownPositionMs
+                val shouldResume = castPreviousLocalPlaying
+                handler.postDelayed({
+                    if (activityStarted && !isFinishing && !isDestroyed && mediaPlayer === active) {
+                        if (target > 0L) runCatching { active.setTime(target) }
+                        if (!shouldResume) runCatching { active.pause() }
+                        updatePlayButton()
+                        updateTimeline()
+                    }
+                }, 450L)
+                updatePlayButton()
+                showControls()
+                Toast.makeText(this@VlcFallbackActivity, "Returned to phone playback", Toast.LENGTH_SHORT).show()
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                setStatus(failure.message ?: "Could not restore phone playback")
+                Toast.makeText(this@VlcFallbackActivity, "Could not resume playback on this phone", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private var castEndGraceToken = 0
+    private var awaitingPhoneResumeAfterCast = false
+
+    private fun togglePlayback() {
+        if (awaitingPhoneResumeAfterCast) {
+            awaitingPhoneResumeAfterCast = false
+            castPreviousLocalPlaying = true
+            restoreLocalAfterCast(lastKnownPositionMs)
+            return
+        }
+        if (castOwnsPlayback) {
+            castController?.togglePlayback()
+            updatePlayButton()
+            showControls()
+            return
+        }
+        val player = mediaPlayer ?: return
+        if (player.isPlaying()) player.pause() else player.play()
+        updatePlayButton()
+        showControls()
+    }
+
+    private fun updatePlayButton() {
+        if (!::playButton.isInitialized) return
+        val playing = if (castOwnsPlayback) castController?.isPlaying() == true else mediaPlayer?.isPlaying() == true
+        if (::playerChrome.isInitialized) playerChrome.setPlaying(playing)
+    }
+
+    private fun updateTimeline() {
+        if (castOwnsPlayback) {
+            val position = castController?.positionMs()?.coerceAtLeast(0L) ?: lastKnownPositionMs
+            val duration = castController?.durationMs()?.coerceAtLeast(0L) ?: 0L
+            if (position > 0L) lastKnownPositionMs = position
+            elapsedLabel.text = if (isLive) "LIVE" else formatTime(position)
+            durationLabel.text = if (isLive) "LIVE" else if (duration > 0L) formatTime(duration) else "--:--"
+            seekBar.isEnabled = !isLive && duration > 0L
+            if (!seeking && duration > 0L && !isLive) seekBar.progress = ((position.coerceAtMost(duration) * 1000L) / duration).toInt().coerceIn(0, 1000)
+            updatePlayButton()
+            if (duration > 0L && position > 0L) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastHistoryWriteAt >= 15_000L) saveHistory(position, duration)
+            }
+            return
+        }
+        val player = mediaPlayer ?: return
+        val position = player.getTime().coerceAtLeast(0L)
+        val duration = player.getLength().coerceAtLeast(0L)
+        if (position > 0L) lastKnownPositionMs = position
+        elapsedLabel.text = if (isLive) "LIVE" else formatTime(position)
+        durationLabel.text = if (isLive) "LIVE" else if (duration > 0L) formatTime(duration) else "--:--"
+        seekBar.isEnabled = !isLive && duration > 0L && player.isSeekable()
+        if (!seeking && duration > 0L && !isLive) {
+            seekBar.progress = ((position.coerceAtMost(duration) * 1000L) / duration).toInt().coerceIn(0, 1000)
+        }
+        updatePlayButton()
+        maybeAutoSubtitle(position)
+        if (introSkipper == null && ::playerRoot.isInitialized) introSkipper = IntroSkipper(this, playerRoot)
+        introSkipper?.update(kindName == Kind.SERIES.name && !isLive, sourceId, parentId, position, duration) { target ->
+            runCatching { player.setTime(target) }
+            lastKnownPositionMs = target
+        }
+        if (duration > 0L && position > 0L) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastHistoryWriteAt >= 15_000L) saveHistory(position, duration)
+        }
+    }
+
+    private var introSkipper: IntroSkipper? = null
+
+    private fun maybeAutoSubtitle(positionMs: Long) {
+        if (positionMs < 3_000L || isLive) return
+        val kind = runCatching { Kind.valueOf(kindName) }.getOrNull() ?: return
+        val providerTracks = runCatching { mediaPlayer?.spuTracks?.filter { it.id >= 0 }.orEmpty() }.getOrDefault(emptyList())
+        if (providerTracks.isNotEmpty()) {
+            // The stream already carries subtitles: switch one on instead of downloading.
+            if (AutoSubtitles.shouldTry(this, sourceId, itemUid, kind, requireKey = false) && (mediaPlayer?.spuTrack ?: -1) < 0) {
+                val lang = TvPreferences.subtitleLanguage(this).lowercase()
+                val pick = providerTracks.firstOrNull { lang.isNotBlank() && it.name.orEmpty().lowercase().contains(lang) } ?: providerTracks.first()
+                runCatching { mediaPlayer?.setSpuTrack(pick.id) }
+            }
+            return
+        }
+        if (!AutoSubtitles.shouldTry(this, sourceId, itemUid, kind)) return
+        val uidAtStart = itemUid
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                AutoSubtitles.fetch(this@VlcFallbackActivity, sourceId, uidAtStart, title, kind, TvPreferences.subtitleLanguage(this@VlcFallbackActivity))
+            }
+            if (file != null && !isFinishing && !isDestroyed && itemUid == uidAtStart) {
+                activateDownloadedSubtitle(file)
+                Toast.makeText(this@VlcFallbackActivity, "Subtitles found and enabled", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun seekBy(deltaMs: Long) {
+        if (castOwnsPlayback) {
+            if (isLive) return
+            val position = castController?.positionMs() ?: lastKnownPositionMs
+            val duration = castController?.durationMs() ?: 0L
+            if (duration > 0L) {
+                val target = (position + deltaMs).coerceIn(0L, duration)
+                castController?.seekTo(target)
+                lastKnownPositionMs = target
+                showControls()
+            }
+            return
+        }
+        val player = mediaPlayer ?: return
+        val duration = player.getLength().coerceAtLeast(0L)
+        if (duration <= 0L || !player.isSeekable()) return
+        val target = (player.getTime() + deltaMs).coerceIn(0L, duration)
+        player.setTime(target)
+        lastKnownPositionMs = target
+        showControls()
+    }
+
+    private fun saveHistory(positionMs: Long? = null, durationMs: Long? = null) {
+        if (sourceId <= 0L || itemUid.isBlank()) return
+        if (itemUid.startsWith("catchup:") || itemUid.startsWith("recording:")) return
+        if (kindName != Kind.MOVIE.name && kindName != Kind.SERIES.name) return
+        val savedPosition = positionMs ?: if (castOwnsPlayback)
+            (castController?.positionMs() ?: lastKnownPositionMs) else safeTime().takeIf { it > 0L } ?: lastKnownPositionMs
+        val savedDuration = durationMs ?: if (castOwnsPlayback) castController?.durationMs() ?: 0L else safeDuration()
+        WatchHistory.save(this, WatchHistory.Entry(
+            sourceId = sourceId, id = itemUid, kind = kindName, title = title,
+            position = savedPosition.coerceAtLeast(0L), duration = savedDuration.coerceAtLeast(0L),
+            watchedAt = System.currentTimeMillis(), categoryId = categoryId, parentId = parentId
+        ), legacyId = itemLegacyId)
+        lastHistoryWriteAt = android.os.SystemClock.elapsedRealtime()
+    }
+
+    private fun safeTime(player: MediaPlayer? = mediaPlayer): Long = runCatching { player?.getTime()?.coerceAtLeast(0L) ?: 0L }.getOrDefault(0L)
+    private fun safeDuration(): Long = runCatching { mediaPlayer?.getLength()?.coerceAtLeast(0L) ?: 0L }.getOrDefault(0L)
+
+    private fun setStatus(value: String) {
+        if (!::statusLabel.isInitialized) return
+        statusLabel.text = value
+        statusLabel.visibility = if (value.isBlank()) View.GONE else View.VISIBLE
+    }
+
+    private fun showFatal(message: String) {
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val label = TextView(this).apply {
+            text = message + "\n\nTap Back to return."
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(20), dp(28), dp(20))
+        }
+        root.addView(label, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+    }
+
+    private fun toggleControls() {
+        if (controlsVisible) setControlsVisible(false) else showControls()
+    }
+
+    private fun showControls() {
+        setControlsVisible(true)
+        scheduleHide()
+    }
+
+    private fun scheduleHide() {
+        handler.removeCallbacks(hideControls)
+        if (::playerActionSheet.isInitialized && playerActionSheet.isShowing) return
+        if (mediaPlayer?.isPlaying() == true && !seeking) handler.postDelayed(hideControls, 4_500L)
+    }
+
+    private fun setControlsVisible(visible: Boolean) {
+        controlsVisible = visible
+        if (::playerChrome.isInitialized) playerChrome.setControlsVisible(visible)
+        if (!visible && ::playerActionSheet.isInitialized) playerActionSheet.dismiss()
+    }
+
+    private fun showAudioTracks(anchor: View) {
+        val player = mediaPlayer ?: return
+        val tracks = runCatching { player.getAudioTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+            .filter { it.id != -1 }
+        val selectedId = runCatching { player.getAudioTrack() }.getOrDefault(-1)
+        val body = showPlayerSheet("Audio", if (tracks.isEmpty()) "No alternate audio tracks" else "Choose an audio track")
+        val items = mutableListOf<PlayerActionSheet.Item>()
+        tracks.forEachIndexed { index, track ->
+            val label = track.name?.takeIf { it.isNotBlank() } ?: "Audio track ${index + 1}"
+            items += PlayerActionSheet.Item(label, selected = track.id == selectedId) {
+                val changed = runCatching { player.setAudioTrack(track.id) }.getOrDefault(false)
+                if (!changed) Toast.makeText(this, "That audio track couldn't be selected.", Toast.LENGTH_SHORT).show()
+                else if (kindName == Kind.SERIES.name) SeriesTrackMemory.setAudio(this, sourceId, parentId, label)
+                showControls()
+            }
+        }
+        if (tracks.isEmpty()) items += PlayerActionSheet.Item("Default audio", "The stream exposes no alternate audio tracks", selected = true, action = { showControls() })
+        playerActionSheet.addItems(items)
+    }
+    private fun showSubtitleTracks(anchor: View) {
+        val player = mediaPlayer ?: return
+        val tracks = runCatching { player.getSpuTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+            .filter { it.id != -1 }
+        val selectedId = runCatching { player.getSpuTrack() }.getOrDefault(-1)
+        val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
+        showPlayerSheet("Subtitles", "Select a subtitle")
+        val items = mutableListOf<PlayerActionSheet.Item>()
+        // Keep online/local subtitle actions at the top so they remain visible
+        // even when a stream exposes many subtitle tracks.
+        items += PlayerActionSheet.Item("OpenSubtitles", "Search online subtitles", action = { showSubtitleSearch() })
+        items += PlayerActionSheet.Item("Choose subtitle file", action = {
+            subtitleFilePicker.launch(arrayOf("*/*"))
+        })
+        items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
+        items += PlayerActionSheet.Item("Subtitles off", selected = selectedId == -1) {
+            val changed = runCatching { player.setSpuTrack(-1) }.getOrDefault(false)
+            if (!changed) Toast.makeText(this, "Subtitles could not be disabled.", Toast.LENGTH_SHORT).show()
+            else if (kindName == Kind.SERIES.name) SeriesTrackMemory.setSubtitle(this, sourceId, parentId, "", true)
+            showControls()
+        }
+        tracks.forEachIndexed { index, track ->
+            val label = track.name?.takeIf { it.isNotBlank() } ?: "Subtitle track ${index + 1}"
+            items += PlayerActionSheet.Item(label, selected = track.id == selectedId) {
+                val changed = runCatching { player.setSpuTrack(track.id) }.getOrDefault(false)
+                if (!changed) Toast.makeText(this, "That subtitle track couldn't be selected.", Toast.LENGTH_SHORT).show()
+                else if (kindName == Kind.SERIES.name) SeriesTrackMemory.setSubtitle(this, sourceId, parentId, label, false)
+                showControls()
+            }
+        }
+        if (saved != null) {
+            val savedPath = intent.getStringExtra(EXTRA_SUBTITLE_PATH).orEmpty()
+            items += PlayerActionSheet.Item(
+                "Downloaded · ${saved.language.uppercase(java.util.Locale.ROOT)}",
+                "Saved on this device · tap to enable",
+                selected = savedPath == saved.file.absolutePath,
+                trailingAction = { removeSavedSubtitle() },
+                trailingDescription = "Delete downloaded subtitle",
+                action = { activateDownloadedSubtitle(saved.file) }
+            )
+            items += PlayerActionSheet.Item("Subtitle timing", "Adjust subtitle timing", action = { showSubtitleSync() })
+        }
+        playerActionSheet.addItems(items)
+    }
+    private fun showPlaybackSpeeds(anchor: View) {
+        val player = mediaPlayer ?: return
+        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        val current = runCatching { player.getRate() }.getOrDefault(1.0f)
+        val body = showPlayerSheet("Playback speed", "Choose playback speed")
+        playerActionSheet.addItems(speeds.map { speed ->
+            val label = if (speed == 1.0f) "Normal · 1×" else "${speed}×"
+            PlayerActionSheet.Item(label, selected = kotlin.math.abs(current - speed) < 0.01f) {
+                val changed = runCatching { player.setRate(speed); true }.getOrDefault(false)
+                if (changed) {
+                    getSharedPreferences("mobile_player", MODE_PRIVATE).edit().putFloat("playback_speed", speed).apply()
+                    playerChrome.setSpeed(speed)
+                } else Toast.makeText(this, "Playback speed couldn't be changed.", Toast.LENGTH_SHORT).show()
+                showControls()
+            }
+        })
+    }
+    private fun configureGestureControls(surface: View) {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val tapSeeker = DoubleTapSeeker(surface) { seekBy(it) }
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean { if (!isLive) tapSeeker.onDown(e); return true }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (!isLive && tapSeeker.recentlySeeking()) return true
+                surface.performClick()
+                return true
+            }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (e.x < surface.width * 0.4f) {
+                    if (isLive) switchLiveChannel(-1) else tapSeeker.doubleTap(false)
+                } else if (e.x > surface.width * 0.6f) {
+                    if (isLive) switchLiveChannel(1) else tapSeeker.doubleTap(true)
+                } else {
+                    togglePlayback()
+                }
+                return true
+            }
+        })
+        surface.setOnClickListener { toggleControls() }
+        val pinch = PinchZoom(this, { setAspectRatio(1) }, { setAspectRatio(0) })
+        surface.setOnTouchListener { view, event ->
+            if (pinch.onTouchEvent(event)) return@setOnTouchListener true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    gestureDownX = event.x
+                    gestureDownY = event.y
+                    gestureStartPosition = safeTime()
+                    gestureSeekTarget = gestureStartPosition
+                    gestureStartVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    gestureStartBrightness = window.attributes.screenBrightness.takeIf { it in 0.01f..1f } ?: 0.5f
+                    gestureMode = 0
+                    detector.onTouchEvent(event)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    detector.onTouchEvent(event)
+                    val dx = event.x - gestureDownX
+                    val dy = event.y - gestureDownY
+                    if (gestureMode == 0 && (kotlin.math.abs(dx) > dp(18) || kotlin.math.abs(dy) > dp(18))) {
+                        gestureMode = if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) 1
+                            else if (gestureDownX < surface.width / 2f) 2 else 3
+                        handler.removeCallbacks(hideControls)
+                    }
+                    when (gestureMode) {
+                        1 -> {
+                            if (isLive) showGestureHint(if (dx < 0f) "Next channel" else "Previous channel")
+                            else {
+                                val duration = safeDuration()
+                                val step = (dx / dp(90).toFloat() * 10_000L).toLong()
+                                gestureSeekTarget = if (duration > 0L) (gestureStartPosition + step).coerceIn(0L, duration)
+                                    else (gestureStartPosition + step).coerceAtLeast(0L)
+                                showGestureHint("Seek to ${formatTime(gestureSeekTarget)}")
+                            }
+                        }
+                        2 -> {
+                            val level = (gestureStartBrightness - dy / surface.height.coerceAtLeast(1)).coerceIn(0.05f, 1f)
+                            window.attributes = window.attributes.apply { screenBrightness = level }
+                            showGestureHint("Brightness ${(level * 100).toInt()}%")
+                        }
+                        3 -> {
+                            val maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            val value = (gestureStartVolume -
+                                (dy / surface.height.coerceAtLeast(1) * maxVolume * 1.5f).toInt()).coerceIn(0, maxVolume)
+                            audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+                            showGestureHint("Volume ${(value * 100 / maxVolume)}%")
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val completed = gestureMode
+                    if (completed == 0) detector.onTouchEvent(event) else {
+                        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                        detector.onTouchEvent(cancel)
+                        cancel.recycle()
+                    }
+                    when (completed) {
+                        1 -> if (isLive) switchLiveChannel(if (event.x < gestureDownX) 1 else -1)
+                            else seekToGestureTarget()
+                        2, 3 -> showControls()
+                    }
+                    if (completed != 0) handler.postDelayed(hideControls, 4_500L)
+                    gestureMode = 0
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    gestureMode = 0
+                    detector.onTouchEvent(event)
+                    true
+                }
+                else -> { detector.onTouchEvent(event); true }
+            }
+        }
+    }
+
+    private fun seekToGestureTarget() {
+        val player = mediaPlayer ?: return
+        if (!player.isSeekable()) return
+        runCatching { player.setTime(gestureSeekTarget) }
+        lastKnownPositionMs = gestureSeekTarget
+        showControls()
+    }
+
+    private fun showGestureHint(message: String) {
+        if (!::gestureHint.isInitialized) return
+        gestureHint.text = message
+        gestureHint.visibility = View.VISIBLE
+        handler.removeCallbacks(gestureHintHide)
+        handler.postDelayed(gestureHintHide, 1_100L)
+    }
+
+    /** Live channel zap reuses the same indexed source/category neighbour as Media3. */
+    private fun switchLiveChannel(direction: Int) {
+        if (!isLive || switchingLiveChannel || sourceId <= 0L || itemUid.isBlank()) return
+        switchingLiveChannel = true
+        showGestureHint("Switching channel…")
+        lifecycleScope.launch {
+            try {
+                val sourceAndNext = withContext(Dispatchers.IO) {
+                    val source = db.source(sourceId) ?: error("The source is no longer available")
+                    val current = db.mediaById(sourceId, Kind.LIVE, itemUid)
+                        ?: error("The current channel is no longer indexed")
+                    val preferredCategory = categoryId.takeIf { it.isNotBlank() }
+                    var next = db.mediaNeighbor(sourceId, Kind.LIVE, current.uid, preferredCategory, direction)
+                    if (next?.uid == current.uid) next = null
+                    if (next == null && preferredCategory != null) {
+                        next = db.mediaNeighbor(sourceId, Kind.LIVE, current.uid, null, direction)
+                            ?.takeIf { it.uid != current.uid }
+                    }
+                    val selected = next ?: error("No other channels are indexed for this source")
+                    val resolved = SourceMediaResolver.resolve(this@VlcFallbackActivity, source, selected)
+                    val candidates = LiveStreamPolicy.candidates(
+                        XtreamM3uApiCapability.effectiveType(this@VlcFallbackActivity, source, selected), selected, resolved
+                    ).ifEmpty { listOf(resolved) }
+                    Triple(source, selected, candidates)
+                }
+                val source = sourceAndNext.first
+                val selected = sourceAndNext.second
+                val candidates = sourceAndNext.third.mapNotNull { raw ->
+                    val value = raw.trim()
+                    if (value.isBlank()) return@mapNotNull null
+                    runCatching {
+                        val parsed = PlaylistUrls.parse(value)
+                        val scheme = Uri.parse(parsed.url).scheme.orEmpty().lowercase()
+                        value.takeIf {
+                            scheme in setOf("https", "rtsp", "rtsps") ||
+                                (scheme == "http" && source.allowInsecureHttp)
+                        }
+                    }.getOrNull()
+                }.distinct()
+                val first = candidates.firstOrNull() ?: error(
+                    if (!source.allowInsecureHttp) "No secure playable URL was returned. Approve unencrypted HTTP in source settings only if you trust this provider."
+                    else "This channel has no supported playable URL"
+                )
+                if (castOwnsPlayback) {
+                    val payload = AureaCastPayloadFactory.fromSource(source, selected, first)
+                    val directUrl = AureaCastPayloadFactory.publicDefaultReceiverUrl(payload)
+                    castController?.load(selected.name, true, payload.optString("contentType"), 0L, payload, directUrl,
+                        relayRawUrl = first,
+                        relaySourceId = source.id, relayKind = selected.kind.name, relayUid = selected.uid) { success, reason ->
+                        if (success) {
+                            saveHistory(lastKnownPositionMs, castController?.durationMs() ?: 0L)
+                            alternateUrls = candidates
+                            alternateUrlIndex = 0
+                            currentRawUrl = first
+                            itemUid = selected.uid
+                            itemLegacyId = selected.id
+                            title = selected.name
+                            categoryId = selected.categoryId
+                            parentId = selected.parentId
+                            lastKnownPositionMs = 0L
+                            titleLabel.text = title
+                            intent.putExtra(EXTRA_ITEM_UID, itemUid)
+                                .putExtra(EXTRA_ITEM_ID, itemLegacyId)
+                                .putExtra(EXTRA_TITLE, title)
+                                .putExtra(EXTRA_CATEGORY_ID, categoryId)
+                                .putExtra(EXTRA_PARENT_ID, parentId)
+                                .putExtra(EXTRA_URL, first)
+                                .putStringArrayListExtra(EXTRA_ALTERNATE_URLS, ArrayList(candidates))
+                            setStatus("")
+                            updatePlayButton(); updateTimeline()
+                            Toast.makeText(this@VlcFallbackActivity, "TV channel changed", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this@VlcFallbackActivity, reason ?: "Could not change TV channel", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    return@launch
+                }
+                alternateUrls = candidates
+                alternateUrlIndex = 0
+                currentRawUrl = first
+                primaryPlaybackStarted = false
+                primaryFallbackIssued = false
+                requestedTracksApplied = false
+                startPositionMs = 0L
+                lastKnownPositionMs = 0L
+                itemUid = selected.uid
+                itemLegacyId = selected.id
+                title = selected.name
+                categoryId = selected.categoryId
+                parentId = selected.parentId
+                titleLabel.text = title
+                intent.putExtra(EXTRA_ITEM_UID, itemUid)
+                    .putExtra(EXTRA_ITEM_ID, itemLegacyId)
+                    .putExtra(EXTRA_TITLE, title)
+                    .putExtra(EXTRA_CATEGORY_ID, categoryId)
+                    .putExtra(EXTRA_PARENT_ID, parentId)
+                    .putExtra(EXTRA_URL, first)
+                    .putStringArrayListExtra(EXTRA_ALTERNATE_URLS, ArrayList(candidates))
+                intent.putExtra(EXTRA_AUDIO_TRACK_LABEL, "")
+                    .putExtra(EXTRA_AUDIO_TRACK_LANGUAGE, "")
+                    .putExtra(EXTRA_VIDEO_TRACK_LABEL, "")
+                    .putExtra(EXTRA_VIDEO_TRACK_LANGUAGE, "")
+                    .putExtra(EXTRA_SUBTITLE_TRACK_LABEL, "")
+                    .putExtra(EXTRA_SUBTITLE_TRACK_LANGUAGE, "")
+                    .putExtra(EXTRA_SUBTITLE_TRACK_STATE_KNOWN, false)
+                intent.removeExtra(EXTRA_SUBTITLE_PATH)
+                val vlc = libVlc ?: error("The video engine is unavailable")
+                val active = mediaPlayer ?: error("The video player is unavailable")
+                setStatus("Connecting to ${selected.name}…")
+                val media = createVlcMedia(vlc, first)
+                active.setMedia(media)
+                media.release()
+                active.play()
+                updatePlayButton()
+                schedulePrimaryStartupTimeout()
+                PlaybackDiagnostics.record(this@VlcFallbackActivity, "VLC_LIVE_CHANNEL_SWITCH", source.type.name,
+                    Kind.LIVE.name, 0L, 0L, 1, null, "channelChanged=true candidateCount=${candidates.size}")
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                Toast.makeText(this@VlcFallbackActivity, failure.message ?: "Couldn't change channel", Toast.LENGTH_LONG).show()
+                showControls()
+            } finally {
+                switchingLiveChannel = false
+            }
+        }
+    }
+
+    private fun showAdvancedControls(anchor: View) {
+        val hasSavedSubtitle = sourceId > 0L && itemUid.isNotBlank() && SubtitleMemory.get(this, sourceId, itemUid) != null
+        val hasVideoTracks = runCatching { mediaPlayer?.getVideoTracks()?.any { it.id != -1 } == true }.getOrDefault(false)
+        val items = mutableListOf<PlayerActionSheet.Item>()
+        items += PlayerActionSheet.Item("Audio", action = { showAudioTracks(audioButton) })
+        items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks(subtitleButton) })
+        items += PlayerActionSheet.Item("Playback speed", action = { showPlaybackSpeeds(speedButton) })
+        items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
+        if (hasVideoTracks) items += PlayerActionSheet.Item("Video quality", action = { showVideoTracks() })
+        items += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSync() })
+        items += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
+        items += PlayerActionSheet.Item("Audio delay", audioDelayLabel(), action = { showAudioDelayChoices() })
+        items += PlayerActionSheet.Item("Sleep timer", SleepTimer.label(), action = { showSleepTimerChoices() })
+        items += PlayerActionSheet.Item("Screenshot", "Save this frame to Pictures/AUREA", action = {
+            runCatching { playerActionSheet.dismiss() }
+            FrameGrab.capture(this, FrameGrab.findSurface(videoLayout)) { ok ->
+                PlayerOsd.show(playerRoot, if (ok) "Screenshot saved" else "Screenshot not available for this stream")
+            }
+        })
+        items += PlayerActionSheet.Item("Lock screen", "Ignore touches (pocket / kids)", action = {
+            runCatching { playerActionSheet.dismiss() }
+            playerChrome.setControlsVisible(false)
+            touchLock.lock()
+        })
+        items += PlayerActionSheet.Item("Stream information", action = { showStreamInformation() })
+        showPlayerSheet("Player options", "Playback settings")
+        playerActionSheet.addItems(items)
+    }
+    private val touchLock by lazy { TouchLock(playerRoot) { showControls() } }
+
+    private fun showVolumeBoostChoices() {
+        showPlayerSheet("Volume boost", "For quiet streams and dialogue")
+        playerActionSheet.addItems(VolumeBoost.levels.map { level ->
+            PlayerActionSheet.Item(if (level == 0) "Off" else "+$level %", selected = VolumeBoost.level == level, action = {
+                runCatching { mediaPlayer?.setVolume(VolumeBoost.vlcVolume(level)) }
+                PlayerOsd.show(playerRoot, "Volume boost ${VolumeBoost.label()}")
+                runCatching { playerActionSheet.dismiss() }
+            })
+        })
+    }
+
+    private fun audioDelayLabel(): String {
+        val ms = runCatching { (mediaPlayer?.getAudioDelay() ?: 0L) / 1000L }.getOrDefault(0L)
+        return if (ms == 0L) "In sync" else "${if (ms > 0) "+" else ""}$ms ms"
+    }
+
+    private fun showAudioDelayChoices() {
+        showPlayerSheet("Audio delay", "If voices are early or late compared with lips")
+        val steps = listOf(-1000L, -500L, -250L, -100L, 0L, 100L, 250L, 500L, 1000L)
+        val current = runCatching { (mediaPlayer?.getAudioDelay() ?: 0L) / 1000L }.getOrDefault(0L)
+        playerActionSheet.addItems(steps.map { ms ->
+            val label = when { ms == 0L -> "In sync"; ms < 0 -> "Sound earlier · $ms ms"; else -> "Sound later · +$ms ms" }
+            PlayerActionSheet.Item(label, selected = current == ms, action = {
+                runCatching { mediaPlayer?.setAudioDelay(ms * 1000L) }
+                PlayerOsd.show(playerRoot, "Audio delay ${audioDelayLabel()}")
+                runCatching { playerActionSheet.dismiss() }
+            })
+        })
+    }
+
+    private fun showSleepTimerChoices() {
+        showPlayerSheet("Sleep timer", "Pause playback after")
+        playerActionSheet.addItems(SleepTimer.options.map { m ->
+            PlayerActionSheet.Item(if (m == 0) "Off" else "$m minutes", action = {
+                SleepTimer.set(m) { runCatching { mediaPlayer?.pause(); updatePlayButton() } }
+                PlayerOsd.show(videoHost, if (m == 0) "Sleep timer off" else "Sleep in $m min")
+                runCatching { playerActionSheet.dismiss() }
+            })
+        })
+    }
+
+    private fun showVideoTracks() {
+        val player = mediaPlayer ?: return
+        val tracks = runCatching { player.getVideoTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
+            .filter { it.id != -1 }
+        if (tracks.isEmpty()) {
+            Toast.makeText(this, "No alternate video quality is available for this stream.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val selectedId = runCatching { player.getVideoTrack() }.getOrDefault(-1)
+        showPlayerSheet("Video quality", "Choose an available video track")
+        playerActionSheet.addItems(tracks.mapIndexed { index, track ->
+            val label = track.name?.takeIf { it.isNotBlank() } ?: "Video track ${index + 1}"
+            PlayerActionSheet.Item(label, selected = track.id == selectedId) {
+                if (!runCatching { player.setVideoTrack(track.id) }.getOrDefault(false))
+                    Toast.makeText(this, "That video track could not be selected.", Toast.LENGTH_SHORT).show()
+                showControls()
+            }
+        })
+    }
+    private fun showAspectRatioMenu() {
+        showPlayerSheet("Aspect ratio", "Choose how the video fits the screen")
+        playerActionSheet.addItems(aspectModes.mapIndexed { index, mode ->
+            PlayerActionSheet.Item(mode, selected = aspectModeIndex == index, action = { setAspectRatio(index) })
+        })
+    }
+
+    private fun setAspectRatio(index: Int) {
+        val player = mediaPlayer ?: return
+        aspectModeIndex = index.coerceIn(aspectModes.indices)
+        val mode = aspectModes[aspectModeIndex]
+        val applied = runCatching {
+            when (mode) {
+                "Fill screen" -> { player.setAspectRatio(null); player.setVideoScale(MediaPlayer.ScaleType.SURFACE_FILL) }
+                "Stretch" -> { player.setAspectRatio(null); player.setVideoScale(MediaPlayer.ScaleType.SURFACE_FIT_SCREEN) }
+                "Best fit" -> { player.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT); player.setAspectRatio(null) }
+                else -> { player.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT); player.setAspectRatio(mode) }
+            }
+            true
+        }.getOrDefault(false)
+        if (applied) {
+            getSharedPreferences("mobile_player", MODE_PRIVATE).edit().putInt("aspect_ratio_index", aspectModeIndex).apply()
+            playerChrome.setAspectLabel(mode)
+            PlayerOsd.show(videoHost, mode)
+        } else PlayerOsd.show(videoHost, "Picture size not available")
+        showControls()
+    }
+    private var syncPill: SubtitleSyncPill? = null
+
+    /** Floating − / + pill over the video (VLC shifts any subtitle track, embedded too). */
+    private fun showSubtitleSync() {
+        runCatching { playerActionSheet.dismiss() }
+        val pill = syncPill ?: SubtitleSyncPill(videoHost,
+            currentMs = {
+                val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
+                saved?.offsetMs ?: runCatching { mediaPlayer?.getSpuDelay()?.div(1_000L) ?: 0L }.getOrDefault(0L)
+            },
+            adjust = { delta -> adjustSubtitleSync(delta) }).also { syncPill = it }
+        pill.show()
+    }
+
+    private fun showSubtitlePlayerSettings() {
+        val appearance = SubtitleAppearanceSettings.load(this)
+        val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
+        val currentOffset = saved?.offsetMs ?: runCatching { mediaPlayer?.getSpuDelay()?.div(1_000L) ?: 0L }.getOrDefault(0L)
+        showPlayerSheet("Subtitle settings", "Adjust captions while the video is playing")
+        playerActionSheet.addItems(listOf(
+            PlayerActionSheet.Item("Font size · ${appearance.fontSizeSp.toInt()} sp", "Choose caption size", action = { showSubtitleFontSizes() }),
+            PlayerActionSheet.Item("Text colour", SubtitleAppearanceSettings.textColors.firstOrNull { it.second == appearance.textColor }?.first ?: "White", action = { showSubtitleTextColors() }),
+            PlayerActionSheet.Item("Subtitle sync · ${if (currentOffset >= 0) "+" else ""}${currentOffset} ms", "Earlier / later timing", action = { showSubtitleSync() }),
+            PlayerActionSheet.Item("Reset subtitle appearance", "White · 18 sp · transparent background", action = {
+                SubtitleAppearanceSettings.save(this, SubtitleAppearance())
+                Toast.makeText(this, "Subtitle style saved. It will apply when the current media is reloaded.", Toast.LENGTH_LONG).show()
+                showSubtitlePlayerSettings()
+            })
+        ))
+    }
+
+    private fun showSubtitleFontSizes() {
+        val current = SubtitleAppearanceSettings.load(this)
+        showPlayerSheet("Subtitle font size", "Choose a readable caption size")
+        playerActionSheet.addItems(SubtitleAppearanceSettings.fontSizesSp.map { size ->
+            PlayerActionSheet.Item("${size.toInt()} sp", selected = current.fontSizeSp == size, action = {
+                SubtitleAppearanceSettings.save(this, current.copy(fontSizeSp = size))
+                Toast.makeText(this, "Subtitle font size saved. It will apply when the current media is reloaded.", Toast.LENGTH_LONG).show()
+                showSubtitlePlayerSettings()
+            })
+        })
+    }
+
+    private fun showSubtitleTextColors() {
+        val current = SubtitleAppearanceSettings.load(this)
+        showPlayerSheet("Subtitle text colour", "Choose caption text colour")
+        playerActionSheet.addItems(SubtitleAppearanceSettings.textColors.map { (label, color) ->
+            PlayerActionSheet.Item(label, selected = current.textColor == color, action = {
+                SubtitleAppearanceSettings.save(this, current.copy(textColor = color))
+                Toast.makeText(this, "Subtitle colour saved. It will apply when the current media is reloaded.", Toast.LENGTH_LONG).show()
+                showSubtitlePlayerSettings()
+            })
+        })
+    }
+    private fun adjustSubtitleSync(deltaMs: Long): Long? {
+        val player = mediaPlayer ?: return null
+        val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
+        val currentMs = saved?.offsetMs ?: runCatching { player.getSpuDelay() / 1_000L }.getOrDefault(0L)
+        val nextMs = if (deltaMs == Long.MIN_VALUE) 0L else (currentMs + deltaMs).coerceIn(-300_000L, 300_000L)
+        val applied = runCatching { player.setSpuDelay(nextMs * 1_000L); true }.getOrDefault(false)
+        if (saved != null) runCatching { SubtitleMemory.setOffset(this, sourceId, itemUid, nextMs) }
+        return if (applied) nextMs else null
+    }
+
+    private fun showSubtitleApiKeyPanel() {
+        val panel = showPlayerSheet("OpenSubtitles", "API key")
+        val keyInput = MobileUi.input(this, "OpenSubtitles API key", secret = true).apply {
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_DONE or
+                EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        }
+        val status = MobileUi.text(this, "Enter your API key to search for subtitles.", 10.5f).apply {
+            setTextColor(MobileUi.MUTED)
+            maxLines = 2
+        }
+        val saveButton = MobileUi.primaryButton(this, "Save & enable") { }
+        panel.addView(keyInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(4) })
+        panel.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        panel.addView(saveButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+
+        fun saveKey() {
+            val key = keyInput.text.toString().trim()
+            if (key.isBlank()) {
+                keyInput.error = "Enter an API key"
+                return
+            }
+            keyInput.isEnabled = false
+            saveButton.isEnabled = false
+            status.text = "Saving…"
+            lifecycleScope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    OpenSubtitlesClient.saveAndEnableApiKey(this@VlcFallbackActivity, key)
+                }
+                if (isFinishing || isDestroyed) return@launch
+                keyInput.isEnabled = true
+                saveButton.isEnabled = true
+                if (saved) {
+                    (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                        ?.hideSoftInputFromWindow(keyInput.windowToken, 0)
+                    keyInput.clearFocus()
+                    playerActionSheet.dismiss()
+                    showSubtitleSearchPanel()
+                } else {
+                    status.text = "The key could not be saved securely. Check secure storage and try again."
+                    status.setTextColor(MobileUi.DANGER)
+                }
+            }
+        }
+        saveButton.setOnClickListener { saveKey() }
+        keyInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) { saveKey(); true } else false
+        }
+        keyInput.post {
+            if (!isFinishing && !isDestroyed) {
+                keyInput.requestFocus()
+                (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                    ?.showSoftInput(keyInput, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+    }
+
+    private fun showSubtitleSearch() {
+        lifecycleScope.launch {
+            val configured = withContext(Dispatchers.IO) {
+                OpenSubtitlesClient.enabled(this@VlcFallbackActivity) &&
+                    OpenSubtitlesClient.apiKey(this@VlcFallbackActivity).isNotBlank()
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (configured) showSubtitleSearchPanel() else showSubtitleApiKeyPanel()
+        }
+    }
+
+    private fun showSubtitleSearchPanel() {
+        val body = showPlayerSheet("OpenSubtitles", "Search online subtitles for this title")
+        val suggested = OpenSubtitlesClient.suggestedQuery(title)
+        val query = MobileUi.input(this, "Title to search").apply {
+            setText(suggested.first)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or
+                EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        }
+        val status = MobileUi.text(this, "Search by title", 10.5f).apply { setTextColor(MobileUi.MUTED) }
+        val searchButton = MobileUi.primaryButton(this, "Search subtitles") { }
+        body.addView(query, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        body.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        body.addView(searchButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        query.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                searchButton.performClick()
+                true
+            } else false
+        }
+        searchButton.setOnClickListener {
+            val searchText = query.text.toString().trim()
+            if (searchText.isBlank()) { query.error = "Enter a title"; return@setOnClickListener }
+            searchButton.isEnabled = false
+            searchButton.text = "Searching…"
+            status.text = "Searching OpenSubtitles…"
+            lifecycleScope.launch {
+                try {
+                    val results = withContext(Dispatchers.IO) {
+                        OpenSubtitlesClient.search(
+                            this@VlcFallbackActivity, searchText,
+                            TvPreferences.subtitleLanguage(this@VlcFallbackActivity).ifBlank { OpenSubtitlesClient.defaultLanguages() },
+                            kindName == Kind.SERIES.name,
+                            year = suggested.second.takeIf { searchText.equals(suggested.first, ignoreCase = true) }
+                        )
+                    }
+                    if (isFinishing || isDestroyed) return@launch
+                    if (results.isEmpty()) {
+                        status.text = "No matching subtitles found. Try a shorter title."
+                        searchButton.isEnabled = true
+                        searchButton.text = "Search subtitles"
+                        return@launch
+                    }
+                    showPlayerSheet("Choose a subtitle", "${results.size} matches")
+                    playerActionSheet.addItems(results.map { result ->
+                        PlayerActionSheet.Item(
+                            result.release,
+                            "${result.language.uppercase(java.util.Locale.ROOT)} · ${result.downloads} downloads",
+                            action = {
+                                lifecycleScope.launch {
+                                    try {
+                                        setStatus("Downloading subtitle…")
+                                        val downloadedFile = withContext(Dispatchers.IO) {
+                                            // OpenSubtitlesClient.download() already imports, parses and
+                                            // persists the payload in filesDir/subtitles. Do not import
+                                            // the same bytes again: the deterministic import path returns
+                                            // the same File, so deleting the first handle would delete the
+                                            // file just saved in SubtitleMemory.
+                                            val file = OpenSubtitlesClient.download(
+                                                this@VlcFallbackActivity, result.fileId, "${sourceId}_${itemUid}"
+                                            )
+                                            require(file.isFile && file.length() > 0L) {
+                                                "OpenSubtitles returned a subtitle that could not be saved."
+                                            }
+                                            SubtitleMemory.save(
+                                                this@VlcFallbackActivity, sourceId, itemUid, file, 0L, result.language
+                                            )
+                                            file
+                                        }
+                                        setStatus("")
+                                        activateDownloadedSubtitle(downloadedFile)
+                                        Toast.makeText(this@VlcFallbackActivity, "Subtitle downloaded and enabled", Toast.LENGTH_LONG).show()
+                                    } catch (failure: Exception) {
+                                        if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                        setStatus("")
+                                        Toast.makeText(this@VlcFallbackActivity, failure.message ?: "Subtitle download failed", Toast.LENGTH_LONG).show()
+                                        showControls()
+                                    }
+                                }
+                            }
+                        )
+                    })
+                } catch (failure: Exception) {
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    status.text = failure.message ?: "Subtitle search failed"
+                    searchButton.isEnabled = true
+                    searchButton.text = "Search subtitles"
+                }
+            }
+        }
+    }
+    private fun activateDownloadedSubtitle(file: File) {
+        if (!file.isFile) return
+        val active = mediaPlayer ?: return
+        val vlc = libVlc ?: return
+        val url = alternateUrls.getOrNull(alternateUrlIndex)
+            ?: intent.getStringExtra(EXTRA_URL).orEmpty()
+        if (url.isBlank()) return
+        val position = safeTime().takeIf { it > 0L } ?: lastKnownPositionMs
+        val speed = runCatching { active.getRate() }.getOrDefault(1.0f).coerceIn(0.5f, 2.0f)
+        intent.putExtra(EXTRA_SUBTITLE_PATH, file.absolutePath)
+        startPositionMs = position.coerceAtLeast(0L)
+        lastKnownPositionMs = startPositionMs
+        requestedTracksApplied = false
+        try {
+            val media = createVlcMedia(vlc, url)
+            active.setMedia(media)
+            media.release()
+            active.play()
+            handler.postDelayed({
+                if (!isFinishing && mediaPlayer === active) runCatching { active.setRate(speed) }
+            }, 450L)
+            showControls()
+        } catch (failure: Throwable) {
+            Toast.makeText(this, "Subtitle was saved, but could not be activated: ${failure.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun removeSavedSubtitle() {
+        val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
+        if (saved == null) {
+            Toast.makeText(this, "No downloaded subtitle is saved for this title", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val removed = runCatching { SubtitleMemory.remove(this, sourceId, itemUid) }.getOrDefault(false)
+        if (removed) {
+            intent.removeExtra(EXTRA_SUBTITLE_PATH)
+            runCatching { mediaPlayer?.setSpuTrack(-1) }
+            Toast.makeText(this, "Downloaded subtitle removed", Toast.LENGTH_SHORT).show()
+        } else Toast.makeText(this, "Could not remove the subtitle", Toast.LENGTH_LONG).show()
+        showControls()
+    }
+    private fun showStreamInformation() {
+        val player = mediaPlayer
+        val duration = safeDuration()
+        val position = safeTime()
+        val rows = listOf(
+            "Playback" to if (player?.isPlaying() == true) "Playing" else "Paused / connecting",
+            "Position" to formatTime(position),
+            "Duration" to if (duration > 0L) formatTime(duration) else "Live / unknown",
+            "Stream type" to kindName,
+            "Audio tracks" to runCatching { player?.getAudioTracks()?.size ?: 0 }.getOrDefault(0).toString(),
+            "Subtitle tracks" to runCatching { player?.getSpuTracks()?.size ?: 0 }.getOrDefault(0).toString()
+        )
+        val body = showPlayerSheet("Stream information", "Current playback details")
+        rows.forEach { (label, value) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = roundedBackground(MobileUi.PANEL_ALT, dp(10))
+            }
+            row.addView(MobileUi.text(this, label, 10f, true).apply { setTextColor(MobileUi.MUTED) })
+            row.addView(MobileUi.text(this, value, 12.5f, true).apply { setTextColor(MobileUi.TEXT) },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            playerActionSheet.addCustom(row, 5)
+        }
+    }
+    private fun installPlayerSheetImeInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(playerRoot) { _, insets ->
+            playerActionSheet.updateImeInset(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(playerRoot)
+    }
+
+    private fun showPlayerSheet(title: String, subtitle: String = ""): LinearLayout {
+        if (!::playerActionSheet.isInitialized) throw IllegalStateException("Player controls are not ready")
+        handler.removeCallbacks(hideControls)
+        val body = playerActionSheet.show(title, subtitle)
+        installPlayerSheetImeInsets()
+        handler.removeCallbacks(hideControls)
+        setControlsVisible(true)
+        return body
+    }
+
+    private fun actionButton(label: String, description: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            isFocusable = true
+            isClickable = true
+            contentDescription = description
+            background = roundedBackground(0xCC202830.toInt(), dp(8))
+            setOnClickListener {
+                action()
+                showControls()
+            }
+        }
+
+    private fun timeLabel(value: String) = TextView(this).apply {
+        text = value
+        textSize = 10.5f
+        setTextColor(Color.WHITE)
+    }
+
+    private fun roundedBackground(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius.toFloat()
+    }
+
+    private fun validHeader(value: String): String = value.trim().takeIf {
+        it.isNotEmpty() && it.length <= 150 && '\r' !in it && '\n' !in it
+    }.orEmpty()
+
+    private fun formatTime(ms: Long): String {
+        val total = (ms / 1000L).coerceAtLeast(0L)
+        val hours = total / 3600L
+        val minutes = (total % 3600L) / 60L
+        val seconds = total % 60L
+        return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds)
+        else "%02d:%02d".format(minutes, seconds)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun isPortraitCompactPlayer(): Boolean = !isLive && !fullscreenOverride &&
+        (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT || windowedOverride)
+
+    private fun applyResponsivePlayerLayout() {
+        if (!::playerRoot.isInitialized || !::videoHost.isInitialized) return
+        val compact = isPortraitCompactPlayer()
+        val width = playerRoot.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val videoHeight = if (compact) (width * 9f / 16f).toInt().coerceAtLeast(dp(180)) else -1
+        val videoLayoutParams = (videoHost.layoutParams as? FrameLayout.LayoutParams)
+            ?: FrameLayout.LayoutParams(-1, -1)
+        videoLayoutParams.width = -1
+        videoLayoutParams.height = videoHeight
+        videoLayoutParams.gravity = android.view.Gravity.TOP
+        videoHost.layoutParams = videoLayoutParams
+        vodInfoPanel?.let { panel ->
+            panel.visibility = if (compact) View.VISIBLE else View.GONE
+            val params = (panel.layoutParams as? FrameLayout.LayoutParams) ?: FrameLayout.LayoutParams(-1, -1)
+            params.width = -1; params.height = -1; params.topMargin = if (compact) videoHeight else 0
+            panel.layoutParams = params
+        }
+        if (::playerChrome.isInitialized) {
+            playerChrome.setFullscreen(!compact)
+            playerChrome.setRotationLocked(orientationLocked)
+            playerChrome.setCompactMode(compact)
+        }
+        enterImmersiveMode()
+    }
+
+    private fun toggleRotationLock() {
+        orientationLocked = !orientationLocked
+        requestedOrientation = if (orientationLocked) ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        else if (isLive) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        if (::playerChrome.isInitialized) playerChrome.setRotationLocked(orientationLocked)
+        Toast.makeText(this, if (orientationLocked) "Screen rotation locked" else "Screen rotation unlocked", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toggleFullscreen() {
+        if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+            fullscreenOverride = !fullscreenOverride
+            windowedOverride = false
+        } else {
+            windowedOverride = !windowedOverride
+            fullscreenOverride = false
+        }
+        applyResponsivePlayerLayout()
+        if (::playerChrome.isInitialized) playerChrome.setFullscreen(fullscreenOverride || !isPortraitCompactPlayer())
+        showControls()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        playerRoot.post { applyResponsivePlayerLayout() }
+    }
+
+    private var compactInsetPadding = false
+    private var edgeInsetsInstalled = false
+
+    /** Same as the Media3 player: always edge-to-edge, compact mode pads from live insets. */
+    private fun applyEdgeInsets(compact: Boolean) {
+        compactInsetPadding = compact
+        val content = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        if (!edgeInsetsInstalled) {
+            edgeInsetsInstalled = true
+            ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+                if (compactInsetPadding) {
+                    val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                } else v.setPadding(0, 0, 0, 0)
+                insets
+            }
+        }
+        if (!compact) content.setPadding(0, 0, 0, 0)
+        ViewCompat.requestApplyInsets(content)
+    }
+
+    private fun enterImmersiveMode() {
+        val compact = ::videoHost.isInitialized && isPortraitCompactPlayer()
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        applyEdgeInsets(compact)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (compact) (View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION) else (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterImmersiveMode()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { togglePlayback(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (castOwnsPlayback) castController?.let { if (!it.isPlaying()) it.togglePlayback() } else mediaPlayer?.play(); updatePlayButton(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (castOwnsPlayback) castController?.let { if (it.isPlaying()) it.togglePlayback() } else mediaPlayer?.pause(); updatePlayButton(); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000L); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_BACK -> { closePlayer(); return true }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        activityStarted = true
+        castController?.attach()
+        schedulePrimaryStartupTimeout()
+        if (castOwnsPlayback && castController?.hasSession() != true) {
+            AureaOfflineCastServer.stop()
+            castOwnsPlayback = false; hideCastPanel()
+            awaitingPhoneResumeAfterCast = true
+            setStatus("Casting ended · tap ▶ to continue on this phone")
+        } else if (!castOwnsPlayback && resumeWhenForeground && !isFinishing) {
+            resumeWhenForeground = false
+            handler.post {
+                if (!isFinishing && !isDestroyed && !castOwnsPlayback) {
+                    runCatching { mediaPlayer?.play() }
+                    updatePlayButton()
+                }
+            }
+        }
+    }
+
+
+    /** YouTube-style picture-in-picture when the user presses Home during playback. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (android.os.Build.VERSION.SDK_INT < 26 || castOwnsPlayback) return
+        if (!com.techgorb.iptv.nativeapp.data.FeaturePreferences.pictureInPicture(this)) return
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        if (!(mediaPlayer?.isPlaying == true)) return
+        runCatching {
+            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(16, 9)).build())
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) {
+            runCatching { playerChrome.setControlsVisible(false) }
+            runCatching { if (::playerActionSheet.isInitialized) playerActionSheet.dismiss() }
+        }
+    }
+
+    override fun onStop() {
+        activityStarted = false
+        castController?.detach()
+        handler.removeCallbacks(primaryStartupTimeout)
+        saveHistory()
+        // The Cast receiver owns its own network session. Never resume or keep
+        // local playback running behind it when this Activity leaves the screen.
+        resumeWhenForeground = !castOwnsPlayback && !isFinishing && mediaPlayer?.isPlaying() == true
+        if (!castOwnsPlayback && resumeWhenForeground) runCatching { mediaPlayer?.pause() }
+        super.onStop()
+    }
+
+    private var audioFocusRequest: android.media.AudioFocusRequest? = null
+
+    /** Same as Media3: media audio focus so Android Auto / car Bluetooth plays our sound. */
+    private fun requestCarAudioFocus() {
+        if (audioFocusRequest != null || android.os.Build.VERSION.SDK_INT < 26) return
+        val audio = getSystemService(android.media.AudioManager::class.java) ?: return
+        val request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+            .setOnAudioFocusChangeListener { change ->
+                if (change == android.media.AudioManager.AUDIOFOCUS_LOSS || change == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                    runOnUiThread { if (!castOwnsPlayback) runCatching { mediaPlayer?.pause(); updatePlayButton() } }
+            }.build()
+        if (runCatching { audio.requestAudioFocus(request) }.getOrDefault(0) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+            audioFocusRequest = request
+    }
+
+    override fun onDestroy() {
+        audioFocusRequest?.let { req -> runCatching { getSystemService(android.media.AudioManager::class.java)?.abandonAudioFocusRequest(req) } }
+        audioFocusRequest = null
+        handler.removeCallbacks(timelineTask)
+        handler.removeCallbacks(hideControls)
+        handler.removeCallbacks(primaryStartupTimeout)
+        handler.removeCallbacks(gestureHintHide)
+        runCatching { mediaPlayer?.stop() }
+        runCatching { mediaPlayer?.detachViews() }
+        runCatching { mediaPlayer?.release() }
+        mediaPlayer = null
+        runCatching { libVlc?.release() }
+        libVlc = null
+        releaseProxyUrls()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val RESULT_RETRY_WITH_MEDIA3 = 10101
+        const val RESULT_USER_CLOSED = 10102
+        const val EXTRA_RESULT_POSITION_MS = "vlc_result_position_ms"
+        const val EXTRA_RESULT_ITEM_UID = "vlc_result_item_uid"
+        const val EXTRA_RESULT_ITEM_ID = "vlc_result_item_id"
+        const val EXTRA_RESULT_TITLE = "vlc_result_title"
+        const val EXTRA_RESULT_CATEGORY_ID = "vlc_result_category_id"
+        const val EXTRA_RESULT_PARENT_ID = "vlc_result_parent_id"
+        const val EXTRA_RESULT_PLAYBACK_SPEED = "vlc_result_playback_speed"
+        const val EXTRA_RESULT_AUDIO_TRACK_LABEL = "vlc_result_audio_track_label"
+        const val EXTRA_RESULT_VIDEO_TRACK_LABEL = "vlc_result_video_track_label"
+        const val EXTRA_RESULT_SUBTITLE_TRACK_LABEL = "vlc_result_subtitle_track_label"
+        const val EXTRA_RESULT_SUBTITLE_TRACK_STATE_KNOWN = "vlc_result_subtitle_track_state_known"
+        const val EXTRA_RESULT_SUBTITLE_TRACK_ENABLED = "vlc_result_subtitle_track_enabled"
+        const val EXTRA_AUDIO_TRACK_LABEL = "vlc_audio_track_label"
+        const val EXTRA_AUDIO_TRACK_LANGUAGE = "vlc_audio_track_language"
+        const val EXTRA_VIDEO_TRACK_LABEL = "vlc_video_track_label"
+        const val EXTRA_VIDEO_TRACK_LANGUAGE = "vlc_video_track_language"
+        const val EXTRA_SUBTITLE_TRACK_LABEL = "vlc_subtitle_track_label"
+        const val EXTRA_SUBTITLE_TRACK_LANGUAGE = "vlc_subtitle_track_language"
+        const val EXTRA_SUBTITLE_TRACK_STATE_KNOWN = "vlc_subtitle_track_state_known"
+        const val EXTRA_SUBTITLE_TRACK_ENABLED = "vlc_subtitle_track_enabled"
+        const val EXTRA_PRIMARY_ATTEMPT = "vlc_primary_attempt"
+        const val EXTRA_ALTERNATE_URLS = "vlc_alternate_urls"
+        const val EXTRA_URL = "vlc_url"
+        const val EXTRA_TITLE = "vlc_title"
+        const val EXTRA_SOURCE_ID = "vlc_source_id"
+        const val EXTRA_SOURCE_TYPE = "vlc_source_type"
+        const val EXTRA_KIND = "vlc_kind"
+        const val EXTRA_ITEM_UID = "vlc_item_uid"
+        const val EXTRA_ITEM_ID = "vlc_item_id"
+        const val EXTRA_CATEGORY_ID = "vlc_category_id"
+        const val EXTRA_PARENT_ID = "vlc_parent_id"
+        const val EXTRA_POSITION_MS = "vlc_position_ms"
+        const val EXTRA_ALLOW_HTTP = "vlc_allow_http"
+        const val EXTRA_SUBTITLE_PATH = "vlc_subtitle_path"
+        const val EXTRA_PLAYBACK_SPEED = "vlc_playback_speed"
+    }
+}

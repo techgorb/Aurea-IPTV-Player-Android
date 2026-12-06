@@ -1,0 +1,853 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.widget.FrameLayout
+
+import android.graphics.drawable.GradientDrawable
+
+import android.graphics.Color
+
+import com.techgorb.iptv.nativeapp.provider.XtreamProvider
+import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
+import android.content.Intent
+import androidx.appcompat.app.AlertDialog
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.EditText
+import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.widget.ImageView
+import android.widget.ProgressBar
+import coil.load
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import com.techgorb.iptv.nativeapp.data.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/** Phone-first OTT landing page with source management kept secondary. */
+class MobileHomeActivity : AppCompatActivity() {
+    private lateinit var db: TvDatabase
+    private lateinit var body: LinearLayout
+    private lateinit var homeScroll: ScrollView
+    private val homeRailScrollPositions = mutableMapOf<String, Int>()
+    private lateinit var homeSearch: EditText
+    private val searchHandler = Handler(Looper.getMainLooper())
+    private var searchJob: Job? = null
+    private var activeSearch = ""
+    private val searchDebounce = Runnable {
+        val term = homeSearch.text.toString().trim()
+        activeSearch = term
+        if (term.isBlank()) render() else searchHome(term)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        db = TvDatabase(this)
+        homeScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(MobileUi.BG) }
+        body = MobileUi.vertical(this, 20)
+        homeScroll.addView(body)
+        val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.BG) }
+        shell.addView(homeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val bottomNavigation = MobileNavigation.create(this, "Home")
+        shell.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
+        setContentView(shell)
+        MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
+        render()
+    }
+
+    override fun onResume() { super.onResume(); if (::body.isInitialized) render() }
+
+    private fun render() {
+        val previousScroll = if (::homeScroll.isInitialized) homeScroll.scrollY else 0
+        searchJob?.cancel()
+        searchHandler.removeCallbacks(searchDebounce)
+        activeSearch = ""
+        body.removeAllViews()
+        watchedKeysCache = runCatching { WatchedMarks.all(this) }.getOrDefault(emptySet())
+        val allSources = runCatching { db.sources() }.getOrElse { emptyList() }
+        // Disabled sources must disappear from every user-facing rail and search,
+        // but remain in source management so the user can enable them again.
+        val sources = SourceSelection.enabled(this, allSources)
+        val sourceIds = sources.map { it.id }
+
+        // OTT-first landing page: source administration is deliberately secondary.
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(MobileUi.label(this, "AUREA  ·  IPTV"))
+        brand.addView(MobileUi.text(this, "Discover", 24f, true))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        // ✨ What should I watch? (mood → type → language) and 🎤 voice search.
+        header.addView(MobileUi.button(this, "✨") { askWhatToWatch() }.apply { contentDescription = "What should I watch?" },
+            LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
+        header.addView(MobileUi.button(this, "🎤") { startVoiceSearch() }.apply { contentDescription = "Search by voice" },
+            LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
+        val downloadsButton = MobileUi.button(this, "↓") {
+            startActivity(Intent(this, DownloadsActivity::class.java))
+        }.apply { contentDescription = "My downloads" }
+        header.addView(downloadsButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply {
+            marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
+        })
+        val settingsButton = MobileUi.button(this, "⚙") { }
+        settingsButton.contentDescription = "App settings"
+        settingsButton.setOnClickListener { startActivity(Intent(this, MobileSourceManagerActivity::class.java)) }
+        header.addView(settingsButton)
+        body.addView(header)
+        homeSearch = MobileUi.input(this, "Search movies, series and channels…")
+        homeSearch.setSingleLine(true)
+        homeSearch.visibility = if (sources.isEmpty()) View.GONE else View.VISIBLE
+        body.addView(homeSearch, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 48)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 12) })
+        RecentSearches.attach(homeSearch, "home")
+        homeSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchHandler.removeCallbacks(searchDebounce)
+                searchJob?.cancel()
+                activeSearch = s?.toString()?.trim().orEmpty()
+                searchHandler.postDelayed(searchDebounce, 280L)
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        if (allSources.isEmpty()) {
+            val welcome = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 22)
+                setPadding(MobileUi.dp(this@MobileHomeActivity, 22), MobileUi.dp(this@MobileHomeActivity, 24), MobileUi.dp(this@MobileHomeActivity, 22), MobileUi.dp(this@MobileHomeActivity, 24))
+            }
+            welcome.addView(MobileUi.label(this, "WELCOME"))
+            welcome.addView(MobileUi.text(this, "A better way to watch", 25f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 8) })
+            welcome.addView(MobileUi.text(this, "Add an M3U, Xtream or Stalker source to start.", 14f).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 9) })
+            welcome.addView(MobileUi.primaryButton(this, "＋  Add your first source") { startActivity(Intent(this, MobileSourceActivity::class.java)) }, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 50)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 20) })
+            body.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 25) })
+            renderOfflineContent(emptyList())
+            homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
+            return
+        }
+        if (sources.isEmpty()) {
+            homeSearch.visibility = View.GONE
+            body.addView(MobileUi.text(this, "All sources are turned off. Turn one on in Settings.", 14f).apply { setTextColor(MobileUi.MUTED) },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 22) })
+            renderOfflineContent(emptyList())
+            homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
+            return
+        }
+
+        // Primary destinations are kept in the persistent bottom navigation.
+        // Avoid duplicating Home/Live/Movies/Series as a second row on the landing page.
+
+        renderHero(sourceIds)
+        renderContinueWatching(sourceIds)
+        addContentRail("Watch later", runCatching { WatchLater.entries(this, db, sourceIds) }.getOrDefault(emptyList()))
+        renderOfflineContent(sourceIds)
+        addContentRail("Recently added movies", db.mediaFromSources(sourceIds, Kind.MOVIE, limit = 14, sort = VodSort.RECENTLY_LOADED))
+        addContentRail("Recently added series", db.mediaFromSources(sourceIds, Kind.SERIES, limit = 14, sort = VodSort.RECENTLY_LOADED))
+        renderYouMayLike(sourceIds)   // personal picks first
+        renderTmdbRails(sourceIds)
+        renderFavorites(sourceIds)
+        renderRecentlyPlayed(sourceIds)
+        homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
+    }
+
+    /** Wide featured card: TMDB backdrop when known, title over a soft gradient. */
+    private fun renderHero(sourceIds: List<Long>) {
+        val recent = runCatching {
+            HiddenContentStore.visible(this, db.mediaFromSources(sourceIds, Kind.MOVIE, limit = 24, sort = VodSort.RECENTLY_LOADED)) +
+                HiddenContentStore.visible(this, db.mediaFromSources(sourceIds, Kind.SERIES, limit = 12, sort = VodSort.RECENTLY_LOADED))
+        }.getOrDefault(emptyList())
+        if (recent.isEmpty()) return
+        val withBackdrop = recent.firstNotNullOfOrNull { item ->
+            TmdbClient.cachedMatch(this, item)?.backdropUrl?.takeIf { it.isNotBlank() }?.let { item to it }
+        }
+        val featured = withBackdrop?.first ?: recent.first()
+        val art = withBackdrop?.second
+            ?: featured.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            ?: TmdbClient.cachedArtwork(this, featured).takeIf { it.isNotBlank() }
+        val width = resources.displayMetrics.widthPixels - MobileUi.dp(this, 36)
+        val hero = android.widget.FrameLayout(this).apply {
+            background = MobileUi.card(this@MobileHomeActivity, 20); clipToOutline = true
+            isClickable = true; isFocusable = true
+            contentDescription = "Featured ${featured.name}"
+            setOnClickListener { openMedia(featured) }
+        }
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(MobileUi.PANEL_ALT)
+        }
+        if (art != null) image.load(art) { crossfade(true) }
+        hero.addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
+        hero.addView(android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xEE0B0D10.toInt(), 0x660B0D10, 0x000B0D10))
+        }, android.widget.FrameLayout.LayoutParams(-1, (width * 0.36f).toInt(), android.view.Gravity.BOTTOM))
+        val caption = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(MobileUi.dp(this@MobileHomeActivity, 16), 0, MobileUi.dp(this@MobileHomeActivity, 16), MobileUi.dp(this@MobileHomeActivity, 14))
+        }
+        caption.addView(MobileUi.label(this, "NEW  ·  ${if (featured.kind == Kind.SERIES) "SERIES" else "MOVIE"}"))
+        caption.addView(MobileUi.text(this, featured.name, 20f, true).apply {
+            setTextColor(android.graphics.Color.WHITE); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            setShadowLayer(8f, 0f, 2f, 0xAA000000.toInt())
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 3) })
+        hero.addView(caption, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
+        body.addView(hero, LinearLayout.LayoutParams(-1, (width * 0.56f).toInt()).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
+    }
+
+    private val voiceSearch = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        if (spoken.isNotBlank() && ::homeSearch.isInitialized) { homeSearch.setText(spoken); homeSearch.setSelection(spoken.length) }
+    }
+
+    /** Android's own speech recogniser: no extra permission, nothing sent by AUREA. */
+    private fun startVoiceSearch() {
+        val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say a title, actor, or what you feel like watching")
+        runCatching { voiceSearch.launch(intent) }
+            .onFailure { Toast.makeText(this, "Voice search isn't available on this phone", Toast.LENGTH_SHORT).show() }
+    }
+
+    /** Three quick choices become one sentence; AI search answers it (or smart search without AI). */
+    private fun askWhatToWatch() {
+        val moods = listOf("Light and funny", "Thrilling and suspenseful", "Emotional drama", "Romantic", "Scary", "Mind-bending sci-fi", "Action packed", "Family friendly", "Based on a true story")
+        val kinds = listOf("Movie", "Series")
+        val languages = listOf("Any language", "Hindi", "English", "Tamil", "Telugu", "Malayalam", "Korean", "Spanish")
+        AlertDialog.Builder(this).setTitle("What's the mood?").setItems(moods.toTypedArray()) { _, m ->
+            AlertDialog.Builder(this).setTitle("Movie or series?").setItems(kinds.toTypedArray()) { _, k ->
+                AlertDialog.Builder(this).setTitle("Language").setItems(languages.toTypedArray()) { _, l ->
+                    val lang = if (l == 0) "" else languages[l] + " "
+                    val sentence = "${moods[m].lowercase()} ${lang}${if (k == 0) "movies" else "series"} to watch tonight"
+                    if (!GeminiAi.available(this)) Toast.makeText(this, "Tip: add a free Gemini key in Settings for better picks", Toast.LENGTH_SHORT).show()
+                    forceAiFor = sentence
+                    homeSearch.setText(sentence)
+                    homeSearch.setSelection(sentence.length)
+                }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Cancel", null).show()
+        }.setNegativeButton("Cancel", null).show()
+    }
+
+    private val tmdbRailsRequested = HashSet<String>()
+
+    /** Trending / new releases / top rated from TMDB, limited to titles in your sources. */
+    private fun renderTmdbRails(sourceIds: List<Long>) {
+        val cached = runCatching { TmdbHomeRails.cached(this, db, sourceIds) }.getOrNull()
+        cached?.forEach { addContentRail(it.title, it.entries) }
+        if (TmdbHomeRails.isFresh(this, sourceIds)) return
+        // One rebuild per set of enabled sources (switching one back on rebuilds).
+        val setKey = sourceIds.sorted().joinToString(",")
+        if (setKey in tmdbRailsRequested || !TmdbSettings.enabled(this)) return
+        tmdbRailsRequested += setKey
+        lifecycleScope.launch {
+            val rails = withContext(Dispatchers.IO) {
+                runCatching {
+                    TmdbHomeRails.build(this@MobileHomeActivity, db, sourceIds) {
+                        // Show each row as it's ready.
+                        withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed && activeSearch.isBlank()) render() }
+                    }
+                }.getOrDefault(emptyList())
+            }
+            if (rails.isNotEmpty() && !isFinishing && !isDestroyed && activeSearch.isBlank()) render()
+        }
+    }
+
+    private val youMayLikeRequested = HashSet<String>()
+
+    private fun renderYouMayLike(sourceIds: List<Long>) {
+        YouMayLike.cachedFor(this, sourceIds)?.let { rails -> rails.forEach { addContentRail(it.title, it.entries) }; return }
+        val setKey = sourceIds.sorted().joinToString(",")
+        if (setKey in youMayLikeRequested || !TmdbSettings.enabled(this)) return
+        youMayLikeRequested += setKey
+        lifecycleScope.launch {
+            val picks = withContext(Dispatchers.IO) { runCatching { YouMayLike.compute(this@MobileHomeActivity, db, sourceIds) }.getOrDefault(emptyList()) }
+            if (picks.isNotEmpty() && !isFinishing && !isDestroyed && activeSearch.isBlank()) render()
+        }
+    }
+
+    private fun searchHome(term: String) {
+        searchJob?.cancel()
+        val configured = SourceSelection.enabled(this, db.sources())
+        val ids = configured.map { it.id }
+        // Keep the header and the same search EditText alive. Replace only views
+        // after the search field so debouncing never steals focus or leaves stale rails.
+        val resultsStart = resultsStartIndex()
+        while (body.childCount > resultsStart) body.removeViewAt(resultsStart)
+        if (ids.isEmpty()) {
+            body.addView(MobileUi.text(this, "Enable a source to search its catalogue.", 14f).apply { setTextColor(MobileUi.MUTED) })
+            return
+        }
+        val token = term.trim()
+        smartResult = null
+        lastSearchRender = null
+        searchJob = lifecycleScope.launch {
+            // Smart search (rules + TMDB) and, when that doesn't understand the words,
+            // AI search (Gemini) run alongside the normal search and add a row on top.
+            val forceAi = forceAiFor == token
+            val wordCount = token.split(Regex("\\s+")).count { it.isNotBlank() }
+            val aiPossible = GeminiAi.available(this@MobileHomeActivity) && (forceAi || wordCount >= 3)
+            val smartWanted = TmdbSettings.enabled(this@MobileHomeActivity) && (forceAi || SmartSearch.looksSmart(token) || aiPossible)
+            smartPendingFor = if (smartWanted) token else null
+            if (smartWanted) launch {
+                val found = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val plan = if (!forceAi && SmartSearch.looksSmart(token)) SmartSearch.plan(this@MobileHomeActivity, token) else null
+                        val budget = ProviderTitleLookup.Budget(45, interactive = true, label = if (plan != null) "smart_search" else "ai_search")
+                        val hits = ArrayList<MediaEntry>()
+                        val numbers = HashMap<String, Int>()
+                        // (title, year, type) to look for, in order.
+                        val wanted: List<Triple<String, String, String>>
+                        val label: String
+                        val ordered: Boolean
+                        if (plan != null) {
+                            wanted = SmartSearch.titles(this@MobileHomeActivity, plan).map { Triple(it.title, it.year, it.mediaType) }
+                            label = plan.describe(); ordered = plan.ordered
+                        } else {
+                            if (!aiPossible) return@runCatching null
+                            // Only the typed words go to Gemini.
+                            val answer = GeminiAi.search(this@MobileHomeActivity, token)
+                                ?: return@runCatching ("AI · " + (GeminiAi.lastError ?: "no suggestions")) to emptyList<MediaEntry>()
+                            wanted = answer.picks.map { Triple(it.title, it.year, it.mediaType) }
+                            label = "AI picks" + if (answer.label.isNotBlank()) " · ${answer.label}" else ""
+                            ordered = Regex("(?i)\\b(order|sequence|chronolog)").containsMatchIn(token)
+                        }
+                        // Show matches as they arrive: local ones at once, portal ones one by one.
+                        val byIndex = java.util.TreeMap<Int, MediaEntry>()
+                        var lastShown = 0L
+                        val want = wanted.map { Triple(if (it.third == "tv") Kind.SERIES else Kind.MOVIE, it.first, it.second) }
+                        ProviderTitleLookup.findEach(this@MobileHomeActivity, db, configured, want, budget, 40) { index, hit ->
+                            byIndex[index] = hit
+                            if (ordered) numbers["${hit.sourceId}:${hit.uid}"] = index + 1 // part number in the franchise
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastShown > 400L) {
+                                lastShown = now
+                                val snapshot = byIndex.values.toList(); val nums = HashMap(numbers)
+                                withContext(Dispatchers.Main) { showSmartPartial(token, label, snapshot, nums) }
+                            }
+                        }
+                        hits += byIndex.values
+                        smartNumbers = numbers
+                        budget.report(this@MobileHomeActivity)
+                        label to hits
+                    }.getOrNull()
+                }
+                if (smartPendingFor == token) smartPendingFor = null
+                // The search box is the truth: show the row whenever it still holds these words.
+                val stillShowing = !isFinishing && !isDestroyed && homeSearch.text.toString().trim() == token
+                when {
+                    found == null -> AppLog.record(this@MobileHomeActivity, "SEARCH", "SMART_NOT_UNDERSTOOD")
+                    !stillShowing -> AppLog.record(this@MobileHomeActivity, "SEARCH", "SMART_ROW_SKIPPED", "reason=search_changed results=${found.second.size}")
+                    else -> {
+                        activeSearch = token
+                        smartResult = Triple(token, found.first, found.second)
+                        val r = lastSearchRender
+                        if (r != null) renderHomeSearchResults(token, r.movies, r.series, r.channels, r.status)
+                        else renderHomeSearchResults(token, emptyList(), emptyList(), emptyList(), "Searching connected providers…")
+                        AppLog.record(this@MobileHomeActivity, "SEARCH", "SMART_ROW_SHOWN", "results=${found.second.size}")
+                    }
+                }
+            }
+            try {
+                // Show the indexed results immediately while provider requests run.
+                val local = withContext(Dispatchers.IO) {
+                    Triple(
+                        HiddenContentStore.visible(this@MobileHomeActivity, db.mediaFromSources(ids, Kind.MOVIE, limit = 500, query = token)),
+                        HiddenContentStore.visible(this@MobileHomeActivity, db.mediaFromSources(ids, Kind.SERIES, limit = 500, query = token)),
+                        HiddenContentStore.visible(this@MobileHomeActivity, db.mediaFromSources(ids, Kind.LIVE, limit = 500, query = token))
+                    )
+                }
+                val movieRows = LinkedHashMap<String, MediaEntry>().apply { local.first.forEach { put("${it.sourceId}:${it.kind}:${it.uid}", it) } }
+                val seriesRows = LinkedHashMap<String, MediaEntry>().apply { local.second.forEach { put("${it.sourceId}:${it.kind}:${it.uid}", it) } }
+                // Spelling-tolerant extras when the exact search finds little ("pathan" → "Pathaan").
+                if (local.first.size + local.second.size < 5 && token.replace(" ", "").length >= 4) {
+                    val (fm, fs) = withContext(Dispatchers.IO) {
+                        HiddenContentStore.visible(this@MobileHomeActivity, LibraryMatch.fuzzySearch(db, ids, Kind.MOVIE, token)) to
+                            HiddenContentStore.visible(this@MobileHomeActivity, LibraryMatch.fuzzySearch(db, ids, Kind.SERIES, token))
+                    }
+                    fm.forEach { movieRows.putIfAbsent("${it.sourceId}:${it.kind}:${it.uid}", it) }
+                    fs.forEach { seriesRows.putIfAbsent("${it.sourceId}:${it.kind}:${it.uid}", it) }
+                }
+                var channelRows = LinkedHashMap<String, MediaEntry>().apply { local.third.forEach { put("${it.sourceId}:${it.kind}:${it.uid}", it) } }
+                renderHomeSearchResults(token, movieRows.values.toList(), seriesRows.values.toList(), channelRows.values.toList(), "Searching connected providers…")
+
+                val repository = CatalogRepository(db)
+                var providerSearchIncomplete = false
+                // Use the provider-compatible global VOD search: one request per
+                // Stalker source (type=vod, category=0), then classify each returned
+                // record into the Movies or Series rail. Follow provider page totals;
+                // never issue separate default Movie and Series searches.
+                for (source in configured.filter { it.type == SourceType.STALKER }) {
+                    currentSearchCoroutineCheck()
+                    for (module in withContext(Dispatchers.IO) { repository.stalkerSearchModules(source) }) {
+                    var page = 1
+                    var previousSignature = ""
+                    var consecutiveUnmatchedPages = 0
+                    var pageHasMore = true
+                    try {
+                        while (pageHasMore && page <= 250) {
+                            currentSearchCoroutineCheck()
+                            val response = repository.searchStalkerVodPage(source, token, module, page, "0")
+                            if (response.signature.isBlank()) {
+                                if (response.hasMore) providerSearchIncomplete = true
+                                break
+                            }
+                            if (response.signature == previousSignature) {
+                                if (response.hasMore) providerSearchIncomplete = true
+                                break
+                            }
+                            previousSignature = response.signature
+                            response.entries.forEach { item ->
+                                val key = "${item.sourceId}:${item.kind}:${item.uid}"
+                                when (item.kind) {
+                                    Kind.MOVIE -> movieRows.putIfAbsent(key, item)
+                                    Kind.SERIES -> seriesRows.putIfAbsent(key, item)
+                                    Kind.LIVE -> Unit
+                                }
+                            }
+                            consecutiveUnmatchedPages = if (response.rawCount > 0 && response.entries.isEmpty()) consecutiveUnmatchedPages + 1 else 0
+                            if (consecutiveUnmatchedPages >= 2) {
+                                providerSearchIncomplete = true
+                                break
+                            }
+                            pageHasMore = response.hasMore
+                            page++
+                        }
+                        if (page > 250 && pageHasMore) providerSearchIncomplete = true
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        // Keep local and other-source results when one portal search fails.
+                        providerSearchIncomplete = true
+                    }
+                    }
+                    renderHomeSearchResults(token, movieRows.values.toList(), seriesRows.values.toList(), channelRows.values.toList(),
+                        if (providerSearchIncomplete) "Some sources didn’t answer."
+                        else "Searching remaining connected providers…")
+                }
+
+                // Xtream search= is an optional provider extension. Query each kind
+                // once, but retain indexed results for providers that ignore it.
+                withContext(Dispatchers.IO) {
+                    for (source in configured) {
+                        val apiSource = XtreamM3uApiCapability.providerSource(this@MobileHomeActivity, source) ?: continue
+                        currentCoroutineContext().ensureActive()
+                        for (kind in listOf(Kind.MOVIE, Kind.SERIES, Kind.LIVE)) {
+                            currentCoroutineContext().ensureActive()
+                            if (!repository.xtreamNeedsProviderSearch(source, kind)) continue
+                            try {
+                                val remote = XtreamProvider(apiSource).searchItems(kind, token)
+                                if (remote.isNotEmpty()) {
+                                    db.putMedia(remote)
+                                    when (kind) {
+                                        Kind.MOVIE -> remote.forEach { movieRows.putIfAbsent("${it.sourceId}:${it.kind}:${it.uid}", it) }
+                                        Kind.SERIES -> remote.forEach { seriesRows.putIfAbsent("${it.sourceId}:${it.kind}:${it.uid}", it) }
+                                        Kind.LIVE -> remote.forEach { channelRows.putIfAbsent("${it.sourceId}:${it.kind}:${it.uid}", it) }
+                                    }
+                                }
+                            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                              catch (_: Exception) { /* Provider-side search is optional; indexed results remain visible. */ }
+                        }
+                    }
+                }
+                val currentEnabledIds = SourceSelection.enabled(this@MobileHomeActivity, db.sources()).map { it.id }.toSet()
+                if (isFinishing || isDestroyed || activeSearch != token || currentEnabledIds != ids.toSet()) return@launch
+                channelRows = LinkedHashMap<String, MediaEntry>().apply {
+                    HiddenContentStore.visible(this@MobileHomeActivity,
+                        db.mediaFromSources(ids, Kind.LIVE, limit = 500, query = token))
+                        .forEach { put("${it.sourceId}:${it.kind}:${it.uid}", it) }
+                    channelRows.values.forEach { putIfAbsent("${it.sourceId}:${it.kind}:${it.uid}", it) }
+                }
+                renderHomeSearchResults(token, movieRows.values.toList(), seriesRows.values.toList(), channelRows.values.toList(),
+                    if (providerSearchIncomplete) "Some sources didn’t answer." else null)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (activeSearch == token) {
+                    // Preserve the search EditText and replace only its result section.
+                    val resultsStart = resultsStartIndex()
+                    while (body.childCount > resultsStart) body.removeViewAt(resultsStart)
+                    body.addView(
+                        MobileUi.text(
+                            this@MobileHomeActivity,
+                            "Search could not complete. Try again or refresh the source.",
+                            13.5f
+                        ).apply { setTextColor(MobileUi.MUTED) }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun renderHomeSearchResults(
+        term: String,
+        moviesInput: List<MediaEntry>,
+        seriesInput: List<MediaEntry>,
+        channelsInput: List<MediaEntry>,
+        status: String?
+    ) {
+        if (activeSearch != term || isFinishing || isDestroyed) return
+        lastSearchRender = SearchRender(moviesInput, seriesInput, channelsInput, status)
+        // Preserve the search EditText and replace only its result section.
+        val resultsStart = resultsStartIndex()
+        while (body.childCount > resultsStart) body.removeViewAt(resultsStart)
+        if (smartPendingFor == term && smartResult?.first != term) body.addView(MobileUi.text(this, "✨ Smart search · finding matching titles in your sources…", 12.5f).apply { setTextColor(MobileUi.ACCENT) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
+        smartResult?.takeIf { it.first == term }?.let { (_, label, entries) ->
+            val heading = (if (label.startsWith("AI")) label else "Smart results · $label") +
+                if (smartPendingFor == term) " · finding more…" else ""
+            if (entries.isNotEmpty()) addContentGrid(heading, entries, initialRows = 2, numbers = smartNumbers)
+            else body.addView(MobileUi.text(this, if (label.startsWith("AI · ")) label else "${if (label.startsWith("AI")) label else "Smart search · $label"} · none of these are in your sources", 12f).apply { setTextColor(MobileUi.MUTED) },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
+        }
+        val movies = HiddenContentStore.visible(this, moviesInput).distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }
+        val series = HiddenContentStore.visible(this, seriesInput).filter { it.parentId.isBlank() }
+            .distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }
+        val channels = HiddenContentStore.visible(this, channelsInput).distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }
+        // These are horizontally scrollable rails, so show the whole ordinary
+        // provider result set (including all 51 Pushpa rows), not an arbitrary 18.
+        if (movies.isNotEmpty()) addContentGrid("Movies · ${movies.size}", movies)
+        if (series.isNotEmpty()) addContentGrid("Series · ${series.size}", series)
+        if (channels.isNotEmpty()) addContentGrid("Channels · ${channels.size}", channels, initialRows = 2)
+        val smartShown = smartResult?.let { it.first == term && it.third.isNotEmpty() } == true
+        if (movies.isEmpty() && series.isEmpty() && channels.isEmpty() && status == null && !smartShown) {
+            body.addView(MobileUi.text(this,
+                "No matches.", 13.5f)
+                .apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 16) })
+        }
+        if (!status.isNullOrBlank()) {
+            body.addView(MobileUi.text(this, status, 12.5f).apply { setTextColor(MobileUi.MUTED) },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 12) })
+        }
+    }
+
+    private data class SearchRender(val movies: List<MediaEntry>, val series: List<MediaEntry>, val channels: List<MediaEntry>, val status: String?)
+    private var lastSearchRender: SearchRender? = null
+    private var smartResult: Triple<String, String, List<MediaEntry>>? = null
+
+    /** Partial smart row while the rest are still being looked up (Main thread). */
+    private fun showSmartPartial(token: String, label: String, entries: List<MediaEntry>, numbers: Map<String, Int>) {
+        if (isFinishing || isDestroyed || smartPendingFor != token || entries.isEmpty()) return
+        if (homeSearch.text.toString().trim() != token) return
+        activeSearch = token
+        smartNumbers = numbers
+        smartResult = Triple(token, label, entries)
+        val r = lastSearchRender
+        if (r != null) renderHomeSearchResults(token, r.movies, r.series, r.channels, r.status)
+        else renderHomeSearchResults(token, emptyList(), emptyList(), emptyList(), "Searching connected providers…")
+    }
+    @Volatile private var smartNumbers: Map<String, Int> = emptyMap()
+    @Volatile private var smartPendingFor: String? = null
+
+    /** Results go below the search box and its recent-searches chips (which must survive). */
+    private fun resultsStartIndex(): Int {
+        var i = (body.indexOfChild(homeSearch) + 1).coerceAtLeast(0)
+        if (i < body.childCount && body.getChildAt(i).tag == "recent_searches_strip") i++
+        return i
+    }
+    /** "What should I watch?" sends its sentence straight to AI search. */
+    private var forceAiFor: String? = null
+
+    private suspend fun currentSearchCoroutineCheck() {
+        currentCoroutineContext().ensureActive()
+    }
+
+    /** One poster card (artwork, favourite heart, title); long-press for actions. */
+    private var watchedKeysCache: Set<String> = emptySet()
+
+    private fun posterTile(item: MediaEntry, tileWidth: Int, title: String, number: Int? = null): View {
+        val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 13); clipToOutline = true; isClickable = true; isFocusable = true; setOnClickListener { openMedia(item) } }
+        tile.setOnLongClickListener {
+            ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = title == "Recently played") { render() }
+            true
+        }
+        val posterFrame = FrameLayout(this).apply { clipToOutline = true; background = MobileUi.card(this@MobileHomeActivity, 13) }
+        val poster = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(MobileUi.PANEL_ALT); contentDescription = item.name }
+        val posterUrl = item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            ?: TmdbClient.cachedArtwork(this@MobileHomeActivity, item).takeIf { it.isNotBlank() }
+        if (posterUrl != null) poster.load(posterUrl) { crossfade(true) }
+        posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))
+        // Franchise order ("1", "2", "3"…) and a watched tick.
+        if (number != null) posterFrame.addView(TextView(this).apply {
+            text = number.toString(); textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply { setColor(0xDD0B0D10.toInt()); cornerRadius = MobileUi.dp(this@MobileHomeActivity, 8).toFloat() }
+        }, FrameLayout.LayoutParams(MobileUi.dp(this, 28), MobileUi.dp(this, 26), Gravity.TOP or Gravity.START).apply {
+            topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginStart = MobileUi.dp(this@MobileHomeActivity, 7)
+        })
+        if (item.kind == Kind.MOVIE && "${item.sourceId}:${item.uid}" in watchedKeysCache) posterFrame.addView(TextView(this).apply {
+            text = "✓"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(MobileUi.ACCENT) }
+        }, FrameLayout.LayoutParams(MobileUi.dp(this, 22), MobileUi.dp(this, 22), Gravity.BOTTOM or Gravity.END).apply {
+            bottomMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
+        })
+        val favorite = TextView(this).apply {
+            text = if (db.favorite(item)) "♥" else "♡"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(if (db.favorite(item)) MobileUi.ACCENT else Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileHomeActivity, 1), 0x88707B85.toInt()) }
+            elevation = MobileUi.dp(this@MobileHomeActivity, 5).toFloat()
+            contentDescription = if (db.favorite(item)) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
+            isClickable = true; isFocusable = true
+            setOnLongClickListener {
+                ContentActions.show(this@MobileHomeActivity, item) { render() }
+                true
+            }
+            setOnClickListener {
+                val added = db.toggleFavorite(item)
+                text = if (added) "♥" else "♡"
+                setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
+                contentDescription = if (added) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
+                Toast.makeText(this@MobileHomeActivity, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
+            }
+        }
+        posterFrame.addView(favorite, FrameLayout.LayoutParams(MobileUi.dp(this, 32), MobileUi.dp(this, 32), Gravity.TOP or Gravity.END).apply {
+            topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
+        })
+        tile.addView(posterFrame, LinearLayout.LayoutParams(tileWidth, (tileWidth * 1.4f).toInt()))
+        tile.addView(MobileUi.text(this, item.name, 12.5f, true).apply { maxLines = 2; setPadding(MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 9)) }, LinearLayout.LayoutParams(tileWidth, -2))
+        return tile
+    }
+
+    /**
+     * Search results as a poster grid (like Netflix search) instead of long sideways
+     * rows. Shows the first rows; "Show all" expands the rest.
+     */
+    private fun addContentGrid(title: String, entries: List<MediaEntry>, initialRows: Int = 3, numbers: Map<String, Int> = emptyMap()) {
+        val visibleEntries = HiddenContentStore.visible(this, entries)
+        if (visibleEntries.isEmpty()) return
+        val available = resources.displayMetrics.widthPixels - body.paddingLeft - body.paddingRight
+        val gap = MobileUi.dp(this, 9)
+        val columns = (available / MobileUi.dp(this, 118)).coerceIn(3, 8)
+        val tileWidth = (available - gap * (columns - 1)) / columns
+        body.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 20) })
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun fill(count: Int) {
+            grid.removeAllViews()
+            visibleEntries.take(count).chunked(columns).forEach { chunk ->
+                val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                chunk.forEachIndexed { i, item ->
+                    line.addView(posterTile(item, tileWidth, title, numbers["${item.sourceId}:${item.uid}"]), LinearLayout.LayoutParams(tileWidth, -2).apply { if (i > 0) marginStart = gap })
+                }
+                grid.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
+            }
+        }
+        val firstCount = columns * initialRows
+        fill(firstCount)
+        body.addView(grid, LinearLayout.LayoutParams(-1, -2))
+        if (visibleEntries.size > firstCount) {
+            val more = MobileUi.button(this, "Show all ${visibleEntries.size}") { }
+            more.setOnClickListener { fill(visibleEntries.size); more.visibility = View.GONE }
+            body.addView(more, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 40)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 8) })
+        }
+    }
+
+    private fun addContentRail(title: String, entries: List<MediaEntry>) {
+        val visibleEntries = HiddenContentStore.visible(this, entries)
+        if (visibleEntries.isEmpty()) return
+        if (title == "Recently played") {
+            val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            heading.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(0, -2, 1f))
+            heading.addView(MobileUi.button(this, "Clear all") { ContentActions.clearRecentHistory(this) { render() } })
+            body.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
+        } else {
+            body.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
+        }
+        val rail = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setOnScrollChangeListener { _, scrollX, _, _, _ -> homeRailScrollPositions[title] = scrollX }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        visibleEntries.forEach { item ->
+            row.addView(posterTile(item, MobileUi.dp(this, 126), title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
+        }
+        rail.addView(row)
+        body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
+        rail.post { rail.scrollTo(homeRailScrollPositions[title] ?: 0, 0) }
+    }
+
+
+    private fun renderRecentlyPlayed(sourceIds: List<Long>) {
+        if (sourceIds.isEmpty()) return
+        val rows = WatchHistory.list(this).filter { it.sourceId in sourceIds }
+            .sortedByDescending { it.watchedAt }.distinctBy { "${it.sourceId}:${it.kind}:${it.id}" }.take(12)
+        val entries = rows.mapNotNull { history ->
+            val kind = runCatching { Kind.valueOf(history.kind) }.getOrNull() ?: return@mapNotNull null
+            db.mediaById(history.sourceId, kind, history.id)
+        }
+        addContentRail("Recently played", HiddenContentStore.visible(this, entries))
+    }
+
+    private fun renderOfflineContent(sourceIds: List<Long>) {
+        // Offline media is device-owned and remains available even when its original source is disabled.
+        // Do not let an unreadable/missing cache make previously saved titles vanish silently.
+        val needsAttention = runCatching { OfflineContentStore.unavailableRecords(this) }.getOrDefault(emptyList())
+        if (needsAttention.isNotEmpty()) {
+            val notice = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = MobileUi.card(this@MobileHomeActivity, 13)
+                setPadding(MobileUi.dp(this@MobileHomeActivity, 13), MobileUi.dp(this@MobileHomeActivity, 11),
+                    MobileUi.dp(this@MobileHomeActivity, 13), MobileUi.dp(this@MobileHomeActivity, 11))
+            }
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            copy.addView(MobileUi.text(this, "Offline downloads need attention", 12.5f, true))
+            copy.addView(MobileUi.text(this,
+                "${needsAttention.size} saved ${if (needsAttention.size == 1) "title has" else "titles have"} storage that could not be verified.", 10.5f
+            ).apply { setTextColor(MobileUi.MUTED) })
+            notice.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            notice.addView(MobileUi.button(this, "View") {
+                startActivity(Intent(this, DownloadsActivity::class.java))
+            })
+            body.addView(notice, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = MobileUi.dp(this@MobileHomeActivity, 14)
+            })
+        }
+        val records = OfflineContentStore.records(this)
+        val entries = OfflineContentStore.libraryEntries(this, Kind.MOVIE) +
+            OfflineContentStore.libraryEntries(this, Kind.SERIES)
+        val completedAt = records.associateBy { OfflineContentStore.keyFor(it.sourceId, it.kind, it.uid) }
+        addContentRail("Offline content", HiddenContentStore.visible(this, entries.distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" })
+            .sortedByDescending { entry ->
+                completedAt[OfflineContentStore.keyFor(entry.sourceId, entry.kind, entry.uid)]?.completedAt
+                    ?: records.filter { it.sourceId == entry.sourceId && (it.parentSeriesTitle == entry.name || it.title == entry.name) }.maxOfOrNull { it.completedAt } ?: 0L
+            }.take(14))
+    }
+
+    private fun renderContinueWatching(sourceIds: List<Long>) {
+        val rows = WatchHistory.list(this)
+            .filter { it.sourceId in sourceIds && it.kind != Kind.LIVE.name }
+            .sortedByDescending { it.watchedAt }
+            .take(12)
+        val resolved = rows.mapNotNull { history ->
+            val kind = runCatching { Kind.valueOf(history.kind) }.getOrNull() ?: return@mapNotNull null
+            val item = db.mediaById(history.sourceId, kind, history.id) ?: return@mapNotNull null
+            history to item
+        }
+        if (resolved.isEmpty()) return
+        val railTitle = "Continue watching"
+        body.addView(MobileUi.label(this, railTitle), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = MobileUi.dp(this@MobileHomeActivity, 22)
+        })
+        val rail = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setOnScrollChangeListener { _, scrollX, _, _, _ -> homeRailScrollPositions[railTitle] = scrollX }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        resolved.forEach { (history, item) ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = MobileUi.card(this@MobileHomeActivity, 13)
+                clipToOutline = true
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { openMedia(item) }
+            }
+            val posterFrame = android.widget.FrameLayout(this).apply {
+                setBackgroundColor(MobileUi.PANEL_ALT)
+                contentDescription = "Continue watching ${item.name}"
+            }
+            val poster = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(MobileUi.PANEL_ALT)
+                contentDescription = item.name
+            }
+            val posterUrl = item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                ?: TmdbClient.cachedArtwork(this@MobileHomeActivity, item).takeIf { it.isNotBlank() }
+            if (posterUrl != null) poster.load(posterUrl) { crossfade(true) }
+            posterFrame.addView(poster, android.widget.FrameLayout.LayoutParams(-1, -1))
+            val watched = if (history.duration > 0L)
+                ((history.position.coerceAtLeast(0L) * 100L) / history.duration).toInt().coerceIn(0, 99) else 0
+            val progressTrack = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = watched
+                progressTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xCC202830.toInt())
+            }
+            posterFrame.addView(progressTrack, android.widget.FrameLayout.LayoutParams(
+                -1, MobileUi.dp(this, 5), Gravity.BOTTOM
+            ))
+            tile.addView(posterFrame, LinearLayout.LayoutParams(MobileUi.dp(this, 136), MobileUi.dp(this, 188)))
+            tile.addView(MobileUi.text(this, item.name, 12.5f, true).apply {
+                maxLines = 2
+                setPadding(MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8),
+                    MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 2))
+            }, LinearLayout.LayoutParams(MobileUi.dp(this, 136), -2))
+            tile.addView(MobileUi.text(this,
+                if (history.duration > 0L) "$watched% watched" else "Resume playback", 10.5f
+            ).apply {
+                setTextColor(MobileUi.MUTED)
+                setPadding(MobileUi.dp(this@MobileHomeActivity, 8), 0,
+                    MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 9))
+                maxLines = 1
+            }, LinearLayout.LayoutParams(MobileUi.dp(this, 136), -2))
+            tile.setOnLongClickListener {
+                ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = true) { render() }
+                true
+            }
+            row.addView(tile, LinearLayout.LayoutParams(-2, -2).apply {
+                marginEnd = MobileUi.dp(this@MobileHomeActivity, 9)
+            })
+        }
+        rail.addView(row)
+        body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = MobileUi.dp(this@MobileHomeActivity, 10)
+        })
+        rail.post { rail.scrollTo(homeRailScrollPositions[railTitle] ?: 0, 0) }
+    }
+
+    private fun renderFavorites(sourceIds: List<Long>) {
+        val favorites = HiddenContentStore.visible(this,
+            runCatching { db.favoritesFromSources(sourceIds, 40) }.getOrDefault(emptyList())).take(12)
+        if (favorites.isEmpty()) return
+        addContentRail("Favourites", favorites)
+    }
+
+    private fun openMedia(item: MediaEntry) {
+        val savedOffline = runCatching {
+            OfflineContentStore.find(this, item.sourceId, item.kind, item.uid) != null
+        }.getOrDefault(false)
+        if (item.kind == Kind.SERIES && item.parentId.startsWith(OfflineContentStore.offlineSeriesPrefix())) {
+            startActivity(Intent(this, MobileSeriesActivity::class.java)
+                .putExtra("sourceId", item.sourceId).putExtra("itemId", item.uid)
+                .putExtra("categoryId", item.categoryId).putExtra("title", item.name)
+                .putExtra("offlineOnly", true).putExtra("offlineGroupKey", item.parentId.removePrefix(OfflineContentStore.offlineSeriesPrefix())))
+            return
+        }
+        when {
+            item.kind == Kind.MOVIE -> startActivity(Intent(this, MobileVodDetailsActivity::class.java)
+                .putExtra("sourceId", item.sourceId).putExtra("itemId", item.uid)
+                .putExtra("kind", item.kind.name).putExtra("offlineOnly", savedOffline))
+            item.kind == Kind.SERIES && item.parentId.isBlank() -> startActivity(Intent(this, MobileSeriesActivity::class.java)
+                .putExtra("sourceId", item.sourceId).putExtra("itemId", item.uid)
+                .putExtra("categoryId", item.categoryId).putExtra("title", item.name))
+            else -> startActivity(Intent(this, MobilePlayerActivity::class.java)
+                .putExtra("sourceId", item.sourceId).putExtra("itemId", item.uid)
+                .putExtra("kind", item.kind.name).putExtra("offlineOnly", savedOffline))
+        }
+    }
+
+    private fun openLibrary(sourceId: Long, kind: Kind) {
+        if (kind == Kind.LIVE) {
+            startActivity(Intent(this, MobileLiveActivity::class.java).putExtra("sourceId", sourceId))
+        } else {
+            startActivity(Intent(this, MobileLibraryActivity::class.java).putExtra("sourceId", sourceId).putExtra("kind", kind.name))
+        }
+    }
+
+    override fun onDestroy() {
+        searchHandler.removeCallbacksAndMessages(null)
+        searchJob?.cancel()
+        super.onDestroy()
+    }
+
+}

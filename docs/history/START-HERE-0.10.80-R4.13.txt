@@ -1,0 +1,53 @@
+AUREA IPTV PLAYER — R4.13 MINIMAL DARK NATIVE UI
+================================================
+
+RELEASE IDENTITY
+- Version name: 0.10.80
+- Android versionCode: 175 (updates the previous 174 candidate)
+- Application ID: com.techgorb.iptvplayer.native
+- UI implementation: native Android/Kotlin; HTML is design reference only
+
+WHAT THIS PACKAGE DOES
+- Starts new source onboarding with a native connection-type selection step.
+- Supports Stalker Portal/MAG, Xtream Codes, remote M3U and a local M3U file.
+- Opens the actual provider details/import path; provider catalogue scanning is not simulated.
+- Applies the shared Minimal Dark design tokens to phone and TV screen foundations,
+  navigation, dialogs, dropdowns, player sheets, settings and TV focus surfaces.
+- Preserves AUREA-specific functions that are not in the smaller HTML demo:
+  TMDB, OpenSubtitles, local downloads, speed/ETA, floating mini-player,
+  background playback, Android Auto/media session, backups, diagnostics and security.
+- Keeps the application native and avoids adding a WebView, a new UI framework,
+  or a new Gradle dependency.
+
+BUILD ON WINDOWS
+1. Extract this ZIP into a NEW folder. Do not merge with an older source folder.
+2. Open that folder and run BUILD-IPTV-PLAYER-WINDOWS.bat.
+3. Let all 12 stages finish. The final result must say BUILD SUCCESSFUL.
+4. Install only the APK produced by that successful run.
+5. If a stage fails, send the complete build-output.txt and, when generated,
+   lint-results-debug.txt. Do not send only the last few lines.
+
+The release script runs clean Kotlin compilation, Android unit tests, official
+Android Lint and APK assembly. It removes any APK if one of those gates fails.
+
+IMPORTANT VALIDATION LIMITS
+- The source-level regression checks listed in VALIDATION-0.10.80-R4.13.md passed.
+- Android Gradle compilation, official Android Lint, unit tests and APK assembly
+  have NOT been run in this environment. They must pass in the Windows Android SDK
+  environment before installation.
+- An older Lint excerpt reported 12 errors but did not include their actual error
+  IDs/files/lines. The R4.12 build log stopped at Kotlin compilation and therefore
+  contains no R4.12 Lint run. This package does not claim those unknown diagnostics
+  have been resolved; the clean Windows build will produce the complete report.
+- The 27 named HTML renderer routes are mapped to native screens. The prototype's
+  QA text separately reports 26 rendered destinations. Native screenshot/touch/TV
+  remote verification for every individual dialog and submenu is still required.
+
+DESIGN / RESOURCE POLICY
+- Solid native surfaces, vectors and 1dp strokes; no runtime blur, animated shader
+  loops, continuously animated background, or WebView.
+- Existing RecyclerView, image-cache and playback/session architecture retained.
+- No new Gradle dependency introduced by R4.13.
+
+See CHANGES-0.10.80-R4.13-MINIMAL-DARK-NATIVE-UI.md,
+VALIDATION-0.10.80-R4.13.md and AUDIT-0.10.80-R4.13.md.

@@ -1,0 +1,234 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.mediarouter.app.MediaRouteButton
+import com.techgorb.iptv.nativeapp.R
+
+/**
+ * Shared, backend-neutral on-screen player interface.
+ *
+ * Both the Media3 and LibVLC playback paths use this exact view hierarchy. The
+ * backend supplies only action callbacks and timeline state; it never owns or
+ * replaces the visible controls. This keeps menus, touch targets, aspect-ratio
+ * access and playback chrome consistent when the decoder changes.
+ */
+class UnifiedPlayerChrome(
+    context: Context,
+    host: FrameLayout,
+    title: String,
+    isLive: Boolean,
+    callbacks: Callbacks
+) {
+    data class Callbacks(
+        val onClose: () -> Unit,
+        val onPlayPause: () -> Unit,
+        val onSeekBackward: () -> Unit,
+        val onSeekForward: () -> Unit,
+        val onPreviousChannel: () -> Unit,
+        val onNextChannel: () -> Unit,
+        val onAudio: (View) -> Unit,
+        val onSubtitles: (View) -> Unit,
+        val onSpeed: (View) -> Unit,
+        val onAspectRatio: (View) -> Unit,
+        val onMore: (View) -> Unit,
+        val onToggleRotationLock: () -> Unit = {},
+        val onToggleFullscreen: () -> Unit = {}
+    )
+
+    val overlay = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(Color.TRANSPARENT)
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    val topControls = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    val middleControls = FrameLayout(context)
+    val bottomControls = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    val titleView: TextView
+    val playPauseButton: TextView
+    val seekBar: SeekBar
+    val elapsedView: TextView
+    val durationView: TextView
+    val previousChannelButton: TextView
+    val nextChannelButton: TextView
+    val audioButton: TextView
+    val subtitlesButton: TextView
+    val speedButton: TextView
+    val aspectButton: TextView
+    val moreButton: TextView
+    val rotationLockButton: TextView
+    val fullscreenButton: TextView
+    /** Google Cast route selector shown in the top-right player toolbar. */
+    val castButton: MediaRouteButton
+    private val topShade: LinearLayout
+
+    init {
+        val density = context.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+        fun icon(res: Int, description: String, padding: Int = 9, action: (View) -> Unit) =
+            MobileUi.iconButton(context, res, description, Color.WHITE, padding, action)
+
+        // ---- Top: back · title · cast · rotation lock -------------------------
+        topShade = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xB3000000.toInt(), 0x00000000))
+            setPadding(dp(8), dp(6), dp(8), dp(22))
+        }
+        topControls.addView(icon(R.drawable.ic_ui_back, "Close player") { callbacks.onClose() },
+            LinearLayout.LayoutParams(dp(44), dp(44)))
+        titleView = MobileUi.text(context, title.ifBlank { "Now playing" }, 15f, true).apply {
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(6), 0, dp(6), 0)
+            setShadowLayer(4f, 0f, 1f, 0x99000000.toInt())
+        }
+        topControls.addView(titleView, LinearLayout.LayoutParams(0, -2, 1f))
+        castButton = MediaRouteButton(context).apply {
+            contentDescription = "Cast to a TV or speaker"
+            minimumWidth = dp(44)
+            minimumHeight = dp(44)
+            isFocusable = true
+        }
+        topControls.addView(castButton, LinearLayout.LayoutParams(dp(44), dp(44)))
+        rotationLockButton = icon(R.drawable.ic_ui_rotate, "Lock screen rotation", 11) { callbacks.onToggleRotationLock() }
+        topControls.addView(rotationLockButton, LinearLayout.LayoutParams(dp(44), dp(44)))
+        topShade.addView(topControls, LinearLayout.LayoutParams(-1, -2))
+        overlay.addView(topShade, LinearLayout.LayoutParams(-1, -2))
+
+        // ---- Centre: big play/pause with seek (VOD) or channel (Live) either side --
+        val centre = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val sideFill = 0x59000000
+        previousChannelButton = icon(R.drawable.ic_ui_prev, "Previous channel", 12) { callbacks.onPreviousChannel() }.apply {
+            MobileUi.setIconBackground(this, R.drawable.ic_ui_prev, Color.WHITE, 12, sideFill)
+            visibility = if (isLive) View.VISIBLE else View.GONE
+        }
+        nextChannelButton = icon(R.drawable.ic_ui_next, "Next channel", 12) { callbacks.onNextChannel() }.apply {
+            MobileUi.setIconBackground(this, R.drawable.ic_ui_next, Color.WHITE, 12, sideFill)
+            visibility = if (isLive) View.VISIBLE else View.GONE
+        }
+        val rewind = icon(R.drawable.ic_ui_rewind, "Back 10 seconds", 12) { callbacks.onSeekBackward() }.apply {
+            MobileUi.setIconBackground(this, R.drawable.ic_ui_rewind, Color.WHITE, 12, sideFill)
+            visibility = if (isLive) View.GONE else View.VISIBLE
+        }
+        val forward = icon(R.drawable.ic_ui_forward, "Forward 10 seconds", 12) { callbacks.onSeekForward() }.apply {
+            MobileUi.setIconBackground(this, R.drawable.ic_ui_forward, Color.WHITE, 12, sideFill)
+            visibility = if (isLive) View.GONE else View.VISIBLE
+        }
+        playPauseButton = icon(R.drawable.ic_ui_play, "Play", 16) { callbacks.onPlayPause() }.apply {
+            MobileUi.setIconBackground(this, R.drawable.ic_ui_play, Color.WHITE, 16, 0x80000000.toInt())
+        }
+        val side = LinearLayout.LayoutParams(dp(52), dp(52))
+        centre.addView(previousChannelButton, LinearLayout.LayoutParams(side))
+        centre.addView(rewind, LinearLayout.LayoutParams(side))
+        centre.addView(playPauseButton, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginStart = dp(34); marginEnd = dp(34) })
+        centre.addView(forward, LinearLayout.LayoutParams(side))
+        centre.addView(nextChannelButton, LinearLayout.LayoutParams(side))
+        middleControls.addView(centre, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        overlay.addView(middleControls, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // ---- Bottom: timeline + compact icon actions ---------------------------
+        val bottomShade = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xCC000000.toInt(), 0x00000000))
+            setPadding(dp(12), dp(24), dp(8), dp(4))
+        }
+        val seekRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        elapsedView = MobileUi.text(context, "0:00", 11f, true).apply { setTextColor(Color.WHITE) }
+        durationView = MobileUi.text(context, if (isLive) "LIVE" else "--:--", 11f, true).apply {
+            setTextColor(if (isLive) 0xFFFF6B6B.toInt() else Color.WHITE)
+            gravity = Gravity.END
+        }
+        seekBar = SeekBar(context).apply {
+            max = 1000
+            isEnabled = !isLive
+            visibility = if (isLive) View.INVISIBLE else View.VISIBLE
+            progressTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT_STRONG)
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x66FFFFFF)
+        }
+        seekRow.addView(elapsedView, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
+        seekRow.addView(seekBar, LinearLayout.LayoutParams(0, dp(28), 1f))
+        seekRow.addView(durationView, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
+        bottomShade.addView(seekRow, LinearLayout.LayoutParams(-1, -2))
+
+        val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL or Gravity.END }
+        subtitlesButton = icon(R.drawable.ic_ui_subtitles, "Subtitles", 10, callbacks.onSubtitles)
+        audioButton = icon(R.drawable.ic_ui_audio, "Audio track", 10, callbacks.onAudio)
+        speedButton = MobileUi.text(context, "1×", 13f, true).apply {
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = "Playback speed"
+            isClickable = true; isFocusable = true
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, null)
+            setOnClickListener { callbacks.onSpeed(it) }
+            visibility = if (isLive) View.GONE else View.VISIBLE
+            tag = if (isLive) "live" else null
+        }
+        aspectButton = icon(R.drawable.ic_ui_aspect, "Picture size", 10, callbacks.onAspectRatio)
+        fullscreenButton = icon(R.drawable.ic_ui_fullscreen, "Full screen", 9) { callbacks.onToggleFullscreen() }
+        moreButton = icon(R.drawable.ic_ui_more, "More options", 9, callbacks.onMore)
+        listOf<View>(subtitlesButton, audioButton, speedButton, aspectButton, fullscreenButton, moreButton).forEach {
+            actions.addView(it, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }
+        bottomShade.addView(actions, LinearLayout.LayoutParams(-1, dp(46)))
+        bottomControls.addView(bottomShade, LinearLayout.LayoutParams(-1, -2))
+        overlay.addView(bottomControls, LinearLayout.LayoutParams(-1, -2))
+        host.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    fun setControlsVisible(visible: Boolean) {
+        topShade.visibility = if (visible) View.VISIBLE else View.GONE
+        middleControls.visibility = if (visible) View.VISIBLE else View.GONE
+        bottomControls.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    fun setPlaying(playing: Boolean) {
+        MobileUi.setIconBackground(playPauseButton, if (playing) R.drawable.ic_ui_pause else R.drawable.ic_ui_play,
+            Color.WHITE, 16, 0x80000000.toInt())
+        playPauseButton.contentDescription = if (playing) "Pause" else "Play"
+    }
+
+    fun setSpeed(speed: Float) {
+        speedButton.text = if (kotlin.math.abs(speed - 1f) < 0.01f) "1×" else "${speed}×"
+    }
+
+    fun setAspectLabel(label: String) {
+        aspectButton.contentDescription = "Change picture size. Current mode: ${label.ifBlank { "Auto" }}"
+    }
+
+    fun setRotationLocked(locked: Boolean) {
+        MobileUi.setIconBackground(rotationLockButton, if (locked) R.drawable.ic_ui_lock else R.drawable.ic_ui_rotate, Color.WHITE, 11)
+        rotationLockButton.contentDescription = if (locked) "Unlock screen rotation" else "Lock screen rotation"
+    }
+
+    fun setFullscreen(fullscreen: Boolean) {
+        MobileUi.setIconBackground(fullscreenButton, if (fullscreen) R.drawable.ic_ui_fullscreen_exit else R.drawable.ic_ui_fullscreen, Color.WHITE, 9)
+        fullscreenButton.contentDescription = if (fullscreen) "Exit full screen" else "Enter full screen"
+    }
+
+    /** Reduce the control row for a portrait VOD window while keeping key actions visible. */
+    fun setCompactMode(compact: Boolean) {
+        audioButton.visibility = if (compact) View.GONE else View.VISIBLE
+        if (speedButton.tag != "live") speedButton.visibility = if (compact) View.GONE else View.VISIBLE
+    }
+
+
+}

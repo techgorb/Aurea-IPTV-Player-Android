@@ -1,0 +1,202 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.widget.TextViewCompat
+
+/** Shared, lightweight phone UI primitives and Minimal Dark design tokens. */
+object MobileUi {
+    // Keep these tokens shared by screens, menus, dialogs, overlays and player sheets.
+    const val BG = 0xFF0B0D10.toInt()              // --bg
+    const val PANEL = 0xFF11151A.toInt()           // --surface
+    const val PANEL_ALT = 0xFF171D23.toInt()       // --surface-2
+    const val PANEL_RAISED = 0xFF202830.toInt()    // --surface-3
+    const val PANEL_OVERLAY = 0xF511151A.toInt()     // translucent player-sheet surface
+    const val TEXT = 0xFFF1F2F3.toInt()            // --text
+    const val MUTED = 0xFFA0A8B0.toInt()           // --muted
+    const val SUBTLE = 0xFF707B85.toInt()          // --subtle
+    const val ACCENT = 0xFF83A9C4.toInt()          // --accent
+    const val ACCENT_DARK = 0xFF526C7C.toInt()     // subdued accent depth
+    const val ACCENT_STRONG = 0xFFA6C5DA.toInt()   // --accent-strong
+    const val ACCENT_SOFT = 0xFF253747.toInt()     // --accent-soft
+    const val CYAN = ACCENT_STRONG                // compatibility alias; no neon cyan
+    const val WARM = 0xFFCBB995.toInt()            // --warm
+    const val SUCCESS = 0xFF87BDA6.toInt()         // --success
+    const val DANGER = 0xFFD17C7C.toInt()          // --danger
+    const val STROKE = 0xFF28313A.toInt()          // --line
+    const val PRIMARY_BUTTON = 0xFFDBE5EB.toInt()
+    const val PRIMARY_INK = 0xFF10161B.toInt()
+
+    fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
+    fun text(context: Context, value: CharSequence, size: Float = 15f, bold: Boolean = false): TextView =
+        TextView(context).apply {
+            text = value
+            textSize = size
+            setTextColor(TEXT)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            includeFontPadding = true
+        }
+
+    fun card(context: Context, radius: Int = 18): GradientDrawable = GradientDrawable().apply {
+        setColor(PANEL)
+        cornerRadius = dp(context, radius).toFloat()
+        setStroke(dp(context, 1), STROKE)
+    }
+
+    fun button(context: Context, label: String, onClick: () -> Unit): TextView =
+        TextView(context).apply {
+            text = label
+            textSize = 14f
+            setTextColor(TEXT)
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 15), dp(context, 12), dp(context, 15), dp(context, 12))
+            background = GradientDrawable().apply {
+                setColor(PANEL_RAISED)
+                cornerRadius = dp(context, 12).toFloat()
+                setStroke(dp(context, 1), STROKE)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+
+    fun primaryButton(context: Context, label: String, onClick: () -> Unit): TextView =
+        button(context, label, onClick).apply {
+            setTextColor(PRIMARY_INK)
+            background = GradientDrawable().apply {
+                setColor(PRIMARY_BUTTON)
+                cornerRadius = dp(context, 12).toFloat()
+            }
+            setTypeface(typeface, Typeface.BOLD)
+        }
+
+    fun input(context: Context, hintText: String, secret: Boolean = false): EditText = EditText(context).apply {
+        hint = hintText
+        textSize = 15f
+        setTextColor(TEXT)
+        setHintTextColor(MUTED)
+        setSingleLine(true)
+        setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+        background = GradientDrawable().apply {
+            setColor(PANEL_ALT)
+            cornerRadius = dp(context, 12).toFloat()
+            setStroke(dp(context, 1), STROKE)
+        }
+        if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+    }
+
+    fun vertical(context: Context, padding: Int = 18): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(context, padding), dp(context, padding), dp(context, padding), dp(context, padding))
+        setBackgroundColor(BG)
+    }
+
+    /** Tinted copy of a vector icon. */
+    fun icon(context: Context, res: Int, color: Int = TEXT, sizeDp: Int = 24): android.graphics.drawable.Drawable =
+        (androidx.core.content.ContextCompat.getDrawable(context, res) ?: GradientDrawable()).mutate().apply {
+            setTint(color)
+            setBounds(0, 0, dp(context, sizeDp), dp(context, sizeDp))
+        }
+
+    private fun ripple(context: Context): android.graphics.drawable.RippleDrawable =
+        android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, null)
+
+    /** Borderless icon-only button (keeps TextView type so existing code can hold it). */
+    fun iconButton(context: Context, res: Int, description: String, color: Int = TEXT, paddingDp: Int = 9,
+                   onClick: (View) -> Unit): TextView = TextView(context).apply {
+        contentDescription = description
+        isClickable = true; isFocusable = true
+        setIconBackground(this, res, color, paddingDp)
+        setOnClickListener { onClick(it) }
+        setOnLongClickListener { android.widget.Toast.makeText(context, description, android.widget.Toast.LENGTH_SHORT).show(); true }
+    }
+
+    fun setIconBackground(view: View, res: Int, color: Int = TEXT, paddingDp: Int = 9, fill: Int = 0) {
+        val ctx = view.context
+        val layers = ArrayList<android.graphics.drawable.Drawable>()
+        if (fill != 0) layers += GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
+        layers += android.graphics.drawable.InsetDrawable(icon(ctx, res, color), dp(ctx, paddingDp))
+        layers += ripple(ctx)
+        view.background = android.graphics.drawable.LayerDrawable(layers.toTypedArray())
+    }
+
+    /** Icon above a short label: compact action for rows of 3-5 actions. */
+    fun actionChip(context: Context, res: Int, label: String, color: Int = TEXT, onClick: () -> Unit): TextView =
+        TextView(context).apply {
+            text = label
+            textSize = 11.5f
+            setTextColor(color)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setCompoundDrawables(null, icon(context, res, color, 22), null, null)
+            compoundDrawablePadding = dp(context, 4)
+            setPadding(dp(context, 4), dp(context, 8), dp(context, 4), dp(context, 6))
+            background = ripple(context)
+            isClickable = true; isFocusable = true
+            setOnClickListener { onClick() }
+        }
+
+    /** Full-width settings row: icon, title, optional one-line value, chevron. */
+    fun settingsRow(context: Context, res: Int, title: String, value: String = "", onClick: () -> Unit): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 4), dp(context, 12), dp(context, 4), dp(context, 12))
+            background = ripple(context)
+            isClickable = true; isFocusable = true
+            setOnClickListener { onClick() }
+            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(context, res, ACCENT_STRONG)) },
+                LinearLayout.LayoutParams(dp(context, 24), dp(context, 24)).apply { marginEnd = dp(context, 16) })
+            val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(text(context, title, 15f))
+            if (value.isNotBlank()) texts.addView(text(context, value, 12f).apply {
+                setTextColor(MUTED); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(text(context, "›", 20f).apply { setTextColor(SUBTLE) })
+        }
+
+    const val SWITCH_ON = 0xFF2FBF71.toInt()      // clear "on" green
+    /** On = green track + white knob; Off = dark track + grey knob, so state is obvious. */
+    fun styleSwitch(view: android.widget.CompoundButton) {
+        val checked = intArrayOf(android.R.attr.state_checked)
+        val unchecked = intArrayOf()
+        view.buttonTintList = null
+        if (view is android.widget.Switch) {
+            view.thumbTintList = android.content.res.ColorStateList(arrayOf(checked, unchecked), intArrayOf(0xFFFFFFFF.toInt(), 0xFF9AA4AE.toInt()))
+            view.trackTintList = android.content.res.ColorStateList(arrayOf(checked, unchecked), intArrayOf(SWITCH_ON, 0xFF3A444E.toInt()))
+            view.trackTintMode = android.graphics.PorterDuff.Mode.SRC_IN
+        }
+    }
+
+    /** Card row with a title, optional subtitle and a coloured on/off switch. */
+    fun switchRow(context: Context, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = card(context, 12)
+            setPadding(dp(context, 13), dp(context, 8), dp(context, 10), dp(context, 8))
+            val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(text(context, title, 14f, true))
+            if (subtitle.isNotBlank()) texts.addView(text(context, subtitle, 11f).apply { setTextColor(MUTED) })
+            addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            val toggle = android.widget.Switch(context).apply { isChecked = checked; styleSwitch(this) }
+            toggle.setOnCheckedChangeListener { _, on -> onChange(on) }
+            addView(toggle)
+            isClickable = true
+            setOnClickListener { toggle.isChecked = !toggle.isChecked }
+        }
+
+    fun label(context: Context, value: String): TextView = text(context, value.uppercase(), 11f, true).apply {
+        setTextColor(ACCENT)
+        letterSpacing = 0.08f
+    }
+}

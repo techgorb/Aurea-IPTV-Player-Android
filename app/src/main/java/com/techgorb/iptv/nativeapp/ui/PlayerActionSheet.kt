@@ -1,0 +1,209 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** Consistent, lightweight player-side panel used by LibVLC and Media3. */
+class PlayerActionSheet(
+    private val context: Context,
+    private val host: FrameLayout,
+    private val onDismissed: (() -> Unit)? = null
+) {
+    data class Item(
+        val title: String,
+        val detail: String = "",
+        val selected: Boolean = false,
+        val destructive: Boolean = false,
+        val trailingAction: (() -> Unit)? = null,
+        val trailingDescription: String = "",
+        val action: () -> Unit
+    )
+
+    private var scrim: View? = null
+    private var panel: LinearLayout? = null
+    private var body: LinearLayout? = null
+    val isShowing: Boolean get() = panel != null
+
+    fun dismiss() {
+        val wasShowing = panel != null || scrim != null
+        scrim?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        panel?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        scrim = null
+        panel = null
+        body = null
+        if (wasShowing) onDismissed?.invoke()
+    }
+
+    fun show(title: String, subtitle: String = ""): LinearLayout {
+        dismiss()
+        val density = context.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+        val back = View(context).apply {
+            setBackgroundColor(0x66000000)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { dismiss() }
+        }
+        scrim = back
+        host.addView(back, FrameLayout.LayoutParams(-1, -1))
+
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(12), dp(13), dp(13))
+            background = GradientDrawable().apply {
+                setColor(MobileUi.PANEL_OVERLAY)
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), MobileUi.STROKE.toInt())
+            }
+            elevation = dp(22).toFloat()
+            isClickable = true
+            isFocusable = true
+        }
+        panel = card
+        val availableWidth = host.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
+        val availableHeight = host.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels
+        val width = minOf(dp(360), (availableWidth - dp(20)).coerceAtLeast(dp(1)))
+        val height = minOf(dp(610), (availableHeight - dp(24)).coerceAtLeast(dp(1)))
+        host.addView(card, FrameLayout.LayoutParams(width, height,
+            Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(10) })
+
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heading = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(MobileUi.text(context, title, 16f, true).apply { setTextColor(MobileUi.TEXT) })
+        if (subtitle.isNotBlank()) heading.addView(MobileUi.text(context, subtitle, 10.5f).apply {
+            setTextColor(MobileUi.MUTED)
+            maxLines = 2
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        val close = MobileUi.button(context, "×") { dismiss() }.apply {
+            textSize = 21f
+            setTextColor(MobileUi.TEXT)
+            contentDescription = "Close $title"
+            setPadding(0, 0, 0, 0)
+            background = GradientDrawable().apply {
+                setColor(MobileUi.PANEL_RAISED)
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), MobileUi.STROKE.toInt())
+            }
+        }
+        header.addView(close, LinearLayout.LayoutParams(dp(36), dp(34)))
+        card.addView(header)
+        card.addView(View(context).apply { setBackgroundColor(0x3328313A) },
+            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(10); bottomMargin = dp(8) })
+
+        val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        body = content
+        val scroll = ScrollView(context).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(content)
+        }
+        card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return content
+    }
+
+
+    /** Move the same themed panel above the on-screen keyboard while editing fields. */
+    fun updateImeInset(bottomInsetPx: Int) {
+        val card = panel ?: return
+        val params = card.layoutParams as? FrameLayout.LayoutParams ?: return
+        val density = context.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+        if (bottomInsetPx > 0) {
+            params.gravity = Gravity.END or Gravity.BOTTOM
+            params.bottomMargin = bottomInsetPx + dp(10)
+            val available = (host.height - bottomInsetPx - dp(20)).coerceAtLeast(dp(160))
+            params.height = minOf(dp(610), available)
+        } else {
+            params.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            params.bottomMargin = 0
+            val available = (host.height - dp(24)).coerceAtLeast(dp(160))
+            params.height = minOf(dp(610), available)
+        }
+        card.layoutParams = params
+    }
+
+    fun addItems(items: List<Item>) {
+        val container = body ?: return
+        items.forEachIndexed { index, item ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(MobileUi.dp(context, 11), MobileUi.dp(context, 9), MobileUi.dp(context, 10), MobileUi.dp(context, 9))
+                background = GradientDrawable().apply {
+                    setColor(if (item.selected) 0x33253747 else MobileUi.PANEL_ALT)
+                    cornerRadius = MobileUi.dp(context, 11).toFloat()
+                    setStroke(MobileUi.dp(context, 1), if (item.selected) MobileUi.ACCENT else MobileUi.STROKE)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    dismiss()
+                    item.action()
+                }
+            }
+            val labels = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            labels.addView(MobileUi.text(context, item.title, 13f, true).apply {
+                setTextColor(when {
+                    item.destructive -> MobileUi.DANGER
+                    item.selected -> MobileUi.ACCENT
+                    else -> MobileUi.TEXT
+                })
+                maxLines = 2
+            })
+            if (item.detail.isNotBlank()) labels.addView(MobileUi.text(context, item.detail, 10f).apply {
+                setTextColor(MobileUi.MUTED)
+                maxLines = 2
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(context, 2) })
+            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            if (item.trailingAction != null) {
+                val trailing = MobileUi.button(context, "×") { item.trailingAction.invoke() }.apply {
+                    textSize = 20f
+                    setTextColor(MobileUi.DANGER)
+                    contentDescription = item.trailingDescription.ifBlank { "Remove item" }
+                    setPadding(0, 0, 0, 0)
+                    background = GradientDrawable().apply {
+                        setColor(MobileUi.PANEL_RAISED)
+                        cornerRadius = MobileUi.dp(context, 9).toFloat()
+                        setStroke(MobileUi.dp(context, 1), MobileUi.STROKE.toInt())
+                    }
+                }
+                row.addView(trailing, LinearLayout.LayoutParams(MobileUi.dp(context, 34), MobileUi.dp(context, 34)).apply {
+                    marginEnd = MobileUi.dp(context, 5)
+                })
+            }
+            row.addView(MobileUi.text(context, if (item.selected) "✓" else "", 15f, true).apply {
+                setTextColor(MobileUi.CYAN)
+                gravity = Gravity.CENTER
+                background = if (item.selected) GradientDrawable().apply {
+                    setColor(0x33253747)
+                    shape = GradientDrawable.OVAL
+                    setStroke(MobileUi.dp(context, 1), MobileUi.CYAN)
+                } else null
+            }, LinearLayout.LayoutParams(MobileUi.dp(context, 24), MobileUi.dp(context, 24)))
+            container.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = if (index == 0) MobileUi.dp(context, 2) else MobileUi.dp(context, 6)
+            })
+        }
+    }
+
+    fun addCustom(view: View, topMarginDp: Int = 4) {
+        body?.addView(view, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = MobileUi.dp(context, topMarginDp)
+        })
+    }
+
+    fun updateSubtitle(subtitle: String) {
+        // A panel is rebuilt on each show; callers update in-place where progress is needed.
+        @Suppress("UNUSED_VARIABLE") val unused = subtitle
+    }
+}

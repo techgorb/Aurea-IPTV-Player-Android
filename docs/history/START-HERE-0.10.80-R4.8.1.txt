@@ -1,0 +1,46 @@
+AUREA IPTV PLAYER 0.10.80 — R4.8.1
+WINDOWS STAGE [7/12] PREFLIGHT REPAIR
+
+This is the complete Android Studio source project. It supersedes the R4.8
+source archive for the same app release identity.
+
+APP IDENTITY
+- versionName: 0.10.80
+- versionCode: 171
+- source revision: R4.8.1
+
+WHAT WAS FIXED
+1. The LibVLC player-options preflight previously required the old menu label
+   "Picture size". The current shared player sheet correctly uses "Aspect ratio"
+   to match the Media3 player and the icon-based aspect-ratio control. The
+   preflight now checks the current label and conditional video-track row.
+2. Windows PowerShell 5.1 decoded UTF-8 Kotlin files using the system ANSI code
+   page. That corrupted the filled/outline heart glyphs before the R4.8
+   favourite checks ran. The preflight now reads project sources using
+   System.IO.File.ReadAllText with explicit UTF-8 decoding.
+3. Source-block extraction now checks method markers before calling Substring.
+   A moved/missing method produces a named preflight error instead of an
+   unhandled negative-index exception.
+4. Added regression coverage for the exact Unicode/Aspect-ratio failure modes.
+
+PRESERVED
+- All R4.8 player UX, subtitle sync/font/colour, responsive portrait/landscape,
+  rotation lock/fullscreen, favourites, and Settings changes.
+- R4.7 OpenSubtitles attachment/persistence correction.
+- Historical Kotlin compiler, AndroidX Media3 Lint, download resume, HEVC,
+  player handoff, source/provider, security, database and Windows build fixes.
+- Existing 12-stage Windows release gate; no Lint suppression, baseline, or
+  disabled error gate was introduced.
+
+BUILD ON WINDOWS
+1. Extract this ZIP into a NEW, clean folder. Do not merge it into R4.8.
+2. Run BUILD-IPTV-PLAYER-WINDOWS.bat from the extracted project root.
+3. Keep the full build-output.txt and Android Lint report.
+4. Install only if all 12 stages finish and the final result is BUILD SUCCESSFUL.
+
+VALIDATION LIMIT
+The 113 Python regression scripts, 223 Kotlin PSI syntax checks, XML checks,
+source audits and Windows script encoding checks passed in the authoring
+container. Windows PowerShell itself, the actual Android Gradle compilation,
+Android Lint, unit-test Gradle task, APK assembly, installation and device
+verification were not run here. See VALIDATION-0.10.80-R4.8.1.md.

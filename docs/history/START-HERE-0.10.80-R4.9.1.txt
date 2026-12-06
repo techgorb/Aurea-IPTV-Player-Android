@@ -1,0 +1,53 @@
+AUREA IPTV PLAYER 0.10.80 — R4.9.1
+WINDOWS STAGE [7/12] MEDIA3 / ANDROID AUTO / AUTO-NEXT PREFLIGHT REPAIR
+
+This is the complete Android Studio source project. It supersedes R4.9 for the
+same installed app release identity. It is not a patch kit.
+
+APP IDENTITY
+- applicationId: com.techgorb.iptvplayer.native
+- versionName: 0.10.80
+- versionCode: 171
+- source revision: R4.9.1
+
+WHAT WAS FIXED
+1. The phone preflight still required the retired platform MediaSession
+   constructor. The app now uses Media3 MediaLibraryService / MediaLibrarySession.
+   The preflight now verifies the actual MediaLibrarySession builder, the
+   Notification.MediaStyle session token, and Play/Pause/Stop actions.
+2. The Android Auto guard incorrectly required the service to call the Activity
+   setter setPlayerUiVisible(). The Activity owns that setter; the service must
+   read isPlayerUiVisible() before tearing down a visible player. The preflight
+   now checks the service-side reader.
+3. The auto-next preflight looked for the retired SeasonEpisodeOrder.isAfter()
+   helper. The shipped resolver uses nextAfter(), nextConsecutiveAfter(),
+   isCompleteSequenceSet() and isCompleteStalkerSeason(); the preflight now
+   checks those real methods and safety guards.
+4. Added a permanent Python regression that compares the PowerShell assertions
+   with the shipped Media3 notification, Android Auto visibility and season-order
+   implementations. CI runs it so these stale assertions cannot silently return.
+
+PRESERVED
+- R4.9 independent source/category background playback policy and Settings.
+- Android Auto Live TV browsing, channel next/previous and seekable-VOD 10-second
+  forward/back controls.
+- Cross-season auto-next, shared one-shot guard and backward-compatible backup.
+- R4.8.1 PowerShell 5.1 UTF-8 / favourite-label / aspect-ratio preflight fixes.
+- R4.8 player UX, R4.7 OpenSubtitles attachment fix, historical compiler/Lint,
+  download resume, HEVC, provider, database, security and build safeguards.
+- Existing 12-stage Windows release process. No release stage is skipped and no
+  Lint baseline, blanket suppression or abortOnError=false is introduced.
+
+BUILD ON WINDOWS
+1. Extract this ZIP into a NEW, clean folder. Do not merge it with R4.9.
+2. Run BUILD-IPTV-PLAYER-WINDOWS.bat from the extracted project root.
+3. Keep the complete build-output.txt and Android Lint report.
+4. Install only if all 12 stages finish and the final result is BUILD SUCCESSFUL.
+
+VALIDATION LIMIT
+All 115 Python regression scripts passed individually; the new stage-7 alignment
+regression passed; 226 Kotlin files passed Kotlin PSI syntax parsing; 34 Android
+XML files parsed; both release audits, the 20-assertion season-order tests and
+selected native Kotlin/JVM smoke tests passed. The actual Windows PowerShell 5.1
+script and Android Gradle compile/unit-test/Lint/APK tasks were not run in this
+Linux authoring environment. See VALIDATION-0.10.80-R4.9.1.md.

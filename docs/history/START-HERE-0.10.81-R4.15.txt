@@ -1,0 +1,64 @@
+AUREA IPTV PLAYER - R4.15 SOURCE PACKAGE
+
+APP VERSION: 0.10.81
+VERSION CODE: 176
+SOURCE REVISION: R4.15 - XTREAM MEDIA RESOLUTION + GOOGLE CAST VOD HANDOFF
+
+WHAT CHANGED
+- Repairs Xtream VOD HTTP 404 recovery by querying the API server_info response
+  and using the provider-advertised streaming host, protocol and port.
+- Uses get_vod_info / get_series_info direct_source when the provider supplies
+  a validated direct media URL; otherwise it rebuilds the standard media route
+  with the provider-confirmed stream ID and extension.
+- Shares this provider location resolver between phone playback and downloads.
+- Adds Cast to the VOD information page, with the TV performing its own Xtream
+  login and VOD/episode lookup instead of relying on the phone's active URL.
+- In-player Cast pauses and stops the phone request before the TV opens its own
+  provider session. The phone releases its player only after the receiver reports
+  PLAYING; a failed handoff restores phone playback and its previous position.
+- Verified Xtream companion APIs on M3U sources also use TV-side credentials.
+- Adds local-network HTTP serving for completed single-file downloads and
+  progressive Media3-cache VODs, including byte-range support for Cast seeking.
+- Keeps the previous native UI, Live/VOD workflows, downloads, subtitles,
+  background playback, Android Auto and other project features.
+
+BUILD ON WINDOWS
+1. Extract this ZIP into a NEW, empty folder. Do not overwrite an older project.
+2. Open the extracted folder.
+3. Double-click BUILD-IPTV-PLAYER-WINDOWS.bat.
+4. Let all 12 stages complete.
+5. Install the APK only if the final screen says BUILD SUCCESSFUL.
+6. If it fails, share build-output.txt and, for Lint failures,
+   app/build/reports/lint-results-debug.txt. Never share provider credentials.
+
+REQUIRED BUILD TOOLS
+- JDK 17-22
+- Android SDK Platform 36
+- Android SDK Build Tools 35.0.0
+- Internet access for the first Gradle/dependency build
+
+IMPORTANT VALIDATION NOTE
+The source-level contracts and pure Kotlin Xtream policy tests are checked in the
+included validation report. They do not replace Android Gradle compilation,
+Android unit tests, official Android Lint, APK assembly or an on-device test.
+This source package has NOT been built into a verified APK in the authoring
+container. Use the complete 12-stage Windows build before installation.
+
+GOOGLE CAST SETUP
+Xtream TV-side authentication requires a Google Cast Custom Receiver Application
+ID and the included cast-receiver/ folder hosted at a stable HTTPS URL. The ID
+resource is intentionally empty until you register your own receiver. See
+cast-receiver/README.md and CAST-RECEIVER-DEPLOYMENT-0.10.81-R4.15.txt.
+
+KNOWN CAST LIMITATIONS
+- TV-side Xtream API calls require provider CORS permission for the receiver
+  origin. Some providers block browser-origin API calls.
+- Downloaded single files and progressive cache files can be shared over LAN.
+  Segmented HLS/DASH/SmoothStreaming offline caches are not yet castable.
+- No file transcoding is performed; the Cast display must support the file's
+  container and codecs.
+- Independent Stalker/MAG portal authentication on the TV is not implemented.
+- Provider session/IP policies and DRM can still prevent a TV-side stream.
+
+Do not share passwords, signed stream URLs, cookies, portal tokens, MAC identities
+or credential-bearing diagnostics.

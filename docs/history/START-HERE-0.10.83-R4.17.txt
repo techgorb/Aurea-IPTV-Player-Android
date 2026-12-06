@@ -1,0 +1,32 @@
+AUREA IPTV PLAYER — R4.17 SOURCE IMPORT + XTREAM RECOVERY
+Version: 0.10.83 (178)
+
+WHAT THIS UPDATE CHANGES
+- A new source is retained if its catalogue import fails. You do not have to enter the connection details again.
+- New sources are added to the selected source list, even if you previously filtered the browser to show only selected sources.
+- The Add Source screen records the import phase and offers Retry catalogue import.
+- Failed edits to an existing source restore its previous connection details.
+- Xtream Movie/Series detail parsing now skips blank provider fields and checks alternate detail fields, including nested episode info.
+- M3U direct URLs and Stalker-specific routing are preserved.
+
+BUILDING ON WINDOWS
+1. Extract the COMPLETE ZIP into a new folder. Do not copy only selected files.
+2. Install Android Studio with JDK 17–22 and Android SDK Platform 36 plus Android SDK Build-Tools 35.0.0.
+3. Open the extracted folder in File Explorer.
+4. Double-click BUILD-IPTV-PLAYER-WINDOWS.bat.
+5. Let all 12 stages finish. The script performs preflight checks, Kotlin compilation, unit tests, official Android Lint and APK assembly.
+6. Install only if the final screen says BUILD SUCCESSFUL. On failure, do not install an older APK left on the phone as though it were this build; the script deletes stale output when a build fails.
+7. Confirm the installed app reports version 0.10.83 (178).
+
+UPDATING AN EXISTING INSTALLATION
+- The Android application ID is unchanged. This candidate is designed to update the installed AUREA app without uninstalling it.
+- Keep the existing app installed and install the new APK over it. Do not uninstall first, because uninstalling can remove local app data.
+
+WHAT STILL NEEDS PHONE TESTING
+- Add and browse all three source types: M3U, Xtream and Stalker.
+- Test Live, Movies and Series for each source.
+- Test Xtream Movie and Series playback with the same provider and titles that failed previously.
+- If import or Xtream playback still fails, copy Settings > Diagnostics after reproducing it. Never send passwords, MAC credentials or raw stream URLs.
+
+IMPORTANT
+This is a SOURCE candidate, not a prebuilt APK. The Android Gradle compile, official Lint, APK assembly and physical-device/provider tests were not possible in the build environment used to prepare this package. See VALIDATION-0.10.83-R4.17.md for exact checks and limitations.

@@ -1,0 +1,86 @@
+package com.techgorb.iptv.nativeapp.ui
+
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.nativeapp.data.TitleCleaner
+import com.techgorb.iptv.nativeapp.data.TmdbClient
+import com.techgorb.iptv.nativeapp.data.TmdbSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** "Wrong or missing? Fix match": search TMDB yourself, pick the right title once. */
+object TmdbFixMatch {
+    fun link(activity: AppCompatActivity, item: MediaEntry, onFixed: () -> Unit): TextView =
+        MobileUi.text(activity, "Wrong or missing? Fix match", 12f, true).apply {
+            setTextColor(MobileUi.ACCENT)
+            setPadding(0, MobileUi.dp(activity, 8), 0, MobileUi.dp(activity, 4))
+            isClickable = true
+            setOnClickListener {
+                runCatching { show(activity, item, onFixed) }.onFailure {
+                    com.techgorb.iptv.nativeapp.data.AppLog.record(activity, "TMDB", "FIX_MATCH_FAILED", it.javaClass.simpleName)
+                    Toast.makeText(activity, "Couldn't open TMDB search", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+    /** Shown instead of nothing when TMDB has no key or is switched off. */
+    fun offHint(activity: AppCompatActivity): TextView {
+        val noKey = TmdbSettings.apiKey(activity).isBlank()
+        return MobileUi.text(activity,
+            if (noKey) "TMDB is off · add your free TMDB key in Settings → Library & artwork for plot, cast and ratings"
+            else "TMDB lookups are switched off · turn them on in Settings → Library & artwork", 12f).apply {
+            setTextColor(MobileUi.MUTED)
+            setPadding(0, MobileUi.dp(activity, 8), 0, MobileUi.dp(activity, 4))
+            isClickable = true
+            setOnClickListener { activity.startActivity(android.content.Intent(activity, MobileSettingsActivity::class.java).putExtra("category", "library")) }
+        }
+    }
+
+    fun show(activity: AppCompatActivity, item: MediaEntry, onFixed: () -> Unit) {
+        if (!TmdbSettings.enabled(activity) || TmdbSettings.apiKey(activity).isBlank()) {
+            Toast.makeText(activity, "Add a TMDB key in Settings → Library & artwork first", Toast.LENGTH_LONG).show()
+            return
+        }
+        val input = MobileUi.input(activity, "Title").apply { setText(TitleCleaner.parse(item.name).title) }
+        val box = LinearLayout(activity).apply {
+            val p = MobileUi.dp(activity, 20)
+            setPadding(p, MobileUi.dp(activity, 8), p, 0)
+            addView(input, LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 48)))
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Find on TMDB")
+            .setView(box)
+            .setPositiveButton("Search") { _, _ -> search(activity, item, input.text.toString().trim(), onFixed) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun search(activity: AppCompatActivity, item: MediaEntry, query: String, onFixed: () -> Unit) {
+        if (query.length < 2) return
+        activity.lifecycleScope.launch {
+            val results = withContext(Dispatchers.IO) { runCatching { TmdbClient.searchForPicker(activity, query, item.kind) }.getOrDefault(emptyList()) }
+            if (activity.isFinishing) return@launch
+            if (results.isEmpty()) {
+                Toast.makeText(activity, TmdbClient.lastError ?: "Nothing found for “$query”", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            AlertDialog.Builder(activity)
+                .setTitle("Pick the right one")
+                .setItems(results.map { it.second }.toTypedArray()) { _, which ->
+                    activity.lifecycleScope.launch {
+                        val saved = withContext(Dispatchers.IO) { runCatching { TmdbClient.assignManual(activity, item, results[which].first) }.getOrNull() }
+                        if (saved != null) { Toast.makeText(activity, "Saved: ${saved.title}", Toast.LENGTH_SHORT).show(); onFixed() }
+                        else Toast.makeText(activity, "Couldn’t load that title", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+}

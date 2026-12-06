@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_opacity_percent">Opacity %1$d%%</string>
+    <!-- Leave blank to use Google Default Media Receiver for public, header-free M3U only.
+         Replace with the registered AUREA Custom Web Receiver App ID for provider auth. -->
+    <string name="aurea_cast_receiver_app_id"></string>
+</resources>

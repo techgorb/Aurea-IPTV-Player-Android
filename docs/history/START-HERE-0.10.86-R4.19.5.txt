@@ -1,0 +1,43 @@
+AUREA IPTV PLAYER 0.10.86 — R4.19.5
+WINDOWS SOURCE BUILD
+
+This release hardens the Windows build/preflight path after the R4.19.4 Stage 7 failure. It removes external Python requirements from the R4.11/R4.12 Windows gates, corrects a latent R4.9.3 Lint-gate filename mismatch, adds an early package/path audit, and makes new-laptop debug signing behaviour explicit.
+
+APP IDENTITY
+- Application ID: com.techgorb.iptvplayer.native
+- Version name: 0.10.86
+- Version code: 181
+- No application Kotlin/runtime code or dependencies changed in R4.19.5.
+
+BUILD REQUIREMENTS
+- JDK 17 (JDK 17–22 is supported by the configured toolchain)
+- Windows PowerShell 5.1
+- Android SDK Platform 36
+- Android SDK Build Tools 35.0.0
+- Internet access for the Gradle 8.11.1 distribution and Maven dependencies
+- Python is NOT required for the Windows preflight or build
+
+BUILD
+1. Extract the complete ZIP into a new, clean folder. Do not merge it with an older extraction.
+2. Run BUILD-IPTV-PLAYER-WINDOWS.bat.
+3. Stage 7 runs the native PowerShell regression contracts, including R4.11 and R4.12. The first Stage 7 check verifies that every PowerShell script invoked by the batch exists in the extracted package and that none attempts to launch Python.
+4. Stage 11 runs the mandatory Gradle release tasks: clean, Kotlin compilation, Android unit tests, official Android Lint and debug APK assembly.
+5. Stage 12 verifies the newly assembled APK. Any failed mandatory gate removes the candidate APK.
+
+R4.19.5 CHANGES
+- R4.11 Live/VOD regression checks: PowerShell-native implementation; all 28 assertions mirrored from the CI Python test.
+- R4.12 feature-preservation regression checks: PowerShell-native implementation; all 29 assertions mirrored from the CI Python test.
+- R4.9.3 Lint PowerShell gate: both obsolete 0.10.84 filename checks corrected to the actual 0.10.80 batch/CI references.
+- New Windows preflight portability guard checks the complete set of PowerShell batch references, R4.11/R4.12 assertion parity and interpreter independence.
+- The R4.12 version-code description corrected to the current code 181.
+- CI now explicitly invokes all 135 Python regression scripts and all 50 Kotlin/JVM shell runners; the coverage preflight guards against omitted tests.
+- Removed a duplicate `PlaylistUrls.kt` argument from the Stalker user-diagnostic Kotlin test runner.
+- If no debug keystore exists on a new laptop, Stage 10 warns and allows Gradle to create its default local debug key instead of failing before the Android build.
+
+DEBUG SIGNING KEY AND APP UPDATES
+If you need to update an existing installation without uninstalling it or losing its local data, copy the original `%USERPROFILE%\.android\debug.keystore` from the previous laptop before building. If it is unavailable, Gradle will create a new local key. Android will reject an APK signed with that new key as an in-place update to an app signed with the old key. Uninstalling the old app can delete its local data; back up anything important first and uninstall only if you accept that loss.
+
+SECURITY
+Do not share provider passwords, signed URLs, cookies, tokens or unredacted account captures in build logs. Review build-output.txt and lint-results-debug.txt before sharing them.
+
+See VALIDATION-0.10.86-R4.19.5.md for the complete audit and the specific checks that could not be executed in this environment.

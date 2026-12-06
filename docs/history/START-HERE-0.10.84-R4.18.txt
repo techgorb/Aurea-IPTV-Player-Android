@@ -1,0 +1,17 @@
+AUREA IPTV Player 0.10.84 — R4.18.2
+Multi-source compatibility, Xtream recovery, Stalker session refresh and Windows preflight repair
+
+1. Extract the entire R4.18.2 source ZIP into a NEW empty folder. It includes gradle\wrapper\gradle-wrapper.jar. Do not extract over an older AUREA source folder.
+2. Keep the folder structure intact. Do not move app/, scripts/, tests/ or gradle/ separately.
+3. On Windows, install JDK 17, Android SDK Platform 36/build tools, and the Android SDK command-line tools. Make sure Android Studio/SDK Manager has installed the required components.
+4. Open a terminal in the extracted root folder.
+5. Run BUILD-IPTV-PLAYER-WINDOWS.bat.
+6. Let all 12 stages finish. R4.18.2 repairs the Stalker credential preflight false positive by excluding comments before checking executable Kotlin code. Install an APK only if the final result is BUILD SUCCESSFUL. Do not bypass a failed preflight.
+7. If the build succeeds, install the generated APK on your phone. Confirm About shows 0.10.84 (179).
+8. Test a new M3U source, an Xtream source, and a Stalker/MAG source separately. For each source, test Live, Movies and Series where the provider actually offers those modules.
+9. Test the same source in TiviMate and AUREA where possible. Compare source add/authentication, first catalogue page, category navigation, one Live channel, one Movie and one Series episode.
+10. If a test fails, keep build-output.txt and the generated AUREA diagnostics. Do not send passwords, MAC addresses, full URLs or raw credential-bearing packet data.
+
+Candidate identity: versionName 0.10.84 / versionCode 179. R4.18.2 changes Windows/Python validation only; it does not change app version or production playback code.
+
+Important: this is a source candidate, not a prebuilt or device-verified APK. The validation report lists the checks completed and the build/device gates still required.

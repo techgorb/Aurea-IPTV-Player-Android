@@ -1,0 +1,58 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
+    <application android:name=".security.LockGateApplication" android:label="AUREA TV" android:theme="@style/MobileTheme" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true" android:resizeableActivity="true">
+        <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.techgorb.iptv.nativeapp.ui.AureaCastOptionsProvider" />
+        <receiver android:name="androidx.mediarouter.media.MediaTransferReceiver" android:exported="true" />
+        <service android:name=".ui.PlaybackKeepAliveService" android:exported="true" android:permission="android.permission.BIND_MEDIA_BROWSER_SERVICE" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <!-- Background play, notification, lock screen and Bluetooth buttons only (Android Auto removed in 0.13.4). -->
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+        <activity android:name=".ui.PersonActivity" android:exported="false" android:theme="@style/MobileTheme" />
+        <activity android:name=".ui.TrailerActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/MobileTheme" />
+        <service android:name=".ui.CastRelayService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
+        <activity android:name=".ui.MobileHomeActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ui.MobileSourceActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MobileSourceManagerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MobileLiveActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".ui.MobileLibraryActivity" android:exported="false" />
+        <activity android:name=".ui.MobileAllLibraryActivity" android:exported="false" />
+        <activity android:name=".ui.MobileVodDetailsActivity" android:exported="false" />
+        <activity android:name=".ui.MobileSeriesActivity" android:exported="false" />
+        <activity android:name=".ui.MobilePlayerActivity" android:exported="false" android:supportsPictureInPicture="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.VlcFallbackActivity" android:exported="false" android:supportsPictureInPicture="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MobileUsageActivity" android:exported="false" />
+        <activity android:name=".ui.MobileSettingsActivity" android:exported="false" />
+        <activity android:name=".ui.DownloadsActivity" android:exported="false" />
+        <activity android:name=".ui.HiddenContentActivity" android:exported="false" />
+        <activity android:name=".ui.MobileSecurityActivity" android:exported="false" />
+        <activity android:name=".ui.AppLockActivity" android:exported="false" />
+        <activity android:name=".ui.MobileBackupActivity" android:exported="false" />
+        <activity android:name=".ui.HomeActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+        <activity android:name=".ui.VodDetailsActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+        <activity android:name=".ui.EpgGuideActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+        <activity android:name=".ui.SeriesEpisodesActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+        <activity android:name=".ui.PlayerActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+        <activity android:name=".ui.SourceManagerActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+        <activity android:name=".ui.ParentalCategoryManagerActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+        <activity android:name=".ui.SettingsActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+        <activity android:name=".ui.SourceActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.BrowserActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/TVTheme" />
+    </application>
+</manifest>

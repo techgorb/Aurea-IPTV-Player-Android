@@ -1,0 +1,80 @@
+name: Build AUREA APK
+"on":
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-build
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+
+      # The same signing key must be used for every build, or Android refuses to
+      # install the new APK over the app already on the phone. The key is kept in
+      # the repository secret ANDROID_DEBUG_KEYSTORE (base64 of the keystore file;
+      # alias androiddebugkey, passwords "android"), and placed where Gradle's
+      # standard debug signing looks for it.
+      - name: Install signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "Using the saved signing key."
+          else
+            echo "::warning::Secret ANDROID_DEBUG_KEYSTORE is not set. This APK is signed with a throwaway key and will not install over a previous build."
+          fi
+
+      - name: Build APK
+        run: bash ./gradlew --no-daemon --console=plain --stacktrace clean :app:assembleDebug
+
+      - name: Name the APK
+        id: apk
+        run: |
+          VERSION=$(sed -n 's/.*versionName *= *"\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          NAME="AUREA-IPTV-${VERSION}-build${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK (Actions artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.name }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION='${{ steps.apk.outputs.version }}'
+          NAME='${{ steps.apk.outputs.name }}'
+          NOTES="CHANGES-${VERSION}.md"
+          [ -f "$NOTES" ] || { echo "Build ${GITHUB_RUN_NUMBER} of ${VERSION}" > notes.md; NOTES=notes.md; }
+          gh release create "v${VERSION}-build${GITHUB_RUN_NUMBER}" "$NAME" \
+            --title "AUREA IPTV ${VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --notes-file "$NOTES" \
+            --target "$GITHUB_SHA" \
+            --latest
