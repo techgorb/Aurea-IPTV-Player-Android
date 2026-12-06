@@ -8,8 +8,8 @@ android {
         applicationId = "com.techgorb.iptvplayer.native"
         minSdk = 29
         targetSdk = 34
-        versionCode = 231
-        versionName = "0.16.5"
+        versionCode = 232
+        versionName = "0.16.6"
         // Phones and TV boxes are ARM. Dropping the x86/x86_64 emulator copies of
         // LibVLC halves the APK; armeabi-v7a stays for older 32-bit TV boxes/sticks.
         // -PaureaEmulatorTest adds x86 for the Android TV emulator test only (never released).

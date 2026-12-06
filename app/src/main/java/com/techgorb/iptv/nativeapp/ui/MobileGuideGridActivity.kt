@@ -116,7 +116,10 @@ class MobileGuideGridActivity : AppCompatActivity() {
         }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        grid.contentDescription = "TV guide"
         grid.requestFocus()
+        // Again once laid out, so the remote starts on the guide itself, not the top buttons.
+        grid.post { grid.requestFocus() }
         reload()
     }
 

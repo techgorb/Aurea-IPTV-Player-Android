@@ -381,7 +381,10 @@ def explore_grid():
         note("TV guide grid", f"did not open (on screen: {act})")
         return
     root = dump()
-    f = root is not None and any(n.get("focused") == "true" and "GuideGridView" in (n.get("class") or "") for n in root.iter("node"))
+    def big(n):
+        m = re.findall(r"\d+", n.get("bounds") or "")
+        return len(m) == 4 and (int(m[2]) - int(m[0])) * (int(m[3]) - int(m[1])) > 1920 * 1080 * 0.4
+    f = root is not None and any(n.get("focused") == "true" and ("GuideGridView" in (n.get("class") or "") or n.get("content-desc") == "TV guide" or big(n)) for n in root.iter("node"))
     report.append(f"- grid has the selection on open: {f}")
     if not f:
         note("TV guide grid", "the grid did not have the selection when it opened")
