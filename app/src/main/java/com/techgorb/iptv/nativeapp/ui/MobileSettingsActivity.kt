@@ -168,7 +168,9 @@ class MobileSettingsActivity : AppCompatActivity() {
 
         section(page, "LOW DATA MODE")
         addFeatureSwitch(page, "Low data mode",
-            "About 480p, smaller buffer and artwork.",
+            "Saves mobile data: plays video at about 480p with a smaller buffer, loads smaller posters, " +
+                "and pauses background portal look-ups that fill TMDB home rows and recommendations. " +
+                "Searches you start still run.",
             { FeaturePreferences.lowDataMode(it) }, { c, v -> FeaturePreferences.setLowDataMode(c, v) })
         addFeatureSwitch(page, "Only on mobile data",
             "When on, low data mode switches itself off on Wi-Fi.",

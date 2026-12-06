@@ -3,7 +3,6 @@ package com.techgorb.iptv.nativeapp.data
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import android.content.Context
-import android.net.ConnectivityManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,7 +73,7 @@ object ProviderTitleLookup {
         val stalker = sources.filter { it.type == SourceType.STALKER }
         if (stalker.isEmpty()) return null
         // Automatic, no setting: searches the user starts always run; background ones
-        // (TMDB home rows, recommendations) skip mobile data, playback and low data mode.
+        // (TMDB home rows, recommendations) pause during playback and in Low data mode.
         if (!budget.interactive && FeaturePreferences.lowDataActive(context)) { budget.skipped = "low_data"; return null }
         blockedReason(context, budget.interactive)?.let { budget.skipped = it; return null }
         val query = searchTerm(title)
@@ -108,8 +107,7 @@ object ProviderTitleLookup {
      */
     private fun blockedReason(context: Context, interactive: Boolean): String? {
         if (interactive) return null
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return "no_network"
-        if (cm.isActiveNetworkMetered) return "mobile_data"
+        // Mobile data is fine; users who want to save data turn on Low data mode.
         val playing = runCatching { com.techgorb.iptv.nativeapp.ui.PlayerBackgroundRuntime.isActivelyPlaying() }.getOrDefault(false)
         return if (playing) "playing" else null
     }
