@@ -226,7 +226,8 @@ object TvFocus {
      * out yet scrolls it in and selects it, instead of focus leaping to another pane
      * or skipping rows. Left/right keep Android's normal behaviour.
      */
-    fun holdFocusAtEnds(list: RecyclerView, centre: Boolean = false, canWrap: (() -> Boolean)? = null, onLeft: (() -> Boolean)? = null) {
+    fun holdFocusAtEnds(list: RecyclerView, centre: Boolean = false, canWrap: (() -> Boolean)? = null, onLeft: (() -> Boolean)? = null,
+                        above: (() -> View?)? = null) {
         if (centre) list.setTag(TAG_CENTRED, true)
         // Up/down from a row, or from a button inside it (e.g. the ♡), go to the row above/below
         // itself, not to the same button in the next row.
@@ -250,7 +251,12 @@ object TvFocus {
             } else {
                 if (position - span >= 0) position - span
                 else if (wrap) count - 1                    // top of the list: round to the last item
-                else return@OnKeyListener false
+                else {
+                    // Top row: go to the control just above the list (never skip over it).
+                    val up = above?.invoke()?.takeIf { it.isShown && it.isFocusable }
+                    if (up != null) { up.requestFocus(); return@OnKeyListener true }
+                    return@OnKeyListener false
+                }
             }
             val holder = list.findViewHolderForAdapterPosition(target)?.itemView
             if (holder != null && holder.isShown) {

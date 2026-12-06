@@ -255,7 +255,9 @@ class MobileHomeActivity : AppCompatActivity() {
             setShadowLayer(8f, 0f, 2f, 0xAA000000.toInt())
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 3) })
         hero.addView(caption, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
-        body.addView(hero, LinearLayout.LayoutParams(-1, (width * 0.56f).toInt()).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
+        // On a TV the phone proportions would fill the whole screen and hide the search box.
+        val heroHeight = if (TvFocus.isTvContextPublic(this)) (resources.displayMetrics.heightPixels * 0.40f).toInt() else (width * 0.56f).toInt()
+        body.addView(hero, LinearLayout.LayoutParams(-1, heroHeight).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
     }
 
     private val voiceSearch = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
@@ -698,6 +700,8 @@ class MobileHomeActivity : AppCompatActivity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileHomeActivity, 1), 0x88707B85.toInt()) }
             elevation = MobileUi.dp(this@MobileHomeActivity, 5).toFloat()
             contentDescription = if (db.favorite(item)) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
+            // TV: the remote selects the poster, not this small button (favourites are in the OK-hold menu).
+            if (TvFocus.isTvContextPublic(context)) isFocusable = false
             isClickable = true; isFocusable = true
             setOnLongClickListener {
                 ContentActions.show(this@MobileHomeActivity, item) { render() }

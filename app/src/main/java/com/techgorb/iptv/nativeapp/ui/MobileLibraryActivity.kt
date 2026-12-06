@@ -534,7 +534,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 setTextColor(Color.WHITE)
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileLibraryActivity, 1), 0x88707B85.toInt()) }
                 elevation = MobileUi.dp(this@MobileLibraryActivity, 5).toFloat()
-                isClickable = true; isFocusable = true
+                isClickable = true; isFocusable = !TvFocus.isTvContextPublic(context)
             }
             posterFrame.addView(favorite, FrameLayout.LayoutParams(MobileUi.dp(this@MobileLibraryActivity, 34), MobileUi.dp(this@MobileLibraryActivity, 34), Gravity.TOP or Gravity.END).apply {
                 topMargin = MobileUi.dp(this@MobileLibraryActivity, 8); marginEnd = MobileUi.dp(this@MobileLibraryActivity, 8)
@@ -584,6 +584,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
                 Toast.makeText(this@MobileLibraryActivity, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
             }
+            holder.root.contentDescription = item.name
             holder.root.setOnClickListener { click(item) }
             holder.root.setOnLongClickListener {
                 ContentActions.show(this@MobileLibraryActivity, item, includeRecentRemoval = selectedCategory == "__recent__") { reload() }

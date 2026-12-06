@@ -157,6 +157,10 @@ def walk(screen, direction, max_steps=18):
             rec["flag"] = "NO_FOCUS"; note(screen, f"{direction} from '{plabel}': nothing selected afterwards")
             steps.write(json.dumps(rec) + "\n"); break
         c = b(cur); rec.update({"to": label(cur), "to_b": c})
+        if direction == "LEFT" and "Tap to tune" in plabel and "All channels" in label(cur):
+            # Left on a channel opens the category list (intended).
+            report.append(f"- {screen} · LEFT on a channel opened the category list")
+            steps.write(json.dumps(rec) + "\n"); key(4, 1.2); break
         moved = c != p or label(cur) != plabel
         # The list scrolled: compare positions in the new dump only.
         same_view_now = [n for n in root.iter("node") if label(n) == plabel and n.get("focusable") == "true"]
@@ -393,6 +397,8 @@ def live_checks():
     """Fast scrolling, wrap-round, Back, Left → categories, the category menu and the preview controls."""
     report.append("\n### Live TV · remote behaviour")
     act = top_activity()
+    if "All channels" in focus_label() or "Recently played" in focus_label():
+        key(4, 1.2)   # a category list left open
     # Into the channel list.
     for _ in range(6):
         if is_channel(focus_label()):

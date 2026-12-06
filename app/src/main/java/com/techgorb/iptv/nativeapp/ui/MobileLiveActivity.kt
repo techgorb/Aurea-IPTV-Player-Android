@@ -1538,6 +1538,8 @@ class MobileLiveActivity : AppCompatActivity() {
             val name = MobileUi.text(this@MobileLiveActivity, "", 14f, true).apply { maxLines = 2 }
             val favorite = MobileUi.button(this@MobileLiveActivity, "♡") { }
             favorite.textSize = 17f
+            // TV: Up/Down select the channel, not this small button (favourites are in the OK-hold menu).
+            if (TvFocus.isTvContextPublic(this@MobileLiveActivity)) favorite.isFocusable = false
             favorite.setPadding(MobileUi.dp(this@MobileLiveActivity, 5), MobileUi.dp(this@MobileLiveActivity, 3), MobileUi.dp(this@MobileLiveActivity, 5), MobileUi.dp(this@MobileLiveActivity, 3))
             titleRow.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
             titleRow.addView(favorite, LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, 32), MobileUi.dp(this@MobileLiveActivity, 32)))
