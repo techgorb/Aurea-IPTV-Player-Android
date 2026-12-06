@@ -130,11 +130,11 @@ class MobileBackupActivity : AppCompatActivity() {
         }
         folderRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_storage, "Folder", "Not chosen") { chooseBackupFolder.launch(null) }
         auto.addView(folderRow)
-        val freqRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_refresh, "How often", " ") { }
+        val freqRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_refresh, "How often", "…") { }
         frequencyButton = valueView(freqRow)
         freqRow.setOnClickListener { chooseBackupFrequency(freqRow) }
         auto.addView(freqRow)
-        val keepRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_delete, "Keep", " ") { }
+        val keepRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_delete, "Keep", "…") { }
         retentionButton = valueView(keepRow)
         keepRow.setOnClickListener { chooseBackupRetention(keepRow) }
         auto.addView(keepRow)
@@ -151,9 +151,19 @@ class MobileBackupActivity : AppCompatActivity() {
     private lateinit var folderRow: LinearLayout
     private var updatingSwitch = false
 
-    /** The second line of a settingsRow (the value text). */
-    private fun valueView(row: LinearLayout): TextView =
-        ((row.getChildAt(1) as LinearLayout).getChildAt(1) as TextView)
+    /**
+     * The second line of a settingsRow (the value text). settingsRow leaves that line
+     * out when the value is blank, so add it here if needed; reading a line that wasn't
+     * there crashed this screen as soon as it opened.
+     */
+    private fun valueView(row: LinearLayout): TextView {
+        val texts = row.getChildAt(1) as LinearLayout
+        (texts.getChildAt(1) as? TextView)?.let { return it }
+        return MobileUi.text(this, "", 12f).apply {
+            setTextColor(MobileUi.MUTED); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            texts.addView(this)
+        }
+    }
 
     private fun section(root: LinearLayout, title: String) {
         root.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply {
