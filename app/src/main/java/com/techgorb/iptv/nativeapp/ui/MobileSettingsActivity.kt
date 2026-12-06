@@ -145,7 +145,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         val playback = createCategoryPage("Playback", "")
         val privacy = createCategoryPage("Privacy & profiles", "")
 
-        addCategoryRow("⇩", "Downloads & storage", "Offline queue · data limits · backup", storage.first)
+        addCategoryRow("⇩", "Downloads & storage", "Offline queue · data limits · storage", storage.first)
         addCategoryRow("▧", "Library & artwork", "Metadata lookups · TMDB key", library.first)
         addCategoryRow("CC", "Subtitles", "Auto subtitles · language · look · OpenSubtitles", subtitles.first)
         addCategoryRow("▶", "Playback", "Background play · automatic playback", playback.first)
@@ -163,7 +163,6 @@ class MobileSettingsActivity : AppCompatActivity() {
         var page: LinearLayout = storage.second
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_download, "Downloads", "Queue, progress, recordings") { startActivity(Intent(this, DownloadsActivity::class.java)) })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_tune, "Data usage limits") { startActivity(Intent(this, MobileUsageActivity::class.java)) })
-        page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_storage, "Backup & restore") { startActivity(Intent(this, MobileBackupActivity::class.java)) })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_storage, "Storage used", "Downloads · TV guide · artwork · catalogue") { showStorageUsage() })
 
         section(page, "LOW DATA MODE")

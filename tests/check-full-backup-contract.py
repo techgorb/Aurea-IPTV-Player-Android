@@ -57,7 +57,7 @@ assert 'ActivityResultContracts.CreateDocument' in screen
 assert 'ActivityResultContracts.OpenDocument' in screen
 assert 'Mode.PORTABLE' in screen and 'Mode.DEVICE_ONLY' in screen
 assert 'Restore and merge' in screen and '12 characters' in screen
-assert 'MobileBackupActivity::class.java' in settings
+assert 'MobileBackupActivity::class.java' in (root / 'app/src/main/java/com/techgorb/iptv/nativeapp/ui/MobileSourceManagerActivity.kt').read_text(encoding='utf-8')
 assert '.ui.MobileBackupActivity' in activities
 
 print('PASS: full backup tables, credential protection, portable/device encryption, streaming archive bounds, authenticated restore, source-ID remapping, merge semantics and phone UI wiring')

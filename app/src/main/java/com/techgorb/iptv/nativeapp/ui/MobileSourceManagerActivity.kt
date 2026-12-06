@@ -58,14 +58,17 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(list, LinearLayout.LayoutParams(-1, -2))
 
+        // ---- Backup: its own heading, right under the sources it protects ----
+        page.addView(MobileUi.label(this, "Backup & restore"), LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(22); bottomMargin = d(2) })
+        page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_storage, "Back up or restore", "Sources, logins, API keys, settings, favourites, history") {
+            startActivity(Intent(this, MobileBackupActivity::class.java))
+        })
+
         // ---- Everything else: one tap opens the page directly ----
         page.addView(MobileUi.label(this, "App"), LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(22); bottomMargin = d(2) })
         fun open(category: String) = startActivity(Intent(this, MobileSettingsActivity::class.java).putExtra("category", category))
-        page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_storage, "Backup & restore", "Sources, logins, API keys, settings, favourites, history") {
-            startActivity(Intent(this, MobileBackupActivity::class.java))
-        })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_play, "Playback", "Background play, skip intro, decoder") { open("playback") })
-        page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_download, "Downloads & data", "Smart downloads, low data mode, backup") { open("downloads") })
+        page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_download, "Downloads & data", "Smart downloads, low data mode, storage") { open("downloads") })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_subtitles, "Subtitles", "OpenSubtitles, appearance, auto subtitles") { open("subtitles") })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_image, "Movie info (TMDB)", "Ratings, trailers, artwork") { open("library") })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_shield, "Privacy & profiles", "Profiles, app lock, hidden content") { open("privacy") })
