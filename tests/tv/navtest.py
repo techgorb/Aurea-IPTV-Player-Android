@@ -291,6 +291,30 @@ def navigate_to(text, max_rows=25, order=("DOWN", "UP")):
     return False
 
 
+TABS = ("Home", "Live", "Movies", "Series", "Settings")
+
+
+def tab_of(lbl):
+    l = (lbl or "").replace(", selected", "").strip()
+    return l if l in TABS else None
+
+
+def go_tab(name):
+    """TV side menu on the right: Right until the menu is selected, then Up/Down to the tab."""
+    for _ in range(14):
+        if tab_of(focus_label()):
+            break
+        key(KEYS["RIGHT"], 0.45)
+    if not tab_of(focus_label()):
+        return navigate_to(name)   # older layout: bottom bar
+    for _ in range(6):
+        if tab_of(focus_label()) == name:
+            return True
+        want = TABS.index(name); now = TABS.index(tab_of(focus_label()))
+        key(KEYS["DOWN" if want > now else "UP"], 0.45)
+    return tab_of(focus_label()) == name
+
+
 def press_ok():
     key(23, 2)
 
@@ -325,6 +349,11 @@ def main():
     for ime in sh("ime", "list", "-s").split():
         sh("ime", "disable", ime)
     adb("logcat", "-c")
+    tv_apps = sh("cmd", "package", "query-activities", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LEANBACK_LAUNCHER")
+    listed = PKG in tv_apps
+    report.append(f"TV launcher lists the app: {listed}")
+    if not listed:
+        note("TV launcher", "the app is not offered to the TV home screen (LEANBACK_LAUNCHER)")
     report.append("Launch: " + sh("am", "start", "-W", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity").strip().replace("\n", " | "))
     time.sleep(8)
     dismiss_dialogs()
@@ -357,7 +386,7 @@ def main():
     for tab in ("Live", "Movies", "Series", "Settings"):
         home()
         # Bottom menu bar: down until a tab is selected, then across to this tab.
-        if navigate_to(tab):
+        if go_tab(tab):
             press_ok()
             time.sleep(4)
             dismiss_dialogs()
@@ -366,7 +395,7 @@ def main():
                 movie_checks()
             if tab == "Live":
                 live_checks()
-                home(); navigate_to("Live"); press_ok(); time.sleep(4); dismiss_dialogs()
+                home(); go_tab("Live"); press_ok(); time.sleep(4); dismiss_dialogs()
                 if navigate_to("TV guide grid", 45, ("UP", "DOWN")):
                     press_ok()
                     time.sleep(5)

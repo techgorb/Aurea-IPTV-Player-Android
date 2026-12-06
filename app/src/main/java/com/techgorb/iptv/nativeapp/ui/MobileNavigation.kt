@@ -26,6 +26,9 @@ object MobileNavigation {
     private data class Destination(val label: String, val icon: Int)
 
     fun create(activity: AppCompatActivity, selected: String, liveSourceId: Long? = null): LinearLayout {
+        // TV: a slim menu down the right edge instead of a bar at the bottom, so it's one
+        // press to the right from any screen rather than a long way down past every row.
+        if (TvFocus.isTv(activity)) return tvRail(activity, selected, liveSourceId)
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(MobileUi.BG)
@@ -281,6 +284,80 @@ object MobileNavigation {
     private fun go(activity: AppCompatActivity, intent: Intent) {
         activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
         @Suppress("DEPRECATION") activity.overridePendingTransition(0, 0)
+    }
+
+    /**
+     * Returns an empty, hidden placeholder for the caller's layout, and puts the real menu
+     * beside the screen's content once it's laid out (content | menu).
+     */
+    private fun tvRail(activity: AppCompatActivity, selected: String, liveSourceId: Long?): LinearLayout {
+        val placeholder = LinearLayout(activity).apply { visibility = View.GONE }
+        val destinations = listOf(
+            Destination("Home", R.drawable.ic_nav_home),
+            Destination("Live", R.drawable.ic_nav_live),
+            Destination("Movies", R.drawable.ic_nav_movies),
+            Destination("Series", R.drawable.ic_nav_series),
+            Destination("Settings", R.drawable.ic_nav_settings)
+        )
+        activity.window.decorView.post {
+            val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return@post
+            val screen = content.getChildAt(0) ?: return@post
+            if (screen.getTag(R.id.tv_focus_room) == "rail") return@post
+            val rail = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
+                setBackgroundColor(0xFF0E1216.toInt())
+                setPadding(MobileUi.dp(activity, 6), MobileUi.dp(activity, 12), MobileUi.dp(activity, 6), MobileUi.dp(activity, 12))
+                tag = TvFocus.RAIL_TAG
+            }
+            var lastContent: java.lang.ref.WeakReference<View>? = null
+            destinations.forEach { destination ->
+                val active = destination.label == selected
+                val tint = if (active) MobileUi.ACCENT else MobileUi.SUBTLE
+                val tab = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    isClickable = true; isFocusable = true
+                    background = GradientDrawable().apply {
+                        setColor(if (active) MobileUi.ACCENT_SOFT else 0x00000000)
+                        cornerRadius = MobileUi.dp(activity, 12).toFloat()
+                    }
+                    contentDescription = if (active) "${destination.label}, selected" else destination.label
+                    setOnClickListener { if (!active) navigate(activity, destination.label, liveSourceId, this) }
+                    // Left goes back to where you were in the screen.
+                    setOnKeyListener { _, keyCode, event ->
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN && keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
+                            val back = lastContent?.get()
+                            if (back != null && back.isAttachedToWindow && back.isShown) { back.requestFocus(); true } else false
+                        } else false
+                    }
+                }
+                tab.addView(ImageView(activity).apply {
+                    setImageResource(destination.icon); setColorFilter(tint); scaleType = ImageView.ScaleType.FIT_CENTER
+                }, LinearLayout.LayoutParams(MobileUi.dp(activity, 22), MobileUi.dp(activity, 22)))
+                tab.addView(TextView(activity).apply {
+                    text = destination.label; textSize = 10f; gravity = Gravity.CENTER; setTextColor(tint); maxLines = 1
+                    setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+                }, LinearLayout.LayoutParams(-1, -2))
+                rail.addView(tab, LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 58)).apply { topMargin = MobileUi.dp(activity, 4) })
+            }
+            // Remember the last item selected in the screen itself, for Left from the menu.
+            activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, new ->
+                if (new != null && !isInside(new, rail)) lastContent = java.lang.ref.WeakReference(new)
+            }
+            content.removeView(screen)
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setTag(R.id.tv_focus_room, "rail") }
+            row.addView(screen, LinearLayout.LayoutParams(0, -1, 1f))
+            row.addView(rail, LinearLayout.LayoutParams(MobileUi.dp(activity, 76), -1))
+            content.addView(row, FrameLayout.LayoutParams(-1, -1))
+        }
+        return placeholder
+    }
+
+    private fun isInside(view: View, ancestor: View): Boolean {
+        var v: View? = view
+        while (v != null) { if (v === ancestor) return true; v = v.parent as? View }
+        return false
     }
 
     private fun navigate(activity: AppCompatActivity, tab: String, liveSourceId: Long?, anchor: View) {

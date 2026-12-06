@@ -231,6 +231,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         })
         adapter=EpisodeAdapter()
         list=RecyclerView(this).apply {
+            if (TvFocus.isTv(this@MobileSeriesActivity)) TvFocus.holdFocusAtEnds(this, centre = true)
             layoutManager=LinearLayoutManager(this@MobileSeriesActivity)
             adapter=this@MobileSeriesActivity.adapter
             overScrollMode=View.OVER_SCROLL_NEVER
@@ -1004,6 +1005,9 @@ class MobileSeriesActivity : AppCompatActivity() {
             val play=MobileUi.text(this@MobileSeriesActivity,"▶",15f,true).apply {
                 gravity=Gravity.CENTER
                 setTextColor(MobileUi.ACCENT)
+                // A real button: OK on ▶ plays the episode (same as OK on the row).
+                isClickable=true;isFocusable=true;contentDescription="Play episode"
+                setOnClickListener { row.performClick() }
             }
             row.addView(play,LinearLayout.LayoutParams(MobileUi.dp(activityContext,34),MobileUi.dp(activityContext,44)))
             val external=MobileUi.text(this@MobileSeriesActivity,"↗",15f,true).apply {

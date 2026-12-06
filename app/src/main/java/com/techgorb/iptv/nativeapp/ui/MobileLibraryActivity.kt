@@ -155,7 +155,7 @@ class MobileLibraryActivity : AppCompatActivity() {
         adapter = EntryAdapter({ item -> open(item) })
         list = RecyclerView(this).apply {
             if (TvFocus.isTv(this@MobileLibraryActivity)) TvFocus.holdFocusAtEnds(this, centre = true)
-            layoutManager = GridLayoutManager(this@MobileLibraryActivity, when { resources.configuration.screenWidthDp >= 900 -> 5; resources.configuration.screenWidthDp >= 700 -> 4; resources.configuration.screenWidthDp >= 520 -> 3; resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE -> 3; else -> 2 })
+            layoutManager = GridLayoutManager(this@MobileLibraryActivity, when { TvFocus.isTvContextPublic(this@MobileLibraryActivity) -> 7; resources.configuration.screenWidthDp >= 900 -> 5; resources.configuration.screenWidthDp >= 700 -> 4; resources.configuration.screenWidthDp >= 520 -> 3; resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE -> 3; else -> 2 })
             adapter = this@MobileLibraryActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
             setPadding(0, MobileUi.dp(this@MobileLibraryActivity, 8), 0, MobileUi.dp(this@MobileLibraryActivity, 20))
@@ -525,7 +525,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 setBackgroundColor(MobileUi.PANEL_ALT)
                 contentDescription = "Title artwork"
             }
-            val posterHeight = MobileUi.dp(this@MobileLibraryActivity, ((resources.configuration.screenWidthDp / (when { resources.configuration.screenWidthDp >= 900 -> 5; resources.configuration.screenWidthDp >= 700 -> 4; resources.configuration.screenWidthDp >= 520 || resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE -> 3; else -> 2 }) - 12).coerceAtLeast(90) * 1.42f).toInt())
+            val posterHeight = MobileUi.dp(this@MobileLibraryActivity, ((resources.configuration.screenWidthDp / (when { TvFocus.isTvContextPublic(this@MobileLibraryActivity) -> 7; resources.configuration.screenWidthDp >= 900 -> 5; resources.configuration.screenWidthDp >= 700 -> 4; resources.configuration.screenWidthDp >= 520 || resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE -> 3; else -> 2 }) - 12).coerceAtLeast(90) * 1.42f).toInt())
             posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))
             val favorite = TextView(this@MobileLibraryActivity).apply {
                 text = "♡"

@@ -735,7 +735,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (visibleEntries.isEmpty()) return
         val available = resources.displayMetrics.widthPixels - body.paddingLeft - body.paddingRight
         val gap = MobileUi.dp(this, 9)
-        val columns = (available / MobileUi.dp(this, 118)).coerceIn(3, 8)
+        val columns = (available / MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 100 else 118)).coerceIn(3, 9)
         val tileWidth = (available - gap * (columns - 1)) / columns
         body.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 20) })
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -778,7 +778,7 @@ class MobileHomeActivity : AppCompatActivity() {
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         visibleEntries.forEach { item ->
-            row.addView(posterTile(item, MobileUi.dp(this, 126), title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
+            row.addView(posterTile(item, MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 96 else 126), title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
         }
         rail.addView(row)
         body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
@@ -832,6 +832,8 @@ class MobileHomeActivity : AppCompatActivity() {
                     ?: records.filter { it.sourceId == entry.sourceId && (it.parentSeriesTitle == entry.name || it.title == entry.name) }.maxOfOrNull { it.completedAt } ?: 0L
             }.take(14))
     }
+
+    private val cwWidth: Int get() = if (TvFocus.isTvContextPublic(this)) 104 else 136
 
     private fun renderContinueWatching(sourceIds: List<Long>) {
         val rows = WatchHistory.list(this)
@@ -887,12 +889,12 @@ class MobileHomeActivity : AppCompatActivity() {
             posterFrame.addView(progressTrack, android.widget.FrameLayout.LayoutParams(
                 -1, MobileUi.dp(this, 5), Gravity.BOTTOM
             ))
-            tile.addView(posterFrame, LinearLayout.LayoutParams(MobileUi.dp(this, 136), MobileUi.dp(this, 188)))
+            tile.addView(posterFrame, LinearLayout.LayoutParams(MobileUi.dp(this, cwWidth), MobileUi.dp(this, cwWidth * 188 / 136)))
             tile.addView(MobileUi.text(this, item.name, 12.5f, true).apply {
                 maxLines = 2
                 setPadding(MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8),
                     MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 2))
-            }, LinearLayout.LayoutParams(MobileUi.dp(this, 136), -2))
+            }, LinearLayout.LayoutParams(MobileUi.dp(this, cwWidth), -2))
             tile.addView(MobileUi.text(this,
                 if (history.duration > 0L) "$watched% watched" else "Resume playback", 10.5f
             ).apply {
@@ -900,7 +902,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 setPadding(MobileUi.dp(this@MobileHomeActivity, 8), 0,
                     MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 9))
                 maxLines = 1
-            }, LinearLayout.LayoutParams(MobileUi.dp(this, 136), -2))
+            }, LinearLayout.LayoutParams(MobileUi.dp(this, cwWidth), -2))
             tile.setOnLongClickListener {
                 ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = true) { render() }
                 true

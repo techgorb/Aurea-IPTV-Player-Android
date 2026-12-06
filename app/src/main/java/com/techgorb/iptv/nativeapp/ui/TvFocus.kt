@@ -145,12 +145,32 @@ object TvFocus {
         if (view !is EditText) {
             val small = view.width < view.resources.displayMetrics.widthPixels * 0.4f
             val scale = if (small) 1.06f else 1.015f
-            // Let the slightly larger item draw over its row instead of being cut off.
+            // Let the slightly larger item draw over its neighbours instead of being cut off:
+            // plain containers stop clipping; a scrolling list gets a little inner room once
+            // (clipping a list's own edge is what keeps scrolled-away rows out of sight).
             var parent = view.parent as? ViewGroup
-            repeat(3) { parent?.clipChildren = false; parent = parent?.parent as? ViewGroup }
+            repeat(3) {
+                val p = parent ?: return@repeat
+                if (p is RecyclerView || p is ScrollView || p is HorizontalScrollView || p is androidx.core.widget.NestedScrollView) roomFor(p)
+                else p.clipChildren = false
+                parent = p.parent as? ViewGroup
+            }
             view.animate().scaleX(scale).scaleY(scale).setDuration(110).start()
             view.translationZ = 8f
         }
+    }
+
+    private const val TAG_ROOM = R.id.tv_focus_room
+
+    private fun roomFor(list: ViewGroup) {
+        if (list.getTag(TAG_ROOM) == true) return
+        list.setTag(TAG_ROOM, true)
+        val d = list.resources.displayMetrics.density
+        val side = (12 * d).toInt(); val top = (10 * d).toInt()
+        list.setPadding(maxOf(list.paddingLeft, side), maxOf(list.paddingTop, top), maxOf(list.paddingRight, side), maxOf(list.paddingBottom, top))
+        if (list is RecyclerView) list.clipToPadding = false
+        if (list is ScrollView) list.clipToPadding = false
+        if (list is HorizontalScrollView) list.clipToPadding = false
     }
 
     private fun unmark(view: View) {
@@ -284,6 +304,9 @@ object TvFocus {
 
     private val NONE = Any()
 
+    /** Tag of the TV side menu: Right from the last item of any row goes into it. */
+    const val RAIL_TAG = "aurea_tv_rail"
+
     /**
      * Wraps the screen's key handling. A left/right press whose nearest target is in
      * another row (no vertical overlap with the selected item) is ignored, which is
@@ -293,6 +316,29 @@ object TvFocus {
         android.view.Window.Callback by original {
         private val a = android.graphics.Rect()
         private val c = android.graphics.Rect()
+        private fun isIn(view: View, ancestor: View): Boolean {
+            var v: View? = view
+            while (v != null) { if (v === ancestor) return true; v = v.parent as? View }
+            return false
+        }
+
+        private fun sameRowNeighbour(root: ViewGroup, current: View, from: android.graphics.Rect, direction: Int): View? {
+            val r = android.graphics.Rect()
+            var best: View? = null
+            var bestGap = Int.MAX_VALUE
+            var bestDy = Int.MAX_VALUE
+            for (v in root.getFocusables(direction)) {
+                if (v === current || !v.isShown || !v.getGlobalVisibleRect(r)) continue
+                if (r.contains(from) || from.contains(r)) continue
+                val gap = if (direction == View.FOCUS_RIGHT) r.left - from.right else from.left - r.right
+                if (gap < -4) continue
+                if (minOf(from.bottom, r.bottom) - maxOf(from.top, r.top) <= 0) continue
+                val dy = kotlin.math.abs(r.centerY() - from.centerY())
+                if (gap < bestGap || (gap == bestGap && dy < bestDy)) { best = v; bestGap = gap; bestDy = dy }
+            }
+            return best
+        }
+
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             // Text fields: up/down always go to the field or button above/below (a text
             // field would otherwise keep them to move its cursor, trapping the remote).
@@ -321,9 +367,23 @@ object TvFocus {
                     val next = android.view.FocusFinder.getInstance().findNextFocus(root, current, direction)
                     if (next != null && current.getGlobalVisibleRect(a) && next.getGlobalVisibleRect(c)) {
                         val overlap = minOf(a.bottom, c.bottom) - maxOf(a.top, c.top)
-                        // Let the view handle it itself first (e.g. a player seek, a list scroll); only block the jump.
-                        if (overlap <= 0 && !current.dispatchKeyEvent(event)) return true
-                        if (overlap <= 0) return true
+                        if (overlap <= 0) {
+                            // Let the view handle it itself first (e.g. a player seek, a list scroll).
+                            if (current.dispatchKeyEvent(event)) return true
+                            // Otherwise go to the nearest item at the same height on that side
+                            // (e.g. from the left pane into a list on the right); never jump rows.
+                            sameRowNeighbour(root, current, a, direction)?.let { it.requestFocus(); return true }
+                            // Nothing further right in this row: into the side menu (its current tab).
+                            if (direction == View.FOCUS_RIGHT) {
+                                val rail = root.findViewWithTag<ViewGroup>(RAIL_TAG)
+                                if (rail != null && rail.isShown && !isIn(current, rail)) {
+                                    val tabs = (0 until rail.childCount).map { rail.getChildAt(it) }
+                                    (tabs.firstOrNull { it.contentDescription?.endsWith(", selected") == true } ?: tabs.firstOrNull())?.requestFocus()
+                                    return true
+                                }
+                            }
+                            return true
+                        }
                     }
                 }
             }

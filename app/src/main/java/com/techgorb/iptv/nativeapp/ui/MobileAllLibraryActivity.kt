@@ -339,6 +339,8 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     }
 
     private fun spanCount(): Int = when {
+        // TV: smaller posters, about seven across (viewed from the sofa, not held in the hand).
+        TvFocus.isTvContextPublic(this) -> 7
         resources.configuration.screenWidthDp >= 1000 -> 6
         resources.configuration.screenWidthDp >= 760 -> 5
         resources.configuration.screenWidthDp >= 560 -> 4

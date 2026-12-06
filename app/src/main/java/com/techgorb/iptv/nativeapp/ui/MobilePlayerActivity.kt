@@ -3264,6 +3264,7 @@ class MobilePlayerActivity : AppCompatActivity() {
     /** YouTube-style picture-in-picture when the user presses Home during playback. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (TvFocus.isTv(this)) return   // TV: pressing Home stops playback (no picture-in-picture)
         if (android.os.Build.VERSION.SDK_INT < 26 || castOwnsPlayback) return
         if (!com.techgorb.iptv.nativeapp.data.FeaturePreferences.pictureInPicture(this)) return
         if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
