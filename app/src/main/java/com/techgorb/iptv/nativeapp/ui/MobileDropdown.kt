@@ -151,6 +151,7 @@ object MobileDropdown {
             showAsDropDown(anchor, xOffset, yOffset)
         }
         TvFocus.attachWindow(shell)
+        TvFocus.centredMenu(scroll)
         return popup
     }
 }

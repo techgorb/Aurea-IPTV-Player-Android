@@ -58,6 +58,9 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     private var generation = 0
     private var lastCatalogRevision = -1L
     private var loadJob: Job? = null
+    private var smartJob: Job? = null
+    /** Smart search matches for the current words; always shown first. */
+    private var smartHits: List<MediaEntry> = emptyList()
     private val revisionPoll = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed) return
@@ -136,7 +139,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         empty = MobileUi.text(this, "Loading your library…", 14f).apply { gravity = Gravity.CENTER; setTextColor(MobileUi.MUTED) }
         adapter = Adapter()
         list = RecyclerView(this).apply {
-            if (TvFocus.isTv(this@MobileAllLibraryActivity)) TvFocus.holdFocusAtEnds(this)
+            if (TvFocus.isTv(this@MobileAllLibraryActivity)) TvFocus.holdFocusAtEnds(this, centre = true)
             layoutManager = GridLayoutManager(this@MobileAllLibraryActivity, spanCount())
             adapter = this@MobileAllLibraryActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -349,12 +352,76 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         loading = false
         offset = 0
         hasMore = true
+        smartJob?.cancel(); smartHits = emptyList()
         adapter.replace(emptyList())
+        startSmartSearch(generation, query.trim())
         list.visibility = View.GONE
         empty.visibility = View.VISIBLE
         empty.visibility = View.GONE
         skeleton.show()
         loadPage(generation, true)
+    }
+
+    /**
+     * Smart search, as on Home, for this screen's type only: "best 90s comedies",
+     * "movies like Inception", "Tom Hanks films"… (TMDB, or AI when it's set up and
+     * TMDB can't read the words). Matches found in your sources go to the top.
+     */
+    private fun startSmartSearch(token: Int, term: String) {
+        if (term.isBlank() || !TmdbSettings.enabled(this)) return
+        if (selectedCategoryId == "__recent__" || selectedCategoryId == "__offline__") return
+        val words = term.split(Regex("\\s+")).count { it.isNotBlank() }
+        val aiPossible = GeminiAi.available(this) && words >= 3
+        if (!SmartSearch.looksSmart(term) && !aiPossible) return
+        val ids = sourceIds()
+        val visibleSources = sources.filter { it.id in ids }
+        val type = if (kind == Kind.SERIES) "tv" else "movie"
+        smartJob = lifecycleScope.launch {
+            val label = withContext(Dispatchers.IO) {
+                runCatching {
+                    val plan = if (SmartSearch.looksSmart(term)) SmartSearch.plan(this@MobileAllLibraryActivity, term)?.copy(kind = kind) else null
+                    val wanted: List<Triple<Kind, String, String>>
+                    val label: String
+                    if (plan != null) {
+                        wanted = SmartSearch.titles(this@MobileAllLibraryActivity, plan).map { Triple(kind, it.title, it.year) }
+                        label = "✨ " + plan.describe()
+                    } else {
+                        if (!aiPossible) return@runCatching null
+                        val answer = GeminiAi.search(this@MobileAllLibraryActivity, term) ?: return@runCatching null
+                        val picks = answer.picks.filter { it.mediaType == type }.ifEmpty { answer.picks }
+                        wanted = picks.map { Triple(kind, it.title, it.year) }
+                        label = "✨ AI picks" + if (answer.label.isNotBlank()) " · ${answer.label}" else ""
+                    }
+                    val budget = ProviderTitleLookup.Budget(45, interactive = true, label = "smart_search_library")
+                    val byIndex = java.util.TreeMap<Int, MediaEntry>()
+                    var lastShown = 0L
+                    ProviderTitleLookup.findEach(this@MobileAllLibraryActivity, db, visibleSources, wanted, budget, 40, plan?.personName.orEmpty()) { index, hit ->
+                        byIndex[index] = hit
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastShown > 400L) {
+                            lastShown = now
+                            val snapshot = HiddenContentStore.visible(this@MobileAllLibraryActivity, byIndex.values.toList())
+                            withContext(Dispatchers.Main) { showSmartHits(token, snapshot, label) }
+                        }
+                    }
+                    budget.report(this@MobileAllLibraryActivity)
+                    smartHitsPending = HiddenContentStore.visible(this@MobileAllLibraryActivity, byIndex.values.toList())
+                    label
+                }.getOrNull()
+            }
+            if (label != null) showSmartHits(token, smartHitsPending, label)
+        }
+    }
+    @Volatile private var smartHitsPending: List<MediaEntry> = emptyList()
+
+    private fun showSmartHits(token: Int, hits: List<MediaEntry>, label: String) {
+        if (token != generation || isFinishing || hits.isEmpty()) return
+        smartHits = hits
+        adapter.replace(adapter.currentRows())
+        list.visibility = View.VISIBLE
+        skeleton.hide()
+        empty.visibility = View.VISIBLE
+        empty.text = "$label · ${hits.size} found in your sources (shown first)"
     }
 
     private fun loadMore() {
@@ -587,9 +654,11 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         private fun key(item: MediaEntry) = "${item.sourceId}:${item.kind}:${item.uid}"
         fun replace(items: List<MediaEntry>) {
             rows.clear(); seenIds.clear(); favoriteIds.clear()
+            smartHits.forEach { if (seenIds.add(key(it))) rows.add(it) }
             items.forEach { if (seenIds.add(key(it))) rows.add(it) }
             notifyDataSetChanged()
         }
+        fun currentRows(): List<MediaEntry> = ArrayList(rows)
         fun append(items: List<MediaEntry>) {
             val additions = items.filter { seenIds.add(key(it)) }
             val start = rows.size

@@ -63,3 +63,95 @@ https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
 #EXTINF:-1 tvg-id="test32" tvg-name="Docu Life" group-title="Entertainment",Docu Life
 https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Arctic Voyage" group-title="Action",Arctic Voyage
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Blue Harbour" group-title="Drama",Blue Harbour
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Cedar Lane" group-title="Comedy",Cedar Lane
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Desert Wind" group-title="Family",Desert Wind
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Echo Valley" group-title="Action",Echo Valley
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Falcon Ridge" group-title="Drama",Falcon Ridge
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Golden Hour" group-title="Comedy",Golden Hour
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Hidden River" group-title="Family",Hidden River
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Iron Bridge" group-title="Action",Iron Bridge
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Jade Garden" group-title="Drama",Jade Garden
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Kite Runner Test" group-title="Comedy",Kite Runner Test
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Lunar Base" group-title="Family",Lunar Base
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Maple Road" group-title="Action",Maple Road
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Night Train" group-title="Drama",Night Train
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Ocean Deep" group-title="Comedy",Ocean Deep
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Paper Moon" group-title="Family",Paper Moon
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Quiet Storm" group-title="Action",Quiet Storm
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Red Canyon" group-title="Drama",Red Canyon
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Silver Lake" group-title="Comedy",Silver Lake
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Tiger Trail" group-title="Family",Tiger Trail
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Urban Lights" group-title="Action",Urban Lights
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Velvet Sky" group-title="Drama",Velvet Sky
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Winter Tale" group-title="Comedy",Winter Tale
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Yellow Field" group-title="Family",Yellow Field
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Zero Hour" group-title="Action",Zero Hour
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Amber Coast" group-title="Drama",Amber Coast
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Bright Star" group-title="Comedy",Bright Star
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Crystal Bay" group-title="Family",Crystal Bay
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Dark Forest" group-title="Action",Dark Forest
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Emerald Isle" group-title="Drama",Emerald Isle
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Frozen Peak" group-title="Comedy",Frozen Peak
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Grand Line" group-title="Family",Grand Line
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Harbor Moon" group-title="Action",Harbor Moon
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Ivory Tower" group-title="Drama",Ivory Tower
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Jungle Beat" group-title="Comedy",Jungle Beat
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="King's Road" group-title="Family",King's Road
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Lost Island" group-title="Action",Lost Island
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Misty Hills" group-title="Drama",Misty Hills
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Northern Sky" group-title="Comedy",Northern Sky
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="movie" tvg-name="Open Road" group-title="Family",Open Road
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="series" group-title="Series",Space Patrol S01E01
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="series" group-title="Series",Space Patrol S01E02
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="series" group-title="Series",Space Patrol S01E03
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="series" group-title="Series",Garden Club S01E01
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="series" group-title="Series",Garden Club S01E02
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-type="series" group-title="Series",Garden Club S01E03
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8

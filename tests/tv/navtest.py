@@ -174,7 +174,10 @@ def walk(screen, direction, max_steps=18):
             note(screen, f"SKIPPED: {direction} '{plabel}' → '{label(cur)}' passed over {skipped[:3]}")
         back = {"RIGHT": c[0] < pnow[0] - 20, "LEFT": c[0] > pnow[0] + 20,
                 "DOWN": c[1] < pnow[1] - 20, "UP": c[1] > pnow[1] + 20}[direction]
-        if back:
+        wrapped = back and direction in ("UP", "DOWN") and "Tap to tune" in plabel and "Tap to tune" in label(cur)
+        if wrapped:
+            rec["flag"] = "WRAPPED"; report.append(f"- {screen} · {direction} wrapped round: '{plabel}' → '{label(cur)}'")
+        elif back:
             rec["flag"] = "BACKWARD"; note(screen, f"BACKWARD: {direction} '{plabel}' → '{label(cur)}'")
         steps.write(json.dumps(rec) + "\n")
         sequence.append(label(cur))
@@ -355,7 +358,11 @@ def main():
             time.sleep(4)
             dismiss_dialogs()
             explore(tab)
+            if tab == "Movies":
+                movie_checks()
             if tab == "Live":
+                live_checks()
+                home(); navigate_to("Live"); press_ok(); time.sleep(4); dismiss_dialogs()
                 if navigate_to("TV guide grid", 45, ("UP", "DOWN")):
                     press_ok()
                     time.sleep(5)
@@ -364,11 +371,201 @@ def main():
                     note("Live", "could not reach 'TV guide grid' with the remote")
         else:
             note(tab, "could not reach this tab in the menu bar with the remote")
+    home_search_back()
     with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("# TV navigation test\n\n")
         f.write("## Problems\n\n" + ("\n".join(f"- {p}" for p in problems) if problems else "None found.") + "\n\n")
         f.write("## Selection order per screen\n" + "\n".join(report) + "\n")
     print(open(os.path.join(OUT, "report.md")).read())
+
+
+def burst(code, n):
+    """Holding a button on the remote: many presses back to back."""
+    sh("input", "keyevent", *([str(code)] * n), timeout=120)
+    time.sleep(1.5)
+
+
+def is_channel(lbl):
+    return "Tap to tune" in (lbl or "")
+
+
+def live_checks():
+    """Fast scrolling, wrap-round, Back, Left → categories, the category menu and the preview controls."""
+    report.append("\n### Live TV · remote behaviour")
+    act = top_activity()
+    # Into the channel list.
+    for _ in range(6):
+        if is_channel(focus_label()):
+            break
+        key(KEYS["DOWN"], 0.5)
+    if not is_channel(focus_label()):
+        note("Live TV", "could not get into the channel list with Down"); return
+    # Fast scrolling down and back up.
+    sh("dumpsys", "gfxinfo", PKG, "reset")
+    burst(KEYS["DOWN"], 25)
+    after_down = focus_label()
+    report.append(f"- 25 quick Down presses → selected: {after_down}")
+    if not is_channel(after_down):
+        note("Live TV", f"after quick Down presses the selection left the channel list ({after_down})")
+    burst(KEYS["UP"], 25)
+    after_up = focus_label()
+    report.append(f"- 25 quick Up presses → selected: {after_up}")
+    if not is_channel(after_up):
+        note("Live TV", f"after quick Up presses the selection left the channel list ({after_up})")
+    jank("Live quick scrolling")
+    # Selected channel stays near the middle of the list.
+    root = dump(); f = focused(root)
+    if f is not None:
+        h = screen_size(root)[1]; mid = (b(f)[1] + b(f)[3]) / 2
+        report.append(f"- selected channel at {int(100 * mid / h)}% of screen height")
+    # Wrap-round: go to the first channel, Up → last.
+    for _ in range(40):
+        before = focus_label(); key(KEYS["UP"], 0.4)
+        cur = focus_label()
+        if cur == before or not is_channel(cur):
+            break
+    first = focus_label()
+    key(KEYS["UP"], 0.8)
+    wrapped_to = focus_label()
+    report.append(f"- Up on the first channel ({first}) → {wrapped_to}")
+    if not is_channel(wrapped_to) or wrapped_to == first:
+        note("Live TV", f"Up on the first channel did not go round to the last one (now: {wrapped_to})")
+    key(KEYS["DOWN"], 0.8)
+    report.append(f"- Down on the last channel → {focus_label()}")
+    if focus_label() != first:
+        note("Live TV", f"Down on the last channel did not go round to the first one (now: {focus_label()})")
+    # Back from the list → top controls (and stays on Live).
+    key(4, 1.2)
+    lbl = focus_label()
+    report.append(f"- Back from the list → selected: {lbl}; screen: {top_activity().split('.')[-1]}")
+    if "Live" not in top_activity():
+        note("Live TV", "Back from the channel list left Live TV instead of going to the top controls")
+        return
+    # Left on a channel → category menu; Up on its first row → last row; quick scrolling.
+    key(KEYS["DOWN"], 0.6)
+    if is_channel(focus_label()):
+        key(KEYS["LEFT"], 1.5)
+        root = dump()
+        names = [label(n) for n in focusables(root)]
+        opened = any(x.startswith("All channels") or x.startswith("✓  All channels") for x in names) and any("Recently played" in x for x in names)
+        report.append(f"- Left on a channel opens the category list: {opened}")
+        if not opened:
+            note("Live TV", "Left on a channel did not open the category list")
+        else:
+            first_row = focus_label()
+            key(KEYS["UP"], 0.8)
+            report.append(f"- category list: Up on '{first_row}' → '{focus_label()}'")
+            if focus_label() == first_row:
+                note("Live TV", "category list: Up on the first row did not go round to the last row")
+            burst(KEYS["DOWN"], 20)
+            report.append(f"- category list: 20 quick Down presses → '{focus_label()}'")
+            if focused(dump()) is None:
+                note("Live TV", "category list: nothing selected after quick scrolling")
+            key(4, 1.2)
+    # Preview: OK tunes the channel, OK again opens full screen when it's playing.
+    for _ in range(4):
+        if is_channel(focus_label()):
+            break
+        key(KEYS["DOWN"], 0.5)
+    if is_channel(focus_label()):
+        key(23, 8)
+        report.append(f"- OK on a channel → screen: {top_activity().split('.')[-1]}, selected: {focus_label()}")
+        key(23, 4)
+        act2 = top_activity()
+        report.append(f"- OK again on the playing channel → screen: {act2.split('.')[-1]}")
+        if "Player" in act2 or "Vlc" in act2:
+            shot("player_from_live")
+            root = dump(); f = focused(root)
+            report.append(f"- full-screen player: selected on open: {label(f) if f is not None else 'nothing'}")
+            key(85, 1.5)   # play/pause
+            key(85, 1.5)
+            key(166, 4)    # channel up
+            report.append(f"- play/pause and channel-up keys handled; still on: {top_activity().split('.')[-1]}")
+            if "Player" not in top_activity() and "Vlc" not in top_activity():
+                note("Player", "media keys closed the player")
+            key(4, 2); key(4, 2)
+            report.append(f"- Back from the player → {top_activity().split('.')[-1]}")
+        else:
+            report.append("- (stream not playing in the emulator, so full screen was not opened; not counted as a problem)")
+        # Preview control buttons are reachable with the remote.
+        for b_ in ("☷", "⛶"):
+            report.append(f"- preview button {b_} reachable: {navigate_to(b_, 10, ('UP', 'DOWN'))}")
+    crash = adb("logcat", "-d", "-b", "crash", timeout=60)
+    if PKG in crash:
+        note("Live TV", "crash: " + crash[-300:])
+
+
+MOVIES = ["Arctic Voyage", "Blue Harbour", "Cedar Lane", "Desert Wind", "Echo Valley", "Falcon Ridge", "Golden Hour",
+          "Hidden River", "Iron Bridge", "Jade Garden", "Kite Runner Test", "Lunar Base", "Maple Road", "Night Train",
+          "Ocean Deep", "Paper Moon", "Quiet Storm", "Red Canyon", "Silver Lake", "Tiger Trail", "Urban Lights",
+          "Velvet Sky", "Winter Tale", "Yellow Field", "Zero Hour", "Amber Coast", "Bright Star", "Crystal Bay",
+          "Dark Forest", "Emerald Isle", "Frozen Peak", "Grand Line", "Harbor Moon", "Ivory Tower", "Jungle Beat",
+          "King's Road", "Lost Island", "Misty Hills", "Northern Sky", "Open Road"]
+
+
+def is_movie(lbl):
+    return any(m.lower() in (lbl or "").lower() for m in MOVIES)
+
+
+def movie_checks():
+    report.append("\n### Movies · remote behaviour")
+    for _ in range(8):
+        if is_movie(focus_label()):
+            break
+        key(KEYS["DOWN"], 0.5)
+    if not is_movie(focus_label()):
+        note("Movies", f"could not get into the movie grid with Down (selected: {focus_label()})"); return
+    sh("dumpsys", "gfxinfo", PKG, "reset")
+    burst(KEYS["DOWN"], 15)
+    d = focus_label(); report.append(f"- 15 quick Down presses → {d}")
+    if not is_movie(d):
+        note("Movies", f"quick Down presses left the grid ({d})")
+    burst(KEYS["UP"], 15)
+    u = focus_label(); report.append(f"- 15 quick Up presses → {u}")
+    if not is_movie(u):
+        report.append("  (reached the controls above the grid)")
+    jank("Movies quick scrolling")
+    for _ in range(6):
+        if is_movie(focus_label()):
+            break
+        key(KEYS["DOWN"], 0.5)
+    chosen = focus_label()
+    key(23, 4)
+    report.append(f"- OK on '{chosen}' → {top_activity().split('.')[-1]}")
+    key(4, 2.5)
+    back = focus_label()
+    report.append(f"- Back → {top_activity().split('.')[-1]}, selected: {back}")
+    if "AllLibrary" not in top_activity():
+        note("Movies", "Back from a movie did not return to Movies")
+    elif back != chosen:
+        note("Movies", f"Back from a movie lost the selection ('{chosen}' → '{back}')")
+
+
+def home_search_back():
+    """Search on Home, open a result, press Back: the results must still be there."""
+    report.append("\n### Home search → title → Back")
+    home(); dismiss_dialogs()
+    if not navigate_to("Search movies, series and channels", 6):
+        note("Home search", "could not reach the search box"); return
+    press_ok()
+    sh("input", "text", "Silver")
+    time.sleep(4)
+    key(111, 1)   # close the keyboard (Escape)
+    for _ in range(8):
+        key(KEYS["DOWN"], 0.6)
+        if "Silver Lake" in focus_label():
+            break
+    if "Silver Lake" not in focus_label():
+        note("Home search", f"could not reach the result 'Silver Lake' (selected: {focus_label()})"); return
+    key(23, 4)
+    report.append(f"- opened: {top_activity().split('.')[-1]}")
+    key(4, 3)
+    root = dump()
+    texts = " ".join((n.get("text") or "") + " " + (n.get("content-desc") or "") for n in root.iter("node")) if root is not None else ""
+    kept = "Silver" in texts and "Silver Lake" in texts
+    report.append(f"- after Back: search results still shown: {kept}; selected: {focus_label()}")
+    if not kept:
+        note("Home search", "Back from a title opened from search did not return to the search results")
 
 
 def explore_grid():

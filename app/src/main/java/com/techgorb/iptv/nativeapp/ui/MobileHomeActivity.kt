@@ -69,7 +69,12 @@ class MobileHomeActivity : AppCompatActivity() {
         AppUpdater.checkAutomatically(this)
     }
 
-    override fun onResume() { super.onResume(); if (::body.isInitialized) render() }
+    override fun onResume() {
+        super.onResume()
+        // Coming back from a title opened from search results: keep the results (and the
+        // selection on that title) instead of rebuilding Home and losing the search.
+        if (::body.isInitialized && (activeSearch.isBlank() || !::homeSearch.isInitialized || homeSearch.text.isNullOrBlank())) render()
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

@@ -28,6 +28,8 @@ import com.techgorb.iptv.nativeapp.data.AutoStart
 object TvFocus {
     private const val TAG_ATTACHED = R.id.tv_focus_attached
     private const val TAG_FOREGROUND = R.id.tv_focus_foreground
+    private const val TAG_CENTRED = R.id.tv_focus_centred
+    private var lastMove = 0L
 
     @Volatile private var tvCache: Boolean? = null
     fun isTv(activity: Activity): Boolean = tvCache ?: AutoStart.isTv(activity).also { tvCache = it }
@@ -161,9 +163,62 @@ object TvFocus {
 
     /** Scroll so the item and a bit of its neighbours stay visible (no edge-hugging, no jumps). */
     private fun keepVisible(view: View) {
+        if (centre(view)) return
         val margin = (48 * view.resources.displayMetrics.density).toInt()
         val rect = android.graphics.Rect(-margin / 2, -margin, view.width + margin / 2, view.height + margin)
         view.requestRectangleOnScreen(rect, false)
+    }
+
+    /**
+     * Lists and menus marked "centred": the selected item stays in the middle and the
+     * list moves under it (like a TV guide). Quick repeated presses scroll instantly so
+     * holding the button never falls behind; a single press glides.
+     */
+    private fun centre(view: View): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        val quick = now - lastMove < 220
+        lastMove = now
+        val row = rowOf(view)
+        val list = row?.parent as? RecyclerView
+        if (row != null && list != null && list.getTag(TAG_CENTRED) == true) {
+            val dy = (row.top + row.height / 2) - list.height / 2
+            if (dy != 0) { if (quick) list.scrollBy(0, dy) else list.smoothScrollBy(0, dy) }
+            return true
+        }
+        var child: View = view
+        var parent = view.parent
+        repeat(4) {
+            val p = parent
+            if (p is ScrollView && p.getTag(TAG_CENTRED) == true) {
+                val top = run { var y = 0; var v: View? = view; while (v != null && v !== p) { y += v.top; v = v.parent as? View }; y }
+                val y = (top + view.height / 2 - p.height / 2).coerceAtLeast(0)
+                if (quick) p.scrollTo(0, y) else p.smoothScrollTo(0, y)
+                return true
+            }
+            child = p as? View ?: return false
+            parent = child.parent
+        }
+        return false
+    }
+
+    /**
+     * A menu (dialog or pop-up) built as a ScrollView of rows: the selection stays in the
+     * middle, and Up on the first row goes to the last one (Down on the last, to the first).
+     */
+    fun centredMenu(scroll: ScrollView) {
+        if (!isTvContext(scroll.context)) return
+        scroll.setTag(TAG_CENTRED, true)
+        scroll.post {
+            val rows = (scroll as ViewGroup).getFocusables(View.FOCUS_DOWN).filter { it.isShown }
+            if (rows.size < 2) return@post
+            val first = rows.first(); val last = rows.last()
+            first.setOnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) { last.requestFocus(); true } else false
+            }
+            last.setOnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) { first.requestFocus(); true } else false
+            }
+        }
     }
 
     /**
@@ -171,30 +226,39 @@ object TvFocus {
      * out yet scrolls it in and selects it, instead of focus leaping to another pane
      * or skipping rows. Left/right keep Android's normal behaviour.
      */
-    fun holdFocusAtEnds(list: RecyclerView) {
+    fun holdFocusAtEnds(list: RecyclerView, centre: Boolean = false, canWrap: (() -> Boolean)? = null, onLeft: (() -> Boolean)? = null) {
+        if (centre) list.setTag(TAG_CENTRED, true)
         // Up/down from a row, or from a button inside it (e.g. the ♡), go to the row above/below
         // itself, not to the same button in the next row.
         val listener = View.OnKeyListener { v, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN) return@OnKeyListener false
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && onLeft != null) return@OnKeyListener onLeft()
             if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN && keyCode != KeyEvent.KEYCODE_DPAD_UP) return@OnKeyListener false
             val row = list.findContainingItemView(v) ?: return@OnKeyListener false
             val position = list.getChildAdapterPosition(row)
             val count = list.adapter?.itemCount ?: 0
             if (position == RecyclerView.NO_POSITION) return@OnKeyListener false
             val span = (list.layoutManager as? androidx.recyclerview.widget.GridLayoutManager)?.spanCount ?: 1
+            val wrap = canWrap?.invoke() == true && count > 1
             val target = if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                 // Last row of a grid: the shorter row's last item.
                 if (position + span < count) position + span
-                else if (position / span < (count - 1) / span) count - 1 else return@OnKeyListener false
+                else if (position / span < (count - 1) / span) count - 1
+                else if (wrap) 0                            // end of the list: back to the top
+                else if (canWrap != null) return@OnKeyListener true   // more still loading: stay put
+                else return@OnKeyListener false
             } else {
-                if (position - span >= 0) position - span else return@OnKeyListener false
+                if (position - span >= 0) position - span
+                else if (wrap) count - 1                    // top of the list: round to the last item
+                else return@OnKeyListener false
             }
             val holder = list.findViewHolderForAdapterPosition(target)?.itemView
             if (holder != null && holder.isShown) {
                 // Laid out: select the row itself (not an inner button).
                 holder.requestFocus(); return@OnKeyListener true
             }
-            list.scrollToPosition(target)
+            val lm = list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+            if (centre && lm != null) lm.scrollToPositionWithOffset(target, list.height / 3) else list.scrollToPosition(target)
             list.post { list.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus() }
             true
         }
