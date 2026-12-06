@@ -8,11 +8,12 @@ android {
         applicationId = "com.techgorb.iptvplayer.native"
         minSdk = 29
         targetSdk = 34
-        versionCode = 226
-        versionName = "0.16.0"
+        versionCode = 227
+        versionName = "0.16.1"
         // Phones and TV boxes are ARM. Dropping the x86/x86_64 emulator copies of
         // LibVLC halves the APK; armeabi-v7a stays for older 32-bit TV boxes/sticks.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // -PaureaEmulatorTest adds x86 for the Android TV emulator test only (never released).
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + (if (project.hasProperty("aureaEmulatorTest")) listOf("x86") else emptyList()) }
     }
     // Store native libraries compressed inside the APK (they were stored raw,
     // which is what pushed the APK past 200 MB). Android unpacks them on install.

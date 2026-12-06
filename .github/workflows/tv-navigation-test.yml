@@ -1,12 +1,8 @@
 name: TV navigation test
-# Runs the latest released APK on an Android TV emulator and drives it with the
+# Builds this commit, runs it on an Android TV emulator and drives it with the
 # remote (D-pad) on every main screen. Report and screenshots are uploaded as an artifact.
 "on":
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag to test (empty = latest)
-        required: false
 
 permissions:
   contents: read
@@ -24,12 +20,22 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Download APK
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Test build of this commit, with the x86 libraries the emulator needs.
+      - name: Build test APK
         run: |
-          gh release download ${{ github.event.inputs.tag }} -R "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
-          ls -la app.apk
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER=$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" 'platforms;android-36' 'build-tools;35.0.0'
+          echo "sdk.dir=$SDK" > local.properties
+          bash ./gradlew --no-daemon --console=plain :app:assembleDebug -PaureaEmulatorTest
+          cp app/build/outputs/apk/debug/app-debug.apk app.apk
 
       - name: Run on Android TV emulator
         uses: reactivecircus/android-emulator-runner@v2

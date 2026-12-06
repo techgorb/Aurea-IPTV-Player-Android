@@ -88,7 +88,36 @@ class MobileHomeActivity : AppCompatActivity() {
             .putExtra("autoplay_full", open == com.techgorb.iptv.nativeapp.data.AutoStart.OPEN_LIVE_FULL))
     }
 
+    /** Rebuilds Home but keeps the remote's selection on the same tile (TV) instead of losing it. */
     private fun render() {
+        val focusKey = currentFocus?.let { focusKeyOf(it) }
+        renderContent()
+        if (focusKey != null) body.post {
+            val target = body.findViewWithTag<View>(focusKey)
+                ?: focusKey.substringBeforeLast('|', "").takeIf { it.isNotEmpty() }?.let { rail -> firstTileOf(rail) }
+            target?.requestFocus()
+        }
+    }
+
+    private fun focusKeyOf(view: View): String? {
+        var v: View? = view
+        repeat(4) {
+            (v?.tag as? String)?.takeIf { it.startsWith("fk|") }?.let { return it }
+            v = v?.parent as? View
+        }
+        return null
+    }
+
+    private fun firstTileOf(railKey: String): View? {
+        fun find(v: View): View? {
+            if ((v.tag as? String)?.startsWith("$railKey|") == true) return v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return find(body)
+    }
+
+    private fun renderContent() {
         val previousScroll = if (::homeScroll.isInitialized) homeScroll.scrollY else 0
         searchJob?.cancel()
         searchHandler.removeCallbacks(searchDebounce)
@@ -630,7 +659,8 @@ class MobileHomeActivity : AppCompatActivity() {
     private var watchedKeysCache: Set<String> = emptySet()
 
     private fun posterTile(item: MediaEntry, tileWidth: Int, title: String, number: Int? = null): View {
-        val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 13); clipToOutline = true; isClickable = true; isFocusable = true; setOnClickListener { openMedia(item) } }
+        val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 13); clipToOutline = true; isClickable = true; isFocusable = true; setOnClickListener { openMedia(item) }
+            tag = "fk|$title|${item.sourceId}:${item.kind}:${item.uid}" }
         tile.setOnLongClickListener {
             ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = title == "Recently played") { render() }
             true

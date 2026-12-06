@@ -394,7 +394,8 @@ class VlcFallbackActivity : AppCompatActivity() {
             ViewCompat.setOnApplyWindowInsetsListener(playerRoot, null)
             scheduleHide()
         }
-        configureGestureControls(gestureSurface)
+        // TVs have no touch screen: no gesture detectors there, only remote keys.
+        if (!TvFocus.isTv(this)) configureGestureControls(gestureSurface)
         setContentView(root)
         applyResponsivePlayerLayout()
         updatePlayButton()

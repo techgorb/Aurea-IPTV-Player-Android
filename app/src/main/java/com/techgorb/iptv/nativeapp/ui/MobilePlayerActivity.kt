@@ -278,10 +278,12 @@ class MobilePlayerActivity : AppCompatActivity() {
         // The same backend-neutral chrome is used by the LibVLC surface. Only the
         // callbacks below differ; controls, gestures, hit targets and panels do not.
         val tapSurface = View(this).apply {
-            isClickable = true
+            // TVs have no touch screen: no gesture detectors there, only remote keys.
+            val tv = TvFocus.isTv(this@MobilePlayerActivity)
+            isClickable = !tv
             isFocusable = false
             setBackgroundColor(Color.TRANSPARENT)
-            configurePlayerGestures(this)
+            if (!tv) configurePlayerGestures(this)
         }
         videoHost.addView(tapSurface, FrameLayout.LayoutParams(-1, -1))
 
