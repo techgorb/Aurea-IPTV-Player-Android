@@ -276,8 +276,8 @@ def dismiss_dialogs():
         root = dump()
         if root is None:
             return
-        names = " ".join((n.get("text") or "") for n in root.iter("node"))
-        hit = next((t for t in ("I understand", "Not now", "Skip this version", "Later", "Allow") if t in names), None)
+        names = " ".join((n.get("text") or "") for n in root.iter("node")).lower()
+        hit = next((t for t in ("I understand", "Not now", "Skip this version", "Later", "Allow") if t.lower() in names), None)
         if not hit:
             return
         if navigate_to(hit, 12):
