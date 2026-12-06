@@ -37,8 +37,13 @@ object AppLogViewer {
             val p = MobileUi.dp(activity, 14); setPadding(p, p / 2, p, p / 2)
             setOnClickListener { AppLog.setIncludeTitles(activity, !AppLog.includeTitles(activity)); this.text = label() }
         }
+        // One tap copies the whole log, ready to paste into a chat or email.
+        val copyButton = MobileUi.button(activity, "Copy log") { copy(activity, text) }
         val box = android.widget.LinearLayout(activity).apply {
             orientation = android.widget.LinearLayout.VERTICAL
+            addView(copyButton, android.widget.LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 44)).apply {
+                val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
+            })
             addView(titlesToggle)
             addView(scroll, android.widget.LinearLayout.LayoutParams(-1, -2))
         }
@@ -49,6 +54,14 @@ object AppLogViewer {
             .setNeutralButton("Clear") { _, _ -> confirmClear(activity) }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun copy(context: Context, text: String) {
+        if (text.isBlank()) { Toast.makeText(context, "The log is empty", Toast.LENGTH_SHORT).show(); return }
+        val clip = context.getSystemService(ClipboardManager::class.java)
+        // The newest part if it's very long (the clipboard can't hold unlimited text).
+        val copied = runCatching { clip.setPrimaryClip(ClipData.newPlainText("Aurea app log", text.takeLast(200_000))) }.isSuccess
+        Toast.makeText(context, if (copied) "Log copied" else "Couldn't copy the log", Toast.LENGTH_SHORT).show()
     }
 
     private fun share(context: Context, text: String) {
