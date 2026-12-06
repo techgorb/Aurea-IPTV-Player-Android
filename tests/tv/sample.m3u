@@ -1,0 +1,65 @@
+#EXTM3U
+#EXTINF:-1 tvg-id="test1" tvg-name="World News" group-title="News",World News
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test2" tvg-name="Business Today" group-title="News",Business Today
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test3" tvg-name="Morning Report" group-title="News",Morning Report
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test4" tvg-name="Evening Bulletin" group-title="News",Evening Bulletin
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test5" tvg-name="Weather Now" group-title="News",Weather Now
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test6" tvg-name="Politics Live" group-title="News",Politics Live
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test7" tvg-name="Tech Daily" group-title="News",Tech Daily
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test8" tvg-name="Global Desk" group-title="News",Global Desk
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test9" tvg-name="Sports One" group-title="Sports",Sports One
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test10" tvg-name="Sports Two" group-title="Sports",Sports Two
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test11" tvg-name="Football Plus" group-title="Sports",Football Plus
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test12" tvg-name="Tennis HD" group-title="Sports",Tennis HD
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test13" tvg-name="Racing Live" group-title="Sports",Racing Live
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test14" tvg-name="Golf Channel" group-title="Sports",Golf Channel
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test15" tvg-name="Cricket Zone" group-title="Sports",Cricket Zone
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test16" tvg-name="Basket TV" group-title="Sports",Basket TV
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test17" tvg-name="Cartoon Fun" group-title="Kids",Cartoon Fun
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test18" tvg-name="Kids Club" group-title="Kids",Kids Club
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test19" tvg-name="Toon Time" group-title="Kids",Toon Time
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test20" tvg-name="Little Learners" group-title="Kids",Little Learners
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test21" tvg-name="Family Movies" group-title="Kids",Family Movies
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test22" tvg-name="Animal Kids" group-title="Kids",Animal Kids
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test23" tvg-name="Story Hour" group-title="Kids",Story Hour
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test24" tvg-name="Junior TV" group-title="Kids",Junior TV
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test25" tvg-name="Drama One" group-title="Entertainment",Drama One
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test26" tvg-name="Comedy Central Test" group-title="Entertainment",Comedy Central Test
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test27" tvg-name="Reality Plus" group-title="Entertainment",Reality Plus
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test28" tvg-name="Music Hits" group-title="Entertainment",Music Hits
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test29" tvg-name="Retro TV" group-title="Entertainment",Retro TV
+https://test-streams.mux.dev/test_001/stream.m3u8
+#EXTINF:-1 tvg-id="test30" tvg-name="Food Channel" group-title="Entertainment",Food Channel
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test31" tvg-name="Travel World" group-title="Entertainment",Travel World
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test32" tvg-name="Docu Life" group-title="Entertainment",Docu Life
+https://test-streams.mux.dev/test_001/stream.m3u8

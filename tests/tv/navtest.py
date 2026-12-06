@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""
+Remote-control navigation test on an Android TV emulator (run by
+.github/workflows/tv-navigation-test.yml). Opens the main screens, presses the
+D-pad in every direction, and after each press records what is selected.
+
+Flags, per press:
+  NO_FOCUS  nothing is selected on the screen
+  SKIPPED   an item lay between the old and new selection in that direction
+  BACKWARD  the selection moved the opposite way
+  STUCK     the press did nothing although an item exists in that direction
+
+Writes tv-out/report.md, tv-out/steps.jsonl and screenshots.
+"""
+import json, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = "com.techgorb.iptvplayer.native"
+OUT = os.environ.get("OUT", "tv-out")
+PLAYLIST = os.environ.get("PLAYLIST_URL", "")
+os.makedirs(OUT, exist_ok=True)
+KEYS = {"RIGHT": 22, "LEFT": 21, "DOWN": 20, "UP": 19}
+report, problems = [], []
+steps = open(os.path.join(OUT, "steps.jsonl"), "w")
+
+
+def adb(*args, timeout=60):
+    return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=timeout).stdout
+
+
+def sh(*args, timeout=60):
+    return adb("shell", *args, timeout=timeout)
+
+
+def key(code, wait=0.7):
+    sh("input", "keyevent", str(code))
+    time.sleep(wait)
+
+
+def shot(name):
+    with open(os.path.join(OUT, f"{name}.png"), "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+
+
+def dump():
+    for _ in range(4):
+        sh("uiautomator", "dump", "/sdcard/u.xml")
+        xml = sh("cat", "/sdcard/u.xml")
+        if "<hierarchy" in xml:
+            try:
+                return ET.fromstring(xml[xml.index("<hierarchy"):])
+            except ET.ParseError:
+                pass
+        time.sleep(1)
+    return None
+
+
+def b(n):
+    v = list(map(int, re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]"))))
+    return tuple(v) if len(v) == 4 else (0, 0, 0, 0)
+
+
+def label(n):
+    own = (n.get("text") or n.get("content-desc") or "").strip()
+    if own:
+        return own[:50]
+    for c in n.iter("node"):
+        t = (c.get("text") or c.get("content-desc") or "").strip()
+        if t:
+            return t[:50]
+    return n.get("class", "?").split(".")[-1]
+
+
+def screen_size(root):
+    x = [b(n) for n in root.iter("node")]
+    return max(r[2] for r in x), max(r[3] for r in x)
+
+
+def focusables(root):
+    w, h = screen_size(root)
+    out = []
+    for n in root.iter("node"):
+        if n.get("focusable") != "true" or n.get("enabled") != "true":
+            continue
+        l, t, r, bt = b(n)
+        if r - l < 8 or bt - t < 8 or (r - l) * (bt - t) > 0.5 * w * h:
+            continue
+        out.append(n)
+    return out
+
+
+def focused(root):
+    if root is None:
+        return None
+    for n in root.iter("node"):
+        if n.get("focused") == "true":
+            return n
+    return None
+
+
+def contains(a, c):
+    return a[0] <= c[0] and a[1] <= c[1] and a[2] >= c[2] and a[3] >= c[3]
+
+
+def overlap(a1, a2, b1, b2):
+    return max(0, min(a2, b2) - max(a1, b1))
+
+
+def between(direction, p, c, f):
+    """f lies strictly between p and c in this direction, in the same row/column."""
+    tol = 6
+    if direction in ("RIGHT", "LEFT"):
+        if overlap(p[1], p[3], f[1], f[3]) < 0.5 * min(p[3] - p[1], f[3] - f[1]):
+            return False
+        if direction == "RIGHT":
+            return f[0] >= p[2] - tol and f[2] <= c[0] + tol
+        return f[2] <= p[0] + tol and f[0] >= c[2] - tol
+    if overlap(p[0], p[2], f[0], f[2]) < 0.3 * min(p[2] - p[0], f[2] - f[0]):
+        return False
+    if direction == "DOWN":
+        return f[1] >= p[3] - tol and f[3] <= c[1] + tol
+    return f[3] <= p[1] + tol and f[1] >= c[3] - tol
+
+
+def exists_in_direction(direction, p, nodes):
+    for n in nodes:
+        f = b(n)
+        if contains(f, p) or contains(p, f):
+            continue
+        if direction == "RIGHT" and f[0] >= p[2] - 6 and overlap(p[1], p[3], f[1], f[3]) > 0: return True
+        if direction == "LEFT" and f[2] <= p[0] + 6 and overlap(p[1], p[3], f[1], f[3]) > 0: return True
+        if direction == "DOWN" and f[1] >= p[3] - 6: return True
+        if direction == "UP" and f[3] <= p[1] + 6: return True
+    return False
+
+
+def note(screen, msg):
+    problems.append(f"**{screen}**: {msg}")
+
+
+def walk(screen, direction, max_steps=18):
+    root = dump()
+    prev = focused(root)
+    if prev is None:
+        note(screen, f"NO_FOCUS before pressing {direction}")
+        key(KEYS[direction]); root = dump(); prev = focused(root)
+        if prev is None:
+            return
+    sequence = [label(prev)]
+    for i in range(max_steps):
+        p = b(prev); plabel = label(prev); nodes_before = focusables(root)
+        key(KEYS[direction])
+        root = dump()
+        cur = focused(root)
+        rec = {"screen": screen, "dir": direction, "step": i, "from": plabel, "from_b": p}
+        if cur is None:
+            rec["flag"] = "NO_FOCUS"; note(screen, f"{direction} from '{plabel}': nothing selected afterwards")
+            steps.write(json.dumps(rec) + "\n"); break
+        c = b(cur); rec.update({"to": label(cur), "to_b": c})
+        moved = c != p or label(cur) != plabel
+        # The list scrolled: compare positions in the new dump only.
+        same_view_now = [n for n in root.iter("node") if label(n) == plabel and n.get("focusable") == "true"]
+        pnow = b(same_view_now[0]) if same_view_now else p
+        if not moved:
+            if exists_in_direction(direction, p, nodes_before):
+                rec["flag"] = "STUCK"
+                note(screen, f"STUCK: {direction} from '{plabel}' did nothing, but there is an item that way")
+            steps.write(json.dumps(rec) + "\n"); break
+        skipped = [label(n) for n in focusables(root)
+                   if b(n) not in (pnow, c) and not contains(b(n), c) and not contains(c, b(n))
+                   and not contains(b(n), pnow) and not contains(pnow, b(n)) and between(direction, pnow, c, b(n))]
+        if skipped:
+            rec["flag"] = "SKIPPED"; rec["skipped"] = skipped[:5]
+            note(screen, f"SKIPPED: {direction} '{plabel}' → '{label(cur)}' passed over {skipped[:3]}")
+        back = {"RIGHT": c[0] < pnow[0] - 20, "LEFT": c[0] > pnow[0] + 20,
+                "DOWN": c[1] < pnow[1] - 20, "UP": c[1] > pnow[1] + 20}[direction]
+        if back:
+            rec["flag"] = "BACKWARD"; note(screen, f"BACKWARD: {direction} '{plabel}' → '{label(cur)}'")
+        steps.write(json.dumps(rec) + "\n")
+        sequence.append(label(cur))
+        prev = cur
+    report.append(f"- {screen} · {direction}: " + " → ".join(sequence))
+
+
+def jank(screen):
+    out = sh("dumpsys", "gfxinfo", PKG)
+    total = re.search(r"Total frames rendered: (\d+)", out)
+    janky = re.search(r"Janky frames: (\d+) \(([\d.]+)%\)", out)
+    p90 = re.search(r"90th percentile: (\d+)ms", out)
+    if total:
+        report.append(f"- {screen} · frames {total.group(1)}, janky {janky.group(2) if janky else '?'}%, 90th percentile {p90.group(1) if p90 else '?'} ms")
+    sh("dumpsys", "gfxinfo", PKG, "reset")
+
+
+def explore(screen):
+    report.append(f"\n### {screen}")
+    time.sleep(1.5)
+    root = dump()
+    f = focused(root)
+    report.append(f"- selected on open: {label(f) if f is not None else 'NOTHING'}")
+    if f is None:
+        note(screen, "nothing is selected when the screen opens")
+    shot(re.sub(r"\W+", "_", screen.lower()))
+    sh("dumpsys", "gfxinfo", PKG, "reset")
+    for d in ("DOWN", "UP", "RIGHT", "LEFT"):
+        walk(screen, d)
+    shot(re.sub(r"\W+", "_", screen.lower()) + "_after")
+    jank(screen)
+
+
+def tap_text(*texts, root=None):
+    root = root or dump()
+    if root is None:
+        return False
+    nodes = list(root.iter("node"))
+    for t in texts:
+        exact = [n for n in nodes if t.lower() in ((n.get("text") or "").strip().lower(), (n.get("content-desc") or "").strip().lower())]
+        loose = [n for n in nodes if t.lower() in ((n.get("text") or "") + " " + (n.get("content-desc") or "")).lower()]
+        for n in exact + loose:
+                l, tp, r, bt = b(n)
+                sh("input", "tap", str((l + r) // 2), str((tp + bt) // 2))
+                time.sleep(1.5)
+                return True
+    return False
+
+
+def dismiss_dialogs():
+    for _ in range(4):
+        if not tap_text("I understand", "Allow", "Got it", "Not now", "Skip this version", "Later"):
+            break
+
+
+def back():
+    key(4, 1.5)
+
+
+def main():
+    sh("pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+    sh("am", "start", "-n", f"{PKG}/.ui.MobileHomeActivity")
+    time.sleep(6)
+    dismiss_dialogs()
+    explore("Welcome (no source)")
+
+    # Add the public test playlist (touch is fine here: we're testing the remote elsewhere).
+    if tap_text("Add your first source", "Add source"):
+        time.sleep(2)
+        explore("Source type")
+        tap_text("M3U")
+        time.sleep(2)
+        explore("Add source form")
+        root = dump()
+        fields = [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
+        if len(fields) >= 2:
+            for fld, value in ((fields[0], "Test"), (fields[1], PLAYLIST)):
+                l, t, r, bt = b(fld)
+                sh("input", "tap", str((l + r) // 2), str((t + bt) // 2)); time.sleep(0.8)
+                sh("input", "text", value.replace(" ", "%s")); time.sleep(0.5)
+            key(111)  # escape: close keyboard
+            tap_text("Save and import library")
+            time.sleep(25)
+            dismiss_dialogs()
+    # Back to Home.
+    sh("am", "start", "-n", f"{PKG}/.ui.MobileHomeActivity")
+    time.sleep(5)
+    dismiss_dialogs()
+    explore("Home")
+
+    for tab in ("Live", "Movies", "Series", "Settings"):
+        sh("am", "start", "-n", f"{PKG}/.ui.MobileHomeActivity"); time.sleep(3)
+        if tap_text(tab):
+            time.sleep(5)
+            dismiss_dialogs()
+            explore(tab)
+            if tab == "Live":
+                # Open the selected channel's preview, then the TV guide grid.
+                key(23, 4)
+                shot("live_after_ok")
+                if tap_text("TV guide grid"):
+                    time.sleep(4)
+                    shot("guide_grid")
+                    for k in ("DOWN", "DOWN", "RIGHT", "RIGHT", "UP", "LEFT"):
+                        key(KEYS[k], 0.5)
+                    shot("guide_grid_after_keys")
+                    jank("Guide grid")
+                    back()
+    with open(os.path.join(OUT, "report.md"), "w") as f:
+        f.write("# TV navigation test\n\n")
+        f.write("## Problems\n\n" + ("\n".join(f"- {p}" for p in problems) if problems else "None found.") + "\n\n")
+        f.write("## Selection order per screen\n" + "\n".join(report) + "\n")
+    print(open(os.path.join(OUT, "report.md")).read())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        steps.close()

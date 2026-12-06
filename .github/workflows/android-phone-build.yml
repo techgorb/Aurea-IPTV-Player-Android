@@ -2,6 +2,10 @@ name: Build AUREA APK
 "on":
   push:
     branches: [master]
+    # Test-only changes don't need a new APK.
+    paths-ignore:
+      - 'tests/tv/**'
+      - '.github/workflows/tv-navigation-test.yml'
   workflow_dispatch:
 
 permissions:
