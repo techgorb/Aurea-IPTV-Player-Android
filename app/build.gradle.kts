@@ -8,8 +8,8 @@ android {
         applicationId = "com.techgorb.iptvplayer.native"
         minSdk = 29
         targetSdk = 34
-        versionCode = 211
-        versionName = "0.13.6"
+        versionCode = 212
+        versionName = "0.13.7"
         // Phones and TV boxes are ARM. Dropping the x86/x86_64 emulator copies of
         // LibVLC halves the APK; armeabi-v7a stays for older 32-bit TV boxes/sticks.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -20,8 +20,20 @@ android {
         jniLibs { useLegacyPackaging = true }
         resources { excludes += listOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "DebugProbesKt.bin") }
     }
+    // A fixed signing key lets each new APK install over the previous one. CI points
+    // AUREA_KEYSTORE at the saved key (alias androiddebugkey, passwords "android");
+    // without it (local builds), Android's usual debug key is used.
+    val aureaKeystore = System.getenv("AUREA_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (aureaKeystore != null) create("aurea") {
+            storeFile = aureaKeystore
+            storePassword = System.getenv("AUREA_KEYSTORE_PASSWORD") ?: "android"
+            keyAlias = System.getenv("AUREA_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = System.getenv("AUREA_KEY_PASSWORD") ?: "android"
+        }
+    }
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("debug") }
+        debug { signingConfig = signingConfigs.getByName(if (aureaKeystore != null) "aurea" else "debug") }
         release { isMinifyEnabled = false }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
