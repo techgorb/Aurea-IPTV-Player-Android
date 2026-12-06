@@ -275,8 +275,9 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         entries.add(Triple(null, "__clear_history__", "Clear all Recently Played"))
         val options = entries.mapIndexed { index, entry ->
             val special = entry.second == "__recent__" || entry.second == "__offline__"
+            val real = entry.first != null && entry.second != null && !entry.second!!.startsWith("__")
             MobileDropdown.Option(
-                title = entry.third,
+                title = if (real) CategoryActions.label(this, entry.first!!, kind, entry.second!!, entry.third) else entry.third,
                 detail = when (entry.second) {
                     "__recent__" -> "Titles played recently"
                     "__offline__" -> "Downloaded on this device"
@@ -284,7 +285,14 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                     null -> "All enabled sources"
                     else -> categoryOptions.firstOrNull { it.first.id == entry.first && it.second.id == entry.second }?.first?.name.orEmpty()
                 },
-                selected = if (special) selectedCategoryId == entry.second else if (entry.second == null) selectedCategoryId == null else entry.second == selectedCategoryId && (selectedSourceId == null || entry.first == selectedSourceId)
+                selected = if (special) selectedCategoryId == entry.second else if (entry.second == null) selectedCategoryId == null else entry.second == selectedCategoryId && (selectedSourceId == null || entry.first == selectedSourceId),
+                // Touch and hold: hide the category or lock it with the parental PIN.
+                onLongPress = if (!real) null else ({
+                    CategoryActions.show(this, entry.first!!, kind, entry.second!!, entry.third) {
+                        if (HiddenContentStore.isCategoryHidden(this, entry.first!!, kind, entry.second!!) && selectedCategoryId == entry.second) selectedCategoryId = null
+                        loadCategoriesForSelectedSource(); renderCategoryTabs(); reload()
+                    }
+                })
             )
         }
         MobileDropdown.show(this, categoryButton, "Choose category", options, maxWidthDp = 420) { index ->
@@ -292,6 +300,17 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             if (selected == null) return@show
             if (selected.second == "__clear_history__") {
                 ContentActions.clearRecentHistory(this) { reload() }
+                return@show
+            }
+            val lockedSource = selected.first
+            val lockedCategory = selected.second
+            if (lockedSource != null && lockedCategory != null && !lockedCategory.startsWith("__") &&
+                ParentalControls.needsUnlock(this, lockedSource, kind, lockedCategory)) {
+                // Locked: ask for the PIN, then open it as if just chosen.
+                ParentalControls.requireUnlock(this, lockedSource, kind, lockedCategory) {
+                    selectedCategoryId = lockedCategory; selectedSourceId = lockedSource
+                    renderSourceTabs(); selectedSort = loadSortForScope(); updateSortButton(); renderCategoryTabs(); reload()
+                }
                 return@show
             }
             selectedCategoryId = selected.second

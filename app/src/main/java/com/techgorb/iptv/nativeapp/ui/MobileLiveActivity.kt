@@ -436,7 +436,7 @@ class MobileLiveActivity : AppCompatActivity() {
         val allSelected = currentCategory != "__recent__" &&
             availableSources.filter { it.id in visibleSourceIds }.all { LiveBrowsePreferences.selectedCategoryIds(this, it.id) == null }
 
-        fun row(label: String, selected: Boolean, indent: Int = 0, onTap: () -> Unit) {
+        fun row(label: String, selected: Boolean, indent: Int = 0, onLongPress: (() -> Unit)? = null, onTap: () -> Unit) {
             content.addView(MobileUi.text(this, (if (selected) "✓  " else "") + label, 14f, selected).apply {
                 setTextColor(if (selected) MobileUi.ACCENT_STRONG else MobileUi.TEXT)
                 gravity = Gravity.CENTER_VERTICAL
@@ -446,6 +446,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 foreground = try { ta.getDrawable(0) } finally { ta.recycle() }
                 isClickable = true
                 setOnClickListener { onTap(); dialog.dismiss() }
+                onLongPress?.let { action -> setOnLongClickListener { dialog.dismiss(); action(); true } }
             }, LinearLayout.LayoutParams(-1, dp(46)))
         }
         fun applyAndReload() { renderCategoryTabs(); reload() }
@@ -492,13 +493,29 @@ class MobileLiveActivity : AppCompatActivity() {
                     setTextColor(MobileUi.MUTED); setPadding(dp(24), dp(6), 0, dp(6)) })
             }
             categories.forEach { category ->
-                row(category.name, isOnlySelected(provider.id, category.id), if (multiple) 8 else 0) {
-                    currentCategory = null
-                    LiveBrowsePreferences.setSelectedCategoryIds(this, provider.id, setOf(category.id))
-                    availableSources.filter { it.id != provider.id && it.id in visibleSourceIds }
-                        .forEach { LiveBrowsePreferences.setSelectedCategoryIds(this, it.id, emptySet()) }
-                    source = provider
-                    applyAndReload()
+                row(CategoryActions.label(this, provider.id, Kind.LIVE, category.id, category.name),
+                    isOnlySelected(provider.id, category.id), if (multiple) 8 else 0,
+                    // Touch and hold: hide the category or lock it with the parental PIN.
+                    onLongPress = {
+                        CategoryActions.show(this, provider.id, Kind.LIVE, category.id, category.name) {
+                            if (HiddenContentStore.isCategoryHidden(this, provider.id, Kind.LIVE, category.id)) {
+                                categoriesBySource = categoriesBySource + (provider.id to categoriesBySource[provider.id].orEmpty().filterNot { it.id == category.id })
+                                if (isOnlySelected(provider.id, category.id)) {
+                                    currentCategory = null
+                                    LiveBrowsePreferences.showAllCategories(this, enabledIds)
+                                }
+                            }
+                            applyAndReload()
+                        }
+                    }) {
+                    CategoryActions.open(this, provider.id, Kind.LIVE, category.id) {
+                        currentCategory = null
+                        LiveBrowsePreferences.setSelectedCategoryIds(this, provider.id, setOf(category.id))
+                        availableSources.filter { it.id != provider.id && it.id in visibleSourceIds }
+                            .forEach { LiveBrowsePreferences.setSelectedCategoryIds(this, it.id, emptySet()) }
+                        source = provider
+                        applyAndReload()
+                    }
                 }
             }
         }

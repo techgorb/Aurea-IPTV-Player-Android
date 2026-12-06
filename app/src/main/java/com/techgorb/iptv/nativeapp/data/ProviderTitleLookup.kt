@@ -68,7 +68,12 @@ object ProviderTitleLookup {
                      title: String, year: String, budget: Budget, portal: Boolean = true, local: Boolean = true,
                      person: String = ""): MediaEntry? {
         val ids = sources.map { it.id }
-        if (local) LibraryMatch.find(db, ids, kind, title, year, person)?.let { budget.localHits++; return it }
+        // Never suggest a title the user hid, or one in a parental-locked category or
+        // blocked for a Kids profile: TMDB rows, recommendations, actor pages and smart
+        // search all come through here.
+        val hiddenOk = com.techgorb.iptv.nativeapp.ui.HiddenContentStore.visibleFilter(context)
+        val allowed: (MediaEntry) -> Boolean = { hiddenOk(it) && com.techgorb.iptv.nativeapp.ui.ParentalControls.visibleMedia(context, it) }
+        if (local) LibraryMatch.find(db, ids, kind, title, year, person, allowed)?.let { budget.localHits++; return it }
         if (!portal) return null
         val stalker = sources.filter { it.type == SourceType.STALKER }
         if (stalker.isEmpty()) return null
@@ -93,7 +98,7 @@ object ProviderTitleLookup {
                     runCatching { repository.searchStalkerVodGlobal(source, term, maxPages = 1, quiet = true) }
                     delay(if (budget.interactive) 120L else 350L) // gentle on the portal
                 }
-                val hit = LibraryMatch.find(db, listOf(source.id), kind, title, year, person)
+                val hit = LibraryMatch.find(db, listOf(source.id), kind, title, year, person, allowed)
                 if (hit != null) { budget.portalHits++; return hit }
             }
             rememberMiss(context, missKey)

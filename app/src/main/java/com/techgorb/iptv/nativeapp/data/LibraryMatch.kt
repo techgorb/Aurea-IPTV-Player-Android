@@ -11,14 +11,15 @@ object LibraryMatch {
      * lists a cast for a candidate and that person isn't in it, the candidate is a
      * different film that only shares the title ("Dilwale" 1994 vs 2015).
      */
-    fun find(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, year: String = "", person: String = ""): MediaEntry? {
+    fun find(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, year: String = "", person: String = "",
+             allowed: (MediaEntry) -> Boolean = { true }): MediaEntry? {
         val wanted = key(title)
         if (wanted.length < 2 || sourceIds.isEmpty()) return null
         // Search by the longest punctuation-free part so "Spider-Man: No Way Home"
         // also finds "Spider Man - No Way Home"; the cleaned-name check below decides.
         val term = queryTerm(title).ifBlank { title }
         val candidates = runCatching { db.mediaFromSources(sourceIds, kind, limit = 40, query = term) }.getOrDefault(emptyList())
-            .filter { it.parentId.isBlank() }
+            .filter { it.parentId.isBlank() && allowed(it) }
         val wantedYear = year.take(4).toIntOrNull()
         return candidates.mapNotNull { entry ->
             val parsed = runCatching { TitleCleaner.parse(entry.name) }.getOrNull() ?: return@mapNotNull null
@@ -39,7 +40,7 @@ object LibraryMatch {
             }
             if (cast == true) score += 2
             entry to score
-        }.maxByOrNull { it.second }?.first ?: fuzzy(db, sourceIds, kind, title, wantedYear, person)
+        }.maxByOrNull { it.second }?.first ?: fuzzy(db, sourceIds, kind, title, wantedYear, person, allowed)
     }
 
     /**
@@ -48,13 +49,14 @@ object LibraryMatch {
      * Compares a consonant skeleton; short titles also need the same year so "Darr"
      * isn't mistaken for "Door".
      */
-    private fun fuzzy(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, wantedYear: Int?, person: String): MediaEntry? {
+    private fun fuzzy(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, wantedYear: Int?, person: String,
+                      allowed: (MediaEntry) -> Boolean): MediaEntry? {
         val wantedSkeleton = skeleton(key(title))
         if (wantedSkeleton.replace(" ", "").length < 2) return null
         val initials = norm(title).split(' ').filter { it.length >= 3 }.take(3).map { it.first().toString() }
         if (initials.isEmpty()) return null
         val candidates = runCatching { db.mediaFromSources(sourceIds, kind, limit = 400, query = initials.joinToString(" ")) }.getOrDefault(emptyList())
-            .filter { it.parentId.isBlank() }
+            .filter { it.parentId.isBlank() && allowed(it) }
         return candidates.firstOrNull { entry ->
             val parsed = runCatching { TitleCleaner.parse(entry.name) }.getOrNull() ?: return@firstOrNull false
             val names = (listOf(parsed.title) + parsed.alternatives).map { skeleton(norm(it)) }

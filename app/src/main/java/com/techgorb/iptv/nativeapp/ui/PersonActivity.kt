@@ -143,12 +143,13 @@ class PersonActivity : AppCompatActivity() {
         val credits = person.optJSONObject("combined_credits") ?: return emptyList<Pair<MediaEntry, String>>() to emptyList()
         val director = person.optString("known_for_department") == "Directing"
         val rows = ArrayList<JSONObject>()
-        credits.optJSONArray("cast")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let(rows::add) }
+        // Acting credits: leave out cameos, guest spots, voice dubs, appearances as
+        // themselves and bit parts, which made films they're not really in show up here.
+        credits.optJSONArray("cast")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)
+            ?.takeIf { com.techgorb.iptv.nativeapp.data.TmdbCredits.isRealRole(it, it.optString("media_type") == "tv") }?.let(rows::add) }
         credits.optJSONArray("crew")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.takeIf { it.optString("job") == "Director" || director && it.optString("department") == "Directing" }?.let(rows::add) }
         val items = rows.mapNotNull { r ->
             val type = r.optString("media_type").takeIf { it == "movie" || it == "tv" } ?: return@mapNotNull null
-            // Skip talk shows / awards specials where they appear as themselves.
-            if (type == "tv" && r.optString("character").contains("Self", ignoreCase = true)) return@mapNotNull null
             val title = r.optString("title").ifBlank { r.optString("name") }.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val date = r.optString("release_date").ifBlank { r.optString("first_air_date") }
             TmdbClient.ListItem(r.optLong("id"), type, title, date.take(4), TmdbClient.posterUrl(r.optString("poster_path"))) to date
@@ -163,7 +164,9 @@ class PersonActivity : AppCompatActivity() {
             val visible = { m: Collection<Pair<MediaEntry, String>> ->
                 HiddenContentStore.visible(this, m.map { it.first }).let { vis -> m.filter { it.first in vis } } }
             ProviderTitleLookup.findEach(this, db, sources,
-                list.map { Triple(if (it.mediaType == "tv") Kind.SERIES else Kind.MOVIE, it.title, it.year) }, budget, 80) { i, hit ->
+                list.map { Triple(if (it.mediaType == "tv") Kind.SERIES else Kind.MOVIE, it.title, it.year) }, budget, 80,
+                // A same-title film whose provider cast doesn't name this person is another film.
+                person = person.optString("name")) { i, hit ->
                 val it = list[i]
                 if (it.mediaType == "tv") seriesAt[i] = hit to it.posterUrl else movieAt[i] = hit to it.posterUrl
                 onProgress(visible(movieAt.values), visible(seriesAt.values))

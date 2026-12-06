@@ -58,11 +58,7 @@ object HiddenContentStore {
         }
     }
 
-    fun isHidden(context: Context, item: MediaEntry): Boolean = entries(context).any { hidden ->
-        hidden.sourceId == item.sourceId && hidden.kind == item.kind.name &&
-            ((!hidden.isCategory && hidden.id == item.uid) ||
-                (hidden.isCategory && item.categoryId.isNotBlank() && hidden.id == item.categoryId))
-    }
+    fun isHidden(context: Context, item: MediaEntry): Boolean = !visibleFilter(context)(item)
 
     fun isCategoryHidden(context: Context, sourceId: Long, kind: Kind, categoryId: String): Boolean {
         if (categoryId.isBlank()) return false
@@ -70,14 +66,33 @@ object HiddenContentStore {
     }
 
     fun visible(context: Context, items: List<MediaEntry>): List<MediaEntry> {
+        val keep = visibleFilter(context)
+        return items.filter(keep)
+    }
+
+    /**
+     * Reads the hidden list once and answers "may this title be shown?". A title in
+     * several categories is hidden when any of them is hidden (it used to check only the
+     * main one, so a title could slip through from a second, hidden genre).
+     */
+    fun visibleFilter(context: Context): (MediaEntry) -> Boolean {
         val rows = entries(context)
+        // Parental-locked categories: their titles stay out of lists, search, Home and
+        // suggestions until the PIN is entered.
+        val parental = ParentalControls.configured(context)
+        if (rows.isEmpty()) {
+            if (!parental) return { true }
+            return { item: MediaEntry -> !ParentalControls.lockedNow(context, item) }
+        }
         val hiddenMediaKeys = rows.asSequence().filterNot { it.isCategory }
             .map { "${it.sourceId}:${it.kind}:${it.id}" }.toHashSet()
         val hiddenCategoryKeys = rows.asSequence().filter { it.isCategory }
             .map { "${it.sourceId}:${it.kind}:${it.id}" }.toHashSet()
-        return items.filterNot { item ->
-            "${item.sourceId}:${item.kind.name}:${item.uid}" in hiddenMediaKeys ||
-                (item.categoryId.isNotBlank() && "${item.sourceId}:${item.kind.name}:${item.categoryId}" in hiddenCategoryKeys)
+        return { item ->
+            val prefix = "${item.sourceId}:${item.kind.name}:"
+            "$prefix${item.uid}" !in hiddenMediaKeys &&
+                (listOf(item.categoryId) + item.extraCategoryIds).none { it.isNotBlank() && "$prefix$it" in hiddenCategoryKeys } &&
+                !(parental && ParentalControls.lockedNow(context, item))
         }
     }
 

@@ -276,8 +276,10 @@ class MobileLibraryActivity : AppCompatActivity() {
         options.forEachIndexed { index, option ->
             val selected = option.first != "__clear_history__" &&
                 (if (option.first.isBlank()) selectedCategory == null else selectedCategory == option.first)
+            val realCategory = option.first.isNotBlank() && !option.first.startsWith("__")
             val row = TextView(this).apply {
-                text = (if (selected) "✓   " else "     ") + option.second
+                text = (if (selected) "✓   " else "     ") +
+                    (if (realCategory) CategoryActions.label(this@MobileLibraryActivity, source.id, kind, option.first, option.second) else option.second)
                 textSize = 14f
                 setTextColor(if (selected) MobileUi.ACCENT else MobileUi.TEXT)
                 gravity = Gravity.CENTER_VERTICAL
@@ -293,13 +295,25 @@ class MobileLibraryActivity : AppCompatActivity() {
                     when (option.first) {
                         "__clear_history__" -> ContentActions.clearRecentHistory(this@MobileLibraryActivity) { reload() }
                         else -> {
-                            selectedCategory = option.first.takeIf { it.isNotBlank() }
-                            selectedSort = loadSortForScope()
-                            sortButton.text = sortLabel()
-                            renderCategoryTabs()
-                            reload()
+                            val select = {
+                                selectedCategory = option.first.takeIf { it.isNotBlank() }
+                                selectedSort = loadSortForScope()
+                                sortButton.text = sortLabel()
+                                renderCategoryTabs()
+                                reload()
+                            }
+                            if (realCategory) CategoryActions.open(this@MobileLibraryActivity, source.id, kind, option.first, select) else select()
                         }
                     }
+                }
+                // Touch and hold: hide the category or lock it with the parental PIN.
+                if (realCategory) setOnLongClickListener {
+                    popupWindow?.dismiss()
+                    CategoryActions.show(this@MobileLibraryActivity, source.id, kind, option.first, option.second) {
+                        if (HiddenContentStore.isCategoryHidden(this@MobileLibraryActivity, source.id, kind, option.first) && selectedCategory == option.first) selectedCategory = null
+                        loadCategories(); reload()
+                    }
+                    true
                 }
             }
             items.addView(row, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 46)))

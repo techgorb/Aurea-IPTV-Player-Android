@@ -15,7 +15,9 @@ object MobileDropdown {
     data class Option(
         val title: String,
         val detail: String = "",
-        val selected: Boolean = false
+        val selected: Boolean = false,
+        /** Touch and hold, e.g. a category's hide / parental-lock menu. */
+        val onLongPress: (() -> Unit)? = null
     )
 
     fun show(
@@ -71,6 +73,9 @@ object MobileDropdown {
                 setOnClickListener {
                     popup?.dismiss()
                     onSelected(index)
+                }
+                option.onLongPress?.let { action ->
+                    setOnLongClickListener { popup?.dismiss(); action(); true }
                 }
             }
             val labels = LinearLayout(activity).apply {

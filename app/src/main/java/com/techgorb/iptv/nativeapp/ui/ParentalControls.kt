@@ -82,6 +82,11 @@ object ParentalControls {
         !locked(context,item.sourceId,item.kind,item.categoryId) &&
         item.extraCategoryIds.none {locked(context,item.sourceId,item.kind,it)}
 
+    /** True while any category of [item] is locked and not unlocked in the last 15 minutes. */
+    fun lockedNow(context:Context,item:MediaEntry):Boolean =
+        configured(context) && (listOf(item.categoryId)+item.extraCategoryIds)
+            .any {it.isNotBlank() && needsUnlock(context,item.sourceId,item.kind,it)}
+
     fun setLocked(context:Context,sourceId:Long,kind:Kind,categoryId:String,value:Boolean) {
         val pref=prefs(context)
         val name="locked_$sourceId"

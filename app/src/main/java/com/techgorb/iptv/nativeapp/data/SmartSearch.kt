@@ -339,22 +339,8 @@ object SmartSearch {
     private const val ROMANCE = 10749
     private const val DOCUMENTARY = 99
 
-    /**
-     * A role that makes it "their" film: not a cameo, guest or special appearance, not
-     * playing themselves (talk shows, award nights, documentaries), not a dubbed voice
-     * (Hindi dub of The Lion King) and not a bit part far down the billing.
-     */
-    private fun isRealRole(row: org.json.JSONObject, plan: Plan): Boolean {
-        val character = row.optString("character").lowercase()
-        if (Regex("\\b(himself|herself|themselves|self|cameo|special appearance|guest appearance|guest|uncredited|narrator|voice|host|archive footage)\\b")
-                .containsMatchIn(character)) return false
-        val genres = row.optJSONArray("genre_ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty()
-        if (DOCUMENTARY in genres && DOCUMENTARY !in plan.genreIds) return false
-        // TV: one-off guest spots show up as credits with only an episode or two.
-        if (plan.kind == Kind.SERIES && row.optInt("episode_count", 99) < 3) return false
-        val order = row.optInt("order", 0)
-        return order <= 15
-    }
+    private fun isRealRole(row: org.json.JSONObject, plan: Plan): Boolean =
+        TmdbCredits.isRealRole(row, plan.kind == Kind.SERIES, DOCUMENTARY in plan.genreIds)
 
     /** (id, name, isDirector) for a confidently matched actor or director. */
     private fun findPerson(context: Context, query: String): Triple<Long, String, Boolean>? {
