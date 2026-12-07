@@ -258,6 +258,17 @@ class PlaybackKeepAliveService : MediaLibraryService() {
             attachSession(player)
             updateSessionAndNotification()
         }
+        // start() uses startForegroundService: Android kills the app unless startForeground()
+        // follows within seconds, even if playback ended or was released meanwhile (leaving the
+        // player quickly, switching channels). Always honour that, then stop if nothing plays.
+        if (intent != null && intent.action == null && !foregroundStarted) {
+            startForegroundPlaceholder()
+            if (PlayerBackgroundRuntime.snapshot()?.player == null) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
         // Keep MediaSessionService's sticky recovery result on an ordinary/null
         // start, but use a non-sticky result for our one-shot transport actions.
         // Do not stop the service merely because a browser connected before a
@@ -836,11 +847,32 @@ class PlaybackKeepAliveService : MediaLibraryService() {
             )
             .build()
         if (!foregroundStarted) {
+            // Android 12+ refuses startForeground() for a service the app started from the
+            // background (e.g. a refresh); show the notification instead of crashing.
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                } else startForeground(NOTIFICATION_ID, notification)
+                foregroundStarted = true
+            }.onFailure { runCatching { manager.notify(NOTIFICATION_ID, notification) } }
+        } else manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    /** Minimal notification that satisfies the foreground-service contract when no session is ready. */
+    private fun startForegroundPlaceholder() {
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Aurea IPTV Player")
+            .setContentText("Preparing playback…")
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setOnlyAlertOnce(true)
+            .build()
+        runCatching {
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             } else startForeground(NOTIFICATION_ID, notification)
             foregroundStarted = true
-        } else manager.notify(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent = PendingIntent.getService(
@@ -900,11 +932,14 @@ class PlaybackKeepAliveService : MediaLibraryService() {
             if (!BackgroundPlaybackPreferences.enabled(
                     context, active.source.id, active.kind, active.item.categoryId
                 )) return false
-            androidx.core.content.ContextCompat.startForegroundService(
-                context,
-                Intent(context, PlaybackKeepAliveService::class.java)
-            )
-            return true
+            // Android 12+ can refuse a foreground-service start once the app is in the
+            // background; report "not started" instead of crashing the app.
+            return runCatching {
+                androidx.core.content.ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, PlaybackKeepAliveService::class.java)
+                )
+            }.isSuccess
         }
 
         fun stop(context: Context) {
