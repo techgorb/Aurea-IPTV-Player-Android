@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.20.1
+
+- Stalker: movie and series counts show within seconds again. The "All" total request now falls back to the same query formats browsing uses, so portals that answer the first format with 0 still report totals. The three modules are asked at the same time.
+- Stalker: adding or refreshing a source no longer waits behind a background category check that is still running, and a check stuck waiting to retry is restarted.
+- When a portal only gives one VOD total, the source line shows it ("N movies & series") instead of "counting…". The line updates by itself while the counts are still arriving.
+
 ## 0.20.0
 
 **Mark as watched**

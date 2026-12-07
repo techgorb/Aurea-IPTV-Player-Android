@@ -56,10 +56,12 @@ class StalkerCatalogIndexWorker(context: Context, parameters: WorkerParameters) 
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,15,TimeUnit.SECONDS)
             .build()
-        fun schedule(context:Context,sourceId:Long) {
+        /** [restart]: an explicit setup/refresh replaces a run that is waiting out a
+         * retry back-off (which can last hours); finished categories are kept. */
+        fun schedule(context:Context,sourceId:Long,restart:Boolean=false) {
             if(sourceId<=0L)return
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-                uniqueName(sourceId),ExistingWorkPolicy.KEEP,request(sourceId))
+                uniqueName(sourceId),if(restart)ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,request(sourceId))
         }
         fun cancel(context:Context,sourceId:Long) {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueName(sourceId))

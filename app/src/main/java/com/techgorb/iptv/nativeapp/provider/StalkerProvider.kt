@@ -681,7 +681,13 @@ class StalkerProvider(private val source: Source) {
         // fallback dialects belongs to foreground browsing, not startup.
         val reply=call(module,"get_ordered_list",StalkerVodQuery.catalog("0",1))
         val js=reply.optJSONObject("js")
-        return CatalogHeader(js?.optInt("total_items",0) ?: 0, js?.optInt("max_page_items",0) ?: 0, records(reply).length())
+        val first=CatalogHeader(js?.optInt("total_items",0) ?: 0, js?.optInt("max_page_items",0) ?: 0, records(reply).length())
+        if(first.totalReported>0)return first
+        // Many portals answer category=0 with total 0 but do answer the browse
+        // dialects (genre/category or "*"). Use the same fallbacks browsing uses.
+        val page=try {vodOrdered(module,"0",1)}
+            catch(e:Exception){if(e is CancellationException)throw e;return first}
+        return if(page.total>0) CatalogHeader(page.total,page.perPage,page.entries.length()) else first
     }
 
     /** Startup uses a single preferred-format request per discovered module.

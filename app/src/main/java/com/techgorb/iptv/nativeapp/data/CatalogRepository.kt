@@ -300,37 +300,49 @@ class CatalogRepository(private val db: CatalogDatabase) {
     suspend fun quickStalkerSetup(source:Source) {
         require(source.type==SourceType.STALKER)
         withContext(Dispatchers.IO) {
+            // A background category check holds the same lock for minutes; stop it so
+            // setup/refresh doesn't wait behind it (it is restarted below, keeping progress).
+            StalkerCatalogIndexWorker.cancel(db.applicationContext(),source.id)
             stalkerDiscoveryLocks.computeIfAbsent(source.id) { Mutex() }.withLock {
                 synchronized(seededStalkerDirectory){seededStalkerDirectory.remove(source.id)}
                 val p=provider(source)
                 seedStalkerDirectory(source,p)
-                // One header request per module: provider-reported Movies/Series totals
-                // for the source summary, without indexing any titles.
-                val categoriesByModule=runCatching { db.rawVodDirectory(source.id)
-                    .groupingBy { com.techgorb.iptv.nativeapp.provider.StalkerVodRoute.decode(it.id).first }.eachCount() }.getOrDefault(emptyMap())
-                for(module in listOf("vod","movie","series")) {
-                    currentCoroutineContext().ensureActive()
-                    val header=try {p.catalogHeader(module)}
-                        catch(cancel:CancellationException){throw cancel}
-                        catch(_:Exception){continue}
-                    var total=header.totalReported
-                    // Some portals put the number of PAGES in total_items. A real title
-                    // total can't be smaller than one full page or than the number of
-                    // categories, so convert it (pages x page size) in that case.
-                    val categories=categoriesByModule[module] ?: 0
-                    val looksLikePages=total>0 && header.pageSize>0 && header.firstPageRows>=header.pageSize &&
-                        (total<header.pageSize || (categories>0 && total<categories))
-                    if(looksLikePages) total*=header.pageSize
-                    AppLog.record(db.applicationContext(),"SOURCE","STALKER_MODULE_TOTAL",
-                        "module=$module total_items=${header.totalReported} pageSize=${header.pageSize} categories=$categories pagesFix=$looksLikePages")
-                    if(total>0)db.putVodCategoryTotal(source.id,module,"0",total,
-                        when(module){"movie"->Kind.MOVIE;"series"->Kind.SERIES;else->null})
-                }
+                recordModuleTotals(source,p)
                 // Background warm-up (as in 0.10.85 and TiviMate's capture): page 1 of
                 // each category, which gives per-category totals for the Movies/Series
                 // counts. One request per category; it never blocks setup.
-                StalkerCatalogIndexWorker.schedule(db.applicationContext(),source.id)
+                StalkerCatalogIndexWorker.schedule(db.applicationContext(),source.id,restart=true)
             }
+        }
+    }
+
+    /** Provider-reported Movies/Series totals for the source summary, one header
+     * request per module, without indexing any titles. */
+    private suspend fun recordModuleTotals(source:Source,p:StalkerProvider) {
+        // One header request per module: provider-reported Movies/Series totals
+        // for the source summary, without indexing any titles.
+        val categoriesByModule=runCatching { db.rawVodDirectory(source.id)
+            .groupingBy { com.techgorb.iptv.nativeapp.provider.StalkerVodRoute.decode(it.id).first }.eachCount() }.getOrDefault(emptyMap())
+        // The three modules are asked at the same time, so the counts appear in seconds.
+        val headers=coroutineScope { listOf("vod","movie","series").map {module -> async(Dispatchers.IO) {
+            module to try {p.catalogHeader(module)}
+                catch(cancel:CancellationException){throw cancel}
+                catch(_:Exception){null}
+        } }.awaitAll() }
+        for((module,maybeHeader) in headers) {
+            val header=maybeHeader ?: continue
+            var total=header.totalReported
+            // Some portals put the number of PAGES in total_items. A real title
+            // total can't be smaller than one full page or than the number of
+            // categories, so convert it (pages x page size) in that case.
+            val categories=categoriesByModule[module] ?: 0
+            val looksLikePages=total>0 && header.pageSize>0 && header.firstPageRows>=header.pageSize &&
+                (total<header.pageSize || (categories>0 && total<categories))
+            if(looksLikePages) total*=header.pageSize
+            AppLog.record(db.applicationContext(),"SOURCE","STALKER_MODULE_TOTAL",
+                "module=$module total_items=${header.totalReported} pageSize=${header.pageSize} categories=$categories pagesFix=$looksLikePages")
+            if(total>0)db.putVodCategoryTotal(source.id,module,"0",total,
+                when(module){"movie"->Kind.MOVIE;"series"->Kind.SERIES;else->null})
         }
     }
 
@@ -423,14 +435,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
             // Keep the observed two-layer pattern: category pages provide category
             // totals/previews; one All/header read per available module records the
             // module total separately. A mixed `vod` total is never Movies or Series.
-            for(module in listOf("vod","movie","series")) {
-                currentCoroutineContext().ensureActive()
-                val header=try {p.catalogHeader(module)}
-                    catch(cancel:CancellationException){throw cancel}
-                    catch(_:Exception){continue}
-                if(header.totalReported>0)db.putVodCategoryTotal(source.id,module,"0",header.totalReported,
-                    when(module){"movie"->Kind.MOVIE;"series"->Kind.SERIES;else->null})
-            }
+            recordModuleTotals(source,p)
             val verifiedFinal=db.checkedVodRoutes(source.id).count {it in routeIds}
             val final=publish(if(routes.isEmpty()) "Provider did not expose a VOD category directory"
                 else if(verifiedFinal==routes.size) "Initial VOD discovery complete"

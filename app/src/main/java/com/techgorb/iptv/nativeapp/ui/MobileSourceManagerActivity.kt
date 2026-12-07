@@ -115,8 +115,16 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         val countsView = MobileUi.text(this, "", 10.5f).apply { setTextColor(MobileUi.SUBTLE); maxLines = 1; visibility = View.GONE }
         names.addView(countsView)
         if (!source.credentialRecoveryNeeded) lifecycleScope.launch {
-            val counts = withContext(Dispatchers.IO) { com.techgorb.iptv.nativeapp.data.SourceCounts.summary(db, source) }
-            if (counts.isNotBlank()) { countsView.text = counts; countsView.visibility = View.VISIBLE }
+            // Stalker totals arrive from a background check: keep the line up to date
+            // (every few seconds, for a few minutes) while it still says "counting…".
+            var tries = 0
+            while (true) {
+                val counts = withContext(Dispatchers.IO) { com.techgorb.iptv.nativeapp.data.SourceCounts.summary(db, source) }
+                if (counts.isNotBlank()) { countsView.text = counts; countsView.visibility = View.VISIBLE }
+                if (!counts.contains(com.techgorb.iptv.nativeapp.data.SourceCounts.COUNTING) || ++tries > 60) break
+                kotlinx.coroutines.delay(5000)
+                if (tries > 1 && !countsView.isAttachedToWindow) break // list was redrawn
+            }
         }
         // Third line: subscription end date, for every source whose provider reports one.
         val expiryView = MobileUi.text(this, "", 10.5f).apply { maxLines = 1; visibility = View.GONE }
