@@ -172,6 +172,22 @@ def nav(tab):
 
 # ---------------------------------------------------------------- journeys
 
+def tap_field_after(value):
+    """Tap the text field that follows the field holding `value` (form order)."""
+    root = dump()
+    if root is None:
+        return False
+    fields = [n for n in root.iter("node") if n.get("class") == "android.widget.EditText"]
+    for i, n in enumerate(fields[:-1]):
+        if (n.get("text") or "").strip() == value:
+            l, tp, r, bt = bounds(fields[i + 1])
+            if r - l > 2 and bt - tp > 2:
+                sh("input", "tap", str((l + r) // 2), str((tp + bt) // 2))
+                time.sleep(1)
+                return True
+    return False
+
+
 def add_source():
     if not (tap("Add your first source", 3) or tap("Add source", 3)):
         note("Add source", "no 'Add source' button on the first screen"); return False
@@ -180,8 +196,11 @@ def add_source():
     if not tap("e.g. My IPTV", 1):
         note("Add source", "name field not found"); return False
     type_text("Test")
-    if not tap_scrolling("M3U link or file", 1) and not tap("http", 1):
-        note("Add source", "playlist link field not found"); return False
+    if not (tap_field_after("Test") or tap_scrolling("M3U link or file", 1)):
+        root = dump()
+        with open(os.path.join(OUT, "add-source-screen.xml"), "w") as f:
+            f.write(ET.tostring(root, encoding="unicode") if root is not None else "no dump")
+        note("Add source", "playlist link field not found (screen saved as add-source-screen.xml)"); return False
     type_text(PLAYLIST)
     sh("input", "keyevent", "111")
     time.sleep(1)
