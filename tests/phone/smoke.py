@@ -125,9 +125,18 @@ def back(wait=1.5):
     time.sleep(wait)
 
 
-def type_text(t):
+def hide_keyboard():
+    """Close the on-screen keyboard if it is up (swipes over it would glide-type)."""
+    if "mInputShown=true" in sh("dumpsys", "input_method"):
+        sh("input", "keyevent", "4")
+        time.sleep(0.8)
+
+
+def type_text(t, close_keyboard=True):
     sh("input", "text", t.replace(" ", "%s"))
     time.sleep(0.8)
+    if close_keyboard:
+        hide_keyboard()
 
 
 def top_activity():
