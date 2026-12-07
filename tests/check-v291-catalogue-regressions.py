@@ -9,8 +9,6 @@ import sqlite3
 root=Path(__file__).resolve().parents[1]
 db=(root/'app/src/main/java/com/techgorb/iptv/nativeapp/data/TvDatabase.kt').read_text()
 repo=(root/'app/src/main/java/com/techgorb/iptv/nativeapp/data/CatalogRepository.kt').read_text()
-browser=(root/'app/src/main/java/com/techgorb/iptv/nativeapp/ui/BrowserActivity.kt').read_text()
-rails=(root/'app/src/main/java/com/techgorb/iptv/nativeapp/ui/VodRailsAdapter.kt').read_text()
 
 def create():
     con=sqlite3.connect(':memory:')
@@ -40,9 +38,6 @@ con.execute("INSERT INTO media_category_memberships(source_id,kind,uid,category_
 assert con.execute(query,('1','MOVIE','vod::7',2,0)).fetchall()==first
 assert con.execute(query,('1','MOVIE','vod::7',2,2)).fetchall()==[('vod::4','Apple')]
 assert 'ORDER BY mc.rowid ASC LIMIT ? OFFSET ?' in db
-assert 'db.railMedia(source.id,requestedKind,cat.id' in browser
-assert 'if(offset==0 && fromCache.isNotEmpty())' in browser
-assert 'holder.warmPrefetchScheduled=true' in rails
 # Older media may be correctly associated with several category IDs.
 con.execute("INSERT INTO media_category_memberships(source_id,kind,uid,category_id) VALUES(1,'MOVIE','vod::1','vod::9')")
 assert con.execute(query,('1','MOVIE','vod::9',10,0)).fetchall()==[('vod::3','Movie'),('vod::1','Zoo')]
@@ -64,10 +59,8 @@ assert con.execute('SELECT COUNT(*) FROM sources').fetchone()[0]==1
 resolver=(root/'app/src/main/java/com/techgorb/iptv/nativeapp/provider/SourceMediaResolver.kt').read_text()
 assert 'SourceMediaResolver.resolve(db.applicationContext(), source, item)' in repo
 assert 'if (item.kind == Kind.LIVE) provider.playUrl(item) else provider.vodPlayUrl(item)' in resolver
-assert 'searchFound["${it.sourceId}:${it.kind}:${it.uid}"]=it' in browser
-assert 'searchFound["${it.sourceId}:${it.kind}:${it.id}"]=it' not in browser
 assert 'fun invalidateStalkerVodVerification(sourceId:Long)' in db
-for page in ('ui/SettingsActivity.kt','data/SourceRefreshWorker.kt','ui/SourceActivity.kt'):
+for page in ('data/SourceRefreshWorker.kt',):
     assert 'invalidateStalkerVodVerification' in (root/'app/src/main/java/com/techgorb/iptv/nativeapp'/page).read_text(),page
 
 print('PASS v2.9.1: stable All rail order, cross-category membership, quick first paint, deferred failed probes, compatible metadata-only migration')

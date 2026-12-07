@@ -442,12 +442,10 @@ class MobileSettingsActivity : AppCompatActivity() {
         page.addView(accountRow)
 
         page = playback.second
-        if (!TvFocus.isTvContextPublic(this)) {   // TV: background play is off and not offered
-            section(page,"BACKGROUND PLAY")
-            addBackgroundSwitch(page, "Live TV", Kind.LIVE)
-            addBackgroundSwitch(page, "Movies", Kind.MOVIE)
-            addBackgroundSwitch(page, "Series", Kind.SERIES)
-        }
+        section(page,"BACKGROUND PLAY")
+        addBackgroundSwitch(page, "Live TV", Kind.LIVE)
+        addBackgroundSwitch(page, "Movies", Kind.MOVIE)
+        addBackgroundSwitch(page, "Series", Kind.SERIES)
         section(page, "SERIES PLAYBACK")
         val autoNextCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

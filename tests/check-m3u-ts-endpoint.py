@@ -5,7 +5,6 @@ provider = (root / "app/src/main/java/com/techgorb/iptv/nativeapp/provider/M3uPr
 network = (root / "app/src/main/java/com/techgorb/iptv/nativeapp/provider/Network.kt").read_text()
 health = (root / "app/src/main/java/com/techgorb/iptv/nativeapp/data/SourceHealth.kt").read_text()
 mobile = (root / "app/src/main/java/com/techgorb/iptv/nativeapp/ui/MobileSourceActivity.kt").read_text()
-tv = (root / "app/src/main/java/com/techgorb/iptv/nativeapp/ui/SourceActivity.kt").read_text()
 test = (root / "tests/NativeCoreTest.kt").read_text()
 checks = {
     "valid M3U text wins over misleading TS/login/JSON MIME headers": "M3uResponsePolicy.isSingleTransportStream(mime, preview)" in network and "M3uResponsePolicy.isHtmlLoginResponse(mime, preview)" in network and "M3uResponsePolicy.isJsonErrorResponse(mime, preview)" in network,
@@ -18,7 +17,6 @@ checks = {
     "HTTP 200 login pages and single TS media URLs are diagnosed before M3U parsing": 'HTML/login page' in (root / "app/src/main/java/com/techgorb/iptv/nativeapp/provider/Network.kt").read_text() and 'single MPEG-TS media stream' in (root / "app/src/main/java/com/techgorb/iptv/nativeapp/provider/Network.kt").read_text(),
     "M3U import canonicalizes the endpoint before issuing the request": 'PlaylistUrls.parse(PlaylistUrls.normalizeM3uEndpoint(source.server))' in provider,
     "mobile source save preserves and normalizes the output=ts export endpoint": 'PlaylistUrls.normalizeM3uEndpoint(endpoint)' in mobile,
-    "TV source setup uses the same endpoint normalization": 'PlaylistUrls.normalizeM3uEndpoint(endpoint)' in tv,
     "native parser regression covers get.php type=m3u_plus output=TS and stream .ts entries": 'type=m3u_plus&output=TS' in test and 'output=ts' in test and '77.ts' in test,
     "single TS responses trigger bounded get.php export fallback": 'single MPEG-TS media stream' in provider and 'attempts >= 8' in provider and 'getPhpExportVariants(request.url)' in provider,
     "invalid TS export response provides a safe actionable diagnosis": 'The address requests transport-stream output' in provider and 'not an individual /live/' in provider,

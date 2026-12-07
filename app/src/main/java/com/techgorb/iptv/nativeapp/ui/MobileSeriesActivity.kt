@@ -231,7 +231,6 @@ class MobileSeriesActivity : AppCompatActivity() {
         })
         adapter=EpisodeAdapter()
         list=RecyclerView(this).apply {
-            if (TvFocus.isTv(this@MobileSeriesActivity)) TvFocus.holdFocusAtEnds(this, centre = true)
             layoutManager=LinearLayoutManager(this@MobileSeriesActivity)
             adapter=this@MobileSeriesActivity.adapter
             overScrollMode=View.OVER_SCROLL_NEVER

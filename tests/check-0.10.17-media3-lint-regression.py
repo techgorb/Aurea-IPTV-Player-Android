@@ -23,17 +23,13 @@ for label, path in FILES.items():
 manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
 android = "{http://schemas.android.com/apk/res/android}"
 features = manifest.findall("uses-feature")
-lean = [item for item in features if item.get(android + "name") == "android.software.leanback"]
-assert len(lean) == 1 and lean[0].get(android + "required") == "false", "One APK for phone and TV: Leanback optional"
-touch = [item for item in features if item.get(android + "name") == "android.hardware.touchscreen"]
-assert len(touch) == 1 and touch[0].get(android + "required") == "false", "TVs have no touchscreen: it must be optional"
+assert not any(item.get(android + "name") == "android.software.leanback" for item in features), "Phone-only app"
 launcher = [a for a in manifest.findall(".//activity") if a.get(android + "name") == ".ui.MobileHomeActivity"]
 assert len(launcher) == 1 and launcher[0].get(android + "exported") == "true"
 categories = [c.get(android + "name") for c in launcher[0].findall(".//category")]
 assert "android.intent.category.LAUNCHER" in categories
-assert "android.intent.category.LEANBACK_LAUNCHER" in categories
-assert manifest.find("application").get(android + "banner") == "@drawable/tv_banner"
-print("PASS: one launcher activity for phones and Android TV, with a TV banner")
+assert "android.intent.category.LEANBACK_LAUNCHER" not in categories
+print("PASS: one phone launcher activity")
 
 builder = (ROOT / "BUILD-IPTV-PLAYER-WINDOWS.bat").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/android-phone-build.yml").read_text(encoding="utf-8")

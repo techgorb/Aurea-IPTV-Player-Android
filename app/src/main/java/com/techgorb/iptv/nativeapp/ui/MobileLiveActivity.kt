@@ -12,7 +12,6 @@ import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -121,44 +120,6 @@ class MobileLiveActivity : AppCompatActivity() {
         }
     }
 
-    private var backToTop = false
-
-    /** Remote keys on the Live screen (TV): Back from the list goes to the top controls first. */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!TvFocus.isTv(this) || !::channels.isInitialized) return super.dispatchKeyEvent(event)
-        val inList = currentFocus?.let { channels.findContainingItemView(it) } != null
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_DOWN && inList && categoryButton.isShown) {
-                backToTop = true; categoryButton.requestFocus(); return true
-            }
-            if (event.action == KeyEvent.ACTION_UP && backToTop) { backToTop = false; return true }
-        }
-        if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
-            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { zap(-1); return true }
-            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT -> { zap(1); return true }
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                previewPlayer?.let { p ->
-                    when (event.keyCode) {
-                        KeyEvent.KEYCODE_MEDIA_PLAY -> p.play()
-                        KeyEvent.KEYCODE_MEDIA_PAUSE -> p.pause()
-                        else -> if (p.isPlaying) p.pause() else p.play()
-                    }
-                    return true
-                }
-            }
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    /** Next/previous channel in the list, wrapping round at the ends. */
-    private fun zap(step: Int) {
-        val count = adapter.itemCount
-        if (count == 0) return
-        val now = adapter.indexOfSelected()
-        val next = if (now < 0) 0 else ((now + step) % count + count) % count
-        adapter.entryAt(next)?.let { selectChannel(it); channels.scrollToPosition(next) }
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("live_channel_pane_open", channelPaneOpen)
@@ -183,30 +144,10 @@ class MobileLiveActivity : AppCompatActivity() {
         buildScreen()
         loadCategories()
         reload()
-        if (savedInstanceState == null && intent.getBooleanExtra("autoplay_last", false)) {
-            autoFullScreen = intent.getBooleanExtra("autoplay_full", false)
-            playLastWatchedChannel()
-        }
     }
 
-    /** Set by "Start with the TV": open the player as soon as the channel is ready. */
+    /** Set by the TV guide grid: open the player as soon as the channel is ready. */
     private var autoFullScreen = false
-
-    /** "Start with the TV": the last channel watched on a visible source. */
-    private fun playLastWatchedChannel() {
-        lifecycleScope.launch {
-            val ids = visibleSources.map { it.id }.toSet()
-            val channel = withContext(Dispatchers.IO) {
-                WatchHistory.list(this@MobileLiveActivity).asSequence()
-                    .filter { it.kind == Kind.LIVE.name && it.sourceId in ids }
-                    .sortedByDescending { it.watchedAt }
-                    .firstNotNullOfOrNull { h -> runCatching { db.mediaById(h.sourceId, Kind.LIVE, h.id) }.getOrNull() }
-                    ?.takeIf { HiddenContentStore.visible(this@MobileLiveActivity, listOf(it)).isNotEmpty() }
-            }
-            if (channel == null || isFinishing) { autoFullScreen = false; return@launch }
-            selectChannel(channel)
-        }
-    }
 
     private fun buildScreen() {
         horizontalGuide = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -273,7 +214,7 @@ class MobileLiveActivity : AppCompatActivity() {
             textSize = 19f
             background = GradientDrawable().apply { setColor(0xCC11151A.toInt()); cornerRadius = MobileUi.dp(this@MobileLiveActivity, 12).toFloat() }
         }
-        // ⇄ jumps back to the previous channel (TV-remote "last" button).
+        // ⇄ jumps back to the previous channel.
         lastChannelButton = MobileUi.button(this, "⇄") { previousChannel?.let { selectChannel(it) } }.apply {
             contentDescription = "Previous channel"; setTextColor(Color.WHITE); textSize = 18f
             background = GradientDrawable().apply { setColor(0x80000000.toInt()); cornerRadius = MobileUi.dp(this@MobileLiveActivity, 12).toFloat() }
@@ -322,10 +263,6 @@ class MobileLiveActivity : AppCompatActivity() {
         }
         adapter = ChannelAdapter()
         channels = RecyclerView(this).apply {
-            if (TvFocus.isTv(this@MobileLiveActivity)) TvFocus.holdFocusAtEnds(this, centre = true,
-                // Up on the first channel goes to the last one (once the whole list is loaded);
-                // Left opens the categories, like a TV guide.
-                canWrap = { !hasMore }, onLeft = { showLiveCategoryMenu(); true })
             layoutManager = LinearLayoutManager(this@MobileLiveActivity)
             adapter = this@MobileLiveActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -494,7 +431,6 @@ class MobileLiveActivity : AppCompatActivity() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(8)) }
         val scroll = android.widget.ScrollView(this).apply { addView(content, android.widget.FrameLayout.LayoutParams(-1, -2)) }
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(scroll).create()
-        TvFocus.centredMenu(scroll)
 
         fun isOnlySelected(pid: Long, cid: String): Boolean =
             currentCategory != "__recent__" && LiveBrowsePreferences.selectedCategoryIds(this, pid) == setOf(cid) &&
@@ -590,7 +526,6 @@ class MobileLiveActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.window?.setLayout(dp(380).coerceAtMost(resources.displayMetrics.widthPixels - dp(32)),
                 dp(580).coerceAtMost(resources.displayMetrics.heightPixels - dp(80)))
-            TvFocus.attachWindow(dialog.window?.decorView)
         }
         dialog.show()
     }
@@ -1538,8 +1473,6 @@ class MobileLiveActivity : AppCompatActivity() {
             val name = MobileUi.text(this@MobileLiveActivity, "", 14f, true).apply { maxLines = 2 }
             val favorite = MobileUi.button(this@MobileLiveActivity, "♡") { }
             favorite.textSize = 17f
-            // TV: Up/Down select the channel, not this small button (favourites are in the OK-hold menu).
-            if (TvFocus.isTvContextPublic(this@MobileLiveActivity)) favorite.isFocusable = false
             favorite.setPadding(MobileUi.dp(this@MobileLiveActivity, 5), MobileUi.dp(this@MobileLiveActivity, 3), MobileUi.dp(this@MobileLiveActivity, 5), MobileUi.dp(this@MobileLiveActivity, 3))
             titleRow.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
             titleRow.addView(favorite, LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, 32), MobileUi.dp(this@MobileLiveActivity, 32)))
@@ -1599,7 +1532,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 holder.guide.removeAllViews()
             }
             holder.root.setOnClickListener {
-                // OK on the channel that is already playing opens it full screen.
+                // Tapping the channel that is already playing opens it full screen.
                 val playing = item.sourceId == selectedSourceId && item.uid == selectedUid &&
                     previewPlayer?.playbackState == Player.STATE_READY
                 if (playing) openFullScreenPlayer() else selectChannel(item)
@@ -1619,8 +1552,6 @@ class MobileLiveActivity : AppCompatActivity() {
             rows.addAll(items)
             notifyItemRangeInserted(start, items.size)
         }
-        fun indexOfSelected(): Int = rows.indexOfFirst { it.sourceId == selectedSourceId && it.uid == selectedUid }
-        fun entryAt(index: Int): MediaEntry? = rows.getOrNull(index)
         fun setSelected(sourceId: Long, uid: String, schedule: List<EpgProgram>) {
             val old = rows.indexOfFirst { it.sourceId == selectedSourceId && it.uid == selectedUid }
             val next = rows.indexOfFirst { it.sourceId == sourceId && it.uid == uid }

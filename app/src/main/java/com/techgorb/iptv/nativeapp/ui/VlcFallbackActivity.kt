@@ -395,7 +395,7 @@ class VlcFallbackActivity : AppCompatActivity() {
             scheduleHide()
         }
         // TVs have no touch screen: no gesture detectors there, only remote keys.
-        if (!TvFocus.isTv(this)) configureGestureControls(gestureSurface)
+        configureGestureControls(gestureSurface)
         setContentView(root)
         applyResponsivePlayerLayout()
         updatePlayButton()
@@ -2131,25 +2131,7 @@ class VlcFallbackActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_MEDIA_STOP -> { closePlayer(); return true }
             KeyEvent.KEYCODE_BACK -> { closePlayer(); return true }
         }
-        // With the controls hidden, the D-pad works like a TV: up/down change channel,
-        // left/right seek, OK shows the controls. With controls shown it moves focus.
-        if (!controlsVisible) when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (isLive) { switchLiveChannel(1); return true }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (isLive) { switchLiveChannel(-1); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (!isLive) { seekBy(-10_000L); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!isLive) { seekBy(10_000L); return true }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showControls(); return true }
-        }
         return super.onKeyDown(keyCode, event)
-    }
-
-    // Hidden controls may still hold focus; route the D-pad to the TV-style keys first.
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Moving around the controls keeps them on screen.
-        if (event.action == KeyEvent.ACTION_DOWN && controlsVisible) scheduleHide()
-        if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && event.keyCode in TV_DPAD_KEYS &&
-            onKeyDown(event.keyCode, event)) return true
-        return super.dispatchKeyEvent(event)
     }
 
     /** Remote Next / Previous: channel for live, episode (or 30 s skip) otherwise. */
@@ -2186,7 +2168,6 @@ class VlcFallbackActivity : AppCompatActivity() {
     /** YouTube-style picture-in-picture when the user presses Home during playback. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (TvFocus.isTv(this)) return   // TV: pressing Home stops playback (no picture-in-picture)
         if (android.os.Build.VERSION.SDK_INT < 26 || castOwnsPlayback) return
         if (!com.techgorb.iptv.nativeapp.data.FeaturePreferences.pictureInPicture(this)) return
         if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
@@ -2294,5 +2275,3 @@ class VlcFallbackActivity : AppCompatActivity() {
     }
 }
 
-private val TV_DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
-    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)

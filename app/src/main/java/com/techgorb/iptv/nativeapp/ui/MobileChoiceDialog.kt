@@ -86,7 +86,6 @@ object MobileChoiceDialog {
             setDimAmount(0.72f)
         }
         dialog.show()
-        TvFocus.attachWindow(dialog.window?.decorView)
         dialog.window?.setLayout(
             minOf(MobileUi.dp(context, 420), context.resources.displayMetrics.widthPixels - MobileUi.dp(context, 32)),
             WindowManager.LayoutParams.WRAP_CONTENT

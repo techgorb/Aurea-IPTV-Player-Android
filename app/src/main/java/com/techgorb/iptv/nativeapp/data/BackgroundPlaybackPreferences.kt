@@ -20,8 +20,6 @@ object BackgroundPlaybackPreferences {
      * browse). Users can still switch it off per Live TV / Movies / Series.
      */
     fun enabled(context: Context, kind: Kind): Boolean {
-        // Android TV: no background play. Leaving the player stops it, as on any TV app.
-        if (AutoStart.isTv(context)) return false
         val prefs = preferences(context)
         val key = "enabled_${kind.name.lowercase()}"
         return if (prefs.contains(key)) prefs.getBoolean(key, true) else true

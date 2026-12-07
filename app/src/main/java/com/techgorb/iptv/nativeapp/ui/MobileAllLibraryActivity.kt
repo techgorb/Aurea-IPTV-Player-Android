@@ -132,7 +132,6 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             setPadding(MobileUi.dp(this@MobileAllLibraryActivity, 14), 0, MobileUi.dp(this@MobileAllLibraryActivity, 14), 0)
             background = MobileUi.card(this@MobileAllLibraryActivity, 12)
             contentDescription = "Choose a category"
-            id = View.generateViewId()
         }
         root.addView(categoryButton, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 44)).apply {
             topMargin = MobileUi.dp(this@MobileAllLibraryActivity, 5)
@@ -140,7 +139,6 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         empty = MobileUi.text(this, "Loading your library…", 14f).apply { gravity = Gravity.CENTER; setTextColor(MobileUi.MUTED) }
         adapter = Adapter()
         list = RecyclerView(this).apply {
-            if (TvFocus.isTv(this@MobileAllLibraryActivity)) TvFocus.holdFocusAtEnds(this, centre = true, above = { categoryButton })
             layoutManager = GridLayoutManager(this@MobileAllLibraryActivity, spanCount())
             adapter = this@MobileAllLibraryActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -238,8 +236,6 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             chip.setTextColor(if (selected) MobileUi.ACCENT else MobileUi.TEXT)
             chip.isSelected = selected
             chip.contentDescription = "$label${if (selected) ", selected source filter" else " source filter"}"
-            // Down from a source chip always goes to the category button just below it.
-            if (::categoryButton.isInitialized) chip.nextFocusDownId = categoryButton.id
             sourceTabs.addView(chip, LinearLayout.LayoutParams(-2, MobileUi.dp(this, 46)).apply {
                 marginEnd = MobileUi.dp(this@MobileAllLibraryActivity, 6)
             })
@@ -339,8 +335,6 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     }
 
     private fun spanCount(): Int = when {
-        // TV: smaller posters, about seven across (viewed from the sofa, not held in the hand).
-        TvFocus.isTvContextPublic(this) -> 7
         resources.configuration.screenWidthDp >= 1000 -> 6
         resources.configuration.screenWidthDp >= 760 -> 5
         resources.configuration.screenWidthDp >= 560 -> 4
@@ -616,7 +610,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             val favorite = TextView(this@MobileAllLibraryActivity).apply {
                 text = "♡"; textSize = 19f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileAllLibraryActivity, 1), 0x88707B85.toInt()) }
-                elevation = MobileUi.dp(this@MobileAllLibraryActivity, 5).toFloat(); isClickable = true; isFocusable = !TvFocus.isTvContextPublic(context)
+                elevation = MobileUi.dp(this@MobileAllLibraryActivity, 5).toFloat(); isClickable = true; isFocusable = true
             }
             posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))
             posterFrame.addView(favorite, FrameLayout.LayoutParams(MobileUi.dp(this@MobileAllLibraryActivity, 34), MobileUi.dp(this@MobileAllLibraryActivity, 34), Gravity.TOP or Gravity.END).apply {

@@ -198,9 +198,6 @@ class UnifiedPlayerChrome(
         topShade.visibility = if (visible) View.VISIBLE else View.GONE
         middleControls.visibility = if (visible) View.VISIBLE else View.GONE
         bottomControls.visibility = if (visible) View.VISIBLE else View.GONE
-        // Remote: controls appear with Play/Pause selected, unless a control already is.
-        if (visible && TvFocus.isTvContextPublic(playPauseButton.context) &&
-            listOf(topShade, middleControls, bottomControls).none { it.hasFocus() }) playPauseButton.post { playPauseButton.requestFocus() }
     }
 
     fun setPlaying(playing: Boolean) {

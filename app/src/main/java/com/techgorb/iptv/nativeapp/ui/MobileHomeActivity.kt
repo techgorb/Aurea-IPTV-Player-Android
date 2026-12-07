@@ -65,7 +65,7 @@ class MobileHomeActivity : AppCompatActivity() {
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         render()
         AppDisclaimer.showOnce(this)
-        ProfileStartup.onAppStart(this, onChanged = { render() }, onReady = { handleAutostart(intent) })
+        ProfileStartup.onAppStart(this, onChanged = { render() })
         AppUpdater.checkAutomatically(this)
     }
 
@@ -79,18 +79,6 @@ class MobileHomeActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleAutostart(intent)
-    }
-
-    /** Opened by "Start with the TV": go straight to Live TV when that's the choice. */
-    private fun handleAutostart(start: Intent?) {
-        val open = start?.getStringExtra(com.techgorb.iptv.nativeapp.data.AutoStart.EXTRA_OPEN) ?: return
-        start.removeExtra(com.techgorb.iptv.nativeapp.data.AutoStart.EXTRA_OPEN)
-        if (open == com.techgorb.iptv.nativeapp.data.AutoStart.OPEN_HOME) return
-        if (runCatching { db.sources() }.getOrDefault(emptyList()).isEmpty()) return
-        startActivity(Intent(this, MobileLiveActivity::class.java)
-            .putExtra("autoplay_last", true)
-            .putExtra("autoplay_full", open == com.techgorb.iptv.nativeapp.data.AutoStart.OPEN_LIVE_FULL))
     }
 
     /** Rebuilds Home but keeps the remote's selection on the same tile (TV) instead of losing it. */
@@ -255,8 +243,7 @@ class MobileHomeActivity : AppCompatActivity() {
             setShadowLayer(8f, 0f, 2f, 0xAA000000.toInt())
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 3) })
         hero.addView(caption, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
-        // On a TV the phone proportions would fill the whole screen and hide the search box.
-        val heroHeight = if (TvFocus.isTvContextPublic(this)) (resources.displayMetrics.heightPixels * 0.40f).toInt() else (width * 0.56f).toInt()
+        val heroHeight = (width * 0.56f).toInt()
         body.addView(hero, LinearLayout.LayoutParams(-1, heroHeight).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
     }
 
@@ -700,8 +687,6 @@ class MobileHomeActivity : AppCompatActivity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileHomeActivity, 1), 0x88707B85.toInt()) }
             elevation = MobileUi.dp(this@MobileHomeActivity, 5).toFloat()
             contentDescription = if (db.favorite(item)) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
-            // TV: the remote selects the poster, not this small button (favourites are in the OK-hold menu).
-            if (TvFocus.isTvContextPublic(context)) isFocusable = false
             isClickable = true; isFocusable = true
             setOnLongClickListener {
                 ContentActions.show(this@MobileHomeActivity, item) { render() }
@@ -735,7 +720,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (visibleEntries.isEmpty()) return
         val available = resources.displayMetrics.widthPixels - body.paddingLeft - body.paddingRight
         val gap = MobileUi.dp(this, 9)
-        val columns = (available / MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 100 else 118)).coerceIn(3, 9)
+        val columns = (available / MobileUi.dp(this, 118)).coerceIn(3, 8)
         val tileWidth = (available - gap * (columns - 1)) / columns
         body.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 20) })
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -778,7 +763,7 @@ class MobileHomeActivity : AppCompatActivity() {
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         visibleEntries.forEach { item ->
-            row.addView(posterTile(item, MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 96 else 126), title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
+            row.addView(posterTile(item, MobileUi.dp(this, 126), title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
         }
         rail.addView(row)
         body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
@@ -833,7 +818,7 @@ class MobileHomeActivity : AppCompatActivity() {
             }.take(14))
     }
 
-    private val cwWidth: Int get() = if (TvFocus.isTvContextPublic(this)) 104 else 136
+    private val cwWidth: Int get() = 136
 
     private fun renderContinueWatching(sourceIds: List<Long>) {
         val rows = WatchHistory.list(this)

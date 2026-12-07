@@ -106,7 +106,7 @@ object MobileUi {
             setBounds(0, 0, dp(context, sizeDp), dp(context, sizeDp))
         }
 
-    /** Touch ripple kept inside the view: an unbounded ripple draws a giant moving circle on TV focus. */
+    /** Touch ripple kept inside the view. */
     fun ripple(context: Context): android.graphics.drawable.RippleDrawable =
         android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null,
             GradientDrawable().apply { setColor(android.graphics.Color.WHITE); cornerRadius = dp(context, 12).toFloat() })

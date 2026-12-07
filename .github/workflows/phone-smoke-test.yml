@@ -1,16 +1,20 @@
-name: TV navigation test
-# Builds this commit, runs it on an Android TV emulator and drives it with the
-# remote (D-pad) on every main screen. Report and screenshots are uploaded as an artifact.
+name: Phone robustness test
+# Builds this commit, runs it on an Android phone emulator, walks the main journeys
+# and then hammers it with random input ("monkey"). Reports crashes and freezes (ANRs).
 "on":
   workflow_dispatch:
+    inputs:
+      monkey_events:
+        description: Random events to send
+        default: "6000"
 
 permissions:
   contents: write
 
 jobs:
-  tv-nav:
+  phone:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
 
@@ -37,34 +41,27 @@ jobs:
           bash ./gradlew --no-daemon --console=plain :app:assembleDebug -PaureaEmulatorTest
           cp app/build/outputs/apk/debug/app-debug.apk app.apk
 
-      - name: Run on Android TV emulator
+      - name: Run on phone emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
-          target: android-tv
-          arch: x86
-          profile: tv_1080p
-          disable-animations: false
+          target: google_apis
+          arch: x86_64
+          profile: pixel
+          disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r app.apk
-            PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/tv/sample.m3u" OUT=tv-out python3 tests/tv/navtest.py
+            PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/phone/sample.m3u" MONKEY_EVENTS="${{ github.event.inputs.monkey_events || '6000' }}" OUT=phone-out python3 tests/phone/smoke.py
 
-      # Also attach to a pre-release named tv-test, readable without artifact storage.
-      - name: Publish report to tv-test release
+      # Also attach to a pre-release named phone-test, readable without artifact storage.
+      - name: Publish report to phone-test release
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -d tv-out ] || exit 0
-          cd tv-out && zip -q -r ../tv-report.zip . && cd ..
-          gh release view tv-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create tv-test -R "$GITHUB_REPOSITORY" --prerelease --title "TV navigation test report" --notes "Latest Android TV emulator navigation test (not an app release)." --target "$GITHUB_SHA"
-          gh release upload tv-test tv-report.zip -R "$GITHUB_REPOSITORY" --clobber
-
-      - name: Upload report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tv-navigation-report
-          path: tv-out/
+          [ -d phone-out ] || exit 0
+          cd phone-out && zip -q -r ../phone-report.zip . && cd ..
+          gh release view phone-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create phone-test -R "$GITHUB_REPOSITORY" --prerelease --title "Phone robustness test report" --notes "Latest phone emulator robustness test (not an app release)." --target "$GITHUB_SHA"
+          gh release upload phone-test phone-report.zip -R "$GITHUB_REPOSITORY" --clobber
