@@ -43,8 +43,38 @@ def step(msg):
 
 
 def shot(name):
-    with open(os.path.join(OUT, f"{name}.png"), "wb") as f:
-        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+    # Capture on the device and pull: exec-out returns empty images on the software-GPU emulator.
+    sh("screencap", "-p", "/sdcard/shot.png")
+    adb("pull", "/sdcard/shot.png", os.path.join(OUT, f"{name}.png"))
+
+
+def playlist_names():
+    """Live channel and movie names from the sample playlist, to tap whichever is on screen."""
+    live, movies = [], []
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sample.m3u")
+    for line in open(path, encoding="utf-8"):
+        if line.startswith("#EXTINF"):
+            name = line.rsplit(",", 1)[-1].strip()
+            if 'tvg-type="movie"' in line:
+                movies.append(name)
+            elif 'tvg-type="series"' not in line and "S0" not in name:
+                live.append(name)
+    return live, movies
+
+
+def save_screen(name):
+    root = dump()
+    with open(os.path.join(OUT, f"{name}.xml"), "w") as f:
+        f.write(ET.tostring(root, encoding="unicode") if root is not None else "no dump")
+
+
+def find_any(names):
+    root = dump()
+    for name in names:
+        n = find(name, root)
+        if n is not None:
+            return name
+    return None
 
 
 def dump():
@@ -259,10 +289,11 @@ def journey_live():
     for _ in range(3):
         swipe_down(0.4, fast=True)
     frames("Live channel list fast scrolling")
-    if not tap("Animal Kids", 8):
-        note("Live TV", "channel 'Animal Kids' not found"); return
-    step(f"tuned a channel; screen: {top_activity()}")
-    tap("Animal Kids", 5)   # tapping the playing channel again opens full screen
+    channel = find_any(playlist_names()[0])
+    if channel is None or not tap(channel, 8):
+        save_screen("live-screen"); note("Live TV", "no channel from the playlist on screen (live-screen.xml)"); return
+    step(f"tuned '{channel}'; screen: {top_activity()}")
+    tap(channel, 5)   # tapping the playing channel again opens full screen
     act = top_activity()
     step(f"tapped it again -> {act}")
     if "Player" in act or "Vlc" in act:
@@ -294,12 +325,13 @@ def journey_movies():
     for _ in range(3):
         swipe_down(0.4, fast=True)
     frames("Movies grid fast scrolling")
-    if tap("Amber Coast", 3) or tap("Arctic Voyage", 3):
+    movie = find_any(playlist_names()[1])
+    if movie is not None and tap(movie, 3):
         step(f"opened a movie: {top_activity()}")
         shot("movie_details")
         back(2)
     else:
-        note("Movies", "no movie poster to open")
+        save_screen("movies-screen"); note("Movies", "no movie poster to open (movies-screen.xml)")
     if tap("Category", 2):
         shot("movies_categories")
         back(1.5)
