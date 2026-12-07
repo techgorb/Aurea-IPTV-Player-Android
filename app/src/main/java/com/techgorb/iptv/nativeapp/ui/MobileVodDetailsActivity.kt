@@ -225,6 +225,27 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         hero.addView(favoriteButton, FrameLayout.LayoutParams(MobileUi.dp(this, 36), MobileUi.dp(this, 36), Gravity.TOP or Gravity.END).apply {
             topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 16); marginEnd = MobileUi.dp(this@MobileVodDetailsActivity, 18)
         })
+        // ✓ Watched: counts as seen and teaches recommendations what you like.
+        val watchedButton = TextView(this).apply {
+            textSize = 17f; gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileVodDetailsActivity, 1), 0x88707B85.toInt()) }
+            elevation = MobileUi.dp(this@MobileVodDetailsActivity, 5).toFloat()
+        }
+        fun showWatched(watched: Boolean) {
+            watchedButton.text = "✓"
+            watchedButton.setTextColor(if (watched) MobileUi.ACCENT else 0x99FFFFFF.toInt())
+            watchedButton.contentDescription = if (watched) "Watched. Tap to mark as not watched" else "Mark as watched"
+        }
+        showWatched(WatchedTitles.isWatched(this, item))
+        watchedButton.setOnClickListener {
+            val watched = !WatchedTitles.isWatched(this, item)
+            WatchedTitles.set(this, item, watched)
+            showWatched(watched)
+            Toast.makeText(this, if (watched) "Marked as watched" else "Marked as not watched", Toast.LENGTH_SHORT).show()
+        }
+        hero.addView(watchedButton, FrameLayout.LayoutParams(MobileUi.dp(this, 36), MobileUi.dp(this, 36), Gravity.TOP or Gravity.END).apply {
+            topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 16); marginEnd = MobileUi.dp(this@MobileVodDetailsActivity, 64)
+        })
         downloadButton = MobileUi.actionChip(this, R.drawable.ic_ui_download, when { movieOfflineSaved -> "Saved"; movieDownloadQueued -> "Queued"; else -> "Download" }) {
             if (!movieDownloadBusy) {
                 movieDownloadBusy = true

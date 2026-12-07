@@ -342,6 +342,13 @@ def journey_movies():
     if movie is not None and tap(movie, 3):
         step(f"opened a movie: {top_activity()}")
         shot("movie_details")
+        if tap("Mark as watched", 2):
+            ok = find("Watched. Tap to mark as not watched") is not None
+            step(f"movie marked as watched: {ok}")
+            if not ok:
+                note("Movies", "Mark as watched did not change the button")
+        else:
+            note("Movies", "no Mark as watched button on the movie screen")
         back(2)
     else:
         save_screen("movies-screen"); note("Movies", "no movie poster to open (movies-screen.xml)")
@@ -359,6 +366,15 @@ def journey_series():
         note("Series", "no series to open"); return
     step(f"opened a series: {top_activity()}")
     shot("series")
+    time.sleep(3)   # episodes load
+    if tap_scrolling("Mark as watched", 2, swipes=2):
+        ok = find("✓  Watched") is not None
+        step(f"series marked as watched: {ok}")
+        if not ok:
+            note("Series", "Mark as watched did not change the button")
+        swipe_down(0.6)
+    else:
+        note("Series", "no Mark as watched button on the series screen")
     if tap("Play episode", 8):
         step(f"episode -> {top_activity()}")
         shot("player_episode")

@@ -2,6 +2,22 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.20.0
+
+**Mark as watched**
+- Movies and series can be marked as watched (or not watched): long-press any poster, the new ✓ button next to ♥
+  on a movie, or "Mark as watched" on a series. Marked titles get a ✓, leave Continue watching (movies) and are never
+  recommended to you again.
+- Recommendations learn from them: "Because you watched…" and "Top picks for you" now use what you marked as watched
+  as well as what you played, so they improve even for titles you watched elsewhere.
+
+**New seasons and episodes of series you watched**
+- A series you mark as watched is followed automatically. When the provider adds episodes, Home shows it in
+  **New episodes for you**, with "Season 3 is here" or "2 new episodes" on the poster, and you get a notification.
+  It leaves the row once you open the series.
+- Checked every 12 hours and also shortly after you open the app (at most every 6 hours). Followed series work the same way.
+- Marking a series as not watched stops the automatic follow (a follow you set yourself stays).
+
 ## 0.19.3
 
 - Live TV: coming back from the full-screen player no longer leaves the preview picture pushed down with an empty

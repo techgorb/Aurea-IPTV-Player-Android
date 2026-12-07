@@ -29,6 +29,15 @@ object WatchedMarks {
         prefs(context).edit().putString("keys", list.takeLast(MAX).joinToString("\n")).apply()
     }
 
+    /** Many at once (a whole series) in one write. */
+    @Synchronized fun setAll(context: Context, sourceId: Long, uids: Collection<String>, watched: Boolean) {
+        val keys = uids.filter { it.isNotBlank() }.map { key(sourceId, it) }.toSet()
+        if (keys.isEmpty()) return
+        val list = prefs(context).getString("keys", "").orEmpty().split('\n').filter { it.isNotBlank() && it !in keys }.toMutableList()
+        if (watched) list.addAll(keys)
+        prefs(context).edit().putString("keys", list.takeLast(MAX).joinToString("\n")).apply()
+    }
+
     /** Called from history saves: ≥ 90 % (or < 2 min left) counts as watched. */
     fun noteProgress(context: Context, sourceId: Long, uid: String, position: Long, duration: Long) {
         if (duration <= 60_000L || position <= 0L) return

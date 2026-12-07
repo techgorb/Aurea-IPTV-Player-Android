@@ -70,7 +70,7 @@ object FullBackupManager {
     ) + ProfileStore.historyStoreNamesForBackup() +
         // Watch later + ✓ watched marks + per-series audio/subtitle choice (per profile).
         (listOf("native_tv_watch_history") + ProfileStore.historyStoreNamesForBackup()).flatMap {
-            listOf("aurea_watch_later_$it", "aurea_watched_marks_$it")
+            listOf("aurea_watch_later_$it", "aurea_watched_marks_$it", "aurea_watched_titles_$it")
         } + listOf("aurea_series_tracks", "aurea_channel_links")
     private val mediaFolders = listOf("recordings", "downloads", "subtitles")
     // Backups hold accounts, keys, settings and history, not downloaded videos or

@@ -124,6 +124,8 @@ class MobileSeriesActivity : AppCompatActivity() {
         val itemId=requestedItemId
         series=db.mediaById(source.id,Kind.SERIES,itemId) ?: MediaEntry(source.id,itemId,Kind.SERIES,
             intent.getStringExtra("categoryId").orEmpty(),"Series",intent.getStringExtra("title").orEmpty())
+        // Opened: anything listed as new on Home has now been seen.
+        com.techgorb.iptv.nativeapp.data.FollowedSeries.acknowledge(this, source.id, series.uid)
         val prefs=getSharedPreferences("episode_sort",MODE_PRIVATE)
         newestFirst=prefs.getBoolean(sortPreferenceKey(),source.type==SourceType.STALKER)
         buildScreen()
@@ -188,11 +190,16 @@ class MobileSeriesActivity : AppCompatActivity() {
             actions.addView(laterButton, LinearLayout.LayoutParams(0, MobileUi.dp(this, 42), 1f).apply {
                 leftMargin = MobileUi.dp(this@MobileSeriesActivity, 8)
             })
+            episodeBox.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 8) })
+            // ✓ Watched (teaches recommendations; new seasons then show on Home) · Follow.
+            val actions2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            watchedButton = MobileUi.button(this, watchedLabel()) { toggleSeriesWatched() }
+            actions2.addView(watchedButton, LinearLayout.LayoutParams(0, MobileUi.dp(this, 42), 1f))
             followButton = MobileUi.button(this, followLabel()) { toggleFollow() }
-            actions.addView(followButton, LinearLayout.LayoutParams(0, MobileUi.dp(this, 42), 1f).apply {
+            actions2.addView(followButton, LinearLayout.LayoutParams(0, MobileUi.dp(this, 42), 1f).apply {
                 leftMargin = MobileUi.dp(this@MobileSeriesActivity, 8)
             })
-            episodeBox.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 8) })
+            episodeBox.addView(actions2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 8) })
         }
         val sortRow=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         status=MobileUi.text(this,"Loading seasons…",13f).apply {setTextColor(MobileUi.MUTED)}
@@ -343,6 +350,24 @@ class MobileSeriesActivity : AppCompatActivity() {
     }
 
     private var followButton: android.widget.TextView? = null
+    private var watchedButton: TextView? = null
+
+    private fun watchedLabel(): String =
+        if (WatchedTitles.isWatched(this, series)) "✓  Watched" else "○  Mark as watched"
+
+    private fun toggleSeriesWatched() {
+        val watched = !WatchedTitles.isWatched(this, series)
+        // Playlists/Xtream load every episode at once; portals load one season at a time.
+        val complete = fullEpisodes.isNotEmpty() && !virtualStalkerList && source.type != SourceType.STALKER
+        val episodes = (fullEpisodes + providerEntries.values).map { it.uid }.distinct()
+        WatchedTitles.set(this, series, watched, episodes, episodeListComplete = complete)
+        watchedButton?.text = watchedLabel()
+        followButton?.text = followLabel()
+        refreshWatchState()
+        Toast.makeText(this, if (watched) "Marked as watched · a new season or episode will show on Home"
+            else "Marked as not watched", Toast.LENGTH_SHORT).show()
+    }
+
     private fun followLabel(): String =
         if (FollowedSeries.isFollowed(this, series.sourceId, series.uid)) "★  Following" else "☆  Follow series"
 
@@ -1066,8 +1091,8 @@ class MobileSeriesActivity : AppCompatActivity() {
                         1 -> {
                             val list=if(virtualStalkerList)providerEntries.values.toList() else fullItems.toList()
                             val n=SeasonEpisodeOrder.episodeNumber(episode.name,episode.subtitle,episode.stalkerMeta,episode.id)
-                            list.filter {SeasonEpisodeOrder.episodeNumber(it.name,it.subtitle,it.stalkerMeta,it.id) <= n}
-                                .forEach {WatchedMarks.set(this@MobileSeriesActivity, it.sourceId, it.uid, true)}
+                            WatchedMarks.setAll(this@MobileSeriesActivity, episode.sourceId,
+                                list.filter {SeasonEpisodeOrder.episodeNumber(it.name,it.subtitle,it.stalkerMeta,it.id) <= n}.map { it.uid }, true)
                         }
                     }
                     refreshWatchState()

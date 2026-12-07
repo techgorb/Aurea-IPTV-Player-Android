@@ -17,7 +17,11 @@ object ContentActions {
         if (item.kind != com.techgorb.iptv.nativeapp.data.Kind.LIVE && item.parentId.isBlank())
             actions.add(1, if (WatchLater.contains(context, item)) "Remove from Watch later" else "Add to Watch later")
         if (item.categoryId.isNotBlank()) actions += "Hide category · ${item.categoryName.ifBlank { "Current category" }}"
-        if (includeRecentRemoval) { actions += "Mark as watched"; actions += "Remove from Recently Played" }
+        // Movies and series: watched/unwatched (teaches recommendations; a watched series is
+        // followed for new seasons). Episodes in Recently played keep the simple mark.
+        val title = item.kind != Kind.LIVE && item.parentId.isBlank()
+        if (title) actions += if (WatchedTitles.isWatched(context, item)) "Mark as not watched" else "Mark as watched"
+        if (includeRecentRemoval) { if (!title) actions += "Mark as watched"; actions += "Remove from Recently Played" }
         val custom = com.techgorb.iptv.nativeapp.data.ChannelCustomizations
         if (item.kind == com.techgorb.iptv.nativeapp.data.Kind.LIVE) {
             actions += "Rename channel"
@@ -44,9 +48,18 @@ object ContentActions {
                         onChanged()
                     }
                     "Mark as watched" -> {
-                        WatchedMarks.set(context, item.sourceId, item.uid, true)
-                        WatchHistory.remove(context, item.sourceId, item.kind.name, item.uid)
-                        Toast.makeText(context, "Marked as watched", Toast.LENGTH_SHORT).show()
+                        if (title) WatchedTitles.set(context, item, true)
+                        else {
+                            WatchedMarks.set(context, item.sourceId, item.uid, true)
+                            WatchHistory.remove(context, item.sourceId, item.kind.name, item.uid)
+                        }
+                        Toast.makeText(context, if (item.kind == Kind.SERIES && title)
+                            "Marked as watched · new seasons will show on Home" else "Marked as watched", Toast.LENGTH_SHORT).show()
+                        onChanged()
+                    }
+                    "Mark as not watched" -> {
+                        WatchedTitles.set(context, item, false)
+                        Toast.makeText(context, "Marked as not watched", Toast.LENGTH_SHORT).show()
                         onChanged()
                     }
                     "Rename channel" -> ChannelEdit.rename(context, item, onChanged)

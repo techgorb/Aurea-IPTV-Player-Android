@@ -8,9 +8,9 @@ import com.techgorb.iptv.nativeapp.data.TmdbSettings
 import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 
 /**
- * Recommendations from your watch history: TMDB "people who liked this also liked"
- * for titles you watched, kept only when your own sources have them, and never
- * something you've already watched.
+ * Recommendations from what you watched (playback history plus titles you marked as
+ * watched): TMDB "people who liked this also liked", kept only when your own sources
+ * have them, and never something you've already watched.
  *  - "Because you watched X" for your two most recent titles
  *  - "Top picks for you" mixing recommendations from up to eight recent titles
  * Computed off the main thread and cached for 6 hours (per profile and source set).
@@ -49,9 +49,16 @@ object YouMayLike {
             .filter { it.sourceId in sourceIds && (it.kind == Kind.MOVIE.name || it.kind == Kind.SERIES.name) }
             .sortedByDescending { it.watchedAt }
         val watched = WatchedMarks.all(context)
-        val seen = history.map { "${it.sourceId}:${it.id}" }.toMutableSet().apply { addAll(watched) }
+        val marked = WatchedTitles.list(context).filter { it.sourceId in sourceIds }
+        val seen = history.map { "${it.sourceId}:${it.id}" }.toMutableSet().apply {
+            addAll(watched); marked.forEach { add("${it.sourceId}:${it.uid}"); add("${it.sourceId}:${it.id}") }
+        }
+        // What you played and what you marked as watched, most recent first.
+        data class Seed(val sourceId: Long, val kind: String, val id: String, val at: Long)
+        val recent = (history.map { Seed(it.sourceId, it.kind, it.id, it.watchedAt) } +
+            marked.map { Seed(it.sourceId, it.kind.name, it.id, it.markedAt) }).sortedByDescending { it.at }
         // Episodes are saved in history; their series is the thing to recommend from.
-        val seeds = history.asSequence().mapNotNull { h ->
+        val seeds = recent.asSequence().mapNotNull { h ->
             val kind = runCatching { Kind.valueOf(h.kind) }.getOrNull() ?: return@mapNotNull null
             val item = db.mediaById(h.sourceId, kind, h.id) ?: return@mapNotNull null
             val owner = if (kind == Kind.SERIES && item.parentId.isNotBlank())

@@ -66,6 +66,8 @@ class MobileHomeActivity : AppCompatActivity() {
         render()
         AppDisclaimer.showOnce(this)
         ProfileStartup.onAppStart(this, onChanged = { render() })
+        // Look for new seasons/episodes of watched and followed series (at most every few hours).
+        com.techgorb.iptv.nativeapp.data.FollowedSeries.checkSoon(this)
         AppUpdater.checkAutomatically(this)
     }
 
@@ -163,6 +165,8 @@ class MobileHomeActivity : AppCompatActivity() {
         if (ProfileStore.isKids(this)) { renderKidsHome(sourceIds); homeScroll.post { homeScroll.scrollTo(0, previousScroll) }; return }
 
         renderHero(sourceIds)
+        newBadges = emptyMap()
+        renderNewEpisodes(sourceIds)
         renderContinueWatching(sourceIds)
         addContentRail("Watch later", runCatching { WatchLater.entries(this, db, sourceIds) }.getOrDefault(emptyList()))
         renderOfflineContent(sourceIds)
@@ -645,7 +649,18 @@ class MobileHomeActivity : AppCompatActivity() {
         }, FrameLayout.LayoutParams(MobileUi.dp(this, 28), MobileUi.dp(this, 26), Gravity.TOP or Gravity.START).apply {
             topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginStart = MobileUi.dp(this@MobileHomeActivity, 7)
         })
-        if (item.kind == Kind.MOVIE && "${item.sourceId}:${item.uid}" in watchedKeysCache) posterFrame.addView(TextView(this).apply {
+        newBadges["${item.sourceId}:${item.uid}"]?.let { badge ->
+            posterFrame.addView(TextView(this).apply {
+                text = badge; textSize = 10.5f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1
+                setPadding(MobileUi.dp(this@MobileHomeActivity, 7), 0, MobileUi.dp(this@MobileHomeActivity, 7), 0)
+                background = GradientDrawable().apply { setColor(MobileUi.ACCENT); cornerRadius = MobileUi.dp(this@MobileHomeActivity, 8).toFloat() }
+            }, FrameLayout.LayoutParams(-2, MobileUi.dp(this, 22), Gravity.TOP or Gravity.START).apply {
+                topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginStart = MobileUi.dp(this@MobileHomeActivity, 7)
+            })
+        }
+        if (item.kind != Kind.LIVE && newBadges["${item.sourceId}:${item.uid}"] == null &&
+            "${item.sourceId}:${item.uid}" in watchedKeysCache) posterFrame.addView(TextView(this).apply {
             text = "✓"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(MobileUi.ACCENT) }
         }, FrameLayout.LayoutParams(MobileUi.dp(this, 22), MobileUi.dp(this, 22), Gravity.BOTTOM or Gravity.END).apply {
@@ -740,6 +755,30 @@ class MobileHomeActivity : AppCompatActivity() {
         rail.addView(row)
         body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
         rail.post { rail.scrollTo(homeRailScrollPositions[title] ?: 0, 0) }
+    }
+
+    /** Poster badges for the "New episodes for you" row ("Season 3 is here", "2 new episodes"). */
+    private var newBadges: Map<String, String> = emptyMap()
+
+    /** Series you marked as watched or follow that have a new season or episodes since you last opened them. */
+    private fun renderNewEpisodes(sourceIds: List<Long>) {
+        val updates = runCatching { com.techgorb.iptv.nativeapp.data.FollowedSeries.updates(this) }.getOrDefault(emptyList())
+            .filter { it.sourceId in sourceIds }.take(12)
+        if (updates.isEmpty()) return
+        val badges = HashMap<String, String>()
+        val entries = updates.map { u ->
+            val series = db.mediaById(u.sourceId, Kind.SERIES, u.seriesId)
+                ?: MediaEntry(u.sourceId, u.seriesId, Kind.SERIES, u.categoryId, "Series", u.name, artwork = u.artwork, uid = u.seriesUid)
+            val count = u.newEpisodeUids.size
+            badges["${series.sourceId}:${series.uid}"] = when {
+                u.newSeason > 0 -> "Season ${u.newSeason} is here"
+                count == 1 -> "New episode"
+                else -> "$count new episodes"
+            }
+            series
+        }
+        newBadges = newBadges + badges
+        addContentRail("New episodes for you", entries)
     }
 
     private fun renderRecentlyPlayed(sourceIds: List<Long>) {
