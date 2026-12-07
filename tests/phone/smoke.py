@@ -68,6 +68,12 @@ def save_screen(name):
         f.write(ET.tostring(root, encoding="unicode") if root is not None else "no dump")
 
 
+def preview_box():
+    """Bounds of the Live preview (its full-screen button) and the Back arrow above it."""
+    n = find("Open full-screen player")
+    return bounds(n) if n is not None else None
+
+
 def find_any(names):
     root = dump()
     for name in names:
@@ -293,6 +299,7 @@ def journey_live():
     if channel is None or not tap(channel, 8):
         save_screen("live-screen"); note("Live TV", "no channel from the playlist on screen (live-screen.xml)"); return
     step(f"tuned '{channel}'; screen: {top_activity()}")
+    before = preview_box()
     tap(channel, 5)   # tapping the playing channel again opens full screen
     act = top_activity()
     step(f"tapped it again -> {act}")
@@ -302,6 +309,12 @@ def journey_live():
         sh("input", "tap", str(w // 2), str(h // 2)); time.sleep(1.5)   # show controls
         shot("player_live_controls")
         back(3)
+        time.sleep(2)
+        after = preview_box()
+        step(f"preview position before full screen {before}, after {after}")
+        if before and after and abs(after[1] - before[1]) > 12:
+            save_screen("live-after-fullscreen")
+            note("Live TV", f"preview moved after leaving full screen: top {before[1]} -> {after[1]} (live-after-fullscreen.xml)")
     if tap("TV guide grid", 5):
         step(f"guide grid: {top_activity()}")
         w, h = size()
