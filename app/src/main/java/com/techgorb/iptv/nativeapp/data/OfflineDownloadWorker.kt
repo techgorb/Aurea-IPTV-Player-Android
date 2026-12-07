@@ -116,7 +116,7 @@ class OfflineDownloadWorker(context: Context, params: WorkerParameters) : Corout
         val title = inputData.getString(KEY_TITLE).orEmpty().ifBlank { "Offline media" }
         var stage = "database_lookup"
         return try {
-            val db = TvDatabase(applicationContext)
+            val db = CatalogDatabase(applicationContext)
             val source = db.source(sourceId) ?: error("The source is no longer available")
             val xtreamSource = XtreamM3uApiCapability.providerSource(applicationContext, source)
             val usesXtreamApi = xtreamSource != null

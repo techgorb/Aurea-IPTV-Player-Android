@@ -6,16 +6,16 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 
 /** Lets the user review and restore source-specific hidden titles and categories. */
 class HiddenContentActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.BG) }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         content = MobileUi.vertical(this, 12)

@@ -28,7 +28,6 @@ object StalkerVodRoute {
     }
 }
 
-
 /** Stalker portal adapter: keep Live TV stable, load VOD in bounded pages on demand. */
 class StalkerProvider(private val source: Source) {
     private val agent = "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
@@ -747,31 +746,6 @@ class StalkerProvider(private val source: Source) {
         val more=n>0 && (if(response.total>0 && size>0)page.toLong()*size<response.total else n>=size)
         return SearchPage(matching,more,ids.joinToString("|"),n,response.total)
     }
-    /** Provider-compatible global VOD search shared by all Stalker search call sites. */
-    suspend fun searchVodAll(query:String,maxPages:Int=250):List<MediaEntry> {
-        require(maxPages in 1..500)
-        val results=LinkedHashMap<String,MediaEntry>()
-        var previousSignature=""
-        var consecutiveUnmatchedPages=0
-        for(page in 1..maxPages) {
-            val batch=try {searchVodPage("vod",query,page,"0")}
-                catch(e:Exception){if(e is CancellationException)throw e;break}
-            if(batch.signature.isBlank() || batch.signature==previousSignature)break
-            previousSignature=batch.signature
-            batch.entries.forEach {results.putIfAbsent("${it.kind}:${it.uid}",it)}
-            // Some middleware ignores `search=` and returns ordinary catalogue
-            // pages. Stop after two pages with no matches instead of crawling VOD.
-            consecutiveUnmatchedPages=if(batch.rawCount>0 && batch.entries.isEmpty())consecutiveUnmatchedPages+1 else 0
-            if(consecutiveUnmatchedPages>=2 || !batch.hasMore)break
-        }
-        return results.values.toList()
-    }
-
-    /** A per-kind view filters the same global `vod/category=0` result stream. */
-    suspend fun searchVod(kind:Kind, query:String, maxPages:Int=250):List<MediaEntry> {
-        require(kind!=Kind.LIVE)
-        return searchVodAll(query,maxPages).filter {it.kind==kind}
-    }
 
     suspend fun vodPage(kind:Kind, category:String="*", page:Int=1, names:Map<String,String> = emptyMap()):VodBatch {
         require(kind != Kind.LIVE && page>0)
@@ -844,41 +818,6 @@ class StalkerProvider(private val source: Source) {
         // avoids losing most of the library after a misleading total_items.
         return VodBatch(merged.values.toList(),hasNextPage,
             pageFingerprints.joinToString("|"),largestTotal,largestPageSize,observed.values.toList())
-    }
-
-    /** On-demand, redacted VOD health check. Never include portal URLs, MAC,
-     * credentials, token, response bodies, title names or media commands.
-     * Counts are from the actual server response, before the browser cache.
-     */
-    suspend fun diagnoseVod(movieCategory:String?,seriesCategory:String?):String {
-        val lines=mutableListOf("VOD check · provider response counts only")
-        for(module in listOf("vod","series","movie")) {
-            val selectedRoute=if(module=="series")seriesCategory else movieCategory
-            val selected=selectedRoute?.let {StalkerVodRoute.decode(it)}?.let {(m,id)->
-                id.takeIf {m==null || m==module}
-            }
-            val probes=listOf("0")+listOfNotNull(selected?.takeIf {it!="0" && it!="*" && it.isNotBlank()})
-            for(cat in probes) {
-                val location=if(cat=="0")"all" else "category"
-                try {
-                    val page=vodOrdered(module,cat,1)
-                    val arr=page.entries
-                    val validIds=(0 until arr.length()).count {i->
-                        val row=arr.optJSONObject(i)
-                        row!=null && listOf("id","movie_id","video_id","file_id")
-                            .any {key->row.optString(key).isNotBlank()}
-                    }
-                    val movies=vodEntries(module,arr,emptyMap(),Kind.MOVIE,if(cat=="0")"*" else cat).size
-                    val series=vodEntries(module,arr,emptyMap(),Kind.SERIES,if(cat=="0")"*" else cat).size
-                    lines.add("$module/$location: raw=${arr.length()}, ids=$validIds, " +
-                        "movies=$movies, series=$series, total=${page.total}, status=ok")
-                } catch(cancel:kotlinx.coroutines.CancellationException) {throw cancel}
-                catch(e:Exception) {
-                    lines.add("$module/$location: status=${safeStatus(e)}")
-                }
-            }
-        }
-        return lines.joinToString("\n")
     }
 
     private fun details(item:MediaEntry):JSONObject = runCatching {JSONObject(item.stalkerMeta)}.getOrDefault(JSONObject())
@@ -1141,17 +1080,6 @@ class StalkerProvider(private val source: Source) {
 
     suspend fun episodes(series:MediaEntry,season:StalkerSeason):List<MediaEntry> =
         episodesWithPages(series,season) { }
-
-    /** Compatibility stream for callers expecting cumulative results. */
-    suspend fun episodesProgressive(series:MediaEntry,season:StalkerSeason,
-        onBatch:suspend (List<MediaEntry>)->Unit):List<MediaEntry> {
-        val accumulated=LinkedHashMap<String,MediaEntry>()
-        return episodesWithPages(series,season) { page ->
-            var changed=false
-            for(entry in page.entries) if(accumulated.putIfAbsent(entry.id,entry)==null)changed=true
-            if(changed)onBatch(accumulated.values.toList())
-        }
-    }
 
     /** Pages are published individually so RecyclerView can populate stable
      * positions instead of submitting, sorting and moving 1,000+ rows per page.

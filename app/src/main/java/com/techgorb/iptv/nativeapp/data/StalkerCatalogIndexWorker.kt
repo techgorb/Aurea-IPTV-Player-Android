@@ -28,7 +28,7 @@ class StalkerCatalogIndexWorker(context: Context, parameters: WorkerParameters) 
         return try {
             val ledger=UsageLedger(SharedPreferencesUsageStore(applicationContext))
             if(ledger.backgroundOperationsPaused(sourceId))return Result.success()
-            TvDatabase(applicationContext).use {db ->
+            CatalogDatabase(applicationContext).use {db ->
                 val source=db.source(sourceId) ?: return Result.success()
                 if(source.type!=SourceType.STALKER)return Result.success()
                 val repository=CatalogRepository(db)

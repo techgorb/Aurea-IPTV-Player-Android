@@ -6,11 +6,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.widget.TextViewCompat
 
 /** Shared, lightweight phone UI primitives and Minimal Dark design tokens. */
 object MobileUi {
@@ -24,7 +22,6 @@ object MobileUi {
     const val MUTED = 0xFFA0A8B0.toInt()           // --muted
     const val SUBTLE = 0xFF707B85.toInt()          // --subtle
     const val ACCENT = 0xFF83A9C4.toInt()          // --accent
-    const val ACCENT_DARK = 0xFF526C7C.toInt()     // subdued accent depth
     const val ACCENT_STRONG = 0xFFA6C5DA.toInt()   // --accent-strong
     const val ACCENT_SOFT = 0xFF253747.toInt()     // --accent-soft
     const val CYAN = ACCENT_STRONG                // compatibility alias; no neon cyan

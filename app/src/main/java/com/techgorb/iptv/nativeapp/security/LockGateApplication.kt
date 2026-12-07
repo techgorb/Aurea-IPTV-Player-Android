@@ -113,8 +113,6 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
         getSharedPreferences("iptv_app_security", MODE_PRIVATE).edit().remove("last_background_wall_ms").apply()
     }
 
-    fun lockDismissed() { launchingLock = false }
-
     override fun onActivityCreated(a: Activity, b: Bundle?) {
         if (isStreamingScreen(a) && a.javaClass.simpleName != "MobileLiveActivity")
             com.techgorb.iptv.nativeapp.data.DownloadPlaybackGate.acquire(this, gateOwner(a))

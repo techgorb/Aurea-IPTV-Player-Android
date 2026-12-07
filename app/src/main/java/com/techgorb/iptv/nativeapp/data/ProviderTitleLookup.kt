@@ -41,7 +41,7 @@ object ProviderTitleLookup {
      * (instant), then Stalker portal searches run only for the rest and each hit is
      * reported the moment it's found. onHit gets the title's index in [wanted].
      */
-    suspend fun findEach(context: Context, db: TvDatabase, sources: List<Source>,
+    suspend fun findEach(context: Context, db: CatalogDatabase, sources: List<Source>,
                          wanted: List<Triple<Kind, String, String>>, budget: Budget, maxHits: Int,
                          person: String = "",
                          onHit: suspend (index: Int, entry: MediaEntry) -> Unit) {
@@ -64,7 +64,7 @@ object ProviderTitleLookup {
         }
     }
 
-    suspend fun find(context: Context, db: TvDatabase, sources: List<Source>, kind: Kind,
+    suspend fun find(context: Context, db: CatalogDatabase, sources: List<Source>, kind: Kind,
                      title: String, year: String, budget: Budget, portal: Boolean = true, local: Boolean = true,
                      person: String = ""): MediaEntry? {
         val ids = sources.map { it.id }
@@ -134,5 +134,4 @@ object ProviderTitleLookup {
         edit.apply()
     }
 
-    fun clearMisses(context: Context) { context.getSharedPreferences(MISS_PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
 }

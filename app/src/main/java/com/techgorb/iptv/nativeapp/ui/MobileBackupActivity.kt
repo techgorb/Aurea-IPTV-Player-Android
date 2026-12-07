@@ -14,7 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.techgorb.iptv.nativeapp.data.FullBackupManager
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.data.ScheduledBackupWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -284,7 +284,7 @@ class MobileBackupActivity : AppCompatActivity() {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val output = contentResolver.openOutputStream(uri, "w") ?: error("Could not open the selected backup destination.")
-                    TvDatabase(applicationContext).use { database ->
+                    CatalogDatabase(applicationContext).use { database ->
                         output.use { FullBackupManager.export(applicationContext, database, it, mode, password) { message -> runOnUiThread { showStatus(message) } } }
                     }
                 }
@@ -339,7 +339,7 @@ class MobileBackupActivity : AppCompatActivity() {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val input = contentResolver.openInputStream(uri) ?: error("Could not open the backup file.")
-                    TvDatabase(applicationContext).use { database ->
+                    CatalogDatabase(applicationContext).use { database ->
                         input.use { FullBackupManager.restore(applicationContext, database, it, password) { message -> runOnUiThread { showStatus(message) } } }
                     }
                 }

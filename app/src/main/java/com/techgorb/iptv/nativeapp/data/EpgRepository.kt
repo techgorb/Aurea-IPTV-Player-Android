@@ -6,7 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 /** Focus-triggered guide loading: cache-first, 10-minute TTL, no network on UI thread. */
-class EpgRepository(private val db:TvDatabase) {
+class EpgRepository(private val db:CatalogDatabase) {
     private val providers=mutableMapOf<Long,StalkerProvider>()
     suspend fun schedule(source:Source,channel:MediaEntry):List<EpgProgram> = withContext(Dispatchers.IO) {
         val cache=db.epg(source.id,channel.id)
@@ -19,7 +19,7 @@ class EpgRepository(private val db:TvDatabase) {
         } catch(cancel:CancellationException) {
             throw cancel
         } catch(_:Exception) {
-            // Avoid hammering an unsupported portal on every D-pad move.
+            // Avoid hammering an unsupported portal on every scroll.
             db.replaceEpg(source.id,channel.id,cache)
             cache
         }

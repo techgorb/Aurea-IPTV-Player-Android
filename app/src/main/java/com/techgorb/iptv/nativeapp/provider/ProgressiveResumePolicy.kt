@@ -10,7 +10,6 @@ object ProgressiveResumePolicy {
         val overlapBytes: Int,
         val usesValidator: Boolean
     ) {
-        val appendOffset: Long get() = previousBytes
     }
 
     /**

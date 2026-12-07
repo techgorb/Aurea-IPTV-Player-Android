@@ -2,11 +2,10 @@ package com.techgorb.iptv.nativeapp.ui
 
 import android.content.Context
 import com.techgorb.iptv.nativeapp.data.Kind
-import com.techgorb.iptv.nativeapp.data.LibraryMatch
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.TmdbClient
 import com.techgorb.iptv.nativeapp.data.TmdbSettings
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 
 /**
  * Recommendations from your watch history: TMDB "people who liked this also liked"
@@ -43,7 +42,7 @@ object YouMayLike {
     }
 
     /** Network + DB work: call from Dispatchers.IO. */
-    suspend fun compute(context: Context, db: TvDatabase, sourceIds: List<Long>): List<Rail> {
+    suspend fun compute(context: Context, db: CatalogDatabase, sourceIds: List<Long>): List<Rail> {
         val cacheKey = key(context, sourceIds)
         if (!TmdbSettings.enabled(context) || TmdbSettings.apiKey(context).isBlank()) return emptyList()
         val history = WatchHistory.list(context)

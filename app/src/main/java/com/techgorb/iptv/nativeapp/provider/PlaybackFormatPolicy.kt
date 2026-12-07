@@ -41,5 +41,4 @@ object PlaybackFormatPolicy {
         }
     }
 
-    fun isRtsp(url: String): Boolean = url.substringBefore('|').trim().startsWith("rtsp://", true)
 }

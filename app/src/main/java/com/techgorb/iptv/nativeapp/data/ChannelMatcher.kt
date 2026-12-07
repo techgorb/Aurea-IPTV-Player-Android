@@ -52,7 +52,7 @@ object ChannelMatcher {
      * Best backups among [sourceIds] (the failed channel's own source may be included:
      * other copies in the same playlist count), strongest first (max 5). DB/IO thread.
      */
-    fun findBackups(context: Context, db: TvDatabase, failed: MediaEntry, sourceIds: List<Long>): List<Match> {
+    fun findBackups(context: Context, db: CatalogDatabase, failed: MediaEntry, sourceIds: List<Long>): List<Match> {
         val others = sourceIds.distinct()
         if (others.isEmpty()) return emptyList()
         val self = linkKey(failed)
@@ -84,7 +84,7 @@ object ChannelMatcher {
             .thenBy { kotlin.math.abs(key(it.channel.name, it.channel.categoryName).quality - mine.quality) }).take(5)
     }
 
-    private fun nowTitle(db: TvDatabase, c: MediaEntry): String? {
+    private fun nowTitle(db: CatalogDatabase, c: MediaEntry): String? {
         val now = System.currentTimeMillis()
         return listOf(c.epgId, c.id).filter { it.isNotBlank() }.firstNotNullOfOrNull { id ->
             runCatching { db.epg(c.sourceId, id, now) }.getOrNull()?.firstOrNull { it.startMs <= now && it.endMs > now }?.title?.trim()?.takeIf { it.length >= 3 }

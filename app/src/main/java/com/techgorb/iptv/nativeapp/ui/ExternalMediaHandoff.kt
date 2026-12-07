@@ -11,7 +11,7 @@ import com.techgorb.iptv.nativeapp.data.CatalogRepository
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.Source
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
  * Never log the URL: Xtream/Stalker links may contain provider access credentials.
  */
 object ExternalMediaHandoff {
-    fun offer(activity: AppCompatActivity, database: TvDatabase, item: MediaEntry) {
+    fun offer(activity: AppCompatActivity, database: CatalogDatabase, item: MediaEntry) {
         if (item.kind == Kind.LIVE) {
             Toast.makeText(activity, "External downloads are available for movies and episodes, not live channels.", Toast.LENGTH_LONG).show()
             return

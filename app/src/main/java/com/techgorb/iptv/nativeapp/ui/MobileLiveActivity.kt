@@ -55,7 +55,7 @@ import java.util.Locale
  */
 @OptIn(UnstableApi::class)
 class MobileLiveActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     /** Current provider context for guide/import actions; every row retains its own sourceId. */
     private lateinit var source: Source
     private var availableSources: List<Source> = emptyList()
@@ -123,14 +123,12 @@ class MobileLiveActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("live_channel_pane_open", channelPaneOpen)
-        outState.putBoolean("live_forced_landscape", forcedLandscape)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         channelPaneOpen = savedInstanceState?.getBoolean("live_channel_pane_open", true) ?: true
-        forcedLandscape = savedInstanceState?.getBoolean("live_forced_landscape", false) ?: false
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         availableSources = SourceSelection.enabled(this, db.sources())
         if (availableSources.isEmpty()) {
             Toast.makeText(this, "Enable an IPTV source before opening Live TV.", Toast.LENGTH_LONG).show()
@@ -188,16 +186,14 @@ class MobileLiveActivity : AppCompatActivity() {
             }
             clipToOutline = !horizontalGuide
         }
-        previewPlayerView = PlayerView(this).apply {
+        // TextureView preview: it is drawn inside the view hierarchy, so it follows the rounded
+        // card and cannot be left offset (blank strip at the top) after the full-screen player
+        // rotates the screen to landscape and back, which a SurfaceView could on real phones.
+        previewPlayerView = (layoutInflater.inflate(com.techgorb.iptv.nativeapp.R.layout.aurea_live_preview_player, preview, false) as PlayerView).apply {
             useController = false
             setShutterBackgroundColor(Color.BLACK)
             setKeepContentOnPlayerReset(true)
-            previewPlayer?.let { retained ->
-                player = retained
-                if (retained.playbackState == Player.STATE_READY && retained.isPlaying) {
-                    // Keep the current decoded frame while Android relays out the screen.
-                }
-            }
+            previewPlayer?.let { retained -> player = retained }
         }
         preview.addView(previewPlayerView, FrameLayout.LayoutParams(-1, -1))
         previewStatus = MobileUi.text(this, "Choose a channel below to start watching", 13f, true).apply {
@@ -535,6 +531,9 @@ class MobileLiveActivity : AppCompatActivity() {
         // Live TV owns its inline preview while this screen is visible. The compact
         // navigation mini-player is reserved for when another screen covers it.
         PlayerBackgroundRuntime.setPlayerUiVisible(true)
+        // Back from the landscape full player: re-read the status/navigation bar insets once
+        // the window has settled, so portrait never keeps padding measured mid-rotation.
+        if (!horizontalGuide) window.decorView.post { androidx.core.view.ViewCompat.requestApplyInsets(window.decorView) }
         val refreshed = SourceSelection.enabled(this, db.sources())
         if (refreshed.isEmpty()) {
             handler.removeCallbacks(guideRefresh)
@@ -873,13 +872,8 @@ class MobileLiveActivity : AppCompatActivity() {
     private var lastChannelButton: View? = null
     private var recentStrip: HorizontalScrollView? = null
 
-    private var forcedLandscape = false
 
-    /**
-     * Guide view = this screen in landscape: the channel list with each channel's
-     * programme timeline beside the playing channel. (It used to open the old TV
-     * guide screen, which had no category/source controls and an old player.)
-     */
+    /** Result of the full-screen TV guide grid: the channel (and action) the viewer picked. */
     private val guideGridLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data ?: return@registerForActivityResult
         if (result.resultCode != RESULT_OK) return@registerForActivityResult

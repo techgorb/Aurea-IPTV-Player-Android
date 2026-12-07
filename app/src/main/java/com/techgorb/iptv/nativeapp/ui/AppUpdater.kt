@@ -35,7 +35,6 @@ object AppUpdater {
     data class Release(val version: String, val tag: String, val notes: String, val apkUrl: String, val apkName: String, val pageUrl: String, val size: Long)
 
     fun autoCheckEnabled(context: Context) = prefs(context).getBoolean(KEY_AUTO, true)
-    fun setAutoCheck(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO, on).apply()
 
     /** On app start: at most every 6 hours, quietly, and never for a version the user chose to skip. */
     fun checkAutomatically(activity: Activity) {

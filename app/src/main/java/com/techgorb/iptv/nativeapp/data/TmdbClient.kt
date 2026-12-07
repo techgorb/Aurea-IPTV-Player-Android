@@ -7,7 +7,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** On-demand TMDB enrichment guarded by multi-signal provider metadata matching. */
@@ -89,7 +88,7 @@ object TmdbClient {
         }
         val mediaType = if (kind == Kind.SERIES) "tv" else "movie"
         // Clean the provider label (learned per-source labels, separators, year).
-        val labels = runCatching { TitleCleaner.labelsFor(TvDatabase(context), sourceId, kind) }.getOrDefault(emptySet())
+        val labels = runCatching { TitleCleaner.labelsFor(CatalogDatabase(context), sourceId, kind) }.getOrDefault(emptySet())
         val parsed = runCatching { TitleCleaner.parse(title, labels) }
             .getOrElse { TitleCleaner.Parsed(title.trim(), emptyList(), "", emptySet()) }
         val rawHints = makeHints(title, hintsJson)

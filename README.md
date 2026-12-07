@@ -103,7 +103,7 @@ To build locally you need JDK 17 and the Android SDK (platform 36, build-tools 3
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Toolchain: Gradle 8.11.1,
 Android Gradle Plugin 8.10.1, Kotlin 2.2.21, `minSdk 29`, `targetSdk 34`.
 
-Release notes for each version are in the `CHANGES-*.md` files.
+Release notes for each version are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Disclaimer
 

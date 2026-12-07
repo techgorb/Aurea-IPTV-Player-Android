@@ -6,7 +6,7 @@ import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceType
 import com.techgorb.iptv.nativeapp.data.StalkerSeason
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +39,7 @@ object AutoNextEpisodeGuard {
  */
 object AutoNextEpisodeResolver {
     suspend fun findNext(
-        database: TvDatabase,
+        database: CatalogDatabase,
         source: Source,
         current: MediaEntry
     ): MediaEntry? = withContext(Dispatchers.IO) {

@@ -14,7 +14,7 @@ import java.util.Locale
  * the line says "counting…" instead of showing a misleading partial number.
  */
 object SourceCounts {
-    fun summary(db: TvDatabase, source: Source): String = runCatching {
+    fun summary(db: CatalogDatabase, source: Source): String = runCatching {
         val f = NumberFormat.getIntegerInstance(Locale.getDefault())
         val live = db.countBrowseTitles(source.id, Kind.LIVE)
         if (source.type != SourceType.STALKER) {

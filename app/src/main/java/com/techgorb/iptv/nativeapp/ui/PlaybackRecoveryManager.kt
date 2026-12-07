@@ -12,7 +12,7 @@ import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.BackgroundPlaybackPreferences
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceType
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.provider.IptvPlaybackFactory
 import com.techgorb.iptv.nativeapp.provider.XtreamProvider
 import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
@@ -541,7 +541,7 @@ object PlaybackRecoveryManager {
                 // playback locator, not the local row identity used by history/subtitles.
                 if (!refreshed.extension.equals(item.extension, true)) {
                     withContext(Dispatchers.IO) {
-                        val db = TvDatabase(state.context)
+                        val db = CatalogDatabase(state.context)
                         try { db.putMedia(listOf(refreshed)) } finally { db.close() }
                     }
                 }

@@ -3,7 +3,7 @@ package com.techgorb.iptv.nativeapp.ui
 import android.content.Context
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -45,7 +45,7 @@ object WatchLater {
     }
 
     /** Newest additions first; titles from disabled sources are skipped, finished movies removed. */
-    fun entries(c: Context, db: TvDatabase, enabledSourceIds: Collection<Long>): List<MediaEntry> {
+    fun entries(c: Context, db: CatalogDatabase, enabledSourceIds: Collection<Long>): List<MediaEntry> {
         val list = refs(c)
         val watched = WatchedMarks.all(c)
         val finished = list.filter { it.kind == Kind.MOVIE.name && "${it.sourceId}:${it.uid}" in watched }

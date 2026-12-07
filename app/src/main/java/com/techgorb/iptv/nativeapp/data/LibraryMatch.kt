@@ -11,7 +11,7 @@ object LibraryMatch {
      * lists a cast for a candidate and that person isn't in it, the candidate is a
      * different film that only shares the title ("Dilwale" 1994 vs 2015).
      */
-    fun find(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, year: String = "", person: String = "",
+    fun find(db: CatalogDatabase, sourceIds: List<Long>, kind: Kind, title: String, year: String = "", person: String = "",
              allowed: (MediaEntry) -> Boolean = { true }): MediaEntry? {
         val wanted = key(title)
         if (wanted.length < 2 || sourceIds.isEmpty()) return null
@@ -49,7 +49,7 @@ object LibraryMatch {
      * Compares a consonant skeleton; short titles also need the same year so "Darr"
      * isn't mistaken for "Door".
      */
-    private fun fuzzy(db: TvDatabase, sourceIds: List<Long>, kind: Kind, title: String, wantedYear: Int?, person: String,
+    private fun fuzzy(db: CatalogDatabase, sourceIds: List<Long>, kind: Kind, title: String, wantedYear: Int?, person: String,
                       allowed: (MediaEntry) -> Boolean): MediaEntry? {
         val wantedSkeleton = skeleton(key(title))
         if (wantedSkeleton.replace(" ", "").length < 2) return null
@@ -121,7 +121,7 @@ object LibraryMatch {
      * Normal search with spelling tolerance: "pathan" finds "Pathaan", "dilwale dulhaniya"
      * finds "Dilwale Dulhania". Used when the exact search finds little.
      */
-    fun fuzzySearch(db: TvDatabase, sourceIds: List<Long>, kind: Kind, term: String, limit: Int = 60): List<MediaEntry> {
+    fun fuzzySearch(db: CatalogDatabase, sourceIds: List<Long>, kind: Kind, term: String, limit: Int = 60): List<MediaEntry> {
         val words = norm(term).split(' ').filter { it.length >= 3 }
         if (words.isEmpty()) return emptyList()
         val wanted = words.map { skeleton(it) }

@@ -20,7 +20,7 @@ import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.ProviderTitleLookup
 import com.techgorb.iptv.nativeapp.data.TmdbClient
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,7 +155,7 @@ class PersonActivity : AppCompatActivity() {
             TmdbClient.ListItem(r.optLong("id"), type, title, date.take(4), TmdbClient.posterUrl(r.optString("poster_path"))) to date
         }.distinctBy { "${it.first.mediaType}/${it.first.tmdbId}" }.sortedByDescending { it.second }.map { it.first }
         val movies = ArrayList<Pair<MediaEntry, String>>(); val series = ArrayList<Pair<MediaEntry, String>>()
-        TvDatabase(this).use { db ->
+        CatalogDatabase(this).use { db ->
             val sources = SourceSelection.enabled(this, db.sources())
             val budget = ProviderTitleLookup.Budget(60, interactive = true, label = "actor_page")
             val list = items.take(80)

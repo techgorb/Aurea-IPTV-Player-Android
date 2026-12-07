@@ -17,7 +17,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.techgorb.iptv.nativeapp.R
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.data.Kind
 
 /** Shared bottom navigation with a session-aware compact player above the tabs. */
@@ -307,7 +307,7 @@ object MobileNavigation {
             "Settings" -> go(activity, Intent(activity, MobileSourceManagerActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             "Live" -> {
-                val allSources = TvDatabase(activity).sources()
+                val allSources = CatalogDatabase(activity).sources()
                 val sources = SourceSelection.enabled(activity, allSources)
                 when {
                     sources.isEmpty() && allSources.isEmpty() -> go(activity, Intent(activity, MobileSourceActivity::class.java), aboveHome = false)

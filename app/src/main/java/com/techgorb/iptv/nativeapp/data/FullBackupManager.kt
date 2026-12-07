@@ -26,10 +26,8 @@ import javax.crypto.CipherInputStream
 import javax.crypto.CipherOutputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
-import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
-import javax.crypto.spec.PBEKeySpec
 
 /**
  * Full encrypted application backup.
@@ -102,7 +100,7 @@ object FullBackupManager {
 
     fun export(
         context: Context,
-        db: TvDatabase,
+        db: CatalogDatabase,
         output: OutputStream,
         mode: Mode,
         password: CharArray? = null,
@@ -165,7 +163,7 @@ object FullBackupManager {
 
     fun restore(
         context: Context,
-        db: TvDatabase,
+        db: CatalogDatabase,
         input: InputStream,
         password: CharArray? = null,
         onProgress: (String) -> Unit = {}

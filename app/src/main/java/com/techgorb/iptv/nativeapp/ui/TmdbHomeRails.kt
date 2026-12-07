@@ -2,11 +2,10 @@ package com.techgorb.iptv.nativeapp.ui
 
 import android.content.Context
 import com.techgorb.iptv.nativeapp.data.Kind
-import com.techgorb.iptv.nativeapp.data.LibraryMatch
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.TmdbClient
 import com.techgorb.iptv.nativeapp.data.TmdbSettings
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -39,7 +38,7 @@ object TmdbHomeRails {
      * enabled sources — so switching a source off and on never wipes the rows.
      * Fast: DB lookups only.
      */
-    fun cached(context: Context, db: TvDatabase, sourceIds: List<Long>): List<Rail>? {
+    fun cached(context: Context, db: CatalogDatabase, sourceIds: List<Long>): List<Rail>? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val allowed = sourceIds.toSet()
         if (allowed.isEmpty()) return null
@@ -60,7 +59,7 @@ object TmdbHomeRails {
     }
 
     /** Network + DB: call from Dispatchers.IO. */
-    suspend fun build(context: Context, db: TvDatabase, sourceIds: List<Long>,
+    suspend fun build(context: Context, db: CatalogDatabase, sourceIds: List<Long>,
                       onRail: suspend () -> Unit = {}): List<Rail> {
         if (!TmdbSettings.enabled(context) || TmdbSettings.apiKey(context).isBlank() || sourceIds.isEmpty()) return emptyList()
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US)

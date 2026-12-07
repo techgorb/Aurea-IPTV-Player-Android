@@ -37,7 +37,7 @@ import kotlinx.coroutines.ensureActive
 
 /** Phone-first OTT landing page with source management kept secondary. */
 class MobileHomeActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private lateinit var body: LinearLayout
     private lateinit var homeScroll: ScrollView
     private val homeRailScrollPositions = mutableMapOf<String, Int>()
@@ -53,7 +53,7 @@ class MobileHomeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         homeScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(MobileUi.BG) }
         body = MobileUi.vertical(this, 20)
         homeScroll.addView(body)
@@ -81,34 +81,7 @@ class MobileHomeActivity : AppCompatActivity() {
         setIntent(intent)
     }
 
-    /** Rebuilds Home but keeps the remote's selection on the same tile (TV) instead of losing it. */
-    private fun render() {
-        val focusKey = currentFocus?.let { focusKeyOf(it) }
-        renderContent()
-        if (focusKey != null) body.post {
-            val target = body.findViewWithTag<View>(focusKey)
-                ?: focusKey.substringBeforeLast('|', "").takeIf { it.isNotEmpty() }?.let { rail -> firstTileOf(rail) }
-            target?.requestFocus()
-        }
-    }
-
-    private fun focusKeyOf(view: View): String? {
-        var v: View? = view
-        repeat(4) {
-            (v?.tag as? String)?.takeIf { it.startsWith("fk|") }?.let { return it }
-            v = v?.parent as? View
-        }
-        return null
-    }
-
-    private fun firstTileOf(railKey: String): View? {
-        fun find(v: View): View? {
-            if ((v.tag as? String)?.startsWith("$railKey|") == true) return v
-            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
-            return null
-        }
-        return find(body)
-    }
+    private fun render() = renderContent()
 
     private fun renderContent() {
         val previousScroll = if (::homeScroll.isInitialized) homeScroll.scrollY else 0
@@ -653,8 +626,7 @@ class MobileHomeActivity : AppCompatActivity() {
     private var watchedKeysCache: Set<String> = emptySet()
 
     private fun posterTile(item: MediaEntry, tileWidth: Int, title: String, number: Int? = null): View {
-        val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 13); clipToOutline = true; isClickable = true; isFocusable = true; setOnClickListener { openMedia(item) }
-            tag = "fk|$title|${item.sourceId}:${item.kind}:${item.uid}" }
+        val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 13); clipToOutline = true; isClickable = true; isFocusable = true; setOnClickListener { openMedia(item) } }
         tile.setOnLongClickListener {
             ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = title == "Recently played") { render() }
             true
@@ -769,7 +741,6 @@ class MobileHomeActivity : AppCompatActivity() {
         body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
         rail.post { rail.scrollTo(homeRailScrollPositions[title] ?: 0, 0) }
     }
-
 
     private fun renderRecentlyPlayed(sourceIds: List<Long>) {
         if (sourceIds.isEmpty()) return
@@ -931,14 +902,6 @@ class MobileHomeActivity : AppCompatActivity() {
             else -> startActivity(Intent(this, MobilePlayerActivity::class.java)
                 .putExtra("sourceId", item.sourceId).putExtra("itemId", item.uid)
                 .putExtra("kind", item.kind.name).putExtra("offlineOnly", savedOffline))
-        }
-    }
-
-    private fun openLibrary(sourceId: Long, kind: Kind) {
-        if (kind == Kind.LIVE) {
-            startActivity(Intent(this, MobileLiveActivity::class.java).putExtra("sourceId", sourceId))
-        } else {
-            startActivity(Intent(this, MobileLibraryActivity::class.java).putExtra("sourceId", sourceId).putExtra("kind", kind.name))
         }
     }
 

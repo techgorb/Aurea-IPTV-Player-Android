@@ -26,10 +26,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.data.OfflineContentStore
 import com.techgorb.iptv.nativeapp.data.SourceType
-import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.OpenSubtitlesClient
 import com.techgorb.iptv.nativeapp.data.AutoSubtitles
 import com.techgorb.iptv.nativeapp.data.SubtitleFileImporter
@@ -37,7 +36,6 @@ import com.techgorb.iptv.nativeapp.data.SubtitleMemory
 import com.techgorb.iptv.nativeapp.provider.LocalStreamProxy
 import com.techgorb.iptv.nativeapp.provider.SourceMediaResolver
 import com.techgorb.iptv.nativeapp.provider.PlayerDecoderPreference
-import com.techgorb.iptv.nativeapp.provider.StalkerProvider
 import com.techgorb.iptv.nativeapp.provider.XtreamProvider
 import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
 import com.techgorb.iptv.nativeapp.provider.LiveStreamPolicy
@@ -105,7 +103,7 @@ class VlcFallbackActivity : AppCompatActivity() {
     private var gestureStartBrightness = 0.5f
     private var aspectModeIndex = 0
     private val aspectModes = listOf("Best fit", "Fill screen", "Stretch", "16:9", "4:3", "21:9")
-    private val db by lazy { TvDatabase(this) }
+    private val db by lazy { CatalogDatabase(this) }
     private val gestureHintHide = Runnable { if (::gestureHint.isInitialized) gestureHint.visibility = View.GONE }
     private val subtitleFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -394,7 +392,6 @@ class VlcFallbackActivity : AppCompatActivity() {
             ViewCompat.setOnApplyWindowInsetsListener(playerRoot, null)
             scheduleHide()
         }
-        // TVs have no touch screen: no gesture detectors there, only remote keys.
         configureGestureControls(gestureSurface)
         setContentView(root)
         applyResponsivePlayerLayout()
@@ -557,7 +554,7 @@ class VlcFallbackActivity : AppCompatActivity() {
     /** Auto next episode while casting: countdown on the phone, next episode goes to the TV. */
     private fun castAutoNextEpisode() {
         if (!castOwnsPlayback || isLive || kindName != Kind.SERIES.name || parentId.isBlank() ||
-            !TvPreferences.autoNextEpisode(this)) return
+            !PlaybackPreferences.autoNextEpisode(this)) return
         val endedUid = itemUid
         if (!AutoNextEpisodeGuard.claim(sourceId, endedUid)) return
         lifecycleScope.launch {
@@ -594,7 +591,7 @@ class VlcFallbackActivity : AppCompatActivity() {
     /** [immediate]: the remote's Next button, so no countdown and no auto-next setting needed. */
     private fun maybeAutoPlayNextEpisode(endedPlayer: MediaPlayer, immediate: Boolean = false) {
         if (isLive || kindName != Kind.SERIES.name || parentId.isBlank() ||
-            (!immediate && !TvPreferences.autoNextEpisode(this))) return
+            (!immediate && !PlaybackPreferences.autoNextEpisode(this))) return
         val endedUid = itemUid
         if (!immediate && !AutoNextEpisodeGuard.claim(sourceId, endedUid)) return
         lifecycleScope.launch {
@@ -1140,7 +1137,7 @@ class VlcFallbackActivity : AppCompatActivity() {
         if (providerTracks.isNotEmpty()) {
             // The stream already carries subtitles: switch one on instead of downloading.
             if (AutoSubtitles.shouldTry(this, sourceId, itemUid, kind, requireKey = false) && (mediaPlayer?.spuTrack ?: -1) < 0) {
-                val lang = TvPreferences.subtitleLanguage(this).lowercase()
+                val lang = PlaybackPreferences.subtitleLanguage(this).lowercase()
                 val pick = providerTracks.firstOrNull { lang.isNotBlank() && it.name.orEmpty().lowercase().contains(lang) } ?: providerTracks.first()
                 runCatching { mediaPlayer?.setSpuTrack(pick.id) }
             }
@@ -1150,7 +1147,7 @@ class VlcFallbackActivity : AppCompatActivity() {
         val uidAtStart = itemUid
         lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) {
-                AutoSubtitles.fetch(this@VlcFallbackActivity, sourceId, uidAtStart, title, kind, TvPreferences.subtitleLanguage(this@VlcFallbackActivity))
+                AutoSubtitles.fetch(this@VlcFallbackActivity, sourceId, uidAtStart, title, kind, PlaybackPreferences.subtitleLanguage(this@VlcFallbackActivity))
             }
             if (file != null && !isFinishing && !isDestroyed && itemUid == uidAtStart) {
                 activateDownloadedSubtitle(file)
@@ -1839,7 +1836,7 @@ class VlcFallbackActivity : AppCompatActivity() {
                     val results = withContext(Dispatchers.IO) {
                         OpenSubtitlesClient.search(
                             this@VlcFallbackActivity, searchText,
-                            TvPreferences.subtitleLanguage(this@VlcFallbackActivity).ifBlank { OpenSubtitlesClient.defaultLanguages() },
+                            PlaybackPreferences.subtitleLanguage(this@VlcFallbackActivity).ifBlank { OpenSubtitlesClient.defaultLanguages() },
                             kindName == Kind.SERIES.name,
                             year = suggested.second.takeIf { searchText.equals(suggested.first, ignoreCase = true) }
                         )
@@ -1981,28 +1978,6 @@ class VlcFallbackActivity : AppCompatActivity() {
         handler.removeCallbacks(hideControls)
         setControlsVisible(true)
         return body
-    }
-
-    private fun actionButton(label: String, description: String, action: () -> Unit): TextView =
-        TextView(this).apply {
-            text = label
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            isFocusable = true
-            isClickable = true
-            contentDescription = description
-            background = roundedBackground(0xCC202830.toInt(), dp(8))
-            setOnClickListener {
-                action()
-                showControls()
-            }
-        }
-
-    private fun timeLabel(value: String) = TextView(this).apply {
-        text = value
-        textSize = 10.5f
-        setTextColor(Color.WHITE)
     }
 
     private fun roundedBackground(color: Int, radius: Int) = GradientDrawable().apply {
@@ -2163,7 +2138,6 @@ class VlcFallbackActivity : AppCompatActivity() {
             }
         }
     }
-
 
     /** YouTube-style picture-in-picture when the user presses Home during playback. */
     override fun onUserLeaveHint() {

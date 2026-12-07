@@ -3,7 +3,6 @@ package com.techgorb.iptv.nativeapp.ui
 import android.content.Intent
 import android.graphics.Color
 import com.techgorb.iptv.nativeapp.R
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -24,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.data.OfflineContentStore
 import com.techgorb.iptv.nativeapp.data.OfflineDownloadManager
 import com.techgorb.iptv.nativeapp.data.TmdbClient
@@ -34,11 +33,10 @@ import com.techgorb.iptv.nativeapp.provider.SourceMediaResolver
 import com.techgorb.iptv.nativeapp.provider.XtreamVodExtensionPolicy
 import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
 import com.techgorb.iptv.nativeapp.provider.XtreamProvider
-import com.techgorb.iptv.nativeapp.provider.StalkerProvider
 
 /** Portrait OTT-style movie information page. Movies never jump directly to playback from a poster. */
 class MobileVodDetailsActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private lateinit var item: MediaEntry
     private lateinit var actions: LinearLayout
     private lateinit var favoriteButton: TextView
@@ -86,7 +84,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         val sourceId = intent.getLongExtra("sourceId", -1L)
         val itemId = intent.getStringExtra("itemId").orEmpty()
         offlineOnlyRequested = intent.getBooleanExtra("offlineOnly", false)

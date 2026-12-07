@@ -15,7 +15,7 @@ object SourceHealth {
     data class Report(val ok: Boolean, val lines: List<String>, val expiresAt: Long)
 
     /** "Check this source": login, expiry, connections and catalogue counts in plain words. */
-    suspend fun fullCheck(context: Context, db: TvDatabase, source: Source): Report = withContext(Dispatchers.IO) {
+    suspend fun fullCheck(context: Context, db: CatalogDatabase, source: Source): Report = withContext(Dispatchers.IO) {
         val lines = mutableListOf<String>()
         var expiresAt = 0L
         val login = test(source, context)

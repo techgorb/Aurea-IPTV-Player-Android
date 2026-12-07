@@ -20,7 +20,6 @@ data class OfflineDownloadProgress(
 ) {
     // Compatibility aliases keep call sites expressive without duplicating persisted fields.
     val bytes: Long get() = downloadedBytes
-    val updatedAt: Long get() = updatedAtMs
 }
 
 object OfflineDownloadProgressStore {

@@ -276,7 +276,6 @@ object Network {
             hasStableValidator = resumeValidator != null,
             forceFullResponse = forceFullResponseForResume
         )
-        val rangeResumeRequested = resumePlan != null
         if (resumePlan != null) {
             // A stable entity validator uses a normal If-Range request. When no
             // validator exists, request a bounded overlap so the CDN can prove that

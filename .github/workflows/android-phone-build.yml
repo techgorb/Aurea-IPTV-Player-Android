@@ -97,8 +97,10 @@ jobs:
         run: |
           VERSION='${{ steps.apk.outputs.version }}'
           NAME='${{ steps.apk.outputs.name }}'
-          NOTES="CHANGES-${VERSION}.md"
-          [ -f "$NOTES" ] || { echo "Build ${GITHUB_RUN_NUMBER} of ${VERSION}" > notes.md; NOTES=notes.md; }
+          # Release notes: this version's "## <version>" section of CHANGELOG.md.
+          awk -v v="## ${VERSION}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || echo "Build ${GITHUB_RUN_NUMBER} of ${VERSION}" > notes.md
+          NOTES=notes.md
           gh release create "v${VERSION}-build${GITHUB_RUN_NUMBER}" "$NAME" \
             --title "AUREA IPTV ${VERSION} (build ${GITHUB_RUN_NUMBER})" \
             --notes-file "$NOTES" \

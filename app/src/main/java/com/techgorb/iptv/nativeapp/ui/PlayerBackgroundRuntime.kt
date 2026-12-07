@@ -54,8 +54,6 @@ object PlayerBackgroundRuntime {
     @Synchronized fun snapshot(): Snapshot? = current
     fun setPlayerUiVisible(visible: Boolean) { playerUiVisible = visible }
     fun isPlayerUiVisible(): Boolean = playerUiVisible
-    @Synchronized fun isMiniPlayerDismissed(): Boolean = current?.let { dismissedMiniSession == sessionKey(it) } ?: false
-    @Synchronized fun dismissMiniPlayer() { current?.let { dismissedMiniSession = sessionKey(it) } }
     @Synchronized fun player(): ExoPlayer? = current?.player
 
     /** True only while something is really playing (a paused mini-player session doesn't count). Any thread. */
@@ -132,23 +130,6 @@ object PlayerBackgroundRuntime {
         PlaybackRecoveryManager.detach(active.player)
         runCatching { active.player.release() }
         return true
-    }
-
-    /** A content-type preference may stop only a session of that same type. */
-    @Synchronized
-    fun releaseIfKind(kind: Kind): Boolean {
-        val active = current ?: return false
-        if (active.kind != kind) return false
-        return releaseIf(active.player)
-    }
-
-    /** Release only when this exact source/category has become ineligible. */
-    @Synchronized
-    fun releaseIfCategory(sourceId: Long, kind: Kind, categoryId: String?): Boolean {
-        val active = current ?: return false
-        if (active.source.id != sourceId || active.kind != kind) return false
-        if (!categoryId.isNullOrBlank() && active.item.categoryId != categoryId) return false
-        return releaseIf(active.player)
     }
 
 }

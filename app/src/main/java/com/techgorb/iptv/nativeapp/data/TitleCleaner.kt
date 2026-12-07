@@ -33,7 +33,7 @@ object TitleCleaner {
     private val learned = ConcurrentHashMap<String, Learned>()
 
     /** Provider labels for a source+kind, learned from its own catalogue (cached 6 h). */
-    fun labelsFor(db: TvDatabase, sourceId: Long, kind: Kind): Set<String> {
+    fun labelsFor(db: CatalogDatabase, sourceId: Long, kind: Kind): Set<String> {
         val key = "$sourceId:${kind.name}"
         learned[key]?.takeIf { System.currentTimeMillis() - it.at < 6 * 3600_000L }?.let { return it.labels }
         val names = runCatching { db.mediaNames(sourceId, kind, 30_000) }.getOrDefault(emptyList())

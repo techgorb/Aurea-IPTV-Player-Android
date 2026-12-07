@@ -72,7 +72,7 @@ object AccountExpiry {
         override suspend fun doWork(): Result {
             val ctx = applicationContext
             val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            TvDatabase(ctx).use { db ->
+            CatalogDatabase(ctx).use { db ->
                 for (source in db.sources()) {
                     // Refresh the date quietly where the provider reports it.
                     runCatching {

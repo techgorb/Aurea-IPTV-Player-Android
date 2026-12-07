@@ -73,7 +73,7 @@ object AppLog {
         if (now - secretsLoadedAt < 5 * 60_000L) return secrets
         secretsLoadedAt = now
         secrets = runCatching {
-            TvDatabase(context).use { db ->
+            CatalogDatabase(context).use { db ->
                 db.sources().flatMap { s -> listOf(s.username, s.password, s.mac) }
                     .map { it.trim() }.filter { it.length >= 3 }.distinct()
                     .sortedByDescending { it.length }

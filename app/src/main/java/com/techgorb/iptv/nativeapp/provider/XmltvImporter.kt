@@ -97,7 +97,7 @@ object XmltvImporter {
         }
         return found
     }
-    suspend fun import(source:Source,db:TvDatabase,url:String):Int = withContext(Dispatchers.IO) {
+    suspend fun import(source:Source,db:CatalogDatabase,url:String):Int = withContext(Dispatchers.IO) {
         val channels=ArrayList<MediaEntry>()
         var offset=0
         do {

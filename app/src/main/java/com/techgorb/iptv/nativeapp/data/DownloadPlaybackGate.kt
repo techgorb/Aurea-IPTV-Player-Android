@@ -71,8 +71,6 @@ object DownloadPlaybackGate {
         io.execute { resumeAutoPaused(app) }
     }
 
-    fun isWatching(): Boolean = synchronized(this) { owners.isNotEmpty() }
-
     private fun pauseActive(context: Context) {
         runCatching {
             val wm = WorkManager.getInstance(context)

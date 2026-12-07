@@ -9,7 +9,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.techgorb.iptv.nativeapp.R
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.usage.SharedPreferencesUsageStore
 import com.techgorb.iptv.nativeapp.usage.UsageActivity
 import com.techgorb.iptv.nativeapp.usage.UsageLedger
@@ -21,7 +21,7 @@ import java.util.Locale
  * tap a period to set its limit. Limits pause catalogue refreshes, never playback.
  */
 class MobileUsageActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private lateinit var ledger: UsageLedger
     private lateinit var sources: List<com.techgorb.iptv.nativeapp.data.Source>
     private lateinit var page: LinearLayout
@@ -33,7 +33,7 @@ class MobileUsageActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         ledger = UsageLedger(SharedPreferencesUsageStore(this))
         sources = db.sources()
         val scroll = ScrollView(this).apply { isFillViewport = true }

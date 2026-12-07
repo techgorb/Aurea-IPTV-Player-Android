@@ -20,7 +20,7 @@ import com.techgorb.iptv.nativeapp.data.LiveTvScheduler
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceType
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +53,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
                 .putExtra(EXTRA_PLAYING_UID, playingUid)
     }
 
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private lateinit var grid: GuideGridView
     private lateinit var status: TextView
     private lateinit var favouritesButton: TextView
@@ -73,7 +73,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         val ids = intent.getLongArrayExtra(EXTRA_SOURCES)?.toSet().orEmpty()
         sources = SourceSelection.enabled(this, db.sources()).filter { ids.isEmpty() || it.id in ids }
         if (sources.isEmpty()) { Toast.makeText(this, "No source selected", Toast.LENGTH_SHORT).show(); finish(); return }
@@ -117,9 +117,6 @@ class MobileGuideGridActivity : AppCompatActivity() {
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         grid.contentDescription = "TV guide"
-        grid.requestFocus()
-        // Again once laid out, so the remote starts on the guide itself, not the top buttons.
-        grid.post { grid.requestFocus() }
         reload()
     }
 

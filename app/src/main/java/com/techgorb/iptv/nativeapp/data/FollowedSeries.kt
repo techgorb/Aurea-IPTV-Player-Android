@@ -106,7 +106,7 @@ object FollowedSeries {
     }
 
     /** Fetch every episode of a series (all seasons for portals). */
-    suspend fun allEpisodes(db: TvDatabase, source: Source, series: MediaEntry): List<MediaEntry> {
+    suspend fun allEpisodes(db: CatalogDatabase, source: Source, series: MediaEntry): List<MediaEntry> {
         val repo = CatalogRepository(db)
         val seasons = repo.seriesSeasons(source, series)
         val out = ArrayList<MediaEntry>()
@@ -119,7 +119,7 @@ object FollowedSeries {
             val items = list(applicationContext)
             if (items.isEmpty()) return Result.success()
             runCatching {
-                TvDatabase(applicationContext).use { db ->
+                CatalogDatabase(applicationContext).use { db ->
                     for (item in items) {
                         runCatching {
                             val source = db.source(item.sourceId) ?: return@runCatching

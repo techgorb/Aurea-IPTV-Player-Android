@@ -7,7 +7,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 
 /** Consistent, lightweight player-side panel used by LibVLC and Media3. */
 class PlayerActionSheet(
@@ -111,7 +110,6 @@ class PlayerActionSheet(
         return content
     }
 
-
     /** Move the same themed panel above the on-screen keyboard while editing fields. */
     fun updateImeInset(bottomInsetPx: Int) {
         val card = panel ?: return
@@ -202,8 +200,4 @@ class PlayerActionSheet(
         })
     }
 
-    fun updateSubtitle(subtitle: String) {
-        // A panel is rebuilt on each show; callers update in-place where progress is needed.
-        @Suppress("UNUSED_VARIABLE") val unused = subtitle
-    }
 }

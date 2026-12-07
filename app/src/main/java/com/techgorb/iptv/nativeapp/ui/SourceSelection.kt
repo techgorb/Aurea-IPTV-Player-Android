@@ -31,12 +31,6 @@ object SourceSelection {
     }
     private fun revision(context:Context):Long =
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getLong("catalog_revision",0L)
-    fun toggleSelected(context:Context,sources:List<Source>,sourceId:Long,checked:Boolean) {
-        if(sourceId !in enabled(context,sources).map {it.id})return
-        val next=selectedIds(context,sources).toMutableSet()
-        if(checked)next.add(sourceId) else next.remove(sourceId)
-        save(context,next)
-    }
     fun setEnabled(context:Context,sources:List<Source>,sourceId:Long,enabled:Boolean) {
         val selected=selectedIds(context,sources).toMutableSet()
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()

@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.IBinder
 import android.util.Base64
 import androidx.annotation.OptIn
 import androidx.media3.common.ForwardingPlayer
@@ -25,7 +24,6 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.SessionError
-import androidx.core.app.NotificationCompat
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -35,14 +33,10 @@ import com.techgorb.iptv.nativeapp.data.BackgroundPlaybackPreferences
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Source
-import com.techgorb.iptv.nativeapp.data.SourceType
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.provider.SourceMediaResolver
 import com.techgorb.iptv.nativeapp.provider.IptvPlaybackFactory
 import com.techgorb.iptv.nativeapp.provider.PlaylistUrls
-import com.techgorb.iptv.nativeapp.provider.StalkerProvider
-import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
-import com.techgorb.iptv.nativeapp.provider.XtreamProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -364,7 +358,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         endedSession: PlayerBackgroundRuntime.Snapshot
     ) {
         if (endedSession.kind != Kind.SERIES || endedSession.item.parentId.isBlank() ||
-            !TvPreferences.autoNextEpisode(this)) {
+            !PlaybackPreferences.autoNextEpisode(this)) {
             stopEndedBackgroundSession(endedPlayer, endedSession)
             return
         }
@@ -372,7 +366,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         recoveryScope.launch {
             try {
                 val next = withContext(Dispatchers.IO) {
-                    val database = TvDatabase(applicationContext)
+                    val database = CatalogDatabase(applicationContext)
                     try {
                         AutoNextEpisodeResolver.findNext(database, endedSession.source, endedSession.item)
                     } finally {
@@ -490,7 +484,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         recoveryScope.launch {
             try {
                 val next = withContext(Dispatchers.IO) {
-                    val db = TvDatabase(applicationContext)
+                    val db = CatalogDatabase(applicationContext)
                     try {
                         db.mediaNeighbor(initial.source.id, Kind.LIVE, initial.item.uid, initial.item.categoryId, direction)
                     } finally { db.close() }
@@ -549,7 +543,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         .build()
 
     private suspend fun loadLibraryChildren(parentId: String, page: Int, pageSize: Int): List<MediaItem> {
-        val database = TvDatabase(applicationContext)
+        val database = CatalogDatabase(applicationContext)
         try {
             val pageNumber = page.coerceAtLeast(0)
             val size = pageSize.coerceIn(1, 100)
@@ -596,7 +590,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
 
     private suspend fun loadLibraryItem(mediaId: String): MediaItem? {
         val parsed = parseLiveNode(mediaId) ?: return null
-        val database = TvDatabase(applicationContext)
+        val database = CatalogDatabase(applicationContext)
         try {
             val source = database.source(parsed.first) ?: return null
             val item = database.mediaById(source.id, Kind.LIVE, parsed.second) ?: return null
@@ -607,7 +601,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
 
     private suspend fun resolveRequestedLiveChannel(mediaId: String): PendingLiveChannel {
         val parsed = parseLiveNode(mediaId) ?: error("Unsupported Android Auto media item")
-        val database = TvDatabase(applicationContext)
+        val database = CatalogDatabase(applicationContext)
         try {
             val source = database.source(parsed.first) ?: error("IPTV source is no longer available")
             val item = database.mediaById(source.id, Kind.LIVE, parsed.second)
@@ -944,17 +938,6 @@ class PlaybackKeepAliveService : MediaLibraryService() {
 
         fun stop(context: Context) {
             PlayerBackgroundRuntime.player()?.let { PlayerBackgroundRuntime.releaseIf(it) }
-            runCatching { context.stopService(Intent(context, PlaybackKeepAliveService::class.java)) }
-        }
-
-        fun stopForCategory(context: Context, sourceId: Long, kind: Kind, categoryId: String) {
-            val active = PlayerBackgroundRuntime.snapshot() ?: return
-            if (active.source.id != sourceId || active.kind != kind || active.item.categoryId != categoryId) return
-            if (BackgroundPlaybackPreferences.enabled(context, sourceId, kind, categoryId)) return
-            // A preference edit must not interrupt a video still visible on the
-            // phone. MobilePlayerActivity.onStop() will enforce the new policy.
-            if (PlayerBackgroundRuntime.isPlayerUiVisible()) return
-            if (!PlayerBackgroundRuntime.releaseIf(active.player)) return
             runCatching { context.stopService(Intent(context, PlaybackKeepAliveService::class.java)) }
         }
 

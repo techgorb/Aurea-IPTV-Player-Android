@@ -7,7 +7,7 @@ import com.techgorb.iptv.nativeapp.data.ProfileStore
 import com.techgorb.iptv.nativeapp.data.ProviderTitleLookup
 import com.techgorb.iptv.nativeapp.data.TmdbClient
 import com.techgorb.iptv.nativeapp.data.TmdbSettings
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,14 +33,14 @@ object KidsHome {
 
     @Volatile private var memo: Triple<String, Long, List<Rail>>? = null
 
-    /** Rows from the provider's kids categories. DB only; kept 10 minutes so Home stays instant on TV boxes. */
-    fun providerRails(context: Context, db: TvDatabase, sourceIds: List<Long>): List<Rail> {
+    /** Rows from the provider's kids categories. DB only; kept 10 minutes so Home stays instant. */
+    fun providerRails(context: Context, db: CatalogDatabase, sourceIds: List<Long>): List<Rail> {
         val k = key(sourceIds)
         memo?.let { (mk, at, rails) -> if (mk == k && System.currentTimeMillis() - at < 10 * 60_000L) return rails }
         return buildProviderRails(context, db, sourceIds).also { memo = Triple(k, System.currentTimeMillis(), it) }
     }
 
-    private fun buildProviderRails(context: Context, db: TvDatabase, sourceIds: List<Long>): List<Rail> {
+    private fun buildProviderRails(context: Context, db: CatalogDatabase, sourceIds: List<Long>): List<Rail> {
         val rails = ArrayList<Rail>()
         val perCategory = ArrayList<Rail>()
         for ((kind, label) in listOf(Kind.MOVIE to "Kids movies", Kind.SERIES to "Kids series", Kind.LIVE to "Kids channels")) {
@@ -83,7 +83,7 @@ object KidsHome {
         return p.getString("for", "") == key(sourceIds) && System.currentTimeMillis() - p.getLong("at", 0L) <= TTL_MS
     }
 
-    fun cachedTmdb(context: Context, db: TvDatabase, sourceIds: List<Long>): List<Rail> = runCatching {
+    fun cachedTmdb(context: Context, db: CatalogDatabase, sourceIds: List<Long>): List<Rail> = runCatching {
         val allowed = sourceIds.toSet()
         val arr = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("rails", "[]"))
         (0 until arr.length()).mapNotNull { i ->
@@ -98,7 +98,7 @@ object KidsHome {
     }.getOrDefault(emptyList())
 
     /** Network + DB: call from Dispatchers.IO. */
-    suspend fun buildTmdb(context: Context, db: TvDatabase, sourceIds: List<Long>): List<Rail> {
+    suspend fun buildTmdb(context: Context, db: CatalogDatabase, sourceIds: List<Long>): List<Rail> {
         if (!tmdbAvailable(context) || sourceIds.isEmpty()) return emptyList()
         val safeMovie = mapOf("include_adult" to "false", "certification_country" to "US", "certification.lte" to "PG", "sort_by" to "popularity.desc", "vote_count.gte" to "30")
         val specs = listOf(

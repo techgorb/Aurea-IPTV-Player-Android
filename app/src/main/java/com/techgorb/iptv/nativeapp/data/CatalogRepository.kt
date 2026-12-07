@@ -20,7 +20,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.io.IOException
 
-class CatalogRepository(private val db: TvDatabase) {
+class CatalogRepository(private val db: CatalogDatabase) {
     companion object {
         /** Cross-activity/process-session guard: one catalogue replacement per source at a time. */
         private val sourceScanLocks = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
@@ -48,7 +48,6 @@ class CatalogRepository(private val db: TvDatabase) {
     // A valid 200 response with an unrecognized first page is NOT a verified
     // empty category. Defer it for this activity session, retry on the next
     // discovery pass or source refresh instead of hiding it permanently.
-    private val deferredRoutes=mutableMapOf<Long,MutableSet<String>>()
     private data class XtreamKindResult(
         val kind:Kind,val imported:Int,val available:Boolean,val error:Exception?=null
     )
@@ -114,58 +113,12 @@ class CatalogRepository(private val db: TvDatabase) {
         synchronized(seededStalkerDirectory){seededStalkerDirectory[source.id]=source}
     }
 
-    data class SampleProgress(val sampled:Int,val newMovies:Int,val newSeries:Int,val hasMore:Boolean)
-    /** v40-style quick discovery: inspect only page 1 of a few unvisited VOD
-     * genres, never block Add Source or crawl every title. The browser calls
-     * this in a background coroutine while foreground navigation keeps its
-     * own request capacity. Each sample classifies BOTH media types. */
-    suspend fun sampleStalkerCategoryBatch(source:Source,limit:Int=3):SampleProgress = withContext(Dispatchers.IO) {
-        require(source.type==SourceType.STALKER)
-        val routes=db.rawVodDirectory(source.id).ifEmpty {
-            (db.vodCategories(source.id,Kind.MOVIE)+db.vodCategories(source.id,Kind.SERIES))
-                .distinctBy {it.id}
-        }.filter {it.id!="*" && it.id!="0"}
-        val visited=synchronized(sampledRoutes){sampledRoutes.getOrPut(source.id){java.util.Collections.synchronizedSet(db.checkedVodRoutes(source.id).toMutableSet())}}
-        val deferred=synchronized(deferredRoutes){deferredRoutes.getOrPut(source.id){java.util.Collections.synchronizedSet(mutableSetOf())}}
-        val toSample=routes.filter {it.id !in visited && it.id !in deferred}.take(limit.coerceIn(1,6))
-        var sampled=0
-        var movies=0
-        var series=0
-        for(cat in toSample) {
-            currentCoroutineContext().ensureActive()
-            val (module,id)=com.techgorb.iptv.nativeapp.provider.StalkerVodRoute.decode(cat.id)
-            if(module==null) {
-                synchronized(sampledRoutes){visited.add(cat.id)}
-                continue
-            }
-            val sample=try {provider(source).catalogSample(module,id,1,mapOf(cat.id to cat.name))}
-                catch(cancel:CancellationException){throw cancel}
-                catch(_:Exception){null}
-            if(sample!=null && (sample.entries.isNotEmpty() || sample.totalReported==0)) {
-                synchronized(sampledRoutes){visited.add(cat.id)}
-                db.markVodRouteChecked(source.id,cat.id)
-                db.classifyVodCategory(source.id,cat,sample.entries,sample.totalReported)
-                for(k in listOf(Kind.MOVIE,Kind.SERIES))
-                    db.putVodPageProgress(source.id,k,cat.id,1,!sample.hasMore)
-                db.putStalkerIndexProgress(source.id,cat.id,1,sample.signature,0,!sample.hasMore,sample.pageSize)
-                sampled++
-                movies+=sample.entries.count{it.kind==Kind.MOVIE}
-                series+=sample.entries.count{it.kind==Kind.SERIES}
-                db.putMedia(sample.entries)
-                registerObservedVod(source,sample.entries)
-            } else {
-                synchronized(deferredRoutes){deferred.add(cat.id)}
-            }
-        }
-        val remaining=routes.any {it.id !in visited && it.id !in deferred}
-        SampleProgress(sampled,movies,series,remaining)
-    }
 
     /** Round-robin deep catalog traversal for the All Movies / All Series view.
      * A single pass over only the first page of each category is insufficient
      * for large Stalker libraries. Keep a durable (category,page) cursor and
      * fetch a bounded number of provider pages only when the browser needs them.
-     * Never run an unbounded provider crawl on setup or the D-pad thread.
+     * Never run an unbounded provider crawl on setup or the UI thread.
      */
     suspend fun expandStalkerCategories(source:Source, kind:Kind, count:Int=4):PagedResult {
         require(source.type==SourceType.STALKER && kind!=Kind.LIVE)
@@ -207,7 +160,7 @@ class CatalogRepository(private val db: TvDatabase) {
                     val tracker=sweepTrackers.getOrPut(trackerKey) {VodPageTracker()}
                     val done=tracker.exhausted(page,batch.serverPageSignature,batch.hasMore)
                     db.putVodPageProgress(source.id,kind,category.id,page,done)
-                    progress[category.id]=TvDatabase.VodPageProgress(page,done)
+                    progress[category.id]=CatalogDatabase.VodPageProgress(page,done)
                 }
                 vodSweepOffsets[key]=index
                 if(found.isNotEmpty())db.putMedia(found.values.toList())
@@ -273,23 +226,6 @@ class CatalogRepository(private val db: TvDatabase) {
         }
     }
 
-    suspend fun moreStalker(source:Source,kind:Kind,category:String,page:Int):PagedResult {
-        require(source.type==SourceType.STALKER && kind!=Kind.LIVE)
-        // Page reads may run concurrently (bounded to two by the TV browser).
-        // The provider protects authentication refresh; OkHttp and SQLite both
-        // support concurrent reads/serialized writes. A repository-wide mutex
-        // here previously made look-ahead perform like synchronous paging.
-        return withContext(Dispatchers.IO) {
-            // Verified category rows may not yet be published for the opposite
-            // media type; use the raw discovered route directory for labels.
-            val names=(db.rawVodDirectory(source.id)+db.vodCategories(source.id,kind))
-                .associate {it.id to it.name}
-            val result=provider(source).vodPage(kind,category,page,names)
-            db.putMedia(result.observed)
-            registerObservedVod(source,result.observed)
-            PagedResult(result.entries,result.hasMore,result.serverPageSignature,result.providerTotal)
-        }
-    }
     private val xtreamLocks=mutableMapOf<String,Mutex>()
     /** Xtream returns a category as an array, not reliable remote pages. Fetch
      * ONLY the requested category and subsequently page from local SQLite. */
@@ -320,28 +256,8 @@ class CatalogRepository(private val db: TvDatabase) {
             }
         }
     }
-    suspend fun discoverStalkerCategories(source:Source,kind:Kind):List<Category> {
-        require(kind!=Kind.LIVE && source.type==SourceType.STALKER)
-        val cached=withContext(Dispatchers.IO){db.vodCategories(source.id,kind)}
-        if(cached.isNotEmpty())return cached
-        val lock=synchronized(stalkerLocks) {stalkerLocks.getOrPut(source.id){Mutex()} }
-        return lock.withLock {
-            withContext(Dispatchers.IO) {
-                seedStalkerDirectory(source,provider(source))
-                db.vodCategories(source.id,kind)
-            }
-        }
-    }
     suspend fun stalkerSeasons(source:Source,series:MediaEntry):List<StalkerSeason> = withContext(Dispatchers.IO) {
         provider(source).seasons(series)
-    }
-    suspend fun stalkerEpisodes(source:Source,series:MediaEntry,season:StalkerSeason):List<MediaEntry> = withContext(Dispatchers.IO) {
-        provider(source).episodes(series,season)
-    }
-
-    suspend fun stalkerEpisodesProgressive(source:Source,series:MediaEntry,season:StalkerSeason,
-        onBatch:suspend (List<MediaEntry>)->Unit):List<MediaEntry> = withContext(Dispatchers.IO) {
-        provider(source).episodesProgressive(series,season,onBatch)
     }
 
     suspend fun stalkerEpisodePages(source:Source,series:MediaEntry,season:StalkerSeason,
@@ -524,106 +440,6 @@ class CatalogRepository(private val db: TvDatabase) {
         }
     }
 
-    /**
-     * Resumable background Stalker catalogue crawl. Each provider page is
-     * committed before the next request; the route/page/signature cursor lives
-     * in SQLite so Android process death never restarts a 150K+ catalogue from
-     * zero. One worker invocation is deliberately bounded; WorkManager queues
-     * continuation jobs until every discovered route is exhausted.
-     */
-    suspend fun indexStalkerVodBatch(source:Source,maxPages:Int=60):Boolean {
-        require(source.type==SourceType.STALKER)
-        return withContext(Dispatchers.IO) {
-            stalkerDiscoveryLocks.computeIfAbsent(source.id) { Mutex() }.withLock {
-                val p=provider(source)
-                if(db.rawVodDirectory(source.id).isEmpty()) seedStalkerDirectory(source,p)
-                val routes=db.rawVodDirectory(source.id)
-                if(routes.isEmpty()) {
-                    // A zero-route source is complete only when each Stalker VOD
-                    // module independently confirms an empty catalogue. A failed
-                    // header request propagates and WorkManager retries it.
-                    val totals=listOf("vod","movie","series").map { p.catalogHeader(it).totalReported }
-                    if(totals.any {it>0}) throw IOException("Stalker reports VOD items but exposes no indexable category route")
-                    return@withLock true
-                }
-                val names=routes.associate {it.id to it.name}
-                val pending=java.util.ArrayDeque(routes.filter { route ->
-                    db.stalkerIndexProgress(source.id,route.id)?.finished != true
-                })
-                var requests=0
-                val requestBudget=maxPages.coerceIn(1,100)
-                val networkConcurrency=4
-                while(pending.isNotEmpty() && requests<requestBudget) {
-                    currentCoroutineContext().ensureActive()
-                    val round=buildList {
-                        repeat(minOf(networkConcurrency,pending.size,requestBudget-requests)) {
-                            add(pending.removeFirst())
-                        }
-                    }
-                    // Network calls run concurrently, but SQLite commits remain
-                    // serial on this coroutine to avoid overlapping write transactions.
-                    val fetched=coroutineScope {
-                        round.map { route -> async(Dispatchers.IO) {
-                            val cursor=db.stalkerIndexProgress(source.id,route.id)
-                            val page=(cursor?.page ?: 0)+1
-                            Triple(route, cursor, runCatching {
-                                p.vodPage(Kind.MOVIE,route.id,page,names)
-                            })
-                        } }.awaitAll()
-                    }
-                    var firstFailure:Throwable?=null
-                    for(result in fetched) {
-                        val route=result.first
-                        val cursor=result.second
-                        val page=(cursor?.page ?: 0)+1
-                        val attempt=result.third
-                        if(attempt.isFailure) {
-                            if(firstFailure==null) firstFailure=attempt.exceptionOrNull()
-                            pending.addLast(route)
-                            continue
-                        }
-                        val batch=attempt.getOrThrow()
-                        val observed=batch.observed
-                        val pageSize=batch.providerPageSize.takeIf {it>0} ?: cursor?.pageSize ?: 0
-                        val totalStillExpectsRows=CatalogPagePolicy.hasMore(page,batch.providerTotal,pageSize,observed.size)
-                        val pageHasMore=batch.hasMore || totalStillExpectsRows
-                        if(observed.isEmpty() && batch.providerTotal>0 && (pageHasMore || page==1)) {
-                            if(firstFailure==null) firstFailure=IOException("Stalker returned an empty page before its reported catalogue end")
-                            pending.addLast(route)
-                            continue
-                        }
-                        if(observed.isNotEmpty()) {
-                            db.putMedia(observed)
-                            registerObservedVod(source,observed)
-                        }
-                        val repeated=if(batch.serverPageSignature.isNotBlank() &&
-                            batch.serverPageSignature==cursor?.signature) cursor.repeatCount+1 else 0
-                        if(repeated>=2) {
-                            if(firstFailure==null) firstFailure=IOException("Stalker portal repeated a catalogue page; route left incomplete")
-                            pending.addLast(route)
-                            continue
-                        }
-                        if(page>=10_000) {
-                            if(firstFailure==null) firstFailure=IOException("Stalker catalogue reached the safety page limit; route left incomplete")
-                            pending.addLast(route)
-                            continue
-                        }
-                        val finished=!pageHasMore
-                        db.putStalkerIndexProgress(source.id,route.id,page,batch.serverPageSignature,repeated,finished,pageSize)
-                        // Both user-facing kinds share the completed network cursor;
-                        // the returned page may contain Movies and Series together.
-                        for(k in listOf(Kind.MOVIE,Kind.SERIES))
-                            db.putVodPageProgress(source.id,k,route.id,page,finished)
-                        if(!finished) pending.addLast(route)
-                    }
-                    requests+=round.size
-                    if(firstFailure!=null) throw IOException("Stalker catalogue indexing paused after a provider page failed",firstFailure)
-                }
-                db.stalkerIndexFinished(source.id)
-            }
-        }
-    }
-
     /** Search exactly one provider page. The browser keeps page cursors so
      * results can continue well beyond the former fixed four-page cutoff. */
     suspend fun searchStalkerVodPage(source:Source,term:String,module:String,page:Int,category:String="0"):StalkerProvider.SearchPage {
@@ -689,8 +505,6 @@ class CatalogRepository(private val db: TvDatabase) {
     fun xtreamNeedsProviderSearch(source:Source,kind:Kind):Boolean =
         db.count(source.id,kind)==0 ||
             SourceRefreshWorker.lastSuccessfulRefresh(db.applicationContext(),source.id)==0L
-    suspend fun searchStalkerVodAll(source:Source,term:String):List<MediaEntry> =
-        searchStalkerVodGlobal(source,term)
 
     /** Per-kind library search filters the same global page stream, not a second provider request. */
     suspend fun searchStalkerVod(source:Source,kind:Kind,term:String,maxPages:Int=250):List<MediaEntry> {
@@ -698,7 +512,7 @@ class CatalogRepository(private val db: TvDatabase) {
         return searchStalkerVodGlobal(source,term,maxPages).filter {it.kind==kind}
     }
 
-    /** This runs only on a worker dispatcher. No network/database work on a D-pad event. */
+    /** This runs only on a worker dispatcher. No network/database work on the UI thread. */
     /** Full catalogue refresh, recorded in Settings > App log. */
     suspend fun scan(source:Source,report:suspend(String)->Unit):Int {
         // One catalogue refresh at a time: parallel refreshes (after an update, plus a

@@ -1,10 +1,6 @@
 package com.techgorb.iptv.nativeapp.data
 
 import android.content.Context
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Device-local download diagnostics. Stream URLs, credentials, cookies and header values
@@ -14,10 +10,6 @@ object DownloadDebugLog {
     private const val LOG_DIRECTORY = "diagnostics"
     private const val LOG_FILE = "download-debug.log"
     private const val MAX_BYTES = 512L * 1024L
-    private const val MAX_LINE_CHARS = 3_500
-    private val timestampFormat = ThreadLocal.withInitial {
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
-    }
 
     /** Now part of the single app-wide log (Settings > App log). */
     fun record(context: Context, event: String, details: String = "") {
@@ -97,6 +89,4 @@ object DownloadDebugLog {
         return safe
     }
 
-    private fun logFile(context: Context): File =
-        File(File(context.filesDir, LOG_DIRECTORY), LOG_FILE)
 }

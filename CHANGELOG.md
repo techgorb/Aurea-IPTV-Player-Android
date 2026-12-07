@@ -1,0 +1,972 @@
+# Changelog
+
+Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
+
+## 0.19.3
+
+- Live TV: coming back from the full-screen player no longer leaves the preview picture pushed down with an empty
+  strip at the top. The preview now draws inside the screen layout, so it always fills its card (rounded corners
+  included) after the player rotates to landscape and back.
+- Clean-up for the phone-only app: removed about 70 unused classes and functions, the leftover remote/D-pad code
+  in the TV guide and on Home, and old TV-era settings. No visible change; a smaller, simpler codebase.
+- Repository tidy-up: one CHANGELOG.md instead of 56 files; old design/history documents, Windows build scripts and
+  about 260 obsolete test scripts removed. The emulator phone test and the JUnit tests remain.
+
+## 0.19.2
+
+Crash fix found by the automated phone stress test.
+
+- Fixed an app crash ("did not call startForeground") when leaving the player or switching channels just as
+  background playback was starting. The background-playback service now always meets Android's foreground rule
+  and closes itself cleanly if playback has already stopped.
+- Android 12+: background playback can no longer crash the app if Android refuses to start it from the background.
+
+## 0.19.1
+
+- Bottom bar behaves like a standard phone app: each tab opens directly above Home, so Back from any tab goes to Home.
+  Fast tab switching no longer piles up screens (less memory, no long Back chains).
+- A double tap on a tab opens one screen, not two; tapping the tab you are already on does nothing.
+  From a sub-screen (title details, a category, a settings page) the highlighted tab still takes you to that tab's main page.
+- Phone robustness test: now adds the sample playlist correctly, uses phone-only input (no trackball) and records the
+  frozen thread when an "app not responding" happens.
+
+## 0.19.0
+
+Phone-only release.
+
+- Android TV support removed: the TV launcher entry, TV banner, TV-only screens (about 9,000 lines of code),
+  D-pad focus handling, TV side menu and auto-start-on-boot are gone. The app is now built for Android phones only.
+- Fewer permissions: no longer asks for boot-completed, draw-over-other-apps or special foreground service.
+- Phone players: tap/swipe gestures (brightness, volume, seek) always on; headset and media buttons still work.
+- Background play and Picture-in-Picture available on all phones.
+- Phone tile sizes restored for posters, rails and Continue Watching.
+- Kept from 0.18: smart search in Movies and Series, and Back from a title returns to your Home search results.
+- New automated phone robustness test (journeys + random-input stress test on an emulator) to catch crashes and freezes.
+
+Installs over the previous version; your sources, favourites and history are kept.
+
+## 0.18.0
+
+- **Side menu on TV.** The bottom menu bar is replaced on TV by a slim menu on the right edge (Home, Live, Movies, Series, Settings). Press Right from the last item in any row to reach it; press Left to go back to where you were. Live TV keeps its full-screen picture; Back takes you Home.
+- **Smaller posters on TV.** About seven posters across in Movies and Series, and smaller tiles on Home, so more fits on screen.
+- **Selection outline no longer cut off at the edges.** Lists get a little room so the enlarged, outlined poster is fully visible.
+- **Left/Right between panes.** On screens with two columns (for example a series: info on the left, episodes on the right), Right now goes to the item at the same height in the other column instead of doing nothing.
+- **Episode ▶ button.** It is now a real button: select it and press OK to play. OK on the episode row plays too, and Up/Down go episode to episode with the selection kept in the middle.
+- **No background play on TV.** Leaving the player stops playback, as on any TV app. Pressing Home no longer opens picture-in-picture on TV, and the background-play switches are hidden in Settings on TV. Phones are unchanged.
+- **TV home screen.** The app now registers with the TV launcher through its own entry (same banner).
+
+## 0.17.1
+
+**TV remote**
+- **Home:** the Featured banner is now TV-sized (it filled the whole screen and hid the search box). Down from the top buttons goes to the search box, then the banner, then each row of posters in turn.
+- **Posters and channels:** the small ♡ button no longer takes the selection on TV, so Up/Down/Left/Right move poster to poster and channel to channel without stopping on hearts or jumping to the menu bar. Add or remove favourites by holding OK on a poster or channel.
+- **Movies and Series:** Down from the source chips goes to the Category button, and Up from the first row of posters goes back to it (it used to be skipped).
+- Includes 0.17.0: centred lists with wrap-around, Live TV remote shortcuts, smart search in Movies/Series, and Back returning to your search results.
+
+## 0.17.0
+
+**TV remote**
+- **Channel list and category list keep the selection in the middle.** The list moves under it, like a TV guide. Holding Up/Down scrolls quickly without falling behind.
+- **Wrap-around.** Up on the first channel or category goes to the last one; Down on the last goes back to the first. (Channels wrap once the whole list is loaded.)
+- **Live TV shortcuts.** Left on a channel opens the category list. Back from the channel list goes to the search/category controls (press Back again to leave). OK on the channel that is already playing opens it full screen. Channel up/down, next/previous and play/pause on the remote work on the Live preview.
+- Movies and Series grids also keep the selected row in the middle.
+
+**Search**
+- **Smart search in Movies and Series.** Phrases like "best 90s comedies", "Tom Hanks films" or "movies like Inception" now give a ✨ Smart results row in the Movies and Series search too, shown first and limited to that screen's type. It needs TMDB to be set up; AI search is used when it's set up and TMDB can't read the words.
+- **Back returns to your search results.** Opening a title from the Home search and pressing Back now brings you back to the same results, instead of an empty Home.
+
+## 0.16.6
+
+- **TV guide grid opens ready for the remote.** The selection now starts on the guide itself, so the arrows move through channels and programmes straight away, without first moving down from the top buttons.
+- Includes 0.16.5: in Live TV, Up/Down go from channel to channel, and Down from the playlist URL box goes to the next option.
+
+## 0.16.5
+
+- **Live TV channel list on the remote.** Up/Down now go from channel to channel. Before, if the ♡ (favourite) button was selected, Up/Down jumped between the ♡ buttons and skipped the channels. Coming into the list from the top bar now selects the channel, not its ♡.
+- **Add source form.** Pressing Down from the playlist URL box now goes to "Choose local M3U file" and the next options, instead of jumping to the menu bar at the bottom.
+- Includes 0.16.2–0.16.4: Left/Right stay in their row, every screen opens with an item selected, and text fields no longer trap the remote.
+
+## 0.16.4
+
+- **Text fields no longer trap the remote.** After typing in a field (for example the playlist URL when adding a source), Up/Down now move to the field or button above or below, so you can reach "Save" with the remote.
+- Includes 0.16.2 and 0.16.3: Left/Right stay in their row, and every screen opens with an item selected.
+
+## 0.16.3
+
+- **Every TV screen opens with a real item selected.** On some screens (such as Home) the selection sat on the scrolling page itself, so nothing was highlighted until you pressed a key. Now, whenever a page or list takes the selection, it goes to its first item on screen.
+- Includes 0.16.2: Left/Right stay in their row on TV.
+
+## 0.16.2
+
+- **Left/Right stay in their row on TV.** Pressing Left or Right no longer jumps to an item in another row, such as from the top buttons down to the menu bar or from a Settings row to the bar. If there's nothing further that way in the row, the selection stays put, like a TV launcher. Up/Down are unchanged.
+- Found by the Android TV emulator test, which now uses only remote keys, as on a real TV.
+
+## 0.16.1
+
+- **Home keeps your place on TV.** Home refreshes itself when you come back to it and when new rows arrive. On a remote that used to throw the selection to the top. It now stays on the same tile.
+- **No touch handling on TV.** On TVs and boxes the player no longer sets up swipe, double-tap and pinch gestures; only the remote keys are used. Phones keep all gestures.
+- Added an automatic Android TV emulator test that presses the remote in every direction on each main screen and reports any skipped item, wrong-way move or missing selection.
+
+## 0.16.0
+
+- **You can always see what's selected.** On TVs and boxes, the selected button, card, channel or row gets a bright outline and grows slightly, on every screen and in menus, pop-ups and the category list.
+- **No more giant moving circle.** Button highlights were not limited to the button's shape, so they spread into a big circle. They now stay inside the button, on phones too.
+- **Navigation doesn't jump or skip.** In Live TV channels, Movies, Series and the libraries, up/down moves exactly one row and scrolls the next one in, instead of leaping to another part of the screen. The selected item is kept on screen with a little space around it.
+- **A screen always opens with something selected**, and if a list refreshes under the selection, the selection moves to an item that's on screen, not the top of the page.
+- **Player:** the controls open with Play/Pause selected, and stay on screen while you move around them with the remote.
+- **Shows up in the TV's own app list** (Android TV, Google TV, Fire TV) with a TV banner. It's the same app and the same APK as on phones.
+
+## 0.15.3
+
+- **Remote control keys in the player** (both players):
+  - Play/Pause, Play, Pause and Stop work.
+  - Fast-forward / Rewind (and Skip forward / back) jump 10 seconds.
+  - Next / Previous and Channel +/− change channel in live TV. On a series, Next goes straight to the next episode. On a movie they skip 30 seconds.
+  - With the on-screen controls hidden, the D-pad works like a TV: up/down change channel in live TV, left/right seek in movies and series, and OK shows the controls.
+- Kids Home loads faster: its rows are kept for 10 minutes instead of being rebuilt every time Home opens.
+
+## 0.15.2
+
+- **Kids Home.** In a Kids profile, Home shows only children's content: rows built from your provider's kids, cartoon, animation and family categories (names recognised in many languages) for movies, series and channels, plus continue watching and favourites. With a TMDB key, it also adds Family movies, Animated movies, Shows for kids and Cartoon series, picked by TMDB's genres and age ratings (US PG or lower for movies) from titles your sources have, and leaves titles TMDB lists as horror, thriller or crime out of the provider rows. The "What should I watch?" button is hidden for kids. Adult content stays hidden everywhere.
+- **Channel management.** In Live TV, touch and hold a channel to **rename** it or give it a **channel number**. Numbered channels come first, in number order, in Live TV and the TV guide. Touch and hold a category in the category list to **move it to the top**. Settings › Channel management has **Tidy channel names**, which hides country prefixes like "UK:", "|EN|" or "[US]" and decorative symbols but keeps quality tags like HD, and a reset. It works the same for Stalker, Xtream and M3U and survives source refreshes.
+
+## 0.15.1
+
+- **TV guide grid.** The guide button in Live TV now opens a full channels × time grid: every channel down the side and the next 24 hours across the top, with a line for "now" and a progress bar on what's airing. Drag or fling in any direction, use "‹ 2h", "Now" and "2h ›" to jump, and "♡ All / ♥ Favourites" to show only favourites. Tap a channel or what's on now to watch it full screen. Tap a later programme to set a reminder or record it, or an earlier one to open catch-up. It works with the remote too: up/down for channels, left/right for programmes, OK to open. It uses the same sources and categories you picked in Live TV, and loads guide data only for the rows on screen, so it opens fast on large playlists.
+- **Automatic channel switching.** With Settings › Backup channels on, if a channel fails or freezes for 20 seconds, during the preview or full screen, the app switches to another copy of the same channel: an HD/FHD/backup feed in the same playlist, or the channel in your other sources. It tries up to 4 copies, then stops so it doesn't loop.
+
+## 0.15.0
+
+- **Kids profile always hides adult content.** Adult (18+) categories, channels and titles are hidden in a Kids profile on every screen: Live TV, Movies, Series, Home, search and suggestions. It recognises adult names in several languages and the provider's own adult flag when it sends one. Before, this filter only applied in some places.
+- **Choose which profile opens at start.** Settings › Privacy & profiles › Profiles › "When the app starts": Ask who's watching, Open the last used profile, or Always open a profile you pick. With only one profile, the app just opens as before. Moving from a Kids profile to another one still needs the parental PIN.
+- **Start with the TV** (TVs and boxes only): Settings › Start with the TV has switches to open the app when the TV turns on and when it wakes from standby, and where to open: the last channel full screen, Live TV, or Home. Android asks once to allow "Display over other apps", which it needs to open an app by itself. "When it wakes up" keeps a small notification while it's on.
+
+## 0.14.6
+
+- **Subscription expiry in Settings › Sources.** Each source now shows its end date right below the counts, for example "Expires 12 Jan 2027 · 37 days left". It turns amber in the last 7 days and red once it has expired. Works for Xtream, Stalker and M3U links from Xtream providers, whenever the provider reports a date.
+- The date is checked with one small request at most every 6 hours, and again when you tap a source's refresh button (handy after renewing).
+
+## 0.14.5
+
+- **Update notifications.** When a newer version is published on GitHub, the app tells you when you open it and offers a **Download** button. The update downloads, then Android asks you to install it. It installs over the current app and keeps all your data. You can choose **Later** or **Skip this version**. The app checks at most every 6 hours.
+- **Settings › Check for updates** checks right away and shows the version you have.
+- The first time you install an update from inside the app, Android asks you to allow Aurea IPTV Player to install apps. This happens once.
+
+## 0.14.4
+
+### App log
+- New **Copy log** button at the top of Settings › App log: copies the whole log so you can paste
+  it into a chat or email (Share still works too).
+
+## 0.14.3
+
+### Actor pages show only their real films
+- Tapping an actor now lists films and shows they actually star in. Cameos, guest and special
+  appearances, playing themselves, dubbed voice roles and bit parts are left out.
+- A same-title film in your source that lists a different cast is no longer shown as theirs.
+
+### Hidden and locked categories stay hidden
+- TMDB suggestions (Home rows, "More like this", actor pages, smart search) no longer show titles
+  from categories you hid or locked.
+- A title listed in several categories is hidden when any of them is hidden (before, only its
+  main category counted).
+
+### Touch and hold a category
+- In Movies, Series and Live TV, touch and hold a category in the category list to:
+  - **Hide this category**: gone from lists, search, Home and suggestions. Bring it back in
+    Settings › Security & privacy › Hidden content.
+  - **Lock with parental PIN**: shown with a 🔒; the PIN is needed to open it, and its titles
+    stay out of search, Home and suggestions until it's unlocked (15 minutes). If no PIN is
+    set yet, you're asked to create one. Choose **Remove parental lock** (PIN needed) to undo.
+
+## 0.14.2
+
+### Fix
+- **Backup & restore opens again.** The screen crashed as soon as it opened (sending you back
+  to Home) because two of its rows were built without their value line. It now opens normally.
+
+## 0.14.1
+
+### Settings
+- **Backup & restore** now has its own heading on the main Settings screen, right under
+  Sources. It's no longer listed inside Downloads & data.
+
+## 0.14.0
+
+### Backup & restore
+- **Easy to find:** new **Backup & restore** entry on the main Settings screen (it was only
+  inside Downloads & data).
+- **What's saved:** your sources with their logins, API keys (TMDB, OpenSubtitles, Gemini),
+  settings, profiles, favourites, watch history, Watch later, watched marks and parental controls.
+  The backup screen now lists this.
+- **Downloads are no longer included.** Downloaded videos and recordings (often gigabytes) are
+  left out, along with the downloads list, so a restored phone never shows downloads that
+  aren't there. Backups are now much smaller and faster.
+- Two kinds, as before: **Portable** (password-protected, restore on any phone) and
+  **This-phone** (no password, restores only on this phone). Restoring merges with what's already
+  in the app. Older backups that included downloads still restore.
+
+## 0.13.9
+
+### Portal look-ups on mobile data
+- Background portal look-ups (TMDB home rows, recommendations on Stalker sources) now also run
+  on mobile data. They still pause while you're watching.
+- To save data, turn on **Low data mode** (Settings › Downloads & data). Its description now
+  explains everything it does: about 480p video with a smaller buffer, smaller posters, and
+  background portal look-ups paused. Searches you start still run.
+
+## 0.13.8
+
+### Subtitle look
+- Text colour and background colour are now dropdowns: a small colour dot with the colour's
+  name, and a list to pick from. The row of colour circles was cut off on narrower phones.
+
+### Stalker portal search is automatic
+- The "Use portal search for Stalker" switch is gone. Searches you start yourself always look on
+  the portal. Background look-ups (TMDB home rows, recommendations) still never run on mobile
+  data, while you're watching, or with Low data mode on.
+
+## 0.13.7
+
+### Updates install over the previous version again
+- Builds 0.13.4 to 0.13.6 were each signed with a different, throwaway key, so Android refused
+  to install one over another ("App not installed"). The build now always signs with the saved
+  project key and checks the result, so from this version on every update installs over the last
+  one and keeps your data.
+- **One last time:** back up (Settings › Backup & restore), uninstall the installed version,
+  install 0.13.7, then restore.
+
+No other changes since 0.13.6.
+
+## 0.13.6
+
+### Search
+- "Show all" no longer seems to collapse while more results arrive. Each update redrew the
+  results and moved focus back to the search box, so the page jumped to the top. Your scroll
+  position is now kept while the list grows.
+
+### About & disclaimer
+- New **Settings › About & disclaimer**: app version, and a reminder that Aurea is a media player
+  only. It includes no channels, playlists or IPTV services, and users are responsible for the
+  content they add.
+- The same notice is shown once on first launch.
+
+### Project
+- New README with the full feature list, download link, build steps and disclaimer.
+
+## 0.13.5
+
+### Renamed
+- The app is now called **Aurea IPTV Player** (home screen, playback notification, lock screen).
+
+### Smart search: more accurate results
+- **Actor searches** ("shahrukh khan movies") list only films the actor really stars in:
+  cameos, guest and special appearances, playing themselves (award shows, documentaries),
+  dubbed voice roles (e.g. a Hindi dub of an English film) and bit parts are left out.
+- **Same title, different film**: when your source gives a movie's cast and year, a result must
+  match them. "Dilwale" (2015) no longer picks up "Dilwale" (1994). Sources without these
+  details (many M3U playlists) are matched by title and year as before.
+- **Genre searches** ("hindi comedy movies") put real comedies first. Romantic dramas that
+  TMDB also tags as comedy (Dilwale Dulhania Le Jayenge, Kal Ho Naa Ho) are left out, and
+  dramas with some comedy come after the pure comedies. Asking for "romantic comedy" or
+  "comedy drama" still includes them.
+
+### Smart search: steadier screen
+- Results no longer shuffle while more are found: new titles are added at the end.
+  Franchise lists ("harry potter in order") stay in part order.
+- "Show all" stays open while results keep arriving (it used to collapse with every new find).
+- "No matches" is no longer shown while smart search is still looking.
+
+## 0.13.4
+
+### Removed
+- Android Auto support (car declaration, car browse list, car-mode override). Background play,
+  the floating mini player, the notification, lock-screen and Bluetooth buttons all stay.
+
+### Downloads and playback
+- Start downloading the movie/episode that is still playing in the background or mini player:
+  that playback now stops by itself (most accounts allow one stream).
+- Downloads pause while something plays and resume by themselves when playback stops:
+  - full-screen player closed: resume after about 6 s;
+  - mini player paused or stopped: resume after about 20 s (buffering does not count as stopped);
+  - a download added while watching now waits too (before, it ran alongside playback).
+- Downloads you paused yourself are never resumed automatically.
+
+### Faster-feeling results (mainly Stalker)
+- Smart / AI search, actor pages and TMDB Home rows (trending, new releases, top rated) now fill in
+  progressively: titles already in your library appear at once, portal finds are added one by one.
+- Portal look-ups you're waiting on use a shorter gap between searches.
+
+### Fixes
+- TMDB Home rows no longer vanish after a source is switched off and on again. Rows built for more
+  sources are shown filtered to the enabled ones; switching a source back on brings them straight back.
+  "Because you watched" / "Top picks" behave the same way.
+
+### Update repair
+- Migration 209: TMDB Home rows rebuilt once (restores rows lost by the old bug). No data clearing needed.
+
+## 0.13.3
+
+Install it over 0.13.2. There's no need to clear data.
+
+### Smart search results not appearing
+- **Cause:** smart search found the titles (your log showed 35 Akshay Kumar films on the phone plus 5 on Stalker), but the row could be thrown away before it was shown. The app checked an internal "current search" value that other screen updates can reset.
+- It now checks what's actually typed in the search box. If the box still holds those words, the row is shown.
+- **While smart search works**, a line appears under the search box: "✨ Smart search · finding matching titles in your sources…". This makes it clear it's still working; checking many titles on Stalker can take several seconds.
+- **New App log lines:**
+  - `SEARCH SMART_ROW_SHOWN results=N`: the row appeared, with N titles.
+  - `SEARCH SMART_ROW_SKIPPED reason=search_changed`: you changed the search before it finished.
+  - `SEARCH SMART_NOT_UNDERSTOOD`: the words weren't recognised as a smart search (and AI search was off or unavailable).
+
+### Recent searches
+- The recent-search chips under the search box no longer disappear after your first search.
+
+## 0.13.2
+
+Install it over 0.13.1. There's no need to clear data.
+
+### Series screen (portrait): episodes in their own scrolling box
+- The page now scrolls as a whole, from top to bottom:
+  1. Backdrop, series name, TMDB title, rating and three lines of plot.
+  2. Season picker and download/watch-later/follow buttons.
+  3. **The episode list in its own box**, about 60 % of the screen tall.
+  4. Genres, trailer, cast photos, "More like this", and Fix match.
+- **Inside the box:** swiping scrolls through episodes; long seasons stay inside the box.
+- **Outside the box, or past the last episode:** swiping scrolls the page down to the cast and similar titles.
+- The ↑ / ↓ jump buttons are now inside the episode box, so they move with it.
+- **Landscape is unchanged:** details on the left, seasons and episodes on the right.
+
+## 0.13.1
+
+Install it over 0.13.0. There's no need to clear data.
+
+### Gemini "error 503" (servers busy)
+- **What it means:** 503 is Google telling the app its servers are overloaded for the moment. It's not a problem with your key or the app, and it's common on the free tier.
+- **What AUREA does now:**
+  - Waits briefly and retries twice (after about 1.5 and 4 seconds).
+  - If it's still busy, tries up to three other Gemini "flash" models your key can use.
+  - If they're all busy, shows "Gemini is busy right now… try again in a minute"; smart search and normal search keep working.
+- **Key test:** "Save & test" no longer makes a busy service look like a bad key. It saves the key and says Google is busy, so AI search starts working as soon as Google recovers.
+- **App log:** a new line `AI KEY_SAVED_SERVICE_BUSY` records when that happens (no key or search text).
+
+## 0.13.0
+
+Install it over 0.12.7. There's no need to clear data.
+
+### Smarter search, for every source type
+- **"Movies like X":** "drishyam like movies", "movies like interstellar", "similar to breaking bad series". Uses TMDB's recommended and similar titles.
+- **Franchises in order:** "harry potter movie series in sequence", "fast and furious in order", "golmaal movies".
+  - Results come in release order, with a number (1, 2, 3…) on each poster and a ✓ on the ones you've watched.
+  - A missing number means your sources don't have that part.
+- **Studios:** "marvel movies", "pixar", "yrf", "dharma", "ghibli", "netflix series".
+- **Topics:** "time travel movies", "zombie series", "heist movies", "true story movies", "christmas movies", "cricket movies".
+- **Mood words:** funny, scary, thrilling, emotional and similar words now count as genres.
+- **Spelling-tolerant normal search:** "pathan" finds "Pathaan", "dilwale dulhaniya" finds "Dilwale Dulhania". This kicks in when the exact search finds little.
+- **🎤 Voice search** on Home uses Android's own speech recognition. No extra permission is needed, and AUREA itself sends nothing.
+
+### AI help with Google Gemini (optional, free key)
+- **Setup:** Settings → Library & artwork → **Gemini API key**. Paste only the key from Google AI Studio; the project name and number aren't needed. Tap "Save & test", then "AI search" turns on.
+- **AI search:** when smart search doesn't understand the words (three or more), Gemini does. For example "that movie where a man is stuck on Mars" or "hindi thrillers like drishyam but newer". Results appear as **AI picks**, showing only titles your sources have.
+- **✨ What should I watch?** (Home, top bar): pick a mood, movie or series, and a language, and get picks from your own library.
+- **Fixing messy titles:** when TMDB can't match a provider name (e.g. "TOP|IN 4K Pathaan HDCAM Dual"), Gemini works out the real title, then TMDB is searched again.
+- **Saving your free quota:** answers are saved for 7 days, so repeating a search doesn't use any quota. If the free daily quota runs out, AI pauses for an hour and smart search carries on.
+
+#### Privacy
+- **Sent to Google:** only the words you typed, or one catalogue title when fixing a match.
+- **Never sent:** provider addresses, usernames, passwords, MAC addresses, device IDs, watch history, or which provider you use.
+- **The key:** stored encrypted on the phone and only ever sent to Google itself. It's never written to the App log, and backups encrypt it like the TMDB key.
+- **App log:** AI lines (`AI KEY_OK`, `AI SEARCH_ANSWERED`, `TMDB MATCHED_WITH_AI`) contain counts only, never what you searched.
+- **Google's free tier:** Google may use free-tier requests to improve its services. That's why nothing personal is ever sent.
+
+## 0.12.7
+
+Install it over 0.12.6. There's no need to clear data.
+
+### Better matching of TMDB titles to your sources (all source types)
+- **Spelling variants now match**, which is very common with Hindi and other Indian titles:
+  - "Zamaana Deewana" = "Zamana Diwana", "Chaahat" = "Chahat", "Kuch Kuch Hota Hai" = "Kuchh Kuchh Hota Hai", "Kabhi Haan Kabhi Naa" = "Kabhi Haan Kabhi Na".
+  - Short titles also need the same release year, so "Darr" isn't mistaken for "Door".
+  - Applies everywhere TMDB titles are looked up: smart search, actor pages, "More like this", Home rows and recommendations.
+- **Xtream and M3U:** checked against the catalogue saved on the phone.
+- **Stalker:** if the portal search finds nothing with TMDB's spelling, AUREA tries once more with a simpler spelling ("Chahat" for "Chaahat"), because portal search only matches the exact letters. Titles found are saved as before.
+- Smart search now shows up to 40 matches (was 20) and may use a few more portal searches on Stalker. Actor pages likewise.
+
+### Search results as a poster grid
+- Home search now shows results as a grid of posters instead of long sideways rows, the way Netflix and Prime search looks.
+- This applies to Smart results, Movies, Series and Channels.
+- The first rows show straight away; tap "Show all" for the rest.
+
+## 0.12.6
+
+Install it over 0.12.5. There's no need to clear data.
+
+### Stalker: "More like this", actor pages and smart search now search the portal
+- **Cause:** portal searches were held back whenever a playback session was kept for the mini-player, even a paused one (background play is on by default), and whenever the phone was on mobile data. So on Stalker these screens only ever checked the few titles already saved on the phone.
+- Screens you open yourself ("More like this", an actor's page, smart search) now always search the portal for the titles they need. That's a handful of searches, done one at a time.
+- Home rows and recommendations (built in the background) still wait for Wi-Fi, but now only pause while something is **actually playing**. If they had to wait, they try again in 30 minutes instead of 12 hours.
+- **New App log line:** `TMDB LIBRARY_MATCH` shows how many titles were found on the phone, how many portal searches ran, how many found something, and why searches were skipped. No titles are logged.
+
+### App log
+- Download entries no longer show titles when "Titles in log" is off.
+
+## 0.12.5
+
+Install it over 0.12.4. There's no need to clear data.
+
+### TMDB details look like part of the app
+- The TMDB details on movie and series screens are no longer inside a boxed card. They sit directly on the page, in line with the title and buttons.
+- The cast and "More like this" rows now scroll right to the screen edges. The first item lines up with the text.
+- "More like this" posters are now the same size as on Home, instead of small thumbnails.
+
+### Tap an actor to see their titles
+- In the Cast row, tap any actor or director to open their page:
+  - Their photo, what they're known for, year and place of birth, and a short biography (tap it to read more).
+  - **Movies in your library** and **Series in your library**: everything of theirs that your sources have, newest first. Tap a poster to open it.
+- Works for all source types; Stalker uses the same careful portal search as the Home rows.
+- Talk-show and awards appearances (where they appear as themselves) are left out.
+
+## 0.12.4
+
+Install it over 0.12.3. There's no need to clear data.
+
+### TMDB rows and recommendations now work for every source type
+- **Xtream and M3U:** checked against the catalogue saved on the phone, as before. Matching is now more tolerant of punctuation, so "Spider-Man: No Way Home" also finds "Spider Man - No Way Home".
+- **Stalker:** the full catalogue isn't stored on the phone, so AUREA asks the portal's own search for just the titles it needs:
+  - About 90 searches at most per rebuild of the Home rows, 60 for "Because you watched", and 12 for "More like this". They run one at a time with short pauses.
+  - Only on Wi-Fi, and never while something is playing.
+  - Titles found are saved, so they're never searched again. Titles the portal doesn't have are skipped for 3 days.
+  - Can be switched off: Settings → Library & artwork → "Use portal search for Stalker".
+- **Rows update after a source refresh.** Home rows are now rebuilt after a source refresh too, so new arrivals appear sooner. The old rows stay on screen while the new ones are built.
+
+### Smart search
+Type the kind of thing you want into the Home search:
+- "shah rukh khan latest movies", "best tom hanks movies", "christopher nolan movies"
+- "hits of 2000 hollywood", "90s bollywood comedy", "top rated sci-fi movies 2010s"
+- "new horror series", "best korean drama series", "latest tamil movies"
+
+AUREA works out the actor or director, years or decade, industry or language (Hollywood, Bollywood, Tollywood, Kollywood, Korean…), genre and order (latest, hits, best, popular). It asks TMDB, then shows a **"Smart results"** row with only the titles your sources have. Normal search results still appear below it. It also copes with small spelling slips in actor names, e.g. "shhrukh khan".
+
+### Watch later
+- Add movies and series to **Watch later** with:
+  - the "Watch later" button on a movie's details screen;
+  - "+ Watch later" on a series screen;
+  - a long-press on any poster.
+- It's a separate list from Favourites, with its own **Watch later** row on Home, right after Continue watching.
+- Movies leave the list by themselves once you've finished them.
+- Each profile has its own list, and it's included in backups along with watched marks and per-series audio/subtitle choices.
+
+## 0.12.3
+
+Install it over 0.12.2. There's no need to clear data.
+
+### Series screen
+- **Fixed: seasons and episodes disappeared** in both orientations. Once TMDB started working, its details box grew so tall that the episode list was squeezed down to nothing. Now:
+  - **Portrait:** a short TMDB summary (title, rating, three lines of plot). "More · cast, trailer, similar titles" opens the full details.
+  - **Landscape:** details on the left (scrollable), and seasons and episodes on the right.
+- **Series backdrop:** the series now shows a wide picture at the top, from TMDB or else from your provider.
+
+### TMDB details (movies and series)
+- **Matched title and year shown at the top**, e.g. "Oppenheimer (2023)", so you can confirm TMDB found the right one. If not, use "Wrong or missing? Fix match".
+- **Cast with photos**, Netflix/Prime style: a sideways row of round photos with each actor's name and character. The photos are small and only load when shown, so the effect on speed and data is minor.
+- **"More like this · in your library" is now a row of posters** instead of a text list. It only shows titles your sources actually have, with better title and year matching so remakes aren't mixed up.
+- **Trailers play inside the app** in full screen, using YouTube's own embedded player. "Open in YouTube" is still there for the few videos whose owners don't allow playback in other apps.
+- Movie details now use TMDB's wide backdrop at the top when available.
+
+### Home
+- **Recommendations from what you've watched:**
+  - "Because you watched …" rows for your two most recent titles.
+  - A "Top picks for you" row mixing suggestions from up to eight recent titles.
+  - Only titles your sources have, and never anything you've already watched.
+  - Separate for each profile.
+- **New TMDB rows, limited to what your sources have:** Trending movies this week, Trending series this week, New releases, New series, Top rated movies, Top rated series.
+- These rows are built in the background the first time and saved for 12 hours, so Home opens instantly afterwards. A row only appears if your sources have at least 3 of its titles.
+
+## 0.12.2
+
+Install it over 0.12.1. There's no need to clear data.
+
+### TMDB works again
+- **Cause:** Android's text-pattern engine is stricter than the one on a PC. Two patterns used to clean titles before searching TMDB were rejected on the phone, so every lookup failed before it even contacted TMDB. Your key and connection were fine all along (your log shows `KEY_OK`).
+- The same problem would have broken **M3U catch-up** links. That's fixed too.
+- Every pattern in the app is now checked with Android's own engine before each release.
+- A TMDB lookup can no longer fail silently. Any error now appears on the details screen and in the App log (`LOOKUP_FAILED`).
+- "Wrong or missing? Fix match" works again; it hit the same error.
+
+### Turning sources off and on
+- Turning a source off now only hides it. Its channels, categories, movies, auto-refresh schedule and last-refresh time are all kept.
+- Turning it back on shows everything immediately, with no refresh needed.
+- It only refreshes quietly in the background if it was last refreshed longer ago than its auto-refresh interval, or more than a day ago when auto refresh is off.
+
+### Refresh reliability
+- Source refreshes now run one at a time. Before, several refreshing at once (for example right after an update, plus a manual tap) could fail with "database is locked".
+
+### App log
+- Event names are no longer mistaken for secrets and hidden as `<token>`.
+- **Titles of what you watch are hidden by default.** When sending a log for help, tap "Titles in log" at the top of the App log to include them. This is needed to diagnose TMDB matching.
+
+## 0.12.1
+
+Install it over 0.12.0. There's no need to clear data. After updating, every source refreshes once in the background, so M3U playlists get sorted again.
+
+### APK size
+- The APK is much smaller. Two causes:
+  - The video engine (VLC) was included four times: for 64-bit phones, 32-bit phones, and two kinds of PC emulator. Only the two phone/TV-box copies are kept now.
+  - Those engine files were stored uncompressed. They're compressed now.
+
+### Casting
+- **TV stopping and the phone taking over.** When the TV connection dropped, even for a moment, the phone started playing straight away. That opened a second connection to the provider, which ended the TV stream for good on one-connection accounts. Now:
+  - The app waits 8 seconds for the TV to reconnect.
+  - If the TV comes back, it carries on.
+  - If it doesn't, the phone shows "Casting ended · tap ▶ to continue on this phone". It never starts playing by itself.
+- **Auto next episode while casting.** When an episode finishes on the TV, the phone shows the 10-second "Next episode" prompt and the next episode plays on the TV.
+- The App log now records why the TV stopped (finished / error / stopped / replaced), to help diagnose future problems.
+
+### M3U playlists
+- **Live channels wrongly shown as movies and series.** Channels with stream links (.m3u8 / .mpd / .ts) are always Live TV now, even when their group is called "Movies" or "Series". This matches TiviMate. For example, the iptv-org US list now gives about 1,500 live channels and 2 movies, instead of about 1,200 live channels plus fake movies and series.
+- **Importing a playlist file failing.** AUREA now keeps its own copy of the file you pick, so it no longer depends on the file app allowing long-term access (Downloads, Drive, WhatsApp, file managers). The copy is deleted when you delete the source.
+
+### Live TV
+- **Landscape opened to a blank screen.** The channel list now shows straight away, with search, categories and the source filter. Use ☷ to hide or show it.
+- **Landscape full-screen button.** ⛶ is now in landscape too and opens the full player, with brightness/volume swipes, tracks and Cast.
+- **Guide button** now turns the screen to landscape, showing channels with their programme timeline. It used to open an old TV-style screen with no categories and an old player.
+- **Categories disappearing after disabling and re-enabling a source.** The category list now rebuilds right away when you come back to Live TV.
+
+### TMDB
+- If TMDB has no key or is switched off, the details screen now says so and links to the setting, instead of showing nothing.
+- "Wrong or missing? Fix match" checks for a key first and can no longer close the screen.
+- Series names ending in "S01" or "Season 2" are now cleaned before searching.
+
+## 0.12.0
+
+Install it over 0.11.1. There's no need to clear data: the update repair runs on first launch.
+
+### Sources
+- **Check source** (long-press a source, then Check): shows whether login worked, the account expiry date and days left, connections in use out of your limit, the account status, item counts, and how many guide programmes are loaded.
+- **Expiry warnings:** you get a notification 7, 3 and 1 day before a subscription ends. This works for Xtream and Stalker, where the provider reports an expiry date.
+
+### Live TV
+- **Backup channels:** if a channel fails, AUREA looks for the same channel on your other sources. It matches in this order:
+  - a link you've used before;
+  - the same guide ID;
+  - a cleaned-up name with the same country, which also handles SD/HD/FHD/4K variants and names like "ZZee TV".
+- What happens next depends on the match:
+  - a strong match (link, guide ID, or the same programme on air now) switches on its own;
+  - a likely match asks you first, and AUREA remembers your answer.
+- You can turn this off in Settings, Playback, Backup channels.
+- **Catch-up for M3U playlists** that advertise it (catchup / catchup-source / timeshift tags). Past programmes in the guide can now be played.
+- **TV guide grid button** in the Live TV header.
+- **Recent channels** strip under the preview.
+- **⇄ button** on the preview jumps back to the previous channel.
+
+### Movies & series
+- **✓ watched marks** on episodes, plus a progress bar and minutes left on unfinished ones. Long-press an episode for "Mark as watched / not watched" or "Mark all earlier episodes watched".
+- **Next episode in 10 s** prompt at the end of an episode, with Play now and Cancel buttons.
+- **Continue watching:** long-press now offers "Mark as watched".
+- **Two new sorts:** Top rated and Release year. These only work where the provider sends ratings or years; titles without them go to the end.
+
+### Player
+- **Volume boost** (+50 % / +100 %) for quiet streams, in both players.
+- **Audio delay** to fix lip-sync, in the VLC player.
+- **Screenshot** saves the current frame to Pictures/AUREA.
+- **Per-series audio and subtitle choice:** pick a language once and every episode of that series uses it.
+
+### Downloads
+- **Delete downloads after watching** (optional): finished downloads are removed 12 hours after you watch them.
+
+### Privacy & storage
+- **Kids profile:** creating one asks you to set a parental PIN if you don't have one yet. Adding profiles from a Kids profile now needs the PIN.
+- **Storage used** page (Settings, Downloads & storage). It shows space used by downloads, artwork, the TV guide, temporary files and the catalogue, with clear buttons for the parts that rebuild themselves.
+
+### Reliability
+- Crash reports now go into the App log: the screen you were on and the code location. No personal data or credentials are recorded.
+
+### Not in this version
+- Channel number keypad: kept for the TV app.
+- Pausing and rewinding live TV: this needs local recording of the live stream, so it's planned separately.
+- Saving downloads to an SD card: existing downloads would need to be moved safely first, so it's planned separately.
+- Choosing download quality, and grouping duplicate titles as versions: planned.
+- Audio delay in the built-in (Media3) player: Media3 doesn't support it. Use the VLC player for lip-sync fixes.
+
+### Fixes
+- Casting stopped when you left the app: while the phone streams to the TV (provider streams and downloads), a "Casting to TV" notification now keeps the stream going in the background and with the screen locked. It has a Stop casting button and closes by itself when casting ends.
+- Nothing playing on the TV: if you opened a title while already casting, it also started on the phone. That opened a second connection to the provider, so accounts with a one-connection limit dropped the TV stream. Now the title goes to the TV only.
+- App log no longer shows request headers that some playlists attach to stream links.
+- Stalker Live TV categories disappearing: refreshing the Movies/Series directory was deleting the Live TV category list, because both are stored in the same table. That no longer happens. If the list is already missing, Live TV fetches it again from the portal automatically.
+- Live TV showing no channels (seen with Stalker): a saved category or source filter that no longer matches the provider (for example after the portal renumbers its genres) is now reset to All channels automatically.
+
+### Update repair (runs once)
+- Live TV source and category filters are reset to All channels.
+- Finished items in your watch history get ✓ marks straight away.
+
+## 0.11.1
+
+Install over 0.11.0. The update repair runs automatically, so there's no need to clear data.
+
+1. **Casting**
+   - **Seeking on the TV no longer loads forever.** When the provider refuses the TV's new request (the old connection is still closing on 1-connection accounts, or a Stalker link only worked once), the phone relay waits and retries, and fetches a fresh link once.
+   - **Phone remote while casting (YouTube-style):** device name, −10 s / play-pause / +10 s, a seek bar, TV volume and Stop casting. Works in both players.
+2. **Mini player:** background play is now on by default, so the Spotify-style bar appears whenever you browse while something plays. Tap it to return to the preview. It can be turned off in Settings › Playback.
+3. **Android Auto sound:** both players now request media audio focus. Without it, Android Auto keeps the car on its own source.
+4. **TMDB**
+   - **New title cleaner:**
+     - learns each provider's own labels from its catalogue (any word or language);
+     - keeps the most title-like part of "A - B" names;
+     - turns "part 2 of 2" into "part 2" and uses the year as a filter.
+   - **Fewer searches:** at most 6 per title, usually 1–2, instead of up to 24.
+   - **Sequel numbers:** a different part or sequel number (Part 1 vs Part 2) rules a result out.
+   - **"Wrong or missing? Fix match"** on movie and series pages lets you search and pick the right title; your choice is remembered.
+   - Old automatic matches are cleared once, so titles are re-matched.
+5. **Download time slot:** choose your own start and end time (Settings › Downloads).
+6. **Auto subtitles (on by default):** if the stream has its own subtitles they are switched on; if not, one is downloaded from OpenSubtitles, which needs an API key.
+7. **Subtitle sync:** a small − / + pill floats over the playing video. Tap for 100 ms, hold for 500 ms, tap the value to reset; it hides itself after a few seconds.
+8. **Aspect ratio:** tap the icon to cycle Best fit → Fill screen → Stretch → 16:9 → 4:3 → 21:9, with a short label on screen. The aspect menu is gone.
+9. **New player features:**
+   - picture-in-picture when you press Home (can be turned off in Settings › Playback);
+   - pinch to fill or fit the screen;
+   - sleep timer;
+   - screen lock.
+10. **Compatibility:** M3U playlists that name their own TV guide (url-tvg / x-tvg-url) now set and import it automatically.
+11. **Updates:** this release adds migrations for the aspect setting and the TMDB cache.
+12. **Screens:**
+    - Settings › Subtitles redesigned: Automatic → Language → Look → OpenSubtitles (key and account in small dialogs).
+    - Player menu: Sleep timer and Lock screen added; the aspect menu removed.
+13. **Subtitle settings:** see item 12.
+14. **Source counts**
+    - Each source shows "live · movies · series" on its own small line.
+    - Stalker uses the portal's real totals and spots portals that report pages instead of titles; until the totals are known it shows "counting…".
+
+## 0.11.0
+
+Includes everything in 0.10.91–0.10.99.
+
+### Updates now behave like a fresh install, without clearing data
+The first time a new version opens, a one-time repair runs in the background (`data/UpdateRepair.kt`).
+
+**Kept:**
+- sources and logins
+- favourites
+- watch history
+- downloads
+- settings and profiles
+
+**Repaired or rebuilt:**
+- database leftovers from older versions: stray search-index rows and unfinished catalogue scans;
+- settings whose meaning changed between versions (one-time migrations);
+- background refresh jobs, queued again with the new version's code;
+- every enabled source, refreshed once so its catalogue is rewritten by the new code (this needs a network connection).
+
+The App log shows `APP_UPDATED from=… to=…` with what was repaired.
+
+From 0.11.0 on this runs automatically on every update. When a release changes the meaning of a saved setting, that release adds one line to the migration list.
+
+## 0.10.99
+
+### Stalker counts (same method as 0.10.85)
+- **Cause:** in 0.10.95 I switched off the background job that opens page 1 of every category. I took it for a full download, but it was the light "category warm-up" (one request per category, the same pattern as TiviMate in your capture). Without it, only the header totals were left, and some portals put a page-style figure there.
+- **Fix:** the warm-up is back. It runs in the background after setup and refresh, and never blocks adding a source.
+- Counts use 0.10.85's own rules:
+  - a dedicated Movies or Series section total when the portal reports one;
+  - otherwise the sum of the per-category totals, shown with "~" because categories can overlap.
+- The source list updates once the warm-up finishes (reopen Settings › Sources).
+
+### Android Auto
+- **Buttons on the car screen:**
+  - Play/Pause.
+  - Previous/Next channel while watching Live TV.
+  - Back 10 s / Forward 10 s for movies and episodes, and for Live channels that allow rewinding.
+- **Always available in the car:** while Android Auto is connected, the media session is kept for anything playing, even if Background play is off for that type, so the car always shows controls.
+- **Browsing:** Android Auto can browse Live TV channels and play them as audio (cars don't show video).
+- Android Auto connections are recorded in the App log (AUTO).
+- **Sideloaded APK:** Android Auto only lists apps installed from Play unless you enable it. On the phone: Android Auto settings → tap "Version" 10 times to unlock developer settings → ⋮ → Developer settings → turn on "Unknown sources". Then reconnect to the car.
+
+## 0.10.98
+
+Includes 0.10.97's fix for adding sources.
+
+### Stalker Live TV not showing
+- **Cause:** the Live TV source filter saved a list of the sources that were switched on, so any source added later started out hidden. A deleted and re-added Stalker portal got a new number and so was hidden. The channels had loaded (5,120 in your log); they just weren't listed.
+- **Fix:** the filter now saves only the sources you switched off, so new sources show by default. The old list is reset once.
+
+### Stalker counts
+- Setup and refresh now read the portal's own totals for Movies and Series again, one request per section, without downloading every title. Older versions did this as part of the full download, which is why the counts were correct before.
+- The source list shows, for example, "Stalker · 5,120 live · 41,800 movies · 3,100 series". The add-source and refresh messages show the same summary.
+
+### Casting
+- **Why it didn't work:** with Google's standard Cast receiver, only public M3U links without headers or logins were allowed. Every Stalker, Xtream and credentialed M3U item was refused before anything was sent to the TV, and nothing was logged.
+- **New phone relay:** the TV plays from the phone over Wi-Fi, and the phone fetches from the provider with the right headers.
+  - Your login and password never go to the TV.
+  - HLS playlists are rewritten so every piece goes through the phone, with the access headers the Cast receiver needs.
+  - Xtream live `.ts` streams are switched to the panel's `.m3u8` version, because Chromecast can't play raw TS.
+- **Requirement:** the phone and TV must be on the same Wi-Fi. A VPN on the phone may block local connections.
+- **Logging:** every Cast step (session start/end, load request and mode, TV player error, timeout, failure reason) now goes to Settings › App log under CAST.
+- **Format limits:** MKV/AVI movies may not play on older Chromecasts; that's a limit of the TV device, and the log will show it.
+
+## 0.10.97
+
+### Adding a source failed for every type
+- **Cause:** deleting a source left its rows behind in the search index. Those leftover rows could never be cleaned up, because the delete compared a number against text and so matched nothing. The next source to be added reused the same internal row numbers, and saving its catalogue failed with `SQLiteConstraintException (code 19)`, as shown in your App log.
+- **Fix:**
+  - Search-index rows are now removed by their row number when a source is deleted, refreshed or cleared.
+  - Leftover rows from older versions are cleaned up automatically the next time a source is saved or refreshed.
+  - You don't need to clear app data or reinstall.
+- The first attempt in your log ("No valid Stalker handshake found") was a separate connection error. The second attempt got past it and then hit the issue above.
+
+## 0.10.96
+
+Includes everything in 0.10.91–0.10.95.
+
+### Search on the provider side, checked against your TiviMate captures
+- **Stalker:** searches the portal itself, as TiviMate does (`get_ordered_list&category=0&search=…`), so titles you haven't loaded can still be found.
+  - **New:** portals with a separate Series section are searched there too, at the same time. Before, only the Movies (vod) section was searched, so series could be missed.
+  - Applies to Home search and to the Movies and Series search boxes.
+  - Removed the "Still indexing" message, since the app no longer bulk-indexes Stalker.
+- **Xtream:** there is no real search request in Xtream; TiviMate searches its own downloaded copy of the full lists.
+  - Once the full lists have loaded, search uses that complete local copy instantly and asks the provider nothing.
+  - While a source isn't fully loaded yet (first import still running, or it failed), search now checks the provider's whole list. Before, it stopped after the first 3,000 entries.
+- **Live TV:** channel lists are always loaded in full (as in TiviMate), so local search covers every channel.
+- Each provider search is recorded in Settings › App log.
+
+## 0.10.95
+
+Includes everything in 0.10.91–0.10.94.
+
+### Blank strip at the top, now fixed in the players too
+- The movie/episode player (Media3), the VLC player and Live TV now always draw edge to edge.
+- In portrait they pad themselves from the current status-bar size, so leaving full screen can't leave a gap.
+
+### On/off switches show their state
+- Every switch is now green with a white knob when on, and dark with a grey knob when off.
+- Security's "Biometric unlock" and "Hide in recent apps" are proper switches now, instead of "· On/Off" buttons.
+
+### Categories and loading, TiviMate style (checked against your captures)
+- **Xtream:** TiviMate makes the same 6 bulk requests this app makes (categories plus full lists for Live, Movies and Series, in parallel). The differences are fixed:
+  - On a first import, categories are listed as soon as they arrive, before any titles.
+  - Opening a category whose titles aren't loaded yet fetches only that category (`get_vod_streams&category_id=`) and shows it.
+- **Stalker:** TiviMate fetches only category lists, then pages when you open a category. The app now does the same:
+  - Adding or refreshing a source fetches the Movies and Series categories and stops. It no longer samples every category or bulk-indexes every title in the background, and any leftover background index job from older versions is cancelled.
+  - When the portal has a separate Series module, the type=vod categories are listed as Movies straight away.
+  - Opening a category shows the first 2 pages straight away; more load as you scroll.
+- **"All" is at the top** of the Movies and Series category menus, as it already was in Live TV. "Clear Recently Played" moved to the bottom.
+- **Provider-side search:** still on. Stalker searches the portal and Xtream searches the provider's list, and the results are merged with what's already loaded.
+
+## 0.10.94
+
+Includes everything in 0.10.91–0.10.93.
+
+1. **Live TV:** coming back from full screen to portrait no longer leaves a blank strip at the top. The screen now pads itself from the real system-bar sizes instead of toggling full-screen flags.
+2. **TMDB:**
+   - TMDB now switches on automatically when a key is saved (before, it stayed off until you turned it on separately).
+   - Saving the key now tests it and tells you if TMDB rejects it.
+   - When nothing is found, the reason is shown (key rejected, can't reach TMDB, too many requests).
+   - Matching is slightly less strict, for remakes and sequels.
+   - Every lookup is recorded in the App log.
+3. **Live categories menu:** categories show immediately from the library. They no longer wait for a slow Stalker portal check, which could leave the menu empty.
+4. **Keyboard:** fields near the bottom (password, MAC address) now scroll above the keyboard instead of being covered. The tab bar hides while typing.
+5. **Add source:** rotating the phone no longer clears the form or restarts it part-way.
+6. **Mini player:**
+   - Background play was quietly switched off for anyone who had enabled it per category before 0.10.90, which is why the mini player disappeared. Those settings are honoured again.
+   - The mini player is now full width, with play/pause and close buttons.
+   - Tapping it on Live TV returns to the Live preview without stopping playback. On a movie or episode it returns to the player.
+7. **Home order:** featured card → Continue watching → Offline content → Recently added movies and series → **You may like** → Favourites → Recently played.
+   - The featured card is now wide, with the title over the picture, and uses the TMDB backdrop when one is available.
+   - "You may like" uses TMDB recommendations for titles you've watched. It only shows titles that exist in your own sources.
+
+## 0.10.93
+
+Includes everything in 0.10.91 and 0.10.92.
+
+- **Downloads:**
+  - Swipe a finished download left to delete it; long-press also works.
+  - Swipe a download that's still in progress left to cancel it.
+  - The top of the screen shows storage used and free space.
+  - The refresh button is gone, because the list updates by itself.
+- **Home:** "Continue watching" is now the first row.
+- **Player (VLC and Media3):**
+  - Double-tap the right or left side to jump 10 seconds forward or back.
+  - Keep tapping to add 10 seconds per tap; a bubble shows the total.
+  - The middle of the screen still pauses and plays.
+- **Search:** each search box keeps your recent searches as chips. Tap one to search again, or tap × to remove it.
+  - Covers Home, Live, Movies and Series. Each screen keeps its own list.
+  - A search is saved after you pause typing, so each letter you type is not stored.
+- **Loading:** Movies, Series and Live show grey placeholder tiles while loading, instead of a "Loading…" message.
+- **Backup & restore:** redesigned as simple rows. Automatic backups is now an on/off switch, with folder, frequency and number of backups to keep below it.
+- **Data usage:** redesigned.
+  - Pick the source and activity.
+  - Today, this week and this month each show a usage bar; tap one to set its limit.
+  - "Warn me at" sets alerts.
+
+## 0.10.92
+
+Includes everything in 0.10.91.
+
+### Less text
+- Rewrote about 80 on-screen messages, hints and dialogs to be short and plain. Affected screens: Downloads, Settings, Live TV, Library, Search, Backup, Security, Data usage, Add source, Player and Details.
+- Removed explainer paragraphs:
+  - "OFFLINE VIEWING" label and long empty-state text in Downloads;
+  - the Series "offline downloads support…" note, which was also out of date;
+  - the Add-source intro and the M3U instructions block.
+- Removed the leftover download debug-log code from Downloads.
+
+### Small UX fixes
+- In Downloads › Needs attention, tap a title to remove its broken entry. Before, these items had no action.
+
+### Provider compatibility
+- Xtream panels that allow only HLS (`allowed_output_formats` without `ts`) now play Live as `.m3u8` instead of failing on `.ts`.
+
+## 0.10.91
+
+### Downloads: resuming fixed for all sources
+- **Xtream:** the provider's CDN gives no file fingerprint (ETag), so after an error the app used to fall back to a cache that started again from 0 %. It now always resumes the same partial file. Each resume checks a 64 KB overlap so a different file is never stitched onto the saved part.
+- **Network changes (mobile data ↔ Wi-Fi):** a dropped connection no longer ends the download. The app clears the dead connections, waits up to 3 minutes for a working network (unmetered only when Wi-Fi-only is on), then continues from the saved bytes. It can reconnect up to 40 times in one run.
+- **Background retries:** raised from 4 to 25 attempts, with increasing waits between them.
+- **Expired links (Stalker and Xtream redirects):** an HTTP 401, 403, 404 or 410 in the middle of a download now fetches a fresh link and keeps the saved progress.
+- **File check before downloading:** the app now asks for only the first 128 KB to read the file size, instead of starting a full download. This avoids clashing with providers that allow only one connection.
+- **Notifications:** a "Download failed" notification now appears only after all retries have run out.
+
+### One app log
+- Replaced the separate download problem log, the playback diagnostics and the TV "VOD catalogue diagnostic" with one log: **Settings › App log**.
+- **What it records:**
+  - sources added, edited or deleted;
+  - catalogue refresh started, finished or failed;
+  - connection tests;
+  - stream links prepared;
+  - which player started (VLC or Media3), fallbacks and playback errors;
+  - downloads queued, paused, resumed, reconnecting, link refreshed, completed or failed.
+- **Buttons:** Share (also copies the log) and Clear. The log keeps about the last 2,500 lines.
+- **Privacy:** before anything is written, the log removes:
+  - every saved username, password and MAC address;
+  - tokens, cookies, serial numbers and device IDs;
+  - e-mail addresses;
+  - full URLs (only the server name is kept).
+- Old log files are deleted on first launch.
+
+## 0.10.89
+
+### Playback
+- Xtream start-up: removed an extra server request before every movie/episode
+  (get_vod_info / get_series_info) when the file type is already known; it is now
+  only used when a first attempt fails. Pre-buffer before VLC starts reduced from
+  4 s to 1.5 s; Media3 starts after 1 s of buffer.
+- Skip intro no longer guesses. It appears only after you skip a series' intro once
+  yourself, then jumps to exactly that point on later episodes. Resume jumps are no
+  longer mistaken for intro skips. Long-press the button to forget. Old guessed
+  markers were reset.
+
+### Player
+- New layout for both players: large play/pause in the centre with 10 s back/forward
+  (movies) or previous/next channel (live) either side; thin timeline; icon-only
+  actions (subtitles, audio, speed, picture size, full screen, more).
+- Info panel under the video: removed labels, hints and empty placeholders; TMDB box
+  hidden when TMDB is not set up.
+
+### Screens
+- Movie page: Play/Resume · Start over · Download · Cast · Open with in one icon row.
+- Settings: sources are on the first Settings screen (Add source on top, then each
+  source as one line: on/off switch, refresh, edit, delete, ⋮ for extras); other
+  settings are one tap away as icon rows. Background play rows no longer say
+  "default"/"override".
+- Add source: tapping M3U / Xtream / Stalker / file opens its form straight away.
+- Live TV categories: single-tap list (All channels, Recently played, categories);
+  provider on/off switches only when more than one provider exists.
+- Live TV: the bottom tab bar hides while a channel plays.
+- Downloads: debug log buttons moved behind ⋮; explanatory text removed.
+- Bottom menu: tab changes are instant (no slide), other screens cross-fade, so the
+  bar no longer moves.
+
+### 0.10.90
+- Settings > Playback: removed the long per-category background-play list. Only the
+  Live TV / Movies / Series switches remain and they now apply to every category
+  (old per-category choices are ignored).
+- Reverted the 0.10.89 change that hid the bottom tab bar while a Live channel plays.
+
+## 0.10.88
+
+### Low data mode (Settings > Downloads & data > LOW DATA MODE)
+- On/off switch, plus "Only on mobile data" (default on: switches itself off on Wi-Fi).
+- Caps streams at ~480p / 1.5 Mbps when the stream offers lower qualities (HLS/DASH),
+  in both players; shorter read-ahead buffer for movies/episodes; smaller TMDB artwork.
+- Single-quality streams (most live TS channels) cannot be reduced by the app.
+
+### Smart downloads (Settings > SMART DOWNLOADS)
+- Pause downloads while watching (default ON): downloads stop with their partial bytes
+  kept when you start any online playback, and resume ~6 s after you stop. Fixes
+  "can't watch while downloading" on one-connection accounts. Downloads you paused
+  yourself are never auto-resumed. Survives app restarts.
+- Download on Wi-Fi only / only while charging / overnight (1 am - 7 am).
+- Series page: "Download season…" (a season or all seasons; saved episodes skipped).
+- Series page: "Follow series" - checks about every 12 h, notifies about new episodes
+  and (switch in Settings) downloads them automatically.
+
+### Live TV (Live TV > selected channel > "Full guide · Catch-up · Record · Remind")
+- Full guide including past programmes (Xtream sources: provider archive table).
+- Catch-up: ▶ marks archived programmes; "Start over" for the programme on now.
+- Record: now (until the programme ends) or scheduled; files appear in
+  Downloads > Live TV recordings (play / delete) and are included in backups.
+- Reminders: notification 2 minutes before a programme.
+
+### Player
+- Skip intro (series): button in the first 4 minutes; learns each series' intro end
+  from your skips/seeks and jumps exactly there on later episodes. Switch in Settings.
+- Auto subtitles: when a title has no subtitle, the best OpenSubtitles match in your
+  subtitle language is downloaded and enabled automatically (needs your key). Switch in Settings.
+
+### TMDB
+- "Watch trailer" (YouTube) on movie and series pages.
+- "More like this": TMDB recommendations that exist in YOUR sources are tappable.
+- Ratings were already shown and remain.
+
+### Profiles (Settings > Security & privacy > Profiles)
+- Up to 5 profiles, each with its own Continue Watching / resume points.
+- Kids profile hides adult-named categories/titles; leaving it asks for the parental PIN
+  (when one is set). Favourites remain shared.
+
+### Backup
+- Backups now include the new settings, followed series, intro markers, profiles and
+  every profile's history (recordings were already included).
+
+### Already present before this version (verified, unchanged)
+- Continue watching, auto-play next episode, parental PIN/locked categories,
+  app lock, encrypted backup & scheduled backups, TV-style EPG grid on TV.
+
+## 0.10.87
+
+### Build fixes (these stopped 0.10.86 from compiling)
+- `SourceMediaResolver` was used without an import in MobileLiveActivity,
+  MobilePlayerActivity, MobileVodDetailsActivity, PlaybackKeepAliveService and
+  VlcFallbackActivity ("Unresolved reference" errors). Imports added.
+- `UnifiedPlayerChrome`: `minWidth/minHeight` do not exist on MediaRouteButton
+  (it is a View, not a TextView). Changed to `minimumWidth/minimumHeight`.
+- The whole app source was type-checked with the Kotlin 2.2.21 compiler against
+  API-accurate stubs of every library: 0 errors.
+
+### Xtream playback (based on the TiviMate captures)
+- The panel answers `/movie/user/pass/id.mkv` with a 302 to a CDN URL carrying a
+  fresh token each time; TiviMate re-requests the ORIGINAL URL for every seek.
+  LibVLC re-used the first redirected (expiring) URL, so seeking/starting MKV
+  files failed. New `LocalStreamProxy`: LibVLC now plays a loopback URL and every
+  request (including each Range/seek) is replayed against the provider URL,
+  following the redirect afresh, with identity encoding and the source User-Agent.
+- Only one upstream transfer is kept per item and VLC's connection is closed
+  before the Media3 fallback starts: the account in the capture has
+  `max_connections: 1`, so overlapping connections were rejected.
+- Stream URLs use the server address you typed (as TiviMate does). `server_info`
+  is only used on a recovery retry; panels often advertise a stale host there.
+- `direct_source` is no longer preferred over the standard Xtream route (it often
+  holds the panel's private upstream address).
+- Plain HTTP is always allowed (the provider API and CDN in the capture are HTTP;
+  previously an HTTPS-entered source could block the HTTP CDN redirect).
+- Live: VLC auto-reconnect enabled, network cache 2.5 s (was 1.2 s); VOD 4 s.
+
+### Subtitles / TMDB
+- OpenSubtitles search now pre-fills a cleaned title ("EN - Title Extended (2005)"
+  becomes "Title" + year 2005), sends the year, and uses your device language plus
+  English by default (the VLC player was hard-coded to English).
+- TMDB: when the provider supplies a TMDB/IMDb ID that matches, the 8-24 title
+  searches are skipped (1 request instead of up to ~30); fewer detail fetches.
+  Both the v3 API key and the v4 "API Read Access Token" are accepted.
+
+### Build script
+- New one-click `BUILD-APK.bat`: downloads Java 17 + Android SDK if missing,
+  accepts licences, writes local.properties, builds from a short virtual drive
+  path, copies `AUREA-IPTV.apk` beside the script, optional USB install.
+- Old historical notes and scripts moved to docs/history.

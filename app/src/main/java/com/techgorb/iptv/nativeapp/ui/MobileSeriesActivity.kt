@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
  * promotion keep a held scroll or direct selection responsive during warm-up.
  */
 class MobileSeriesActivity : AppCompatActivity() {
-    private lateinit var db:TvDatabase
+    private lateinit var db:CatalogDatabase
     private lateinit var repository:CatalogRepository
     private lateinit var source:Source
     private lateinit var series:MediaEntry
@@ -80,7 +80,6 @@ class MobileSeriesActivity : AppCompatActivity() {
     private val maxBackgroundEpisodePages=6
     private var pendingPlayPosition:Int?=null
     private var generation=0
-    private var settingSeasons=false
     private var fullEpisodes:List<MediaEntry> = emptyList()
     private val offlineOnly by lazy { intent.getBooleanExtra("offlineOnly", false) }
     private val offlineGroupKey by lazy { intent.getStringExtra("offlineGroupKey").orEmpty() }
@@ -108,7 +107,7 @@ class MobileSeriesActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        db=TvDatabase(this)
+        db=CatalogDatabase(this)
         repository=CatalogRepository(db)
         val requestedSourceId = intent.getLongExtra("sourceId",-1L)
         val requestedItemId = intent.getStringExtra("itemId").orEmpty()

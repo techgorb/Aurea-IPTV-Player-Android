@@ -69,7 +69,7 @@ object UpdateRepair {
                 }
             }
             runCatching {
-                TvDatabase(app).use { db ->
+                CatalogDatabase(app).use { db ->
                     notes += db.repairAfterUpdate()
                     if (previous > 0L || wasUpdated(app)) {
                         // Re-queue background work with this version's code, then refresh

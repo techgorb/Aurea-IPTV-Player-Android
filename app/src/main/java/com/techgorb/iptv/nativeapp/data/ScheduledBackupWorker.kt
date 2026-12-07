@@ -48,7 +48,7 @@ class ScheduledBackupWorker(context: Context, parameters: WorkerParameters) : Co
         try {
             val output = applicationContext.contentResolver.openOutputStream(partial.uri, "w")
                 ?: error("Selected backup folder is not writable.")
-            TvDatabase(applicationContext).use { db ->
+            CatalogDatabase(applicationContext).use { db ->
                 output.use { FullBackupManager.export(applicationContext, db, it, FullBackupManager.Mode.DEVICE_ONLY) }
             }
             if (partial.renameTo(finalName)) {

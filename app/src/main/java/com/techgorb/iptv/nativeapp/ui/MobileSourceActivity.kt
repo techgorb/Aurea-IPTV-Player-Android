@@ -1,6 +1,5 @@
 package com.techgorb.iptv.nativeapp.ui
 
-import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -8,7 +7,6 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,7 +21,7 @@ import kotlinx.coroutines.withContext
 
 /** Add/edit source screen for phones. M3U supports remote URLs and Android document URIs. */
 class MobileSourceActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private lateinit var name: EditText
     private lateinit var server: EditText
     private lateinit var username: EditText
@@ -81,7 +79,7 @@ class MobileSourceActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         val id = intent.getLongExtra("sourceId", -1L)
         if (id > 0) editing = db.source(id)
         if (savedInstanceState != null) {

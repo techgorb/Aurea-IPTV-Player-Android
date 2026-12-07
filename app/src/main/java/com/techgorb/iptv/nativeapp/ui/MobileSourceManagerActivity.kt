@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -15,9 +14,8 @@ import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceHealth
 import com.techgorb.iptv.nativeapp.data.CatalogRepository
 import com.techgorb.iptv.nativeapp.data.SourceType
-import com.techgorb.iptv.nativeapp.data.StalkerCatalogIndexWorker
 import com.techgorb.iptv.nativeapp.data.SourceRefreshWorker
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.provider.StalkerProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,14 +23,14 @@ import kotlinx.coroutines.withContext
 
 /** Phone-first source list and credential viewer. Secrets are masked until explicitly revealed. */
 class MobileSourceManagerActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private lateinit var list: LinearLayout
     private val revealed = mutableSetOf<Long>()
     private fun d(value: Int) = MobileUi.dp(this, value)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(MobileUi.BG)
@@ -204,117 +202,6 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle(source.name).setMessage(lines.joinToString("\n")).setPositiveButton("Close", null).show()
     }
 
-    private fun sourceCard(source: Source): View {
-        val show = source.id in revealed
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(d(15), d(14), d(15), d(14))
-            background = MobileUi.card(this@MobileSourceManagerActivity, 16)
-        }
-        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        val titleStack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleStack.addView(MobileUi.text(this, source.name, 18f, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        titleStack.addView(MobileUi.text(this, "${source.type.name}  ·  ${if (SourceSelection.isEnabled(this@MobileSourceManagerActivity, source.id)) "Enabled" else "Disabled"}", 11.5f).apply {
-            setTextColor(if (SourceSelection.isEnabled(this@MobileSourceManagerActivity, source.id)) MobileUi.ACCENT else MobileUi.MUTED)
-        })
-        titleRow.addView(titleStack, LinearLayout.LayoutParams(0, -2, 1f))
-        val active = getSharedPreferences("native_tv_sources", MODE_PRIVATE).getLong("active_source_id", -1L) == source.id
-        if (active) titleRow.addView(MobileUi.text(this, "CURRENT", 9f, true).apply {
-            setTextColor(MobileUi.ACCENT)
-            setPadding(d(8), d(5), d(8), d(5))
-            background = MobileUi.card(this@MobileSourceManagerActivity, 8)
-        })
-        card.addView(titleRow)
-
-        val details = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(d(11), d(9), d(11), d(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(MobileUi.PANEL); cornerRadius = d(11).toFloat()
-            }
-        }
-        fun detail(label: String, value: String) {
-            details.addView(MobileUi.text(this, label.uppercase(), 9.5f, true).apply { setTextColor(MobileUi.MUTED) })
-            details.addView(MobileUi.text(this, value.ifBlank { "Not set" }, 12.5f).apply {
-                setTextIsSelectable(true)
-                maxLines = if (show) 3 else 1
-                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(7) })
-        }
-        detail("Server / playlist address", if (show) source.server else maskedLabel(source.server))
-        when (source.type) {
-            com.techgorb.iptv.nativeapp.data.SourceType.XTREAM -> {
-                detail("Username", if (show) source.username else maskedLabel(source.username))
-                detail("Password", if (show) source.password else if (source.password.isBlank()) "Not set" else "••••••••")
-            }
-            com.techgorb.iptv.nativeapp.data.SourceType.STALKER -> detail("Registered MAC address", if (show) source.mac else maskedLabel(source.mac))
-            com.techgorb.iptv.nativeapp.data.SourceType.M3U -> detail("Playlist mode", source.m3uMode)
-        }
-        if (source.credentialRecoveryNeeded) {
-            details.addView(MobileUi.text(this, "Credentials need to be re-entered.", 12f, true).apply { setTextColor(MobileUi.DANGER) })
-        }
-        card.addView(details, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(12) })
-
-        val refreshHours = SourceRefreshWorker.intervalHours(this, source.id)
-        val lastRefresh = SourceRefreshWorker.lastSuccessfulRefresh(this, source.id)
-        val intervalLabel = when (refreshHours) {
-            6 -> "Every 6 hours"
-            12 -> "Every 12 hours"
-            24 -> "Every 24 hours"
-            else -> "Manual only"
-        }
-        val lastRefreshLabel = if (lastRefresh > 0L) {
-            java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastRefresh))
-        } else "Not refreshed yet"
-        card.addView(MobileUi.text(this, "Refresh: $intervalLabel  ·  Last successful: $lastRefreshLabel", 11.5f).apply {
-            setTextColor(MobileUi.MUTED)
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10) })
-
-        val reveal = MobileUi.button(this, if (show) "Hide credentials" else "Reveal credentials") {
-            if (show) revealed.remove(source.id) else revealed.add(source.id)
-            render()
-        }.apply { setTextColor(MobileUi.ACCENT) }
-        card.addView(reveal, LinearLayout.LayoutParams(-1, d(42)).apply { topMargin = d(8) })
-
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        fun action(label: String, weight: Float = 1f, onClick: () -> Unit) {
-            actions.addView(MobileUi.button(this@MobileSourceManagerActivity, label, onClick), LinearLayout.LayoutParams(0, d(44), weight).apply {
-                marginStart = d(3); marginEnd = d(3)
-            })
-        }
-        action("Edit") { startActivity(Intent(this, MobileSourceActivity::class.java).putExtra("sourceId", source.id)) }
-        action("Check") { testSource(source) }
-        action(if (SourceSelection.isEnabled(this, source.id)) "Disable" else "Enable") {
-            val enabling = !SourceSelection.isEnabled(this, source.id)
-            SourceSelection.setEnabled(this, db.sources(), source.id, enabling)
-            if (enabling) SourceRefreshWorker.resume(this@MobileSourceManagerActivity, source.id)
-            else SourceRefreshWorker.pause(this@MobileSourceManagerActivity, source.id)
-            render()
-        }
-        action("Delete") { confirmDelete(source) }
-        card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(8) })
-
-        val refreshActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-        }
-        refreshActions.addView(MobileUi.primaryButton(this, "↻  Refresh now") {
-            refreshSourceNow(source)
-        }, LinearLayout.LayoutParams(0, d(44), 1f).apply { marginEnd = d(4) })
-        refreshActions.addView(MobileUi.button(this, "Auto refresh · $intervalLabel") {
-            chooseRefreshInterval(source)
-        }, LinearLayout.LayoutParams(0, d(44), 1f).apply { marginStart = d(4) })
-        card.addView(refreshActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(7) })
-
-        card.addView(MobileUi.button(this, "Playback connection options") {
-            configurePlaybackNetwork(source)
-        }.apply { setTextColor(MobileUi.ACCENT) }, LinearLayout.LayoutParams(-1, d(42)).apply { topMargin = d(7) })
-        card.addView(MobileUi.button(this, "Download connection options") {
-            configureDownloadNetwork(source)
-        }.apply { setTextColor(MobileUi.ACCENT) }, LinearLayout.LayoutParams(-1, d(42)).apply { topMargin = d(5) })
-        return card
-    }
-
     private fun chooseRefreshInterval(source: Source) {
         val current = SourceRefreshWorker.intervalHours(this, source.id)
         val values = intArrayOf(0, 6, 12, 24)
@@ -471,8 +358,6 @@ class MobileSourceManagerActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null)
             .show()
     }
-
-    private fun maskedLabel(value: String): String = if (value.isBlank()) "Not set" else "Hidden · ${value.length} characters"
 
     /** "Check this source": login, expiry, connections, counts and guide in one answer. */
     private fun testSource(source: Source) {

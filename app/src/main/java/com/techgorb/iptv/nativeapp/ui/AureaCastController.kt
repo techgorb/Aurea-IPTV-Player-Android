@@ -3,7 +3,6 @@ package com.techgorb.iptv.nativeapp.ui
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import androidx.mediarouter.app.MediaRouteButton
-import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
@@ -159,7 +158,7 @@ class AureaCastController(
         return {
             runCatching {
                 kotlinx.coroutines.runBlocking {
-                    val db = com.techgorb.iptv.nativeapp.data.TvDatabase(ctx)
+                    val db = com.techgorb.iptv.nativeapp.data.CatalogDatabase(ctx)
                     val source = db.source(sourceId) ?: return@runBlocking null
                     if (source.type == com.techgorb.iptv.nativeapp.data.SourceType.M3U &&
                         com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability.providerSource(ctx, source) == null) return@runBlocking null

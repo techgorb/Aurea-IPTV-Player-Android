@@ -71,11 +71,4 @@
     <style name="MobilePopupMenu" parent="Widget.AppCompat.PopupMenu">
         <item name="android:popupBackground">@drawable/mobile_popup_background</item>
     </style>
-
-    <style name="MobilePopupTheme" parent="ThemeOverlay.AppCompat.Dark">
-        <item name="android:colorAccent">#83A9C4</item>
-        <item name="colorAccent">#83A9C4</item>
-        <item name="android:textColorPrimary">#F1F2F3</item>
-        <item name="android:textColorSecondary">#A0A8B0</item>
-    </style>
 </resources>

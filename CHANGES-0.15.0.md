@@ -1,5 +1,0 @@
-# Aurea IPTV Player 0.15.0
-
-- **Kids profile always hides adult content.** Adult (18+) categories, channels and titles are hidden in a Kids profile on every screen: Live TV, Movies, Series, Home, search and suggestions. It recognises adult names in several languages and the provider's own adult flag when it sends one. Before, this filter only applied in some places.
-- **Choose which profile opens at start.** Settings › Privacy & profiles › Profiles › "When the app starts": Ask who's watching, Open the last used profile, or Always open a profile you pick. With only one profile, the app just opens as before. Moving from a Kids profile to another one still needs the parental PIN.
-- **Start with the TV** (TVs and boxes only): Settings › Start with the TV has switches to open the app when the TV turns on and when it wakes from standby, and where to open: the last channel full screen, Live TV, or Home. Android asks once to allow "Display over other apps", which it needs to open an app by itself. "When it wakes up" keeps a small notification while it's on.

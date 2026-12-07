@@ -41,6 +41,10 @@ jobs:
           bash ./gradlew --no-daemon --console=plain :app:assembleDebug -PaureaEmulatorTest
           cp app/build/outputs/apk/debug/app-debug.apk app.apk
 
+      # JUnit tests in app/src/test (pure logic: playlist URLs, subtitles, provider policies).
+      - name: Unit tests
+        run: bash ./gradlew --no-daemon --console=plain :app:testDebugUnitTest -PaureaEmulatorTest
+
       - name: Run on phone emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

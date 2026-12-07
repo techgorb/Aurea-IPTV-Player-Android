@@ -14,10 +14,9 @@ import androidx.lifecycle.lifecycleScope
 import coil.load
 import coil.transform.CircleCropTransformation
 import com.techgorb.iptv.nativeapp.data.Kind
-import com.techgorb.iptv.nativeapp.data.LibraryMatch
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.TmdbClient
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,7 +129,7 @@ object TmdbExtrasView {
             val kind = if (metadata.mediaType == "tv") Kind.SERIES else Kind.MOVIE
             val available = withContext(Dispatchers.IO) {
                 runCatching {
-                    TvDatabase(activity).use { db ->
+                    CatalogDatabase(activity).use { db ->
                         val sources = SourceSelection.enabled(activity, db.sources()).ifEmpty { listOfNotNull(db.source(item.sourceId)) }
                         val budget = com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.Budget(12, interactive = true, label = "more_like_this")
                         val out = ArrayList<Pair<MediaEntry, String>>()

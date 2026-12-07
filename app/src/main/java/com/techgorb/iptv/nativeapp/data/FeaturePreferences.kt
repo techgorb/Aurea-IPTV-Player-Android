@@ -2,7 +2,6 @@ package com.techgorb.iptv.nativeapp.data
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import java.util.Calendar
 
 /**
@@ -32,12 +31,6 @@ object FeaturePreferences {
     fun isMeteredNetwork(c: Context): Boolean = runCatching {
         val cm = c.getSystemService(ConnectivityManager::class.java)
         cm.isActiveNetworkMetered
-    }.getOrDefault(false)
-
-    fun isOnWifiOrEthernet(c: Context): Boolean = runCatching {
-        val cm = c.getSystemService(ConnectivityManager::class.java)
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching false
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }.getOrDefault(false)
 
     /** Low data limits: max video height and bitrate for adaptive streams. */
@@ -92,9 +85,6 @@ object FeaturePreferences {
     fun pictureInPicture(c: Context) = flag(c, "picture_in_picture", true)
     fun backupChannels(c: Context) = flag(c, "backup_channels", true)
     fun deleteWatchedDownloads(c: Context) = flag(c, "delete_watched_downloads", false)
-    /** Stalker: look TMDB titles up with the portal's own search (catalogue isn't stored on the phone). */
-    fun portalSearchForTmdb(c: Context) = flag(c, "portal_search_for_tmdb", true)
-    fun setPortalSearchForTmdb(c: Context, v: Boolean) = setFlag(c, "portal_search_for_tmdb", v)
     fun setDeleteWatchedDownloads(c: Context, v: Boolean) = setFlag(c, "delete_watched_downloads", v)
     fun setBackupChannels(c: Context, v: Boolean) = setFlag(c, "backup_channels", v)
     fun setPictureInPicture(c: Context, v: Boolean) = setFlag(c, "picture_in_picture", v)

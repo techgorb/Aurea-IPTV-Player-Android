@@ -71,7 +71,6 @@ object ChannelCustomizations {
         val cut = e.key.indexOf(':'); if (cut <= 0) null else e.key.substring(0, cut).toLongOrNull()?.let { it to e.key.substring(cut + 1) }
     }
     fun numberedKeys(c: Context): Set<String> = snapshot(c).numbers.keys
-    fun hasNumbers(c: Context) = snapshot(c).numbers.isNotEmpty()
 
     /** Display names applied, for showing a list. */
     fun apply(c: Context, items: List<MediaEntry>): List<MediaEntry> {
@@ -81,7 +80,7 @@ object ChannelCustomizations {
     }
 
     /** Numbered channels of these sources, in number order, as stored entries (filters still apply). */
-    fun numberedChannels(c: Context, db: TvDatabase, sourceIds: Set<Long>): List<MediaEntry> =
+    fun numberedChannels(c: Context, db: CatalogDatabase, sourceIds: Set<Long>): List<MediaEntry> =
         numbered(c).filter { it.first in sourceIds }.mapNotNull { (sid, uid) -> runCatching { db.mediaById(sid, Kind.LIVE, uid) }.getOrNull() }
 
     // ---- categories ----

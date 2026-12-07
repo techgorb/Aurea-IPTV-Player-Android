@@ -11,9 +11,7 @@ import android.widget.Switch
 import android.widget.CompoundButton
 import com.techgorb.iptv.nativeapp.R
 import com.techgorb.iptv.nativeapp.data.Kind
-import com.techgorb.iptv.nativeapp.data.Source
-import com.techgorb.iptv.nativeapp.data.Category
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 import com.techgorb.iptv.nativeapp.data.BackgroundPlaybackPreferences
 import com.techgorb.iptv.nativeapp.data.TmdbSettings
 import com.techgorb.iptv.nativeapp.data.OpenSubtitlesClient
@@ -21,14 +19,12 @@ import com.techgorb.iptv.nativeapp.data.FeaturePreferences
 import com.techgorb.iptv.nativeapp.data.ProfileStore
 import com.techgorb.iptv.nativeapp.provider.PlayerDecoderPreference
 import android.text.InputType
-import android.widget.EditText
 import android.widget.Toast
 import android.widget.SeekBar
 import android.widget.TextView
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
-import android.view.inputmethod.EditorInfo
 import androidx.lifecycle.lifecycleScope
 import coil.imageLoader
 import kotlinx.coroutines.Dispatchers
@@ -266,13 +262,13 @@ class MobileSettingsActivity : AppCompatActivity() {
         val subtitleLanguages = listOf("" to "Phone language", "en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French",
             "ar" to "Arabic", "pt" to "Portuguese", "de" to "German", "it" to "Italian", "ta" to "Tamil", "te" to "Telugu",
             "ur" to "Urdu", "bn" to "Bengali", "pa" to "Punjabi", "tr" to "Turkish", "ru" to "Russian", "zh" to "Chinese")
-        fun languageLabel() = subtitleLanguages.firstOrNull { it.first == TvPreferences.subtitleLanguage(this) }?.second
-            ?: TvPreferences.subtitleLanguage(this)
+        fun languageLabel() = subtitleLanguages.firstOrNull { it.first == PlaybackPreferences.subtitleLanguage(this) }?.second
+            ?: PlaybackPreferences.subtitleLanguage(this)
         val languageRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_subtitles, "Subtitle language", languageLabel()) { }
         languageRow.setOnClickListener {
-            val current = subtitleLanguages.indexOfFirst { it.first == TvPreferences.subtitleLanguage(this) }.coerceAtLeast(0)
+            val current = subtitleLanguages.indexOfFirst { it.first == PlaybackPreferences.subtitleLanguage(this) }.coerceAtLeast(0)
             MobileChoiceDialog.show(this, "Subtitle language", "", subtitleLanguages.map { it.second }, current) { index ->
-                TvPreferences.setSubtitleLanguage(this, subtitleLanguages[index].first)
+                PlaybackPreferences.setSubtitleLanguage(this, subtitleLanguages[index].first)
                 ((languageRow.getChildAt(1) as? LinearLayout)?.getChildAt(1) as? TextView)?.text = languageLabel()
             }
         }
@@ -462,11 +458,11 @@ class MobileSettingsActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSettingsActivity, 3) })
         autoNextCard.addView(autoNextText, LinearLayout.LayoutParams(0, -2, 1f))
         val autoNextSwitch = Switch(this).apply {
-            isChecked = TvPreferences.autoNextEpisode(this@MobileSettingsActivity)
+            isChecked = PlaybackPreferences.autoNextEpisode(this@MobileSettingsActivity)
             MobileUi.styleSwitch(this)
         }
         autoNextSwitch.setOnCheckedChangeListener { _, checked ->
-            TvPreferences.setAutoNextEpisode(this@MobileSettingsActivity, checked)
+            PlaybackPreferences.setAutoNextEpisode(this@MobileSettingsActivity, checked)
         }
         autoNextCard.addView(autoNextSwitch)
         autoNextCard.setOnClickListener { autoNextSwitch.isChecked = !autoNextSwitch.isChecked }
@@ -621,7 +617,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                     runCatching { com.techgorb.iptv.nativeapp.data.OfflineStorageBudget.totalOfflineBytes(this@MobileSettingsActivity) }.getOrDefault(0L),
                     size(art),
                     getDatabasePath("iptv_native.db").let { db -> size(db) + size(java.io.File(db.path + "-wal")) },
-                    runCatching { com.techgorb.iptv.nativeapp.data.TvDatabase(this@MobileSettingsActivity).epgProgramTotal() }.getOrDefault(0L),
+                    runCatching { com.techgorb.iptv.nativeapp.data.CatalogDatabase(this@MobileSettingsActivity).epgProgramTotal() }.getOrDefault(0L),
                     (size(cacheDir) - size(art)).coerceAtLeast(0L)
                 )
             }
@@ -650,7 +646,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                                         runCatching {
                                             when (which) {
                                                 1 -> this@MobileSettingsActivity.imageLoader.diskCache?.clear()
-                                                2 -> com.techgorb.iptv.nativeapp.data.TvDatabase(this@MobileSettingsActivity).clearAllEpg()
+                                                2 -> com.techgorb.iptv.nativeapp.data.CatalogDatabase(this@MobileSettingsActivity).clearAllEpg()
                                                 else -> cacheDir.listFiles()?.filter { it.name != "artwork_cache" }?.forEach { it.deleteRecursively() }
                                             }
                                         }
@@ -791,80 +787,6 @@ class MobileSettingsActivity : AppCompatActivity() {
         parent.addView(row, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 54)).apply { topMargin = MobileUi.dp(this@MobileSettingsActivity, 7) })
     }
 
-
-    private data class BackgroundCategoryRow(val source: Source, val category: Category)
-
-    private fun addBackgroundCategoryOverrides(parent: LinearLayout) {
-        val loading = MobileUi.text(this, "Loading indexed provider categories…", 12f).apply {
-            setTextColor(MobileUi.MUTED)
-        }
-        parent.addView(loading, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = MobileUi.dp(this@MobileSettingsActivity, 6)
-        })
-        lifecycleScope.launch {
-            val rows = withContext(Dispatchers.IO) {
-                val database = TvDatabase(this@MobileSettingsActivity)
-                try {
-                    database.sources().flatMap { source ->
-                        listOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES).flatMap { kind ->
-                            database.categories(source.id, kind).map { BackgroundCategoryRow(source, it) }
-                        }
-                    }
-                } finally {
-                    database.close()
-                }
-            }
-            parent.removeView(loading)
-            if (rows.isEmpty()) {
-                parent.addView(MobileUi.text(this@MobileSettingsActivity,
-                    "No categories yet.", 12f).apply {
-                    setTextColor(MobileUi.MUTED)
-                }, LinearLayout.LayoutParams(-1, -2))
-                return@launch
-            }
-            rows.groupBy { it.source.id to it.category.kind }.forEach { (groupKey, entries) ->
-                val first = entries.first()
-                val sourceTitle = MobileUi.text(this@MobileSettingsActivity,
-                    "${first.source.name} · ${first.category.kind.name.lowercase().replaceFirstChar { it.uppercase() }}", 13.5f, true)
-                sourceTitle.setTextColor(MobileUi.ACCENT)
-                parent.addView(sourceTitle, LinearLayout.LayoutParams(-1, -2).apply {
-                    topMargin = MobileUi.dp(this@MobileSettingsActivity, 11)
-                    bottomMargin = MobileUi.dp(this@MobileSettingsActivity, 3)
-                })
-                entries.sortedBy { it.category.name.lowercase() }.forEach { entry ->
-                    val category = entry.category
-                    val row = LinearLayout(this@MobileSettingsActivity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = android.view.Gravity.CENTER_VERTICAL
-                        background = MobileUi.card(this@MobileSettingsActivity, 11)
-                        setPadding(MobileUi.dp(this@MobileSettingsActivity, 12), MobileUi.dp(this@MobileSettingsActivity, 6), MobileUi.dp(this@MobileSettingsActivity, 8), MobileUi.dp(this@MobileSettingsActivity, 6))
-                    }
-                    val textColumn = LinearLayout(this@MobileSettingsActivity).apply { orientation = LinearLayout.VERTICAL }
-                    val label = MobileUi.text(this@MobileSettingsActivity, category.name, 13f, true)
-                    val override = BackgroundPlaybackPreferences.categoryOverride(
-                        this@MobileSettingsActivity, entry.source.id, category.kind, category.id)
-                    val defaultValue = BackgroundPlaybackPreferences.enabled(this@MobileSettingsActivity, category.kind)
-                    textColumn.addView(label)
-                    row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
-                    val toggle = Switch(this@MobileSettingsActivity).apply {
-                        isChecked = override ?: defaultValue
-                        MobileUi.styleSwitch(this)
-                    }
-                    toggle.setOnCheckedChangeListener { _, checked ->
-                        BackgroundPlaybackPreferences.setCategoryOverride(
-                            this@MobileSettingsActivity, entry.source.id, category.kind, category.id, checked)
-                        PlaybackKeepAliveService.stopForCategory(this@MobileSettingsActivity,
-                            entry.source.id, category.kind, category.id)
-                    }
-                    row.addView(toggle)
-                    row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
-                    parent.addView(row, LinearLayout.LayoutParams(-1, MobileUi.dp(this@MobileSettingsActivity, 46)).apply {
-                        topMargin = MobileUi.dp(this@MobileSettingsActivity, 5)
-                    })
-                }
-            }
-        }
-    }
 
 
     private fun showGeminiKeyDialog() {

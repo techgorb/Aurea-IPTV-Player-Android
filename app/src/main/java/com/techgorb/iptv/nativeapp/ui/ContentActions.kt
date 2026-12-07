@@ -5,13 +5,13 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Kind
-import com.techgorb.iptv.nativeapp.data.TvDatabase
+import com.techgorb.iptv.nativeapp.data.CatalogDatabase
 
 /** Shared long-press actions for Home and catalogue lists. */
 object ContentActions {
     fun show(context: Context, item: MediaEntry, includeRecentRemoval: Boolean = false, onChanged: () -> Unit) {
         val actions = mutableListOf("Hide this title")
-        val favouriteLabel = if (runCatching { TvDatabase(context).favorite(item) }.getOrDefault(false))
+        val favouriteLabel = if (runCatching { CatalogDatabase(context).favorite(item) }.getOrDefault(false))
             "Remove from favourites" else "Add to favourites"
         actions.add(0, favouriteLabel)
         if (item.kind != com.techgorb.iptv.nativeapp.data.Kind.LIVE && item.parentId.isBlank())
@@ -29,7 +29,7 @@ object ContentActions {
             .setItems(actions.toTypedArray()) { _, which ->
                 when (actions[which]) {
                     "Add to favourites", "Remove from favourites" -> {
-                        val saved = runCatching { TvDatabase(context).toggleFavorite(item) }.getOrDefault(false)
+                        val saved = runCatching { CatalogDatabase(context).toggleFavorite(item) }.getOrDefault(false)
                         Toast.makeText(context, if (saved) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
                         onChanged()
                     }

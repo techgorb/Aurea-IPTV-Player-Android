@@ -24,7 +24,7 @@ class SourceRefreshWorker(context:Context,parameters:WorkerParameters):Coroutine
         val id=inputData.getLong(SOURCE_ID,-1L)
         if(id<0L)return Result.failure()
         return try {
-            TvDatabase(applicationContext).use { db ->
+            CatalogDatabase(applicationContext).use { db ->
                 val source=db.source(id) ?: return Result.success() // deleted playlist
                 if (UsageLedger(SharedPreferencesUsageStore(applicationContext)).backgroundOperationsPaused(id)) {
                     // Budget reached: skip optional catalogue refresh. Never stop a foreground stream.

@@ -16,7 +16,6 @@ import android.graphics.drawable.GradientDrawable
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -33,7 +32,7 @@ import com.techgorb.iptv.nativeapp.data.*
 
 /** Unified, local-first catalogue across every configured source. Source identity remains attached to each title. */
 class MobileAllLibraryActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private lateinit var repository: CatalogRepository
     private lateinit var kind: Kind
     private lateinit var sources: List<Source>
@@ -84,7 +83,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         repository = CatalogRepository(db)
         sources = SourceSelection.enabled(this, db.sources())
         kind = runCatching { Kind.valueOf(intent.getStringExtra("kind") ?: Kind.MOVIE.name) }.getOrDefault(Kind.MOVIE)

@@ -1,14 +1,11 @@
 package com.techgorb.iptv.nativeapp.ui
 
 import android.content.Context
-import android.util.Log
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.HttpDataSource
-import java.io.File
 
 /** Local, credential-safe playback diagnostics. Never records URLs, headers or provider credentials. */
 object PlaybackDiagnostics {
-    private const val FILE_NAME = "playback-diagnostics.log"
     private const val MAX_BYTES = 256 * 1024L
     private val URL_PATTERN = Regex("""(?i)\b(?:https?|rtsps?|rtmp|ftp)://[^\s|]+""")
     private val CREDENTIAL_PATTERN = Regex(
@@ -81,9 +78,6 @@ object PlaybackDiagnostics {
             "${match.groupValues[1]}=REDACTED"
         }
     }
-
-    /** Preserve diagnostic fields while redacting older report lines copied from Settings. */
-    private fun sanitizeReport(value: String): String = redactSensitiveValues(value)
 
     /** Remove URLs and credential-like values before a note reaches disk or Logcat. */
     private fun sanitizeNote(value: String): String = redactSensitiveValues(value)

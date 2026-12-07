@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 /** Bounded local catalogue browser for a single IPTV source. */
 class MobileLibraryActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private lateinit var source: Source
     private lateinit var kind: Kind
     private lateinit var list: RecyclerView
@@ -83,7 +83,7 @@ class MobileLibraryActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         repository = CatalogRepository(db)
         val sourceId = intent.getLongExtra("sourceId", -1L)
         source = db.source(sourceId) ?: run { finish(); return }

@@ -52,7 +52,6 @@ object OfflineMediaCache {
         cache.keys.filter { it.startsWith(prefix) }.forEach { key -> cache.removeResource(key) }
     }
 
-
     /**
      * Seeds a completed-prefix .part file into the same cache key used by
      * ProgressiveDownloader. This bridges the file and Media3 engines when a CDN
@@ -112,8 +111,6 @@ object OfflineMediaCache {
     /** Best-effort count for progress/UI; strict callers should use cachedBytesStrict. */
     fun cachedBytes(context: Context, cacheId: String): Long =
         runCatching { cachedBytesStrict(context, cacheId) }.getOrDefault(0L)
-
-    fun hasNamespace(context: Context, cacheId: String): Boolean = cachedBytes(context, cacheId) > 0L
 
     private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8))

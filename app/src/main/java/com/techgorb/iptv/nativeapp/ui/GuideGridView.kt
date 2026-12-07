@@ -10,7 +10,6 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.GestureDetector
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.OverScroller
@@ -22,9 +21,7 @@ import java.util.Locale
 
 /**
  * Channels × time programme grid, drawn on one canvas so thousands of channels cost
- * no more than the dozen rows on screen (cheap on TV boxes too). Touch: drag and fling
- * both ways, tap a programme or a channel. D-pad: up/down by channel, left/right by
- * programme, OK to open.
+ * no more than the dozen rows on screen. Drag and fling both ways; tap a programme or a channel.
  */
 class GuideGridView(context: Context) : View(context) {
     class Row(val channel: MediaEntry, val number: Int) {
@@ -33,7 +30,7 @@ class GuideGridView(context: Context) : View(context) {
     }
 
     var rows: List<Row> = emptyList()
-        set(value) { field = value; focusRow = focusRow.coerceIn(0, (value.size - 1).coerceAtLeast(0)); clamp(); reportVisible(); invalidate() }
+        set(value) { field = value; clamp(); reportVisible(); invalidate() }
     var startMs = 0L
         private set
     var endMs = 0L
@@ -57,15 +54,12 @@ class GuideGridView(context: Context) : View(context) {
 
     private var sx = 0f
     private var sy = 0f
-    private var focusRow = 0
-    private var focusTime = 0L
     private var lastFirst = -1
     private var lastLast = -1
 
     private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val day = SimpleDateFormat("EEE d", Locale.getDefault())
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = px(2f) }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = MobileUi.TEXT; textSize = px(13.5f); typeface = Typeface.DEFAULT_BOLD }
     private val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = MobileUi.MUTED; textSize = px(11f) }
     private val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = MobileUi.MUTED; textSize = px(11f); typeface = Typeface.DEFAULT_BOLD }
@@ -90,8 +84,6 @@ class GuideGridView(context: Context) : View(context) {
     })
 
     init {
-        isFocusable = true
-        isFocusableInTouchMode = false
         setBackgroundColor(MobileUi.BG)
         setWindow(System.currentTimeMillis())
     }
@@ -101,21 +93,17 @@ class GuideGridView(context: Context) : View(context) {
         val half = 30 * 60_000L
         startMs = Math.floorDiv(now, half) * half - half
         endMs = startMs + 26 * 60 * 60_000L
-        focusTime = now
     }
 
     fun scrollToNow() {
         val x = minToPx(System.currentTimeMillis()) - px(40f)
-        sx = x; focusTime = System.currentTimeMillis(); clamp(); invalidate()
+        sx = x; clamp(); invalidate()
     }
 
     fun jumpHours(hours: Int) {
         sx += hours * 60 * pxPerMin
-        focusTime = (focusTime + hours * 3_600_000L).coerceIn(startMs, endMs - 60_000L)
         clamp(); invalidate()
     }
-
-    fun refreshRows() { reportVisible(force = true); invalidate() }
 
     /** The time at the left edge of the programme area. */
     fun leftEdgeMs(): Long = startMs + (sx / pxPerMin * 60_000f).toLong()
@@ -154,57 +142,13 @@ class GuideGridView(context: Context) : View(context) {
         if (y < headerH) return
         val index = ((y - headerH + sy) / rowH).toInt()
         val row = rows.getOrNull(index) ?: return
-        focusRow = index
         if (x < labelW) { onChannel?.invoke(row); invalidate(); return }
         val time = startMs + ((x - labelW + sx) / pxPerMin * 60_000f).toLong()
-        focusTime = time
         invalidate()
         onProgramme?.invoke(row, programmeAt(row, time), time)
     }
 
     private fun programmeAt(row: Row, time: Long) = row.programmes?.firstOrNull { time >= it.startMs && time < it.endMs }
-
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (rows.isEmpty()) return super.onKeyDown(keyCode, event)
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_DOWN -> { if (focusRow >= rows.lastIndex) return false; focusRow++; ensureFocusVisible(); return true }
-            KeyEvent.KEYCODE_DPAD_UP -> { if (focusRow <= 0) return false; focusRow--; ensureFocusVisible(); return true }
-            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { focusRow = (focusRow + pageRows()).coerceAtMost(rows.lastIndex); ensureFocusVisible(); return true }
-            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { focusRow = (focusRow - pageRows()).coerceAtLeast(0); ensureFocusVisible(); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                val current = programmeAt(rows[focusRow], focusTime)
-                val next = rows[focusRow].programmes?.firstOrNull { it.startMs > focusTime && (current == null || it.startMs >= current.endMs) }
-                val target = next?.startMs ?: (current?.endMs ?: (focusTime + 30 * 60_000L))
-                if (target >= endMs) return true
-                focusTime = target; ensureFocusVisible(); return true
-            }
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                val current = programmeAt(rows[focusRow], focusTime)
-                val prev = rows[focusRow].programmes?.lastOrNull { it.endMs <= (current?.startMs ?: focusTime) }
-                val target = prev?.let { maxOf(it.startMs, startMs) } ?: ((current?.startMs ?: focusTime) - 30 * 60_000L)
-                if (target < startMs) return false
-                focusTime = target; ensureFocusVisible(); return true
-            }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                val row = rows[focusRow]
-                onProgramme?.invoke(row, programmeAt(row, focusTime), focusTime); return true
-            }
-        }
-        return super.onKeyDown(keyCode, event)
-    }
-
-    private fun pageRows() = ((height - headerH) / rowH).toInt().coerceAtLeast(1)
-
-    private fun ensureFocusVisible() {
-        val top = focusRow * rowH
-        if (top < sy) sy = top
-        if (top + rowH > sy + height - headerH) sy = top + rowH - (height - headerH)
-        val p = programmeAt(rows[focusRow], focusTime)
-        val x0 = minToPx(maxOf(p?.startMs ?: focusTime, startMs))
-        val visibleW = width - labelW
-        if (x0 < sx || x0 > sx + visibleW - px(60f)) sx = x0 - px(24f)
-        clamp(); reportVisible(); invalidate()
-    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -214,7 +158,6 @@ class GuideGridView(context: Context) : View(context) {
         val rightMs = leftMs + ((w - labelW) / pxPerMin * 60_000f).toLong()
         val first = (sy / rowH).toInt().coerceAtLeast(0)
         val last = ((sy + h - headerH) / rowH).toInt().coerceAtMost(rows.lastIndex)
-        val showFocus = isFocused
 
         // Programme cells.
         canvas.save()
@@ -229,18 +172,17 @@ class GuideGridView(context: Context) : View(context) {
                 canvas.drawRoundRect(rect, px(6f), px(6f), fill)
                 drawText(canvas, if (list == null) "Loading guide…" else row.channel.name + " · no guide information", subPaint,
                     rect.left + px(10f), top + rowH / 2 + px(4f), rect.width() - px(20f))
-                if (showFocus && i == focusRow) { stroke.color = MobileUi.ACCENT; canvas.drawRoundRect(rect, px(6f), px(6f), stroke) }
                 continue
             }
             var cursor = startMs
             for (p in list) {
                 if (p.endMs <= leftMs - 60_000L || p.startMs >= rightMs + 60_000L) { cursor = maxOf(cursor, p.endMs); continue }
                 // Gap before this programme.
-                if (p.startMs > cursor) drawGap(canvas, cursor, p.startMs, top, showFocus && i == focusRow)
-                drawProgramme(canvas, p, top, now, showFocus && i == focusRow && focusTime >= p.startMs && focusTime < p.endMs)
+                if (p.startMs > cursor) drawGap(canvas, cursor, p.startMs, top)
+                drawProgramme(canvas, p, top, now)
                 cursor = maxOf(cursor, p.endMs)
             }
-            if (cursor < rightMs) drawGap(canvas, cursor, minOf(endMs, rightMs + 60_000L), top, showFocus && i == focusRow)
+            if (cursor < rightMs) drawGap(canvas, cursor, minOf(endMs, rightMs + 60_000L), top)
         }
         // Now line.
         val nowX = labelW + minToPx(now) - sx
@@ -259,7 +201,7 @@ class GuideGridView(context: Context) : View(context) {
             val row = rows[i]
             val top = headerH + i * rowH - sy
             val playing = row.channel.uid == playingUid
-            if (playing || (showFocus && i == focusRow)) {
+            if (playing) {
                 fill.color = if (playing) MobileUi.ACCENT_SOFT else MobileUi.PANEL_ALT
                 canvas.drawRect(0f, top, labelW, top + rowH, fill)
             }
@@ -313,7 +255,7 @@ class GuideGridView(context: Context) : View(context) {
         canvas.drawRect(0f, headerH - px(1f), w, headerH, fill)
     }
 
-    private fun drawProgramme(canvas: Canvas, p: EpgProgram, top: Float, now: Long, focused: Boolean) {
+    private fun drawProgramme(canvas: Canvas, p: EpgProgram, top: Float, now: Long) {
         val left = labelW + minToPx(maxOf(p.startMs, startMs)) - sx
         val right = labelW + minToPx(minOf(p.endMs, endMs)) - sx
         rect.set(left + gap, top + gap, right - gap, top + rowH - gap)
@@ -328,7 +270,6 @@ class GuideGridView(context: Context) : View(context) {
             fill.color = MobileUi.ACCENT
             canvas.drawRect(rect.left + px(6f), rect.bottom - px(4f), rect.left + px(6f) + (rect.width() - px(12f)) * frac, rect.bottom - px(2f), fill)
         }
-        if (focused) { stroke.color = MobileUi.ACCENT_STRONG; canvas.drawRoundRect(rect, px(6f), px(6f), stroke) }
         // Keep the title readable when the programme started before the left edge.
         val textLeft = maxOf(rect.left, labelW) + px(8f)
         val textW = rect.right - textLeft - px(6f)
@@ -339,14 +280,13 @@ class GuideGridView(context: Context) : View(context) {
         drawText(canvas, "${clock.format(Date(p.startMs))}–${clock.format(Date(p.endMs))}", subPaint, textLeft, top + rowH / 2 + px(15f), textW)
     }
 
-    private fun drawGap(canvas: Canvas, from: Long, to: Long, top: Float, focusRowNow: Boolean) {
+    private fun drawGap(canvas: Canvas, from: Long, to: Long, top: Float) {
         val left = labelW + minToPx(maxOf(from, startMs)) - sx
         val right = labelW + minToPx(minOf(to, endMs)) - sx
         rect.set(left + gap, top + gap, right - gap, top + rowH - gap)
         if (rect.width() <= px(4f)) return
         fill.color = MobileUi.PANEL
         canvas.drawRoundRect(rect, px(6f), px(6f), fill)
-        if (focusRowNow && focusTime >= from && focusTime < to) { stroke.color = MobileUi.ACCENT_STRONG; canvas.drawRoundRect(rect, px(6f), px(6f), stroke) }
         val textLeft = maxOf(rect.left, labelW) + px(8f)
         val textW = rect.right - textLeft - px(6f)
         if (textW > px(30f)) drawText(canvas, "No information", subPaint, textLeft, top + rowH / 2 + px(4f), textW)

@@ -217,9 +217,5 @@ object OfflineDownloadManager {
         enqueue(context, item)
     }
 
-    fun cancelAll(context: Context) {
-        WorkManager.getInstance(context.applicationContext).cancelAllWorkByTag(TAG_ALL)
-    }
-
     const val TAG_ALL = "iptv_offline_download"
 }

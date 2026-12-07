@@ -16,7 +16,6 @@ import android.view.GestureDetector
 import android.media.AudioManager
 import android.widget.FrameLayout
 import android.widget.EditText
-import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
@@ -42,7 +41,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.common.PlaybackException
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -53,7 +51,6 @@ import com.techgorb.iptv.nativeapp.provider.IptvPlaybackFactory
 import com.techgorb.iptv.nativeapp.provider.LiveStreamPolicy
 import com.techgorb.iptv.nativeapp.provider.PlaylistUrls
 import com.techgorb.iptv.nativeapp.provider.PlaybackBackendPolicy
-import com.techgorb.iptv.nativeapp.provider.StalkerProvider
 import com.techgorb.iptv.nativeapp.provider.XtreamProvider
 import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
 import com.techgorb.iptv.nativeapp.usage.SharedPreferencesUsageStore
@@ -68,7 +65,7 @@ import java.io.IOException
 /** Touch-oriented player shell. LibVLC is first choice; Media3 handles automatic fallback and protected/background sessions. */
 @OptIn(UnstableApi::class)
 class MobilePlayerActivity : AppCompatActivity() {
-    private lateinit var db: TvDatabase
+    private lateinit var db: CatalogDatabase
     private var player: androidx.media3.exoplayer.ExoPlayer? = null
     /** True only after the foreground playback service was launched while this Activity was visible. */
     private var backgroundServiceStarted = false
@@ -186,7 +183,6 @@ class MobilePlayerActivity : AppCompatActivity() {
     private var ratioIndex = 0
     private val ratioModes = listOf("Best fit", "Fill screen", "Stretch", "16:9", "4:3", "21:9")
     private var ratioButton: TextView? = null
-    private var ratioHint: TextView? = null
     private var optionsPanel: View? = null
     private var optionsScrim: View? = null
     private var gestureHint: TextView? = null
@@ -224,7 +220,7 @@ class MobilePlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = TvDatabase(this)
+        db = CatalogDatabase(this)
         isLivePlayback = intent.getStringExtra("kind") == Kind.LIVE.name
         requestedOrientation = if (isLivePlayback) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR
         enterImmersivePlaybackMode()
@@ -829,35 +825,10 @@ class MobilePlayerActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int = MobileUi.dp(this, value)
 
-    /** Clamp floating panels to the actual landscape viewport, including narrow windows. */
-    private fun sidePanelWidth(maxWidthDp: Int, horizontalMarginDp: Int): Int {
-        val viewport = videoHost.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        return minOf(dp(maxWidthDp), (viewport - dp(horizontalMarginDp)).coerceAtLeast(dp(1)))
-    }
-
-    private fun sidePanelHeight(maxHeightDp: Int, verticalMarginDp: Int): Int {
-        val viewport = videoHost.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
-        return minOf(dp(maxHeightDp), (viewport - dp(verticalMarginDp)).coerceAtLeast(dp(1)))
-    }
-
     private fun chromeBackground(color: Int): GradientDrawable = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(15).toFloat()
         setStroke(dp(1), 0x2828313A)
-    }
-
-    private fun playerChromeButton(
-        label: String, description: String, widthDp: Int, heightDp: Int, sizeSp: Float,
-        onTap: (View) -> Unit
-    ): TextView = MobileUi.button(this, label) { }.apply {
-        textSize = sizeSp
-        setTextColor(Color.WHITE)
-        minWidth = dp(widthDp)
-        minHeight = dp(heightDp)
-        setPadding(dp(5), dp(3), dp(5), dp(3))
-        contentDescription = description
-        background = chromeBackground(0x70202830)
-        setOnClickListener { showPlayerControls(); onTap(this) }
     }
 
     private fun togglePlayerControls() {
@@ -938,7 +909,7 @@ class MobilePlayerActivity : AppCompatActivity() {
                     runCatching {
                         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                            .setPreferredTextLanguage(TvPreferences.subtitleLanguage(this).ifBlank { null })
+                            .setPreferredTextLanguage(PlaybackPreferences.subtitleLanguage(this).ifBlank { null })
                             .setSelectUndeterminedTextLanguage(true).build()
                     }
                 }
@@ -947,7 +918,7 @@ class MobilePlayerActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     val file = withContext(Dispatchers.IO) {
                         AutoSubtitles.fetch(this@MobilePlayerActivity, src.id, skipEntry.uid, skipEntry.name, skipEntry.kind,
-                            TvPreferences.subtitleLanguage(this@MobilePlayerActivity))
+                            PlaybackPreferences.subtitleLanguage(this@MobilePlayerActivity))
                     }
                     if (file != null && !isFinishing && !isDestroyed && player === playerAtStart && playingEntry?.uid == skipEntry.uid) {
                         enableDownloadedSubtitle(file)
@@ -981,7 +952,6 @@ class MobilePlayerActivity : AppCompatActivity() {
         updateTransportState()
         if (::playerChrome.isInitialized) playerChrome.setSpeed(active?.playbackParameters?.speed ?: 1.0f)
     }
-
 
     private fun playbackDuration(active: androidx.media3.common.Player): Long {
         val reported = active.duration
@@ -1628,7 +1598,6 @@ class MobilePlayerActivity : AppCompatActivity() {
         }
     }
 
-
     /**
      * Foreground auto-next. The background service runs the same resolver when
      * this Activity is stopped; a shared guard prevents the two listeners from
@@ -1636,7 +1605,7 @@ class MobilePlayerActivity : AppCompatActivity() {
      */
     /** Auto next episode while the TV is playing: same countdown, the next episode goes to the TV. */
     private fun castAutoNextEpisode() {
-        if (!castOwnsPlayback || !TvPreferences.autoNextEpisode(this)) return
+        if (!castOwnsPlayback || !PlaybackPreferences.autoNextEpisode(this)) return
         val source = playingSource ?: return
         val current = playingEntry ?: return
         if (current.kind != Kind.SERIES || current.parentId.isBlank()) return
@@ -1664,7 +1633,7 @@ class MobilePlayerActivity : AppCompatActivity() {
 
     /** [immediate]: the remote's Next button, so no countdown and no auto-next setting needed. */
     private fun maybeAutoPlayNextEpisode(endedPlayer: androidx.media3.exoplayer.ExoPlayer, immediate: Boolean = false) {
-        if (!immediate && !TvPreferences.autoNextEpisode(this)) return
+        if (!immediate && !PlaybackPreferences.autoNextEpisode(this)) return
         val source = playingSource ?: return
         val current = playingEntry ?: return
         if (current.kind != Kind.SERIES || current.parentId.isBlank()) return
@@ -1911,7 +1880,6 @@ class MobilePlayerActivity : AppCompatActivity() {
         }
         active.addListener(videoSizeUiListener!!)
     }
-
 
     private fun selectedMedia3TrackHint(
         active: androidx.media3.exoplayer.ExoPlayer,
@@ -2765,7 +2733,7 @@ class MobilePlayerActivity : AppCompatActivity() {
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         }
         val language = MobileUi.input(this, "Language code").apply {
-            setText(TvPreferences.subtitleLanguage(this@MobilePlayerActivity).ifBlank { OpenSubtitlesClient.defaultLanguages() })
+            setText(PlaybackPreferences.subtitleLanguage(this@MobilePlayerActivity).ifBlank { OpenSubtitlesClient.defaultLanguages() })
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         }
@@ -3239,7 +3207,6 @@ class MobilePlayerActivity : AppCompatActivity() {
             categoryId = item.categoryId, parentId = item.parentId
         ), legacyId = item.id)
     }
-
 
     /** YouTube-style picture-in-picture when the user presses Home during playback. */
     override fun onUserLeaveHint() {

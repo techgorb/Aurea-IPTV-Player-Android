@@ -33,7 +33,7 @@ object ParentalControls {
     fun check(context:Context,pin:String):Boolean {
         val pref=prefs(context)
         val now=android.os.SystemClock.elapsedRealtime()
-        // Monotonic elapsedRealtime is unaffected by manual TV clock edits.
+        // Monotonic elapsedRealtime is unaffected by manual clock edits.
         if(now < pref.getLong("pin_lock_until_elapsed",0L))return false
         val success=runCatching {
             val salt=pref.getString("pin_salt",null)

@@ -150,7 +150,7 @@ object LiveTvScheduler {
             val end = inputData.getLong(KEY_END, 0L) + 2 * 60_000L
             if (System.currentTimeMillis() >= end) return@withContext Result.success()
             runCatching { setForeground(foreground("$channelName · until ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(end))}")) }
-            val (source, channel) = TvDatabase(applicationContext).use { db ->
+            val (source, channel) = CatalogDatabase(applicationContext).use { db ->
                 val s = db.source(sourceId) ?: return@withContext Result.failure()
                 val c = db.mediaById(s.id, Kind.LIVE, channelUid) ?: return@withContext Result.failure()
                 s to c

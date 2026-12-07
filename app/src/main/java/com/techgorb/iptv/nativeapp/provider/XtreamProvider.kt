@@ -102,7 +102,6 @@ class XtreamProvider(private val source: Source) {
         private val serverInfoCache = ConcurrentHashMap<String, CachedMediaServer>()
         /** Live container per account: "m3u8" when the panel does not allow MPEG-TS. */
         private val liveFormats = ConcurrentHashMap<String, String>()
-        internal fun clearServerInfoCacheForTests() = serverInfoCache.clear()
     }
 
     /** One guide entry from the provider's archive table (catch-up). */
@@ -216,7 +215,7 @@ class XtreamProvider(private val source: Source) {
     }
     /** Stream a provider array one object at a time. Xtream providers may return
      * 200,000+ VOD records in a single JSON array. Network.array() and an
-     * ArrayList of every MediaEntry can exhaust Android TV RAM. The caller
+     * ArrayList of every MediaEntry can exhaust phone memory. The caller
      * commits each bounded batch to SQLite before reading the next one.
      * No provider URLs, passwords or raw responses are written to logs.
      */
