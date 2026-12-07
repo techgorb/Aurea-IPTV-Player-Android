@@ -674,20 +674,28 @@ class StalkerProvider(private val source: Source) {
 
     /** Read total_items without enumerating category pages. Some portals use
      * category=0 for All; others expect '*'. Only probe '*' if 0 has no total. */
-    data class CatalogHeader(val totalReported:Int, val pageSize:Int = 0, val firstPageRows:Int = 0)
+    data class CatalogHeader(val totalReported:Int, val pageSize:Int = 0, val firstPageRows:Int = 0, val note:String = "")
     suspend fun catalogHeader(module:String):CatalogHeader {
         require(module in listOf("vod","movie","series"))
-        // Metadata phase: exactly one bounded request per module. Searching
-        // fallback dialects belongs to foreground browsing, not startup.
-        val reply=call(module,"get_ordered_list",StalkerVodQuery.catalog("0",1))
-        val js=reply.optJSONObject("js")
-        val first=CatalogHeader(js?.optInt("total_items",0) ?: 0, js?.optInt("max_page_items",0) ?: 0, records(reply).length())
-        if(first.totalReported>0)return first
-        // Many portals answer category=0 with total 0 but do answer the browse
-        // dialects (genre/category or "*"). Use the same fallbacks browsing uses.
-        val page=try {vodOrdered(module,"0",1)}
-            catch(e:Exception){if(e is CancellationException)throw e;return first}
-        return if(page.total>0) CatalogHeader(page.total,page.perPage,page.entries.length()) else first
+        // The portal's "All" list. Standard portals use category="*"; some answer
+        // category=0 with only a small subset (or 0). Ask both and keep the larger
+        // total: the real All list is never smaller than a part of it.
+        suspend fun ask(params:Map<String,String>):CatalogHeader? = try {
+            val reply=call(module,"get_ordered_list",params)
+            val js=reply.optJSONObject("js")
+            CatalogHeader(js?.optInt("total_items",0) ?: 0, js?.optInt("max_page_items",0) ?: 0, records(reply).length())
+        } catch(e:Exception){if(e is CancellationException)throw e;null}
+        val zero=ask(StalkerVodQuery.catalog("0",1))
+        val star=ask(StalkerVodQuery.wildcard(1))
+        var best=listOfNotNull(zero,star).maxByOrNull {it.totalReported}
+        if(best==null || best.totalReported<=0) {
+            // Last resort: the same request formats browsing uses.
+            val page=try {vodOrdered(module,"0",1)}
+                catch(e:Exception){if(e is CancellationException)throw e;null}
+            if(page!=null && page.total>0)best=CatalogHeader(page.total,page.perPage,page.entries.length())
+        }
+        val note="zero=${zero?.totalReported ?: "fail"} star=${star?.totalReported ?: "fail"}"
+        return best?.copy(note=note) ?: throw IOException("Stalker $module: no All list ($note)")
     }
 
     /** Startup uses a single preferred-format request per discovered module.

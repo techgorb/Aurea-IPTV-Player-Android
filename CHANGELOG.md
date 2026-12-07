@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.20.2
+
+- Stalker: movie and series totals come from the portal's real "All" list (category `*`) as well as category 0, keeping the larger number. Some portals answer category 0 with only a few titles, which made the counts far too small.
+- Stalker: a refresh no longer clears the saved totals first, so a failed refresh can't leave a source with tiny or missing counts. The totals are still fetched when the category list fails.
+- App log: each refresh records what the portal reported for each module (or why it failed), to help with any remaining count problems.
+
 ## 0.20.1
 
 - Stalker: movie and series counts show within seconds again. The "All" total request now falls back to the same query formats browsing uses, so portals that answer the first format with 0 still report totals. The three modules are asked at the same time.

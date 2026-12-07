@@ -306,8 +306,15 @@ class CatalogRepository(private val db: CatalogDatabase) {
             stalkerDiscoveryLocks.computeIfAbsent(source.id) { Mutex() }.withLock {
                 synchronized(seededStalkerDirectory){seededStalkerDirectory.remove(source.id)}
                 val p=provider(source)
-                seedStalkerDirectory(source,p)
+                // The counts don't depend on the category list: still fetch them if it fails.
+                val directoryError=try {seedStalkerDirectory(source,p);null}
+                    catch(cancel:CancellationException){throw cancel}
+                    catch(error:Exception){
+                        AppLog.recordError(db.applicationContext(),"SOURCE","STALKER_CATEGORIES_FAILED",error)
+                        error
+                    }
                 recordModuleTotals(source,p)
+                if(directoryError!=null)throw directoryError
                 // Background warm-up (as in 0.10.85 and TiviMate's capture): page 1 of
                 // each category, which gives per-category totals for the Movies/Series
                 // counts. One request per category; it never blocks setup.
@@ -327,7 +334,11 @@ class CatalogRepository(private val db: CatalogDatabase) {
         val headers=coroutineScope { listOf("vod","movie","series").map {module -> async(Dispatchers.IO) {
             module to try {p.catalogHeader(module)}
                 catch(cancel:CancellationException){throw cancel}
-                catch(_:Exception){null}
+                catch(error:Exception){
+                    AppLog.record(db.applicationContext(),"SOURCE","STALKER_MODULE_TOTAL",
+                        "module=$module failed=${error.javaClass.simpleName}: ${error.message.orEmpty().take(120)}")
+                    null
+                }
         } }.awaitAll() }
         for((module,maybeHeader) in headers) {
             val header=maybeHeader ?: continue
@@ -340,7 +351,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                 (total<header.pageSize || (categories>0 && total<categories))
             if(looksLikePages) total*=header.pageSize
             AppLog.record(db.applicationContext(),"SOURCE","STALKER_MODULE_TOTAL",
-                "module=$module total_items=${header.totalReported} pageSize=${header.pageSize} categories=$categories pagesFix=$looksLikePages")
+                "module=$module total_items=${header.totalReported} ${header.note} pageSize=${header.pageSize} categories=$categories pagesFix=$looksLikePages")
             if(total>0)db.putVodCategoryTotal(source.id,module,"0",total,
                 when(module){"movie"->Kind.MOVIE;"series"->Kind.SERIES;else->null})
         }

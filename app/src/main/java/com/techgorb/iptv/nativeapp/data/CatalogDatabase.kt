@@ -432,7 +432,8 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             sql.delete("vod_category_checks","source_id=?",id)
             sql.delete("vod_page_progress","source_id=?",id)
             sql.delete("stalker_index_progress","source_id=?",id)
-            sql.delete("vod_category_totals","source_id=?",id)
+            // Totals are kept: the refresh overwrites them, and a failed refresh must
+            // not leave the source with no counts (removed categories drop out anyway).
             sql.setTransactionSuccessful()
         } finally {sql.endTransaction()}
     }
@@ -528,7 +529,9 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                 arrayOf(sourceId.toString(),module)).use {cursor ->
                 buildList {while(cursor.moveToNext())add(cursor.getString(0) to cursor.getLong(1))}
             }
-            val all=rows.firstOrNull {it.first=="0" || it.first=="*"}
+            // "0" and "*" can both be stored (setup header, category check of the All
+            // route); the larger one is the real All total.
+            val all=rows.filter {it.first=="0" || it.first=="*"}.maxByOrNull {it.second}
             if(all!=null)return all.second to false
             if(rows.isEmpty())return null to false
             return rows.sumOf {it.second} to true
