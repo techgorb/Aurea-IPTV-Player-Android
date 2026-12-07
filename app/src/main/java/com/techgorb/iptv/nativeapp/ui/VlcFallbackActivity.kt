@@ -1647,12 +1647,6 @@ class VlcFallbackActivity : AppCompatActivity() {
             }
         })
     }
-    private fun showAspectRatioMenu() {
-        showPlayerSheet("Aspect ratio", "Choose how the video fits the screen")
-        playerActionSheet.addItems(aspectModes.mapIndexed { index, mode ->
-            PlayerActionSheet.Item(mode, selected = aspectModeIndex == index, action = { setAspectRatio(index) })
-        })
-    }
 
     private fun setAspectRatio(index: Int) {
         val player = mediaPlayer ?: return

@@ -1,7 +1,6 @@
 package com.techgorb.iptv.nativeapp.data
 
 import android.content.Context
-import android.util.Base64
 
 /**
  * Background playback policy.
@@ -37,8 +36,4 @@ object BackgroundPlaybackPreferences {
         preferences(context).edit().putBoolean("enabled_${kind.name.lowercase()}", enabled).apply()
     }
 
-    private fun categoryKey(sourceId: Long, kind: Kind, categoryId: String): String {
-        val encoded = Base64.encodeToString(categoryId.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        return "category_${sourceId}_${kind.name.lowercase()}_$encoded"
-    }
 }

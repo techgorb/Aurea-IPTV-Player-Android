@@ -2,7 +2,6 @@ package com.techgorb.iptv.nativeapp.ui
 
 import android.app.Dialog
 import android.content.Context
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View

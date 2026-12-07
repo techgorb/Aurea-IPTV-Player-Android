@@ -1001,13 +1001,6 @@ class MobilePlayerActivity : AppCompatActivity() {
         else String.format(java.util.Locale.ROOT, "%02d:%02d", minutes, seconds)
     }
 
-    private fun showAspectRatioMenu() {
-        showSharedPlayerSheet("Aspect ratio", "Choose how the video fits the screen")
-        playerActionSheet.addItems(ratioModes.mapIndexed { index, mode ->
-            PlayerActionSheet.Item(mode, selected = ratioIndex == index, action = { setAspectRatio(index) })
-        })
-    }
-
     private fun setAspectRatio(index: Int) {
         ratioIndex = index.coerceIn(ratioModes.indices)
         getSharedPreferences("mobile_player", MODE_PRIVATE).edit()

@@ -3,7 +3,6 @@ package com.techgorb.iptv.nativeapp.ui
 import androidx.appcompat.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
-import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager

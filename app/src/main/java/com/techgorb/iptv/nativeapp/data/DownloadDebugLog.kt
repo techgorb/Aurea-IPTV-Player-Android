@@ -7,9 +7,6 @@ import android.content.Context
  * are redacted before writing. The log is bounded and can be copied from Downloads.
  */
 object DownloadDebugLog {
-    private const val LOG_DIRECTORY = "diagnostics"
-    private const val LOG_FILE = "download-debug.log"
-    private const val MAX_BYTES = 512L * 1024L
 
     /** Now part of the single app-wide log (Settings > App log). */
     fun record(context: Context, event: String, details: String = "") {
@@ -71,22 +68,6 @@ object DownloadDebugLog {
                 "The provider returned a stream format that this download method cannot save."
             else -> "Download failed (${error.javaClass.simpleName}). See Settings › App log for details."
         }
-    }
-
-    private fun redact(value: String): String {
-        var safe = value
-        // Redact complete URLs because Xtream URLs can embed usernames/passwords in the path.
-        safe = safe.replace(Regex("(?i)https?://[^\\s\\\"'<>]+"), "<URL REDACTED>")
-        safe = safe.replace(
-            Regex("(?i)(authorization|proxy-authorization|cookie|set-cookie)\\s*[:=]\\s*[^\\s,;]+"),
-            "$1=<REDACTED>"
-        )
-        safe = safe.replace(
-            Regex("(?i)(username|password|token|access_token|refresh_token|mac|signature|api[_-]?key)\\s*([=:])\\s*[^\\s&;,]+"),
-            "$1$2<REDACTED>"
-        )
-        safe = safe.replace(Regex("(?i)bearer\\s+[A-Za-z0-9._~+/-]+=*"), "Bearer <REDACTED>")
-        return safe
     }
 
 }

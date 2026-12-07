@@ -2,7 +2,6 @@ package com.techgorb.iptv.nativeapp.provider
 
 import okhttp3.Interceptor
 import okhttp3.Response
-import java.io.IOException
 import java.net.ProtocolException
 
 /**

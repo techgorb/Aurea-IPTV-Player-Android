@@ -24,10 +24,7 @@ object PlayerBackgroundRuntime {
     )
 
     @Volatile private var current: Snapshot? = null
-    @Volatile private var dismissedMiniSession: String? = null
     @Volatile private var playerUiVisible: Boolean = false
-
-    private fun sessionKey(snapshot: Snapshot): String = "${snapshot.source.id}:${snapshot.kind.name}:${snapshot.item.uid}"
 
     @Synchronized
     fun keep(
@@ -40,10 +37,7 @@ object PlayerBackgroundRuntime {
         offline: Boolean = false,
         offlineCacheId: String = ""
     ) {
-        val previous = current
-        val old = previous?.player
-        val newKey = "${source.id}:${item.kind.name}:${item.uid}"
-        if (previous == null || sessionKey(previous) != newKey) dismissedMiniSession = null
+        val old = current?.player
         if (old !== player) {
             PlaybackRecoveryManager.detach(old)
             old?.runCatching { release() }
@@ -86,7 +80,6 @@ object PlayerBackgroundRuntime {
             offline = false,
             offlineCacheId = ""
         )
-        dismissedMiniSession = null
     }
 
     /** Keep the latest refreshed provider/CDN URL when an Activity is recreated. */
@@ -114,8 +107,7 @@ object PlayerBackgroundRuntime {
     @Synchronized fun clearIf(player: ExoPlayer?) {
         if (player != null && current?.player === player) {
             current = null
-            dismissedMiniSession = null
-            playerUiVisible = false
+                playerUiVisible = false
         }
     }
 
@@ -125,7 +117,6 @@ object PlayerBackgroundRuntime {
         val active = current ?: return false
         if (player == null || active.player !== player) return false
         current = null
-        dismissedMiniSession = null
         playerUiVisible = false
         PlaybackRecoveryManager.detach(active.player)
         runCatching { active.player.release() }

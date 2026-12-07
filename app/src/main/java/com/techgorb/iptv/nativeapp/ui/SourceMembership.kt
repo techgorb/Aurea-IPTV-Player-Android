@@ -7,6 +7,4 @@ import com.techgorb.iptv.nativeapp.data.Category
 object SourceMembership {
     fun visibleIds(enabled:Set<Long>,chosen:Set<Long>?):Set<Long> =
         if(chosen==null)enabled else chosen.intersect(enabled)
-    fun categoryKey(category:Category):String =
-        "${category.sourceId}|${category.kind.name}|${category.id}"
 }

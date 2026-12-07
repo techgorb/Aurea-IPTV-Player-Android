@@ -8,7 +8,6 @@ import org.json.JSONObject
 object WatchHistory {
     data class Entry(val sourceId:Long,val id:String,val kind:String,val title:String,val position:Long,val duration:Long,val watchedAt:Long,
         val categoryId:String="", val parentId:String="")
-    private const val STORE="native_tv_watch_history"
     @Synchronized fun list(context:Context):List<Entry> = runCatching {
         val array=JSONArray(context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE).getString("entries","[]"))
         (0 until array.length()).map { i -> val o=array.getJSONObject(i)

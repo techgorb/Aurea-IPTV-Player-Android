@@ -6,7 +6,6 @@ import androidx.media3.datasource.HttpDataSource
 
 /** Local, credential-safe playback diagnostics. Never records URLs, headers or provider credentials. */
 object PlaybackDiagnostics {
-    private const val MAX_BYTES = 256 * 1024L
     private val URL_PATTERN = Regex("""(?i)\b(?:https?|rtsps?|rtmp|ftp)://[^\s|]+""")
     private val CREDENTIAL_PATTERN = Regex(
         """(?i)\b(password|passwd|token|api[_-]?key|authorization|cookie|username)\s*[:=]\s*[^,\s|]+"""

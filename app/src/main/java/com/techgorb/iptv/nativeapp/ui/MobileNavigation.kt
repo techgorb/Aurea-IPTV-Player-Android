@@ -146,7 +146,7 @@ object MobileNavigation {
             val snapshot = PlayerBackgroundRuntime.snapshot()
             val active = snapshot?.player
             if (snapshot == null || active == null || PlayerBackgroundRuntime.isPlayerUiVisible() ||
-                PlayerBackgroundRuntime.isMiniPlayerDismissed() || active.playbackState == Player.STATE_ENDED) {
+                active.playbackState == Player.STATE_ENDED) {
                 detachPlayerListener()
                 miniHost.removeAllViews()
                 miniHost.visibility = View.GONE
