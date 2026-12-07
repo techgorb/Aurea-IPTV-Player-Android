@@ -60,7 +60,7 @@ object MobileNavigation {
                     }
                     setPadding(0, MobileUi.dp(activity, 3), 0, MobileUi.dp(activity, 2))
                     contentDescription = if (active) "${destination.label}, selected" else destination.label
-                    setOnClickListener { navigate(activity, destination.label, liveSourceId, this) }
+                    setOnClickListener { if (!(active && isTabRoot(activity))) navigate(activity, destination.label, liveSourceId, this) }
                 }
                 val icon = ImageView(activity).apply {
                     setImageResource(destination.icon)
@@ -278,14 +278,31 @@ object MobileNavigation {
     }
 
     /** Tab switches are instant: no slide animation, so the bottom bar never moves. */
-    private fun go(activity: AppCompatActivity, intent: Intent) {
-        activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    private fun go(activity: AppCompatActivity, intent: Intent, aboveHome: Boolean = true) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        // Standard bottom-bar stack: each tab opens directly above Home (everything else is
+        // cleared), so fast tab switching never piles up screens and Back always leads to Home.
+        if (aboveHome) activity.startActivities(arrayOf(
+            Intent(activity, MobileHomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+            intent))
+        else activity.startActivity(intent)
         @Suppress("DEPRECATION") activity.overridePendingTransition(0, 0)
     }
 
+    /** The screen a tab opens (not one of its sub-screens): tapping that tab again does nothing. */
+    private fun isTabRoot(activity: AppCompatActivity) = activity is MobileHomeActivity || activity is MobileAllLibraryActivity ||
+        activity is MobileLiveActivity || activity is MobileSourceManagerActivity
+
+    private var lastNavigationAt = 0L
+
     private fun navigate(activity: AppCompatActivity, tab: String, liveSourceId: Long?, anchor: View) {
+        // A double tap must open one screen, not two.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastNavigationAt < 600L) return
+        lastNavigationAt = now
         when (tab) {
-            "Home" -> go(activity, Intent(activity, MobileHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            "Home" -> go(activity, Intent(activity, MobileHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), aboveHome = false)
             "Movies", "Series" -> go(activity, Intent(activity, MobileAllLibraryActivity::class.java).putExtra("kind", if (tab == "Movies") Kind.MOVIE.name else Kind.SERIES.name))
             "Settings" -> go(activity, Intent(activity, MobileSourceManagerActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -293,8 +310,8 @@ object MobileNavigation {
                 val allSources = TvDatabase(activity).sources()
                 val sources = SourceSelection.enabled(activity, allSources)
                 when {
-                    sources.isEmpty() && allSources.isEmpty() -> go(activity, Intent(activity, MobileSourceActivity::class.java))
-                    sources.isEmpty() -> go(activity, Intent(activity, MobileSourceManagerActivity::class.java))
+                    sources.isEmpty() && allSources.isEmpty() -> go(activity, Intent(activity, MobileSourceActivity::class.java), aboveHome = false)
+                    sources.isEmpty() -> go(activity, Intent(activity, MobileSourceManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     else -> {
                         // Live TV now owns its multi-source browser. Never force a
                         // source chooser on entry; visibility and category selection

@@ -180,7 +180,7 @@ def add_source():
     if not tap("e.g. My IPTV", 1):
         note("Add source", "name field not found"); return False
     type_text("Test")
-    if not tap("M3U link or file", 1) and not tap("http", 1):
+    if not tap_scrolling("M3U link or file", 1) and not tap("http", 1):
         note("Add source", "playlist link field not found"); return False
     type_text(PLAYLIST)
     sh("input", "keyevent", "111")
@@ -348,9 +348,28 @@ def anrs():
     return list(dict.fromkeys(found))
 
 
+def anr_main_stacks():
+    """Main-thread stacks from the system's ANR dumps (needs a rootable emulator image)."""
+    adb("root"); time.sleep(4); adb("wait-for-device")
+    files = [f for f in sh("ls", "-t", "/data/anr").split() if f]
+    stacks = []
+    with open(os.path.join(OUT, "anr-traces.txt"), "w") as out:
+        for name in files[:4]:
+            text = sh("cat", "/data/anr/" + name, timeout=60)
+            if PKG not in text:
+                continue
+            out.write(f"===== {name}\n{text}\n")
+            for block in re.findall(r'(?s)Cmd line: ' + re.escape(PKG) + r'\n.*?(?=----- end)', text):
+                m = re.search(r'(?s)"main".*?\n\n', block)
+                if m:
+                    stacks.append("\n".join(m.group(0).strip().splitlines()[:40]))
+    return list(dict.fromkeys(stacks))
+
+
 def run_monkey():
     step(f"monkey: {MONKEY_EVENTS} random events inside the app")
     out = sh("monkey", "-p", PKG, "-s", "4242", "--throttle", "90", "--pct-syskeys", "0", "--pct-appswitch", "4",
+             "--pct-trackball", "0", "--pct-flip", "0", "--pct-permission", "0",   # phones have no trackball/flip keyboard
              "--ignore-crashes", "--ignore-timeouts", "--ignore-security-exceptions", "--monitor-native-crashes",
              "-v", str(MONKEY_EVENTS), timeout=3000)
     with open(os.path.join(OUT, "monkey.txt"), "w") as f:
@@ -384,6 +403,12 @@ def main():
         note("CRASH", "\n```\n" + c + "\n```")
     for a in all_anrs:
         note("ANR (app froze)", a)
+    if all_anrs:
+        try:
+            for st in anr_main_stacks():
+                note("ANR main thread", "\n```\n" + st + "\n```")
+        except Exception as e:
+            note("ANR main thread", f"could not read ANR dumps: {e}")
     with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("# Phone robustness test\n\n## Problems\n\n")
         f.write("\n".join(f"- {p}" for p in problems) if problems else "None found.")
