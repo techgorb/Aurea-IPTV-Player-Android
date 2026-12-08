@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.21.0
+
+- Subtitles while casting: a downloaded or imported subtitle that's on when you start casting now shows on the TV, styled with your subtitle size and colours. It also follows to the next episode.
+- The casting remote has new **CC Subtitles** and **⏱ Sync** buttons. Search and download subtitles (OpenSubtitles), pick a file from the phone, turn subtitles off, or fix their timing while the TV plays.
+- Changing the subtitle or its timing on the TV briefly reloads the video at the same spot (Chromecast can't swap subtitles in place). Timing changes are sent once you stop tapping.
+
 ## 0.20.3
 
 - Casting: MKV movies and episodes are sent to the TV as a playable video instead of "video/x-matroska", which the Chromecast player refused.

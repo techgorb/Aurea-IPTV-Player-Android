@@ -154,7 +154,39 @@ object LocalStreamProxy {
         }
     }
 
+    /** Subtitles served to the TV (WebVTT), newest last; a few kept so a reload can overlap. */
+    private val castSubtitles = object : LinkedHashMap<String, ByteArray>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?) = size > 4
+    }
+
+    /** Serves [vtt] on the Wi-Fi relay and returns the address the TV loads it from. */
+    @Synchronized
+    fun registerCastSubtitle(vtt: ByteArray): String {
+        val (host, port) = ensureLanStarted()
+        val id = UUID.randomUUID().toString().replace("-", "")
+        synchronized(castSubtitles) { castSubtitles[id] = vtt }
+        return "http://$host:$port/t/$id/subtitles.vtt"
+    }
+
+    /** `/t/<id>/…`: a subtitle file for the TV (CORS needed: the receiver is a web page). */
+    private fun serveCastSubtitle(path: String, method: String, out: java.io.OutputStream): Boolean {
+        val id = Regex("^/t/([a-f0-9]{32})/").find(path)?.groupValues?.get(1) ?: return false
+        if (method == "OPTIONS") {
+            out.write(("HTTP/1.1 204 No Content\r\n$CORS\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n" +
+                "Content-Length: 0\r\nConnection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1))
+            out.flush(); return true
+        }
+        val body = synchronized(castSubtitles) { castSubtitles[id] }
+        if (body == null || (method != "GET" && method != "HEAD")) { writeSimple(out, 404, "Not Found"); return true }
+        out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/vtt; charset=utf-8\r\nContent-Length: ${body.size}\r\n$CORS\r\n" +
+            "Cache-Control: no-cache\r\nConnection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1))
+        if (method == "GET") out.write(body)
+        out.flush()
+        return true
+    }
+
     fun stopCastRelay() {
+        synchronized(castSubtitles) { castSubtitles.clear() }
         targets.entries.removeIf { it.value.lan }
         runCatching { lanSocket?.close() }
         lanSocket = null
@@ -272,6 +304,7 @@ object LocalStreamProxy {
             val requestLine = head.firstOrNull()?.split(' ') ?: return
             if (requestLine.size < 2) return
             val method = requestLine[0].uppercase()
+            if (lan && serveCastSubtitle(requestLine[1], method, out)) return
             val id = idFromPath(requestLine[1])
             val parent = id?.let { targets[it] }?.takeIf { it.lan == lan }
             if (lan && method == "OPTIONS" && parent != null) {

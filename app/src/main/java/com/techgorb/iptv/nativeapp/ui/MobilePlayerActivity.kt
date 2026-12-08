@@ -462,6 +462,9 @@ class MobilePlayerActivity : AppCompatActivity() {
         // For Xtream, the custom receiver authenticates and resolves server_info and
         // VOD details on the TV itself. The phone request is stopped before handoff
         // so providers with one-session limits can accept the TV's request.
+        // A downloaded subtitle that is showing (or was on the previous episode) goes to the TV too.
+        castSubtitleWanted = item.kind != Kind.LIVE && (downloadedSubtitleOverlay?.isActive == true || castSubtitleWanted)
+        controller.subtitle = if (castSubtitleWanted) runCatching { buildCastSubtitle(source.id, item.uid) }.getOrNull() else null
         val localStopped = player?.let { active -> runCatching { active.stop() }.isSuccess } == true
         controller.load(item.name, item.kind == Kind.LIVE,
             payload.optString("contentType", activeMimeType), position, payload, directUrl,
@@ -526,7 +529,9 @@ class MobilePlayerActivity : AppCompatActivity() {
     /** Phone remote over the video area while the TV plays (YouTube-style). */
     private fun showCastPanel() {
         if (!::videoHost.isInitialized) return
-        val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLivePlayback }) {
+        val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLivePlayback },
+            onSubtitles = { castPanel?.let { showSubtitleMenu(it) } },
+            onSync = { showSubtitleSyncFloater() }) {
             castController?.endSession(true)
         }.also { castPanel = it }
         if (panel.parent == null) videoHost.addView(panel, FrameLayout.LayoutParams(-1, -1))
@@ -535,10 +540,49 @@ class MobilePlayerActivity : AppCompatActivity() {
 
     private fun hideCastPanel() { castPanel?.hide() }
 
+    /** The viewer wants the downloaded subtitle shown on the TV (kept for the next episode). */
+    private var castSubtitleWanted = false
+    private val castSubtitleSender = Runnable { sendSubtitleToCast() }
+
+    /** The saved subtitle for a title as WebVTT on the phone's Wi-Fi relay (sync offset applied). */
+    private fun buildCastSubtitle(sourceId: Long, itemUid: String): AureaCastController.CastSubtitle? {
+        val saved = SubtitleMemory.get(this, sourceId, itemUid) ?: return null
+        val cues = com.techgorb.iptv.nativeapp.data.DownloadedSubtitleParser.parse(saved.file, saved.offsetMs)
+        if (cues.isEmpty()) return null
+        val vtt = com.techgorb.iptv.nativeapp.data.DownloadedSubtitleParser.toWebVtt(cues).toByteArray(Charsets.UTF_8)
+        val url = com.techgorb.iptv.nativeapp.provider.LocalStreamProxy.registerCastSubtitle(vtt)
+        return AureaCastController.CastSubtitle(url, saved.language)
+    }
+
+    /** Sends the current title's saved subtitle (with its timing) to the TV. */
+    private fun sendSubtitleToCast() {
+        controlsHandler.removeCallbacks(castSubtitleSender)
+        val controller = castController ?: return
+        val source = playingSource ?: return
+        val item = playingEntry ?: return
+        if (!castOwnsPlayback) return
+        lifecycleScope.launch {
+            val sub = withContext(Dispatchers.IO) { runCatching { buildCastSubtitle(source.id, item.uid) }.getOrNull() }
+            if (isFinishing || isDestroyed || !castOwnsPlayback || playingEntry?.uid != item.uid) return@launch
+            if (sub == null) {
+                Toast.makeText(this@MobilePlayerActivity, "No readable subtitle saved for this title.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            castSubtitleWanted = true
+            controller.applySubtitle(sub) { ok ->
+                if (!isFinishing && !isDestroyed) Toast.makeText(this@MobilePlayerActivity,
+                    if (ok) "Subtitles on the TV" else "The TV couldn't load the subtitles", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun restoreLocalAfterCast(positionMs: Long) {
         AureaOfflineCastServer.stop()
         castLoadPending = false
         castOwnsPlayback = false; hideCastPanel()
+        castSubtitleWanted = false
+        controlsHandler.removeCallbacks(castSubtitleSender)
+        castController?.subtitle = null
         if (positionMs > 0L) lastCastPositionMs = positionMs
         pendingPrimaryFallbackPositionMs = lastCastPositionMs.coerceAtLeast(0L)
         castLocalRestorePending = true
@@ -2296,8 +2340,9 @@ class MobilePlayerActivity : AppCompatActivity() {
     }
 
     private fun showSubtitleMenu(anchor: View) {
-        val active = player ?: return
-        val textGroups = active.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val active = player
+        if (active == null && !castOwnsPlayback) return
+        val textGroups = active?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_TEXT }.orEmpty()
         val providerTracks = textGroups.flatMap { group ->
             (0 until group.length).filter { index -> group.isTrackSupported(index) }.map { group to it }
         }
@@ -2305,7 +2350,8 @@ class MobilePlayerActivity : AppCompatActivity() {
         val item = playingEntry
         val saved = source?.let { src -> item?.let { SubtitleMemory.get(this, src.id, it.uid) } }
         val choices = mutableListOf<PlayerPanelChoice>()
-        val anySubtitleSelected = providerTracks.any { it.first.isTrackSelected(it.second) } || downloadedSubtitleOverlay?.isActive == true
+        val downloadedShowing = if (castOwnsPlayback) castSubtitleWanted else downloadedSubtitleOverlay?.isActive == true
+        val anySubtitleSelected = providerTracks.any { it.first.isTrackSelected(it.second) } || downloadedShowing
         choices += PlayerPanelChoice("OpenSubtitles", "Search online subtitles") {
             searchOpenSubtitles()
         }
@@ -2334,8 +2380,8 @@ class MobilePlayerActivity : AppCompatActivity() {
         if (saved != null) {
             choices += PlayerPanelChoice(
                 title = "Downloaded · ${saved.language.uppercase(java.util.Locale.ROOT)}",
-                detail = "Saved on this device · tap to enable",
-                selected = downloadedSubtitleOverlay?.isActive == true,
+                detail = if (castOwnsPlayback) "Saved on this device · tap to show on the TV" else "Saved on this device · tap to enable",
+                selected = downloadedShowing,
                 action = { enableDownloadedSubtitle(saved.file) },
                 trailingAction = { removeDownloadedSubtitle() },
                 trailingDescription = "Delete downloaded subtitle"
@@ -2375,7 +2421,9 @@ class MobilePlayerActivity : AppCompatActivity() {
                 // but before RESUMED. Wait for RESUMED so the playback restoration is
                 // complete before attaching the imported cues; otherwise the import can
                 // race onResume() and the subtitle appears saved but not visible.
-                lifecycle.whenResumed {
+                if (castOwnsPlayback) {
+                    sendSubtitleToCast()
+                } else lifecycle.whenResumed {
                     if (player == null) {
                         if (playbackStartJob?.isActive != true) startPlayback()
                         playbackStartJob?.join()
@@ -2425,6 +2473,14 @@ class MobilePlayerActivity : AppCompatActivity() {
     }
 
     private fun setSubtitleTrack(selection: Pair<androidx.media3.common.Tracks.Group, Int>?) {
+        if (castOwnsPlayback) {
+            if (selection == null) {
+                castSubtitleWanted = false
+                controlsHandler.removeCallbacks(castSubtitleSender)
+                castController?.applySubtitle(null)
+            }
+            return
+        }
         val active = player ?: return
         downloadedSubtitleGeneration++
         downloadedSubtitleOverlay?.hide()
@@ -2526,11 +2582,18 @@ class MobilePlayerActivity : AppCompatActivity() {
         val saved = SubtitleMemory.get(this, source.id, item.uid) ?: return
         val next = (saved.offsetMs + deltaMs).coerceIn(-300_000L, 300_000L)
         SubtitleMemory.setOffset(this, source.id, item.uid, next)
+        if (castOwnsPlayback) {
+            // Each change reloads the TV's stream, so send once the taps have stopped.
+            controlsHandler.removeCallbacks(castSubtitleSender)
+            controlsHandler.postDelayed(castSubtitleSender, 1500L)
+            return
+        }
         enableDownloadedSubtitle(saved.file)
     }
 
     /** Loads and enables the downloaded caption overlay without touching the video MediaItem. */
     private fun enableDownloadedSubtitle(original: java.io.File) {
+        if (castOwnsPlayback) { sendSubtitleToCast(); return }
         val active = player ?: return
         val source = playingSource ?: return
         val item = playingEntry ?: return
@@ -3021,6 +3084,7 @@ class MobilePlayerActivity : AppCompatActivity() {
             saveCurrentHistory()
             val payload = AureaCastPayloadFactory.fromSource(source, nextItem, url)
             val directUrl = AureaCastPayloadFactory.publicDefaultReceiverUrl(payload)
+            castController?.subtitle = null
             castController?.load(nextItem.name, true, payload.optString("contentType"), 0L, payload, directUrl) { success, reason ->
                 if (success) {
                     playingSource = source

@@ -133,6 +133,22 @@ object DownloadedSubtitleParser {
     }
 
     /** Binary search for the caption active at a playback position. */
+    /** WebVTT for the Cast receiver (cues already carry the sync offset). */
+    fun toWebVtt(cues: List<Cue>): String {
+        fun t(ms: Long): String {
+            val v = ms.coerceAtLeast(0L)
+            return "%02d:%02d:%02d.%03d".format(v / 3_600_000L, (v / 60_000L) % 60, (v / 1000L) % 60, v % 1000L)
+        }
+        val out = StringBuilder("WEBVTT\n\n")
+        cues.filter { it.endMs > 0L && it.endMs > it.startMs && it.text.isNotBlank() }.forEach { cue ->
+            out.append(t(cue.startMs)).append(" --> ").append(t(cue.endMs)).append('\n')
+                // A blank line ends a cue, and "-->" would be read as timing.
+                .append(cue.text.replace("-->", "→").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").lines().filter { it.isNotBlank() }.joinToString("\n"))
+                .append("\n\n")
+        }
+        return out.toString()
+    }
+
     fun cueAt(cues: List<Cue>, positionMs: Long): Cue? {
         var low = 0
         var high = cues.lastIndex

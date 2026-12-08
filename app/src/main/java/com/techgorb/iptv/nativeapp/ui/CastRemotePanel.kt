@@ -22,6 +22,8 @@ class CastRemotePanel(
     context: Context,
     private val controller: () -> AureaCastController?,
     private val isLive: () -> Boolean,
+    private val onSubtitles: (() -> Unit)? = null,
+    private val onSync: (() -> Unit)? = null,
     private val onStop: () -> Unit
 ) : FrameLayout(context) {
     private val handler = Handler(Looper.getMainLooper())
@@ -67,6 +69,18 @@ class CastRemotePanel(
             setPadding(dp(16), 0, dp(16), 0)
         }, LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(14) })
         column.addView(bottom, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+        if (onSubtitles != null || onSync != null) {
+            // Subtitles on the TV: choose / download, and fix their timing.
+            val subs = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            fun pill(label: String, description: String, action: () -> Unit) = button(label, 13f) { action() }.apply {
+                background = GradientDrawable().apply { setColor(0x22FFFFFF); cornerRadius = dp(20).toFloat() }
+                setPadding(dp(16), 0, dp(16), 0)
+                contentDescription = description
+            }
+            onSubtitles?.let { subs.addView(pill("CC  Subtitles", "Subtitles on the TV", it), LinearLayout.LayoutParams(-2, dp(40))) }
+            onSync?.let { subs.addView(pill("⏱  Sync", "Subtitle timing", it), LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(10) }) }
+            column.addView(subs, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+        }
         addView(column, LayoutParams(-1, -2, Gravity.CENTER))
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {

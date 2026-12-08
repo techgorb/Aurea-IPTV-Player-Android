@@ -8,6 +8,8 @@ import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaSeekOptions
 import com.google.android.gms.cast.MediaStatus
+import com.google.android.gms.cast.MediaTrack
+import com.google.android.gms.cast.TextTrackStyle
 import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -244,16 +246,20 @@ class AureaCastController(
         // LOAD from the receiver's previous item when changing Live channels.
         val resolvedMediaUrl: String = mediaUrl ?: return
         val loadContentId = if (hasCustomReceiver) "$resolvedMediaUrl:${UUID.randomUUID()}" else resolvedMediaUrl
+        val sub = subtitle
         val info = MediaInfo.Builder(loadContentId)
             .setContentType(contentType)
             .setStreamType(if (isLive) MediaInfo.STREAM_TYPE_LIVE else MediaInfo.STREAM_TYPE_BUFFERED)
             .setMetadata(metadata)
+            .apply { if (sub != null) withSubtitle(this, sub) }
             .build()
+        lastCredentials = providerCredentials
         val request = MediaLoadRequestData.Builder()
             .setMediaInfo(info)
             .setAutoplay(true)
             .setCurrentTime(currentTimeMs.coerceAtLeast(0L))
             .apply {
+                if (sub != null) setActiveTrackIds(longArrayOf(SUBTITLE_TRACK_ID))
                 if (hasCustomReceiver) {
                     setCredentials(providerCredentials ?: "")
                     setCredentialsType(AUREA_CREDENTIALS_TYPE)
@@ -314,6 +320,71 @@ class AureaCastController(
         }
     }
 
+    /** A subtitle the TV shows as a text track (WebVTT served by the phone). */
+    data class CastSubtitle(val url: String, val language: String)
+
+    /** Sent with the next [load]; [applySubtitle] changes it during playback. */
+    var subtitle: CastSubtitle? = null
+    private var lastCredentials: String? = null
+
+    private fun withSubtitle(builder: MediaInfo.Builder, sub: CastSubtitle) {
+        val track = MediaTrack.Builder(SUBTITLE_TRACK_ID, MediaTrack.TYPE_TEXT)
+            .setSubtype(MediaTrack.SUBTYPE_SUBTITLES)
+            .setContentId(sub.url)
+            .setContentType("text/vtt")
+            .setName("Subtitles")
+            .apply { sub.language.takeIf { it.length in 2..3 && it.all(Char::isLetter) }?.let { setLanguage(it) } }
+            .build()
+        val look = SubtitleAppearanceSettings.load(activity)
+        val style = TextTrackStyle().apply {
+            fontScale = (look.fontSizeSp / 18f).coerceIn(0.6f, 2f)
+            foregroundColor = look.textColor
+            backgroundColor = look.backgroundArgb
+            edgeType = TextTrackStyle.EDGE_TYPE_DROP_SHADOW
+            edgeColor = android.graphics.Color.BLACK
+        }
+        builder.setMediaTracks(listOf(track)).setTextTrackStyle(style)
+    }
+
+    /**
+     * Shows [sub] on the TV, or turns subtitles off (null). The TV's track list is fixed
+     * per load, so a new or re-timed subtitle reloads the same stream at the current
+     * position (a short pause); turning them off needs no reload.
+     */
+    fun applySubtitle(sub: CastSubtitle?, completion: (Boolean) -> Unit = {}) {
+        subtitle = sub
+        val remote = castContext?.sessionManager?.currentCastSession?.remoteMediaClient ?: return completion(false)
+        val current = remote.mediaInfo ?: return completion(false)
+        if (sub == null) {
+            runCatching { remote.setActiveMediaTracks(longArrayOf()).setResultCallback { completion(it.status.isSuccess) } }
+                .onFailure { completion(false) }
+            return
+        }
+        val contentId = current.contentId ?: return completion(false)
+        val info = MediaInfo.Builder(contentId)
+            .setContentType(current.contentType ?: "video/mp4")
+            .setStreamType(current.streamType)
+            .apply { current.metadata?.let { setMetadata(it) }; current.customData?.let { setCustomData(it) } }
+            .apply { withSubtitle(this, sub) }
+            .build()
+        val live = current.streamType == MediaInfo.STREAM_TYPE_LIVE
+        val request = MediaLoadRequestData.Builder()
+            .setMediaInfo(info)
+            .setAutoplay(!remote.isPaused)
+            .setCurrentTime(if (live) 0L else remote.approximateStreamPosition.coerceAtLeast(0L))
+            .setActiveTrackIds(longArrayOf(SUBTITLE_TRACK_ID))
+            .apply {
+                val credentials = lastCredentials
+                if (hasCustomReceiver && credentials != null) {
+                    setCredentials(credentials); setCredentialsType(AUREA_CREDENTIALS_TYPE)
+                }
+            }
+            .build()
+        log("SUBTITLE_SENT", "reload=true")
+        runCatching { remote.load(request).setResultCallback { completion(it.status.isSuccess) } }
+            .onFailure { completion(false) }
+    }
+
     fun hasSession(): Boolean = castContext?.sessionManager?.currentCastSession != null
 
     fun isConnected(): Boolean = runCatching {
@@ -365,6 +436,7 @@ class AureaCastController(
 
     companion object {
         const val AUREA_CREDENTIALS_TYPE = "com.aurea.cast.provider.v1"
+        private const val SUBTITLE_TRACK_ID = 1L
         private const val MAX_CAST_CREDENTIALS_CHARS = 16_384
 
         private fun inferMimeType(url: String): String {

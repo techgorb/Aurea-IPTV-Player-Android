@@ -53,4 +53,17 @@ Dialogue: 0,0:00:01.20,0:00:03.50,Default,,0,0,0,,Hello, world!\NSecond line
         assertEquals("B", DownloadedSubtitleParser.cueAt(cues, 3_999L)?.text)
         assertTrue(DownloadedSubtitleParser.cueAt(cues, 4_000L) == null) // Final end is exclusive.
     }
+
+    @Test fun writesWebVttForCastingThatParsesBack() {
+        val cues = DownloadedSubtitleParser.parseText(
+            "1\n00:00:01,000 --> 00:00:02,500\nTom & Jerry <3\n\n2\n01:02:03,004 --> 01:02:05,000\nLine one\nLine two\n", 500L)
+        val vtt = DownloadedSubtitleParser.toWebVtt(cues)
+        assertTrue(vtt.startsWith("WEBVTT\n\n"))
+        assertTrue(vtt.contains("00:00:01.500 --> 00:00:03.000\nTom &amp; Jerry &lt;3\n"))
+        val back = DownloadedSubtitleParser.parseText(vtt)
+        assertEquals(2, back.size)
+        assertEquals("Tom & Jerry <3", back[0].text)
+        assertEquals(3_723_504L, back[1].startMs)
+        assertEquals("Line one\nLine two", back[1].text)
+    }
 }
