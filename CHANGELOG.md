@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.21.2
+
+- Player: leaving full screen returns to the same portrait preview (16:9 video on top, details below) instead of a tall, backdrop-sized video. The layout used the old landscape width right after rotating; it now uses the new width and re-checks once the screen has finished rotating. Applies to both the main and the VLC player.
+
 ## 0.21.1
 
 - Casting keeps going with the phone screen off. When the phone sends the video to the TV, the app asks once to run without battery restrictions, because Android's battery saver otherwise cuts the app's network soon after the screen turns off and the TV pauses. Tap **Allow** (you can also choose **Don't ask again**).

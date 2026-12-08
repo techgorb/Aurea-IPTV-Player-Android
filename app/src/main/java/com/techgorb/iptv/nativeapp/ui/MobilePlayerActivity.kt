@@ -1222,11 +1222,27 @@ class MobilePlayerActivity : AppCompatActivity() {
     private fun isPortraitCompactPlayer(): Boolean = !isLivePlayback && !fullscreenOverride &&
         (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT || windowedOverride)
 
+    private var playerRootWidthWatcherInstalled = false
+
     private fun applyResponsivePlayerLayout() {
         if (!::playerRoot.isInitialized || !::videoHost.isInitialized) return
         val compact = isPortraitCompactPlayer()
-        val width = playerRoot.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val videoHeight = if (compact) (width * 9f / 16f).toInt().coerceAtLeast(dp(180)) else -1
+        // Right after leaving full screen, playerRoot can still report the landscape width,
+        // which made the "16:9" preview as tall as the backdrop. Use the new orientation's
+        // width (the re-layout listener below corrects any remaining difference).
+        val configWidth = (resources.configuration.screenWidthDp * resources.displayMetrics.density).toInt()
+        val width = listOf(playerRoot.width, configWidth, resources.displayMetrics.widthPixels).filter { it > 0 }
+            .let { if (it.isEmpty()) dp(360) else if (compact && !windowedOverride) it.min() else it.first() }
+        val screenHeight = (resources.configuration.screenHeightDp * resources.displayMetrics.density).toInt().takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
+        val videoHeight = if (compact) (width * 9f / 16f).toInt().coerceAtLeast(dp(180))
+            .coerceAtMost((screenHeight * 0.6f).toInt().coerceAtLeast(dp(180))) else -1
+        if (!playerRootWidthWatcherInstalled) {
+            playerRootWidthWatcherInstalled = true
+            playerRoot.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+                if (r - l != oldR - oldL) playerRoot.post { applyResponsivePlayerLayout() }
+            }
+        }
         val videoLayoutParams = (videoHost.layoutParams as? FrameLayout.LayoutParams)
             ?: FrameLayout.LayoutParams(-1, -1)
         videoLayoutParams.width = -1
