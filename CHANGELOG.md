@@ -2,6 +2,15 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.21.3
+
+- New casting remote. It fits the portrait preview as well as full screen, so nothing is cut off:
+  - top row: the TV's name, plus **Subtitles** and **Sync** buttons that are always visible for movies and episodes
+  - large rewind 10 s / play-pause / forward 10 s buttons and a seek bar
+  - proper TV volume buttons with a level bar, and **Stop casting**
+- Casting from a movie's details page now opens the player with this remote, so you can choose subtitles, sync and control playback there.
+- The VLC player's casting remote also has Subtitles and Sync: downloaded or phone subtitles go to the TV, the same as in the main player.
+
 ## 0.21.2
 
 - Player: leaving full screen returns to the same portrait preview (16:9 video on top, details below) instead of a tall, backdrop-sized video. The layout used the old landscape width right after rotating; it now uses the new width and re-checks once the screen has finished rotating. Applies to both the main and the VLC player.

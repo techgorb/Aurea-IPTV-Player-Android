@@ -963,6 +963,9 @@ class VlcFallbackActivity : AppCompatActivity() {
                 lastKnownPositionMs = position
                 // Stop the phone's provider/file request before the receiver performs
                 // its own provider login or opens the private-file LAN bridge.
+                // A downloaded subtitle in use (or on the previous episode) goes to the TV too.
+                castSubtitleWanted = !isLive && (castSubtitleWanted || intent.getStringExtra(EXTRA_SUBTITLE_PATH).orEmpty().isNotBlank())
+                controller.subtitle = if (castSubtitleWanted) withContext(Dispatchers.IO) { runCatching { buildCastSubtitle() }.getOrNull() } else null
                 localStopped = mediaPlayer?.let { active -> runCatching { active.stop() }.isSuccess } == true
                 controller.load(title, isLive, prepared.third, position, prepared.first, prepared.second,
                     relayRawUrl = if (localStarted) null else currentRawUrl,
@@ -1003,7 +1006,9 @@ class VlcFallbackActivity : AppCompatActivity() {
     /** Phone remote over the video area while the TV plays (YouTube-style). */
     private fun showCastPanel() {
         if (!::videoHost.isInitialized) return
-        val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLive }) {
+        val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLive },
+            onSubtitles = { castPanel?.let { showSubtitleTracks(it) } },
+            onSync = { showSubtitleSync() }) {
             castController?.endSession(true)
         }.also { castPanel = it }
         if (panel.parent == null) videoHost.addView(panel, FrameLayout.LayoutParams(-1, -1))
@@ -1012,10 +1017,73 @@ class VlcFallbackActivity : AppCompatActivity() {
 
     private fun hideCastPanel() { castPanel?.hide() }
 
+    /** The viewer wants the downloaded subtitle shown on the TV (see MobilePlayerActivity). */
+    private var castSubtitleWanted = false
+    private val castSubtitleSender = Runnable { sendSubtitleToCast() }
+
+    private fun buildCastSubtitle(): AureaCastController.CastSubtitle? {
+        if (sourceId <= 0L || itemUid.isBlank()) return null
+        val saved = SubtitleMemory.get(this, sourceId, itemUid) ?: return null
+        val cues = com.techgorb.iptv.nativeapp.data.DownloadedSubtitleParser.parse(saved.file, saved.offsetMs)
+        if (cues.isEmpty()) return null
+        val vtt = com.techgorb.iptv.nativeapp.data.DownloadedSubtitleParser.toWebVtt(cues).toByteArray(Charsets.UTF_8)
+        return AureaCastController.CastSubtitle(
+            com.techgorb.iptv.nativeapp.provider.LocalStreamProxy.registerCastSubtitle(vtt), saved.language)
+    }
+
+    private fun sendSubtitleToCast() {
+        handler.removeCallbacks(castSubtitleSender)
+        val controller = castController ?: return
+        if (!castOwnsPlayback) return
+        val uidAtStart = itemUid
+        lifecycleScope.launch {
+            val sub = withContext(Dispatchers.IO) { runCatching { buildCastSubtitle() }.getOrNull() }
+            if (isFinishing || isDestroyed || !castOwnsPlayback || itemUid != uidAtStart) return@launch
+            if (sub == null) {
+                Toast.makeText(this@VlcFallbackActivity, "No readable subtitle saved for this title.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            castSubtitleWanted = true
+            controller.applySubtitle(sub) { ok ->
+                if (!isFinishing && !isDestroyed) Toast.makeText(this@VlcFallbackActivity,
+                    if (ok) "Subtitles on the TV" else "The TV couldn't load the subtitles", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Subtitle menu while the TV plays: the phone's stream tracks aren't available. */
+    private fun showCastSubtitleMenu() {
+        val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
+        showPlayerSheet("Subtitles on the TV", "Downloaded or phone subtitles")
+        val items = mutableListOf<PlayerActionSheet.Item>()
+        items += PlayerActionSheet.Item("OpenSubtitles", "Search online subtitles", action = { showSubtitleSearch() })
+        items += PlayerActionSheet.Item("Choose subtitle file", action = { subtitleFilePicker.launch(arrayOf("*/*")) })
+        items += PlayerActionSheet.Item("Subtitles off", selected = !castSubtitleWanted) {
+            castSubtitleWanted = false
+            handler.removeCallbacks(castSubtitleSender)
+            castController?.applySubtitle(null)
+        }
+        if (saved != null) {
+            items += PlayerActionSheet.Item(
+                "Downloaded · ${saved.language.uppercase(java.util.Locale.ROOT)}",
+                "Saved on this device · tap to show on the TV",
+                selected = castSubtitleWanted,
+                trailingAction = { removeSavedSubtitle() },
+                trailingDescription = "Delete downloaded subtitle",
+                action = { sendSubtitleToCast() }
+            )
+            items += PlayerActionSheet.Item("Subtitle timing", "Adjust subtitle timing", action = { showSubtitleSync() })
+        }
+        playerActionSheet.addItems(items)
+    }
+
     private fun restoreLocalAfterCast(positionMs: Long) {
         AureaOfflineCastServer.stop()
         castLoadPending = false
         castOwnsPlayback = false; hideCastPanel()
+        castSubtitleWanted = false
+        handler.removeCallbacks(castSubtitleSender)
+        castController?.subtitle = null
         if (positionMs > 0L) lastKnownPositionMs = positionMs
         if (!activityStarted || isFinishing || isDestroyed) {
             resumeWhenForeground = !isFinishing
@@ -1256,6 +1324,7 @@ class VlcFallbackActivity : AppCompatActivity() {
         playerActionSheet.addItems(items)
     }
     private fun showSubtitleTracks(anchor: View) {
+        if (castOwnsPlayback) { showCastSubtitleMenu(); return }
         val player = mediaPlayer ?: return
         val tracks = runCatching { player.getSpuTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
             .filter { it.id != -1 }
@@ -1476,6 +1545,7 @@ class VlcFallbackActivity : AppCompatActivity() {
                 if (castOwnsPlayback) {
                     val payload = AureaCastPayloadFactory.fromSource(source, selected, first)
                     val directUrl = AureaCastPayloadFactory.publicDefaultReceiverUrl(payload)
+                    castController?.subtitle = null
                     castController?.load(selected.name, true, payload.optString("contentType"), 0L, payload, directUrl,
                         relayRawUrl = first,
                         relaySourceId = source.id, relayKind = selected.kind.name, relayUid = selected.uid) { success, reason ->
@@ -1723,6 +1793,19 @@ class VlcFallbackActivity : AppCompatActivity() {
         })
     }
     private fun adjustSubtitleSync(deltaMs: Long): Long? {
+        if (castOwnsPlayback) {
+            val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
+            if (saved == null) {
+                Toast.makeText(this, "Timing works on downloaded subtitles. Tap Subtitles → OpenSubtitles.", Toast.LENGTH_LONG).show()
+                return null
+            }
+            val nextMs = if (deltaMs == Long.MIN_VALUE) 0L else (saved.offsetMs + deltaMs).coerceIn(-300_000L, 300_000L)
+            runCatching { SubtitleMemory.setOffset(this, sourceId, itemUid, nextMs) }
+            // Each change reloads the TV's stream, so send once the taps have stopped.
+            handler.removeCallbacks(castSubtitleSender)
+            handler.postDelayed(castSubtitleSender, 1500L)
+            return nextMs
+        }
         val player = mediaPlayer ?: return null
         val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
         val currentMs = saved?.offsetMs ?: runCatching { player.getSpuDelay() / 1_000L }.getOrDefault(0L)
@@ -1892,6 +1975,7 @@ class VlcFallbackActivity : AppCompatActivity() {
     }
     private fun activateDownloadedSubtitle(file: File) {
         if (!file.isFile) return
+        if (castOwnsPlayback) { sendSubtitleToCast(); return }
         val active = mediaPlayer ?: return
         val vlc = libVlc ?: return
         val url = alternateUrls.getOrNull(alternateUrlIndex)

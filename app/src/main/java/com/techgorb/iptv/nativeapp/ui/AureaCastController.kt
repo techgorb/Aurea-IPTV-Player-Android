@@ -427,6 +427,9 @@ class AureaCastController(
         castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: "TV"
 
+    /** Current TV volume, 0..1. */
+    fun volume(): Double = runCatching { castContext?.sessionManager?.currentCastSession?.volume }.getOrNull() ?: 0.0
+
     /** TV volume, 0..1 (step = ±0.05). */
     fun adjustVolume(step: Double) {
         val session = castContext?.sessionManager?.currentCastSession ?: return

@@ -1440,6 +1440,7 @@ class MobilePlayerActivity : AppCompatActivity() {
                 if (castRestorePending || (castController?.isConnected() == true && castController?.isPlayingTitle(item.name) == true)) {
                     if (castController?.isPlayingTitle(item.name) == true) {
                         castRestorePending = false
+                        if (kind != Kind.LIVE) renderVodInfo(item) // details below the remote in portrait
                         castOwnsPlayback = true; showCastPanel()
                         lastCastPositionMs = castController?.positionMs() ?: 0L
                         message.text = "Playing on TV"

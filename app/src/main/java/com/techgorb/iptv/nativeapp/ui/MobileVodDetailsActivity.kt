@@ -363,6 +363,10 @@ class MobileVodDetailsActivity : AppCompatActivity() {
                     if (success) {
                         castingOfflineFile = localStarted
                         Toast.makeText(this@MobileVodDetailsActivity, "Playing on TV", Toast.LENGTH_SHORT).show()
+                        // Open the player: it sees the TV already playing this title and shows the
+                        // casting remote (play/pause, seek, volume, subtitles and sync) without
+                        // starting anything on the phone.
+                        if (!isFinishing && !isDestroyed) launchPlayback()
                     } else {
                         pendingDetailsCast = false
                         if (localStarted) AureaOfflineCastServer.stop()

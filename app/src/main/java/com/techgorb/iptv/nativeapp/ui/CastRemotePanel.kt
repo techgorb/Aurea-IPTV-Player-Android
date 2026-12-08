@@ -1,22 +1,33 @@
 package com.techgorb.iptv.nativeapp.ui
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
+import com.techgorb.iptv.nativeapp.R
 
 /**
- * YouTube-style phone remote shown over the video area while casting: device name,
- * big −10 / play-pause / +10, a seek bar, TV volume and Stop casting. All controls act
- * on the Cast session; the phone plays nothing itself.
+ * Phone remote shown over the video area while casting. Built to fit the short portrait
+ * preview (about 200dp) as well as full screen:
+ *
+ *   [TV  Playing on Living Room ……]          [CC Subtitles] [Sync]
+ *              [−10]      ( ▶ / ⏸ )      [+10]
+ *   0:12 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1:45:00
+ *   (vol−) ▬▬▬▬▬▬▬ (vol+)                         [■ Stop casting]
+ *
+ * Every control acts on the Cast session; the phone plays nothing itself.
  */
 class CastRemotePanel(
     context: Context,
@@ -27,16 +38,30 @@ class CastRemotePanel(
     private val onStop: () -> Unit
 ) : FrameLayout(context) {
     private val handler = Handler(Looper.getMainLooper())
-    private val title = text("", 13f, MobileUi.MUTED)
-    private val playPause = button("⏸", 30f) { controller()?.togglePlayback(); tick() }
-    private val back = button("⟲ 10", 15f) { seekBy(-10_000L) }
-    private val forward = button("10 ⟳", 15f) { seekBy(10_000L) }
-    private val elapsed = text("0:00", 12f, Color.WHITE)
-    private val duration = text("", 12f, MobileUi.MUTED)
+    private val title = TextView(context).apply {
+        textSize = 13f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+    }
+    private val subtitlesButton = pill(R.drawable.ic_ui_subtitles, "Subtitles", "Subtitles on the TV") { onSubtitles?.invoke() }
+    private val syncButton = pill(R.drawable.ic_ui_timer, "Sync", "Subtitle timing") { onSync?.invoke() }
+    private val playPause = roundIcon(R.drawable.ic_ui_pause, 56, 30, MobileUi.ACCENT, "Pause") {
+        controller()?.togglePlayback(); handler.postDelayed({ tick() }, 300L)
+    }
+    private val back = roundIcon(R.drawable.ic_ui_rewind10, 46, 26, 0x26FFFFFF, "Back 10 seconds") { seekBy(-10_000L) }
+    private val forward = roundIcon(R.drawable.ic_ui_forward10, 46, 26, 0x26FFFFFF, "Forward 10 seconds") { seekBy(10_000L) }
+    private val elapsed = timeLabel()
+    private val duration = timeLabel()
     private val seek = SeekBar(context).apply {
         max = 1000
-        progressTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT)
-        thumbTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT)
+        progressTintList = ColorStateList.valueOf(MobileUi.ACCENT)
+        thumbTintList = ColorStateList.valueOf(MobileUi.ACCENT)
+        progressBackgroundTintList = ColorStateList.valueOf(0x55FFFFFF)
+    }
+    private val volumeBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 100
+        progressTintList = ColorStateList.valueOf(Color.WHITE)
+        progressBackgroundTintList = ColorStateList.valueOf(0x44FFFFFF)
+        contentDescription = "TV volume"
     }
     private val seekRow: LinearLayout
     private var dragging = false
@@ -48,40 +73,45 @@ class CastRemotePanel(
         setBackgroundColor(0xF20B0D10.toInt())
         isClickable = true // swallow taps meant for the (stopped) local player
         visibility = View.GONE
-        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        column.addView(text("📺", 34f, Color.WHITE).apply { gravity = Gravity.CENTER })
-        column.addView(title.apply { gravity = Gravity.CENTER })
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+
+        // Top: where it plays + subtitle controls (always visible, never pushed off-screen).
+        val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_ui_cast); imageTintList = ColorStateList.valueOf(MobileUi.ACCENT)
+        }, LinearLayout.LayoutParams(dp(18), dp(18)))
+        top.addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
+        top.addView(subtitlesButton, LinearLayout.LayoutParams(-2, dp(32)))
+        top.addView(syncButton, LinearLayout.LayoutParams(-2, dp(32)).apply { marginStart = dp(6) })
+        column.addView(top, LinearLayout.LayoutParams(-1, -2))
+
+        // Middle: transport.
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        controls.addView(back, LinearLayout.LayoutParams(dp(72), dp(56)))
-        controls.addView(playPause, LinearLayout.LayoutParams(dp(84), dp(72)).apply { marginStart = dp(16); marginEnd = dp(16) })
-        controls.addView(forward, LinearLayout.LayoutParams(dp(72), dp(56)))
-        column.addView(controls, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+        controls.addView(back)
+        controls.addView(playPause, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginStart = dp(28); marginEnd = dp(28) })
+        controls.addView(forward)
+        column.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(4); bottomMargin = dp(4) })
+
+        // Seek bar.
         seekRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         seekRow.addView(elapsed)
         seekRow.addView(seek, LinearLayout.LayoutParams(0, -2, 1f))
         seekRow.addView(duration)
-        column.addView(seekRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); marginStart = dp(18); marginEnd = dp(18) })
-        val bottom = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        bottom.addView(button("🔉", 18f) { controller()?.adjustVolume(-0.05) }, LinearLayout.LayoutParams(dp(52), dp(44)))
-        bottom.addView(button("🔊", 18f) { controller()?.adjustVolume(0.05) }, LinearLayout.LayoutParams(dp(52), dp(44)).apply { marginStart = dp(6) })
-        bottom.addView(button("Stop casting", 13f) { onStop() }.apply {
-            background = GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = dp(20).toFloat() }
-            setPadding(dp(16), 0, dp(16), 0)
-        }, LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(14) })
-        column.addView(bottom, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-        if (onSubtitles != null || onSync != null) {
-            // Subtitles on the TV: choose / download, and fix their timing.
-            val subs = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-            fun pill(label: String, description: String, action: () -> Unit) = button(label, 13f) { action() }.apply {
-                background = GradientDrawable().apply { setColor(0x22FFFFFF); cornerRadius = dp(20).toFloat() }
-                setPadding(dp(16), 0, dp(16), 0)
-                contentDescription = description
-            }
-            onSubtitles?.let { subs.addView(pill("CC  Subtitles", "Subtitles on the TV", it), LinearLayout.LayoutParams(-2, dp(40))) }
-            onSync?.let { subs.addView(pill("⏱  Sync", "Subtitle timing", it), LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(10) }) }
-            column.addView(subs, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
-        }
-        addView(column, LayoutParams(-1, -2, Gravity.CENTER))
+        column.addView(seekRow, LinearLayout.LayoutParams(-1, -2))
+
+        // Bottom: TV volume and stop.
+        val bottom = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bottom.addView(roundIcon(R.drawable.ic_ui_volume_down, 34, 18, 0x26FFFFFF, "TV volume down") { changeVolume(-0.05) })
+        bottom.addView(volumeBar, LinearLayout.LayoutParams(dp(72), dp(4)).apply { marginStart = dp(8); marginEnd = dp(8) })
+        bottom.addView(roundIcon(R.drawable.ic_ui_volume_up, 34, 18, 0x26FFFFFF, "TV volume up") { changeVolume(0.05) })
+        bottom.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        bottom.addView(pill(R.drawable.ic_ui_stop, "Stop casting", "Stop casting") { onStop() }, LinearLayout.LayoutParams(-2, dp(34)))
+        column.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+
+        addView(column, LayoutParams(-1, -1))
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) elapsed.text = format(progress * total() / 1000L)
@@ -89,8 +119,7 @@ class CastRemotePanel(
             override fun onStartTrackingTouch(bar: SeekBar?) { dragging = true }
             override fun onStopTrackingTouch(bar: SeekBar?) {
                 dragging = false
-                val target = (bar?.progress ?: 0) * total() / 1000L
-                controller()?.seekTo(target)
+                controller()?.seekTo((bar?.progress ?: 0) * total() / 1000L)
             }
         })
     }
@@ -114,22 +143,34 @@ class CastRemotePanel(
         tick()
     }
 
+    private fun changeVolume(step: Double) {
+        controller()?.adjustVolume(step)
+        handler.postDelayed({ tick() }, 250L)
+    }
+
     private fun tick() {
         val c = controller() ?: return
         title.text = "Playing on ${c.deviceName()}"
-        playPause.text = if (c.isPlaying()) "⏸" else "▶"
+        val playing = c.isPlaying()
+        (playPause.getChildAt(0) as? ImageView)?.setImageResource(if (playing) R.drawable.ic_ui_pause else R.drawable.ic_ui_play)
+        playPause.contentDescription = if (playing) "Pause" else "Play"
         val live = isLive()
+        // Subtitles are for movies and episodes; the buttons stay put otherwise.
+        val subtitles = !live && onSubtitles != null
+        subtitlesButton.visibility = if (subtitles) View.VISIBLE else View.GONE
+        syncButton.visibility = if (subtitles && onSync != null) View.VISIBLE else View.GONE
         val d = total()
         val seekable = !live && d > 0
         back.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
         forward.visibility = back.visibility
-        seekRow.visibility = if (seekable) View.VISIBLE else View.GONE
+        seekRow.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
         if (seekable && !dragging) {
             val p = c.positionMs()
             seek.progress = ((p * 1000L) / d).toInt().coerceIn(0, 1000)
             elapsed.text = format(p)
             duration.text = format(d)
         }
+        volumeBar.progress = (c.volume() * 100).toInt().coerceIn(0, 100)
     }
 
     private fun format(ms: Long): String {
@@ -139,16 +180,44 @@ class CastRemotePanel(
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density + 0.5f).toInt()
 
-    private fun text(value: String, size: Float, color: Int) = TextView(context).apply {
-        text = value; textSize = size; setTextColor(color)
-        setPadding(dp(6), dp(2), dp(6), dp(2))
+    private fun timeLabel() = TextView(context).apply {
+        textSize = 11.5f; setTextColor(0xCCFFFFFF.toInt()); setPadding(dp(2), 0, dp(2), 0)
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
     }
 
-    private fun button(label: String, size: Float, action: () -> Unit) = TextView(context).apply {
-        text = label; textSize = size; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        typeface = Typeface.DEFAULT_BOLD
-        isClickable = true; isFocusable = true
-        contentDescription = label
-        setOnClickListener { action() }
-    }
+    /** A round icon button of [sizeDp] with an [iconDp] icon on a [fill] circle. */
+    private fun roundIcon(icon: Int, sizeDp: Int, iconDp: Int, fill: Int, description: String, action: () -> Unit) =
+        FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
+            addView(ImageView(context).apply {
+                setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE)
+            }, LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER))
+            isClickable = true; isFocusable = true
+            contentDescription = description
+            foreground = android.util.TypedValue().let { tv ->
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+                runCatching { context.getDrawable(tv.resourceId) }.getOrNull()
+            }
+            setOnClickListener { action() }
+        }
+
+    /** A rounded "icon + label" button. */
+    private fun pill(icon: Int, label: String, description: String, action: () -> Unit) =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(12), 0)
+            background = GradientDrawable().apply { setColor(0x26FFFFFF); cornerRadius = dp(16).toFloat() }
+            addView(ImageView(context).apply {
+                setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE)
+            }, LinearLayout.LayoutParams(dp(16), dp(16)))
+            addView(TextView(context).apply {
+                text = label; textSize = 12.5f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+            isClickable = true; isFocusable = true
+            contentDescription = description
+            setOnClickListener { action() }
+        }
 }
