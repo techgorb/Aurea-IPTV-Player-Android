@@ -220,7 +220,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
                 val hours = values[which]
                 try {
                     SourceRefreshWorker.schedule(this, source.id, hours)
-                    dialog.dismiss()
+                    runCatching { dialog.dismiss() }
                     Toast.makeText(this,
                         if (hours == 0) "Automatic refresh disabled" else "Refreshes every $hours h",
                         Toast.LENGTH_LONG).show()
@@ -264,15 +264,15 @@ class MobileSourceManagerActivity : AppCompatActivity() {
                 val prefs = getSharedPreferences("native_tv_sources", MODE_PRIVATE)
                 prefs.edit().putLong("catalog_revision", prefs.getLong("catalog_revision", 0L) + 1L).apply()
                 SourceRefreshWorker.markSuccessfulRefresh(this@MobileSourceManagerActivity, source.id)
-                dialog.dismiss()
+                runCatching { dialog.dismiss() }
                 val summary = withContext(Dispatchers.IO) { com.techgorb.iptv.nativeapp.data.SourceCounts.summary(db, source) }
                 Toast.makeText(this@MobileSourceManagerActivity, "Refreshed · ${summary.ifBlank { "$imported items" }}", Toast.LENGTH_LONG).show()
                 render()
             } catch (cancel: kotlinx.coroutines.CancellationException) {
-                if (dialog.isShowing) dialog.dismiss()
+                runCatching { if (dialog.isShowing) dialog.dismiss() } // screen may already be gone
                 throw cancel
             } catch (error: Exception) {
-                if (dialog.isShowing) dialog.dismiss()
+                runCatching { if (dialog.isShowing) dialog.dismiss() }
                 Toast.makeText(this@MobileSourceManagerActivity,
                     "Refresh failed. Your previous library was retained.", Toast.LENGTH_LONG).show()
                 render()

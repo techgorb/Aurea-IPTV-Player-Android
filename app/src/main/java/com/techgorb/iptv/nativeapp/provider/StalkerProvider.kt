@@ -688,7 +688,8 @@ class StalkerProvider(private val source: Source) {
         val zero=ask(StalkerVodQuery.catalog("0",1))
         val star=ask(StalkerVodQuery.wildcard(1))
         var best=listOfNotNull(zero,star).maxByOrNull {it.totalReported}
-        if(best==null || best.totalReported<=0) {
+        // Both requests failing means the portal has no such module: don't probe further.
+        if(best!=null && best.totalReported<=0) {
             // Last resort: the same request formats browsing uses.
             val page=try {vodOrdered(module,"0",1)}
                 catch(e:Exception){if(e is CancellationException)throw e;null}

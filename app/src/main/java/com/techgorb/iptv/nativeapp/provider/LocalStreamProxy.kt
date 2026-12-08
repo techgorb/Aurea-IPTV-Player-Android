@@ -130,13 +130,15 @@ object LocalStreamProxy {
         return "http://$host:$port/s/$id/media.$ext"
     }
 
-    /** Content type the Cast receiver should be told for a relay URL. */
+    /** Content type the Cast receiver should be told for a relay URL. The default
+     * receiver refuses "video/x-matroska" outright; told "video/mp4" it opens an MKV
+     * with its normal player, which reads the file itself (works for H.264/AAC MKVs). */
     fun castContentType(relayUrl: String): String = when (relayUrl.substringAfterLast('.').lowercase()) {
         "m3u8" -> "application/x-mpegURL"
         "mpd" -> "application/dash+xml"
         "mp4", "m4v" -> "video/mp4"
         "webm" -> "video/webm"
-        "mkv" -> "video/x-matroska"
+        "mkv" -> "video/mp4"
         "mp3" -> "audio/mpeg"
         else -> "video/mp2t"
     }

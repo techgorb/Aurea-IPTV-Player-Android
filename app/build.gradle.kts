@@ -8,8 +8,8 @@ android {
         applicationId = "com.techgorb.iptvplayer.native"
         minSdk = 29
         targetSdk = 34
-        versionCode = 242
-        versionName = "0.20.2"
+        versionCode = 243
+        versionName = "0.20.3"
         // Phones are ARM. Dropping the x86/x86_64 emulator copies of
         // LibVLC halves the APK; armeabi-v7a stays for older 32-bit phones.
         // -PaureaEmulatorTest adds x86 for the phone emulator test only (never released).

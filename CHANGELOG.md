@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.20.3
+
+- Casting: MKV movies and episodes are sent to the TV as a playable video instead of "video/x-matroska", which the Chromecast player refused.
+- Casting: if the TV starts and then can't play a video (for example AC3/DTS audio it can't decode), the app now says so instead of failing silently.
+- Fixed a crash when leaving the Sources screen while a refresh was finishing.
+- Stalker: modules the portal doesn't have are no longer probed with extra requests.
+
 ## 0.20.2
 
 - Stalker: movie and series totals come from the portal's real "All" list (category `*`) as well as category 0, keeping the larger number. Some portals answer category 0 with only a few titles, which made the counts far too small.

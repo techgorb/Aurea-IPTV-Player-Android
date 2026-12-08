@@ -35,6 +35,7 @@ class AureaCastController(
 
     // Watches the TV player for "finished" and logs why the TV stopped (diagnostics).
     private var watchedClient: RemoteMediaClient? = null
+    private var loading = false
     private var lastIdleKey = ""
     private val remoteWatcher = object : RemoteMediaClient.Callback() {
         override fun onStatusUpdated() {
@@ -49,6 +50,10 @@ class AureaCastController(
                 MediaStatus.IDLE_REASON_CANCELED -> "stopped"; MediaStatus.IDLE_REASON_INTERRUPTED -> "replaced"; else -> "none"
             }
             if (reason != MediaStatus.IDLE_REASON_NONE) log("TV_IDLE", "reason=$name")
+            // The TV started, then gave up (a load still in progress reports its own error).
+            if (reason == MediaStatus.IDLE_REASON_ERROR && !loading) listener.onCastError(
+                "The TV couldn't play this video. Its format or audio (often AC3/DTS in MKV files) isn't supported by the TV. " +
+                    "Try another version of the title, or play it on the phone.")
             if (reason == MediaStatus.IDLE_REASON_FINISHED) listener.onCastItemFinished()
         }
     }
@@ -232,9 +237,9 @@ class AureaCastController(
             putString(MediaMetadata.KEY_TITLE, title.take(160))
             putString(MediaMetadata.KEY_SUBTITLE, if (isLive) "Live TV" else "AUREA")
         }
-        val contentType = relayContentType ?: mimeType.ifBlank {
+        val contentType = (relayContentType ?: mimeType.ifBlank {
             providerPayload.optString("contentType").ifBlank { inferMimeType(defaultReceiverUrl ?: providerPayload.optString("mediaUrl")) }
-        }
+        }).let { if (it.equals("video/x-matroska", true)) "video/mp4" else it } // see LocalStreamProxy.castContentType
         // A unique non-secret content ID lets the sender distinguish a fresh
         // LOAD from the receiver's previous item when changing Live channels.
         val resolvedMediaUrl: String = mediaUrl ?: return
@@ -258,9 +263,11 @@ class AureaCastController(
         var finished = false
         var statusCallback: RemoteMediaClient.Callback? = null
         var timeout: Runnable? = null
+        loading = true
         fun finish(success: Boolean, reason: String?) {
             if (finished) return
             finished = true
+            loading = false
             timeout?.let(mainHandler::removeCallbacks)
             statusCallback?.let { callback -> runCatching { remote.unregisterCallback(callback) } }
             if (success) {

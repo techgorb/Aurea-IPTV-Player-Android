@@ -294,7 +294,7 @@ object AureaOfflineCastServer {
         record.mimeType.takeIf { it.isNotBlank() }?.let { return it }
         return when (record.extension.lowercase(Locale.ROOT)) {
             "mp4", "m4v" -> "video/mp4"
-            "mkv" -> "video/x-matroska"
+            "mkv" -> "video/mp4" // the Cast receiver refuses video/x-matroska
             "webm" -> "video/webm"
             "ts", "m2ts" -> "video/mp2t"
             "avi" -> "video/x-msvideo"
