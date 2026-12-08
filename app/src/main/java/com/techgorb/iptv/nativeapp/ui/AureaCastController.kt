@@ -279,7 +279,10 @@ class AureaCastController(
             if (success) {
                 lastPositionMs = currentTimeMs.coerceAtLeast(0L)
                 // The phone serves this stream (relay or downloaded file): keep it alive in the background.
-                if (mode == "phone_relay" || providerPayload.optString("type") == "local-file") CastRelayService.start(activity.applicationContext, title)
+                if (mode == "phone_relay" || providerPayload.optString("type") == "local-file") {
+                    CastRelayService.start(activity.applicationContext, title)
+                    CastRelayService.offerUnrestrictedBattery(activity)
+                }
             }
             completion(success, reason)
         }

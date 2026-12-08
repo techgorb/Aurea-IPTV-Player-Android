@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.21.1
+
+- Casting keeps going with the phone screen off. When the phone sends the video to the TV, the app asks once to run without battery restrictions, because Android's battery saver otherwise cuts the app's network soon after the screen turns off and the TV pauses. Tap **Allow** (you can also choose **Don't ask again**).
+- The cast relay also holds the Wi-Fi lock that newer Android versions respect.
+- App log: screen off/on while casting is recorded, with the battery and lock state, to help if the TV still pauses.
+
 ## 0.21.0
 
 - Subtitles while casting: a downloaded or imported subtitle that's on when you start casting now shows on the TV, styled with your subtitle size and colours. It also follows to the next episode.
