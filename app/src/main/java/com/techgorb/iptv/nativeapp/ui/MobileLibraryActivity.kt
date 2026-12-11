@@ -356,9 +356,9 @@ class MobileLibraryActivity : AppCompatActivity() {
                 if (selectedCategory == "__recent__") {
                     WatchHistory.list(this@MobileLibraryActivity)
                         .filter { it.sourceId == source.id && it.kind == kind.name }
-                        .sortedByDescending { it.watchedAt }
-                        .distinctBy { it.id }
-                        .mapNotNull { db.mediaById(source.id, kind, it.id) }
+                        .let { WatchHistory.latestPerTitle(it) }
+                        .mapNotNull { WatchHistory.resolveTitle(db, it) }
+                        .distinctBy { it.uid }
                         .filter { query.isBlank() || query.split(Regex("\\s+")).all { term -> it.name.contains(term, true) } }
                         .drop(offset).take(pageSize)
                 } else if (query.isNotBlank()) db.mediaFromSources(

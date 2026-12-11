@@ -943,7 +943,8 @@ class MobilePlayerActivity : AppCompatActivity() {
         }
         if (introSkipper == null && ::playerRoot.isInitialized) introSkipper = IntroSkipper(this, playerRoot)
         val skipEntry = playingEntry
-        if (skipEntry != null && position > 3_000L && !isLivePlayback && !castOwnsPlayback) {
+        // Wait ~8 s so the stream's own subtitle tracks are known before deciding.
+        if (skipEntry != null && position > 8_000L && !isLivePlayback && !castOwnsPlayback) {
             val src = playingSource
             val providerHasSubtitles = runCatching { active?.currentTracks?.containsType(C.TRACK_TYPE_TEXT) == true }.getOrDefault(false)
             if (src != null && providerHasSubtitles && com.techgorb.iptv.nativeapp.data.FeaturePreferences.autoSubtitles(this) &&
@@ -961,10 +962,25 @@ class MobilePlayerActivity : AppCompatActivity() {
                 val playerAtStart = active
                 lifecycleScope.launch {
                     val file = withContext(Dispatchers.IO) {
+                        val hint = runCatching { com.techgorb.iptv.nativeapp.data.SubtitleSearchHint.forItem(db, skipEntry) }.getOrNull()
                         AutoSubtitles.fetch(this@MobilePlayerActivity, src.id, skipEntry.uid, skipEntry.name, skipEntry.kind,
-                            PlaybackPreferences.subtitleLanguage(this@MobilePlayerActivity))
+                            PlaybackPreferences.subtitleLanguage(this@MobilePlayerActivity), hint)
                     }
                     if (file != null && !isFinishing && !isDestroyed && player === playerAtStart && playingEntry?.uid == skipEntry.uid) {
+                        // Provider subtitles that showed up while searching win: drop the download.
+                        val providerNow = runCatching { playerAtStart?.currentTracks?.containsType(C.TRACK_TYPE_TEXT) == true }.getOrDefault(false)
+                        if (providerNow) {
+                            withContext(Dispatchers.IO) { runCatching { SubtitleMemory.remove(this@MobilePlayerActivity, src.id, skipEntry.uid) } }
+                            playerAtStart?.let { p ->
+                                runCatching {
+                                    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        .setPreferredTextLanguage(PlaybackPreferences.subtitleLanguage(this@MobilePlayerActivity).ifBlank { null })
+                                        .setSelectUndeterminedTextLanguage(true).build()
+                                }
+                            }
+                            return@launch
+                        }
                         enableDownloadedSubtitle(file)
                         Toast.makeText(this@MobilePlayerActivity, "Subtitles found and enabled", Toast.LENGTH_SHORT).show()
                     }
@@ -1570,6 +1586,15 @@ class MobilePlayerActivity : AppCompatActivity() {
                     forceMedia3ForCurrentItem = true
                 }
                 forceMedia3ForCurrentItem = false
+                // Next episode (or another title) in this same screen: release the finished
+                // player first so its media can't stay attached to the new title.
+                player?.let { old ->
+                    playerView.player = null
+                    if (PlayerBackgroundRuntime.player() === old) PlaybackKeepAliveService.stop(this@MobilePlayerActivity)
+                    else { PlaybackRecoveryManager.detach(old); runCatching { old.release() } }
+                    PlayerBackgroundRuntime.clearIf(old)
+                    player = null
+                }
                 val active = IptvPlaybackFactory.create(
                     this@MobilePlayerActivity, source.id, kind == Kind.LIVE,
                     source.allowInsecureHttp, backgroundAllowed,
@@ -2799,9 +2824,10 @@ class MobilePlayerActivity : AppCompatActivity() {
         val itemUidAtSearch = itemAtSearch.uid
         val titleAtSearch = itemAtSearch.name
         val panel = showSharedPlayerSheet("OpenSubtitles", "Search and download subtitles")
-        val suggested = OpenSubtitlesClient.suggestedQuery(titleAtSearch)
-        val query = MobileUi.input(this, "Movie or episode title").apply {
-            setText(suggested.first)
+        val hint = com.techgorb.iptv.nativeapp.data.SubtitleSearchHint.forItem(db, itemAtSearch)
+        val isEpisodeSearch = itemAtSearch.kind == Kind.SERIES
+        val query = MobileUi.input(this, if (isEpisodeSearch) "Series name" else "Movie title").apply {
+            setText(hint.query)
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         }
@@ -2829,6 +2855,21 @@ class MobilePlayerActivity : AppCompatActivity() {
         }
         val resultsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(query, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        // Episodes: season and episode numbers, filled in from the provider's details.
+        fun numberInput(label: String, value: Int?) = MobileUi.input(this, label).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            value?.let { setText(it.toString()) }
+            imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        }
+        val seasonInput = if (isEpisodeSearch) numberInput("Season", hint.season) else null
+        val episodeInput = if (isEpisodeSearch) numberInput("Episode", hint.episode) else null
+        if (seasonInput != null && episodeInput != null) {
+            val numbers = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            numbers.addView(seasonInput, LinearLayout.LayoutParams(0, dp(46), 1f))
+            numbers.addView(episodeInput, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(8) })
+            panel.addView(numbers, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        }
         panel.addView(language, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
         panel.addView(searchButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         panel.addView(resultStatus, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -2847,14 +2888,16 @@ class MobilePlayerActivity : AppCompatActivity() {
             resultsList.removeAllViews()
             lifecycleScope.launch {
                 try {
-                    val episodeNumbers = if (itemAtSearch.kind == Kind.SERIES) episodeNumbersFromTitle(titleAtSearch) else null
+                    val titleNumbers = if (isEpisodeSearch) episodeNumbersFromTitle(titleAtSearch) else null
+                    val seasonNumber = seasonInput?.text?.toString()?.trim()?.toIntOrNull() ?: titleNumbers?.first
+                    val episodeNumber = episodeInput?.text?.toString()?.trim()?.toIntOrNull() ?: titleNumbers?.second
                     val results = withContext(Dispatchers.IO) {
                         OpenSubtitlesClient.search(
                             this@MobilePlayerActivity, term, lang,
-                            isEpisode = itemAtSearch.kind == Kind.SERIES,
-                            seasonNumber = episodeNumbers?.first,
-                            episodeNumber = episodeNumbers?.second,
-                            year = suggested.second.takeIf { term.equals(suggested.first, ignoreCase = true) }
+                            isEpisode = isEpisodeSearch,
+                            seasonNumber = seasonNumber,
+                            episodeNumber = episodeNumber,
+                            year = hint.year.takeIf { term.equals(hint.query, ignoreCase = true) }
                         )
                     }
                     if (isFinishing || isDestroyed) return@launch

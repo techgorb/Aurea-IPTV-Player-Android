@@ -65,7 +65,8 @@ object ContentActions {
                     "Rename channel" -> ChannelEdit.rename(context, item, onChanged)
                     "Set channel number" -> ChannelEdit.number(context, item, onChanged)
                     "Remove from Recently Played" -> {
-                        WatchHistory.remove(context, item.sourceId, item.kind.name, item.uid)
+                        WatchHistory.removeTitle(context, item.sourceId, item.kind.name, item.uid)
+                        if (item.id != item.uid) WatchHistory.removeTitle(context, item.sourceId, item.kind.name, item.id)
                         Toast.makeText(context, "Removed from Recently Played", Toast.LENGTH_SHORT).show()
                         onChanged()
                     }

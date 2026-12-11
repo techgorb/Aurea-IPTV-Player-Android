@@ -577,6 +577,9 @@ class VlcFallbackActivity : AppCompatActivity() {
             categoryId = next.categoryId
             parentId = next.parentId
             currentRawUrl = nextUrl
+            alternateUrls = if (nextUrl.isBlank()) emptyList() else listOf(nextUrl)
+            alternateUrlIndex = 0
+            intent.putExtra(EXTRA_URL, nextUrl).putStringArrayListExtra(EXTRA_ALTERNATE_URLS, ArrayList(alternateUrls))
             intent.putExtra(EXTRA_ITEM_UID, next.uid).putExtra(EXTRA_ITEM_ID, next.id)
                 .putExtra(EXTRA_TITLE, next.name).putExtra(EXTRA_CATEGORY_ID, next.categoryId)
                 .putExtra(EXTRA_PARENT_ID, next.parentId)
@@ -628,6 +631,11 @@ class VlcFallbackActivity : AppCompatActivity() {
                 itemUid = next.uid
                 itemLegacyId = next.id
                 currentRawUrl = rawUrl
+                // Every later reload (subtitle switch, retry) reads this list: without
+                // resetting it the next episode's title played the previous episode.
+                alternateUrls = listOf(rawUrl)
+                alternateUrlIndex = 0
+                intent.putStringArrayListExtra(EXTRA_ALTERNATE_URLS, arrayListOf(rawUrl))
                 title = next.name
                 categoryId = next.categoryId
                 parentId = next.parentId
@@ -1198,26 +1206,46 @@ class VlcFallbackActivity : AppCompatActivity() {
 
     private var introSkipper: IntroSkipper? = null
 
+    private fun providerSubtitleTracks() =
+        runCatching { mediaPlayer?.spuTracks?.filter { it.id >= 0 }.orEmpty() }.getOrDefault(emptyList())
+
+    private fun enableProviderSubtitle(tracks: List<org.videolan.libvlc.MediaPlayer.TrackDescription>) {
+        if (tracks.isEmpty()) return
+        val lang = PlaybackPreferences.subtitleLanguage(this).lowercase()
+        val pick = tracks.firstOrNull { lang.isNotBlank() && it.name.orEmpty().lowercase().contains(lang) } ?: tracks.first()
+        runCatching { mediaPlayer?.setSpuTrack(pick.id) }
+    }
+
     private fun maybeAutoSubtitle(positionMs: Long) {
-        if (positionMs < 3_000L || isLive) return
+        // Wait ~8 s so the stream's own subtitle tracks are known before deciding.
+        if (positionMs < 8_000L || isLive || castOwnsPlayback) return
         val kind = runCatching { Kind.valueOf(kindName) }.getOrNull() ?: return
-        val providerTracks = runCatching { mediaPlayer?.spuTracks?.filter { it.id >= 0 }.orEmpty() }.getOrDefault(emptyList())
+        val providerTracks = providerSubtitleTracks()
         if (providerTracks.isNotEmpty()) {
             // The stream already carries subtitles: switch one on instead of downloading.
             if (AutoSubtitles.shouldTry(this, sourceId, itemUid, kind, requireKey = false) && (mediaPlayer?.spuTrack ?: -1) < 0) {
-                val lang = PlaybackPreferences.subtitleLanguage(this).lowercase()
-                val pick = providerTracks.firstOrNull { lang.isNotBlank() && it.name.orEmpty().lowercase().contains(lang) } ?: providerTracks.first()
-                runCatching { mediaPlayer?.setSpuTrack(pick.id) }
+                enableProviderSubtitle(providerTracks)
             }
             return
         }
         if (!AutoSubtitles.shouldTry(this, sourceId, itemUid, kind)) return
         val uidAtStart = itemUid
+        val sourceAtStart = sourceId
         lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) {
-                AutoSubtitles.fetch(this@VlcFallbackActivity, sourceId, uidAtStart, title, kind, PlaybackPreferences.subtitleLanguage(this@VlcFallbackActivity))
+                val item = runCatching { db.mediaById(sourceAtStart, kind, uidAtStart) }.getOrNull()
+                val hint = item?.let { runCatching { com.techgorb.iptv.nativeapp.data.SubtitleSearchHint.forItem(db, it) }.getOrNull() }
+                AutoSubtitles.fetch(this@VlcFallbackActivity, sourceAtStart, uidAtStart, title, kind,
+                    PlaybackPreferences.subtitleLanguage(this@VlcFallbackActivity), hint)
             }
             if (file != null && !isFinishing && !isDestroyed && itemUid == uidAtStart) {
+                // Provider subtitles that showed up while searching win: drop the download.
+                val providerNow = providerSubtitleTracks()
+                if (providerNow.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { runCatching { SubtitleMemory.remove(this@VlcFallbackActivity, sourceAtStart, uidAtStart) } }
+                    if ((mediaPlayer?.spuTrack ?: -1) < 0) enableProviderSubtitle(providerNow)
+                    return@launch
+                }
                 activateDownloadedSubtitle(file)
                 Toast.makeText(this@VlcFallbackActivity, "Subtitles found and enabled", Toast.LENGTH_SHORT).show()
             }
@@ -1886,14 +1914,43 @@ class VlcFallbackActivity : AppCompatActivity() {
     private fun showSubtitleSearchPanel() {
         val body = showPlayerSheet("OpenSubtitles", "Search online subtitles for this title")
         val suggested = OpenSubtitlesClient.suggestedQuery(title)
-        val query = MobileUi.input(this, "Title to search").apply {
+        val isEpisodeSearch = kindName == Kind.SERIES.name
+        var hint = com.techgorb.iptv.nativeapp.data.SubtitleSearchHint.Hint(suggested.first, null, null, suggested.second)
+        val query = MobileUi.input(this, if (isEpisodeSearch) "Series name" else "Movie title").apply {
             setText(suggested.first)
             imeOptions = EditorInfo.IME_ACTION_SEARCH or
                 EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         }
-        val status = MobileUi.text(this, "Search by title", 10.5f).apply { setTextColor(MobileUi.MUTED) }
+        fun numberInput(label: String) = MobileUi.input(this, label).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        }
+        val seasonInput = if (isEpisodeSearch) numberInput("Season") else null
+        val episodeInput = if (isEpisodeSearch) numberInput("Episode") else null
+        val status = MobileUi.text(this, if (isEpisodeSearch) "Search by series, season and episode" else "Search by title", 10.5f).apply { setTextColor(MobileUi.MUTED) }
         val searchButton = MobileUi.primaryButton(this, "Search subtitles") { }
         body.addView(query, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        if (seasonInput != null && episodeInput != null) {
+            val numbers = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            numbers.addView(seasonInput, LinearLayout.LayoutParams(0, dp(46), 1f))
+            numbers.addView(episodeInput, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(8) })
+            body.addView(numbers, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        }
+        // Fill in the series name and season/episode numbers from the provider's details.
+        val kindAtOpen = runCatching { Kind.valueOf(kindName) }.getOrNull()
+        val sourceAtOpen = sourceId
+        val uidAtOpen = itemUid
+        if (kindAtOpen != null) lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                runCatching { db.mediaById(sourceAtOpen, kindAtOpen, uidAtOpen)?.let { com.techgorb.iptv.nativeapp.data.SubtitleSearchHint.forItem(db, it) } }.getOrNull()
+            } ?: return@launch
+            if (isFinishing || isDestroyed) return@launch
+            if (query.text.toString().trim().equals(suggested.first, ignoreCase = true)) query.setText(found.query)
+            if (seasonInput?.text.isNullOrBlank()) found.season?.let { seasonInput?.setText(it.toString()) }
+            if (episodeInput?.text.isNullOrBlank()) found.episode?.let { episodeInput?.setText(it.toString()) }
+            hint = found
+        }
         body.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         body.addView(searchButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         query.setOnEditorActionListener { _, actionId, _ ->
@@ -1914,8 +1971,10 @@ class VlcFallbackActivity : AppCompatActivity() {
                         OpenSubtitlesClient.search(
                             this@VlcFallbackActivity, searchText,
                             PlaybackPreferences.subtitleLanguage(this@VlcFallbackActivity).ifBlank { OpenSubtitlesClient.defaultLanguages() },
-                            kindName == Kind.SERIES.name,
-                            year = suggested.second.takeIf { searchText.equals(suggested.first, ignoreCase = true) }
+                            isEpisodeSearch,
+                            seasonNumber = seasonInput?.text?.toString()?.trim()?.toIntOrNull(),
+                            episodeNumber = episodeInput?.text?.toString()?.trim()?.toIntOrNull(),
+                            year = hint.year.takeIf { searchText.equals(hint.query, ignoreCase = true) }
                         )
                     }
                     if (isFinishing || isDestroyed) return@launch
@@ -1978,8 +2037,7 @@ class VlcFallbackActivity : AppCompatActivity() {
         if (castOwnsPlayback) { sendSubtitleToCast(); return }
         val active = mediaPlayer ?: return
         val vlc = libVlc ?: return
-        val url = alternateUrls.getOrNull(alternateUrlIndex)
-            ?: intent.getStringExtra(EXTRA_URL).orEmpty()
+        val url = currentRawUrl.ifBlank { alternateUrls.getOrNull(alternateUrlIndex) ?: intent.getStringExtra(EXTRA_URL).orEmpty() }
         if (url.isBlank()) return
         val position = safeTime().takeIf { it > 0L } ?: lastKnownPositionMs
         val speed = runCatching { active.getRate() }.getOrDefault(1.0f).coerceIn(0.5f, 2.0f)

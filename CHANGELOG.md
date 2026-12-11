@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.21.4
+
+- Fixed: auto-play next episode changed the title but kept playing the previous episode (the VLC player reloaded the old episode's link, for example when a subtitle was switched on).
+- Subtitles from the provider now come first. Automatic download waits until the stream's own subtitles are known, and only downloads from OpenSubtitles when there are none. If provider subtitles appear while a download is running, the download is discarded and the provider's track is used.
+- OpenSubtitles search for episodes is prefilled with the series name plus separate **Season** and **Episode** fields, and uses them. Automatic downloads for episodes search the same way.
+- Recently played shows a series once, not every episode. Continue watching keeps only the latest episode of each series. Removing a series from Recently played removes its episodes too.
+
 ## 0.21.3
 
 - New casting remote. It fits the portrait preview as well as full screen, so nothing is cut off:

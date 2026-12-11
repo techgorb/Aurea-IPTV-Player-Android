@@ -489,9 +489,9 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                         "__recent__" -> {
                             WatchHistory.list(this@MobileAllLibraryActivity)
                                 .filter { it.sourceId in ids && it.kind == kind.name }
-                                .sortedByDescending { it.watchedAt }
-                                .distinctBy { "${it.sourceId}:${it.kind}:${it.id}" }
-                                .mapNotNull { db.mediaById(it.sourceId, kind, it.id) }
+                                .let { WatchHistory.latestPerTitle(it) }
+                                .mapNotNull { WatchHistory.resolveTitle(db, it) }
+                                .distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }
                                 .filter { searchTerm.isBlank() || searchTerm.split(Regex("\\s+")).all { term -> it.name.contains(term, true) } }
                                 .drop(if (reset) 0 else offset).take(80)
                         }

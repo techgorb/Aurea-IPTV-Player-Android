@@ -22,15 +22,20 @@ object AutoSubtitles {
     }
 
     /** Blocking network call; run on Dispatchers.IO. Returns the saved file or null. */
-    fun fetch(context: Context, sourceId: Long, itemUid: String, title: String, kind: Kind, languages: String): File? = runCatching {
+    fun fetch(context: Context, sourceId: Long, itemUid: String, title: String, kind: Kind, languages: String,
+              hint: SubtitleSearchHint.Hint? = null): File? = runCatching {
         // Same cleaner as TMDB: provider labels removed, year kept as a filter.
         val parsed = TitleCleaner.parse(title)
-        val query = parsed.title.ifBlank { OpenSubtitlesClient.suggestedQuery(title).first }
-        val year = parsed.year.toIntOrNull() ?: OpenSubtitlesClient.suggestedQuery(title).second
         val episode = Regex("(?i)S(\\d{1,2})\\s*E(\\d{1,3})").find(title)
             ?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+        // Episodes: the series name with season/episode numbers (see SubtitleSearchHint).
+        val query = hint?.query?.takeIf { it.isNotBlank() }
+            ?: parsed.title.ifBlank { OpenSubtitlesClient.suggestedQuery(title).first }
+        val year = if (hint != null) hint.year else parsed.year.toIntOrNull() ?: OpenSubtitlesClient.suggestedQuery(title).second
+        val season = hint?.season ?: episode?.first
+        val episodeNumber = hint?.episode ?: episode?.second
         val results = OpenSubtitlesClient.search(context, query, languages.ifBlank { OpenSubtitlesClient.defaultLanguages() },
-            isEpisode = kind == Kind.SERIES, seasonNumber = episode?.first, episodeNumber = episode?.second,
+            isEpisode = kind == Kind.SERIES, seasonNumber = season, episodeNumber = episodeNumber,
             year = if (kind == Kind.MOVIE) year else null)
         val best = results.maxByOrNull { it.downloads } ?: return@runCatching null
         val file = OpenSubtitlesClient.download(context, best.fileId, "${sourceId}_$itemUid")

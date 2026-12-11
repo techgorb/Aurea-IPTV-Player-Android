@@ -64,6 +64,22 @@ object WatchHistory {
         context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE).edit()
             .putString("entries",array.toString()).putLong("revision",System.currentTimeMillis()).apply()
     }
+    /** Removes a title from history; for a series, its played episodes go too. */
+    @Synchronized fun removeTitle(context:Context, sourceId:Long, kind:String, id:String) {
+        list(context).filter { it.sourceId == sourceId && it.kind == kind && (it.id == id || it.parentId == id) }
+            .forEach { remove(context, it.sourceId, it.kind, it.id) }
+    }
+    /** One history row per title: a series' episodes collapse into its latest-played episode. */
+    fun titleKey(e:Entry):String = if (e.parentId.isNotBlank() && e.kind == "SERIES") "${e.sourceId}:${e.kind}:series:${e.parentId}" else "${e.sourceId}:${e.kind}:${e.id}"
+    fun latestPerTitle(entries:List<Entry>):List<Entry> = entries.sortedByDescending { it.watchedAt }.distinctBy { titleKey(it) }
+    /** The series for a played episode (falls back to the episode), otherwise the item itself. */
+    fun resolveTitle(db:com.techgorb.iptv.nativeapp.data.CatalogDatabase, e:Entry):com.techgorb.iptv.nativeapp.data.MediaEntry? {
+        val kind = runCatching { com.techgorb.iptv.nativeapp.data.Kind.valueOf(e.kind) }.getOrNull() ?: return null
+        if (kind == com.techgorb.iptv.nativeapp.data.Kind.SERIES && e.parentId.isNotBlank()) {
+            runCatching { db.mediaById(e.sourceId, kind, e.parentId) }.getOrNull()?.let { return it }
+        }
+        return runCatching { db.mediaById(e.sourceId, kind, e.id) }.getOrNull()
+    }
     fun revision(context:Context):Long=context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE).getLong("revision",0L)
     fun clear(context:Context) {
         val prefs=context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE)

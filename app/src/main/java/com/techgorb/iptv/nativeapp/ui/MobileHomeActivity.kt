@@ -783,12 +783,10 @@ class MobileHomeActivity : AppCompatActivity() {
 
     private fun renderRecentlyPlayed(sourceIds: List<Long>) {
         if (sourceIds.isEmpty()) return
-        val rows = WatchHistory.list(this).filter { it.sourceId in sourceIds }
-            .sortedByDescending { it.watchedAt }.distinctBy { "${it.sourceId}:${it.kind}:${it.id}" }.take(12)
-        val entries = rows.mapNotNull { history ->
-            val kind = runCatching { Kind.valueOf(history.kind) }.getOrNull() ?: return@mapNotNull null
-            db.mediaById(history.sourceId, kind, history.id)
-        }
+        // A series shows once, however many of its episodes were played.
+        val rows = WatchHistory.latestPerTitle(WatchHistory.list(this).filter { it.sourceId in sourceIds })
+        val entries = rows.mapNotNull { history -> WatchHistory.resolveTitle(db, history) }
+            .distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }.take(12)
         addContentRail("Recently played", HiddenContentStore.visible(this, entries))
     }
 
@@ -833,7 +831,7 @@ class MobileHomeActivity : AppCompatActivity() {
     private fun renderContinueWatching(sourceIds: List<Long>) {
         val rows = WatchHistory.list(this)
             .filter { it.sourceId in sourceIds && it.kind != Kind.LIVE.name }
-            .sortedByDescending { it.watchedAt }
+            .let { WatchHistory.latestPerTitle(it) } // latest episode per series
             .take(12)
         val resolved = rows.mapNotNull { history ->
             val kind = runCatching { Kind.valueOf(history.kind) }.getOrNull() ?: return@mapNotNull null
