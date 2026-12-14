@@ -117,6 +117,12 @@ def app_dump():
 
 
 def dump():
+    if re.search(r"Player|Vlc", top_activity()):
+        # Video plays here: uiautomator waits ~10 s for an idle screen (the controls hide
+        # meanwhile). The app's own dump answers at once.
+        root = app_dump()
+        if root is not None:
+            return root
     for _ in range(3):
         sh("rm", "-f", "/sdcard/u.xml")   # never read the previous screen's file
         out = sh("uiautomator", "dump", "/sdcard/u.xml")

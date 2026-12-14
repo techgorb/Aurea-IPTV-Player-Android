@@ -37,7 +37,15 @@ object TestUiDump {
             override fun onReceive(context: Context, intent: Intent) {
                 val activity = resumed?.get() ?: return
                 val out = StringBuilder("<?xml version='1.0' encoding='UTF-8'?><hierarchy rotation=\"0\">")
-                runCatching { write(activity.window.decorView, activity.packageName, out) }
+                // Every window of the app (dialogs and sheets too), else the activity's own window.
+                val roots = runCatching {
+                    val global = Class.forName("android.view.WindowManagerGlobal")
+                    val instance = global.getMethod("getInstance").invoke(null)
+                    val field = global.getDeclaredField("mViews").apply { isAccessible = true }
+                    @Suppress("UNCHECKED_CAST")
+                    (field.get(instance) as List<View>).toList()
+                }.getOrNull()?.filter { it.isShown }?.takeIf { it.isNotEmpty() } ?: listOf(activity.window.decorView)
+                roots.forEach { root -> runCatching { write(root, activity.packageName, out) } }
                 out.append("</hierarchy>")
                 runCatching { File(context.filesDir, "ui.xml").writeText(out.toString()) }
             }
