@@ -14,6 +14,8 @@ android {
         // LibVLC halves the APK; armeabi-v7a stays for older 32-bit phones.
         // -PaureaEmulatorTest adds x86 for the phone emulator test only (never released).
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + (if (project.hasProperty("aureaEmulatorTest")) listOf("x86", "x86_64") else emptyList()) }
+        // Emulator test builds only: StrictMode logs main-thread disk/database work.
+        buildConfigField("boolean", "EMULATOR_TEST", if (project.hasProperty("aureaEmulatorTest")) "true" else "false")
     }
     // Store native libraries compressed inside the APK (they were stored raw,
     // which is what pushed the APK past 200 MB). Android unpacks them on install.
@@ -37,6 +39,7 @@ android {
         debug { signingConfig = signingConfigs.getByName(if (aureaKeystore != null) "aurea" else "debug") }
         release { isMinifyEnabled = false }
     }
+    buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 kotlin {

@@ -180,7 +180,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         })
         if (!offlineOnly) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            actions.addView(MobileUi.button(this, "⬇  Download season…") { chooseSeasonDownload() },
+            actions.addView(MobileUi.button(this, "Download season…") { chooseSeasonDownload() },
                 LinearLayout.LayoutParams(0, MobileUi.dp(this, 42), 1f))
             val laterButton = MobileUi.button(this, if (WatchLater.contains(this, series)) "✓  Watch later" else "+  Watch later") { }
             laterButton.setOnClickListener {

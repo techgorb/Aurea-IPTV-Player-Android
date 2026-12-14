@@ -13,7 +13,7 @@ import com.techgorb.iptv.nativeapp.data.Kind
  * Home and suggestions until the PIN is entered (unlocked for 15 minutes).
  */
 object CategoryActions {
-    const val LOCK = "🔒 "
+    const val LOCK = "Locked · "
 
     fun label(activity: Activity, sourceId: Long, kind: Kind, categoryId: String, name: String): String =
         if (ParentalControls.locked(activity, sourceId, kind, categoryId)) LOCK + name else name

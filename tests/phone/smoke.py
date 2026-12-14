@@ -389,12 +389,142 @@ def journey_settings():
     if not nav("Settings"):
         note("Settings", "menu tab not found"); return
     time.sleep(2)
-    for row in ("Playback", "Subtitles", "Privacy & profiles", "Downloads & data", "Movie info (TMDB)"):
+    shot("settings_hub")
+    swipe_up(0.8); shot("settings_hub_2"); swipe_down(0.8); swipe_down(0.8)
+    for row in ("Playback", "Subtitles", "Privacy & profiles", "Downloads & data", "Movie info (TMDB)", "Back up or restore"):
         if tap_scrolling(row, 2, swipes=2):
-            shot("settings_" + re.sub(r"\W+", "_", row.lower()))
-            for _ in range(2):
-                swipe_up(0.3, fast=True)
+            name = "settings_" + re.sub(r"\W+", "_", row.lower())
+            shot(name)
+            # Every part of the page, for the visual review.
+            for i in range(1, 6):
+                swipe_up(0.8)
+                shot(f"{name}_{i}")
             back(1.5)
+        else:
+            note("Settings", f"row '{row}' not found")
+    for row in ("App log", "About & disclaimer"):
+        if tap_scrolling(row, 2, swipes=3):
+            shot("settings_" + re.sub(r"\W+", "_", row.lower()))
+            back(1.5)
+
+
+def player_title(prefix):
+    root = dump()
+    if root is None:
+        return ""
+    for n in root.iter("node"):
+        t = (n.get("text") or "").strip()
+        if t.startswith(prefix):
+            return t
+    return ""
+
+
+def show_player_controls():
+    w, h = size()
+    sh("input", "tap", str(w // 2), str(int(h * 0.42))); time.sleep(1.2)
+    if find("More options") is None:   # the tap hid them: tap again
+        sh("input", "tap", str(w // 2), str(int(h * 0.42))); time.sleep(1.2)
+
+
+def journey_series_player():
+    """Previous / next episode buttons, the Episodes list and Player options in a series."""
+    home()
+    if not nav("Series"):
+        note("Series player", "menu tab not found"); return
+    time.sleep(3)
+    if not tap("Space Patrol", 4):
+        note("Series player", "series 'Space Patrol' not found"); return
+    time.sleep(3)
+    if not tap("Play episode", 8):
+        note("Series player", "no Play episode button"); return
+    step(f"series episode -> {top_activity()}")
+    time.sleep(4)
+    show_player_controls()
+    shot("player_series_controls")
+    start = player_title("Space Patrol")
+    step(f"playing '{start}'")
+    if find("Next episode") is None or find("Previous episode") is None:
+        save_screen("player-series"); note("Series player", "Previous / Next episode buttons missing (player-series.xml)")
+    else:
+        tap("Next episode", 7)
+        show_player_controls()
+        after_next = player_title("Space Patrol")
+        step(f"after Next episode: '{after_next}'")
+        if not after_next or after_next == start:
+            note("Series player", f"Next episode did not change the episode ('{start}' -> '{after_next}')")
+        tap("Previous episode", 7)
+        show_player_controls()
+        after_prev = player_title("Space Patrol")
+        step(f"after Previous episode: '{after_prev}'")
+        if after_prev != start:
+            note("Series player", f"Previous episode did not go back ('{after_next}' -> '{after_prev}', expected '{start}')")
+    if tap("Episodes", 4):
+        shot("player_episodes_sheet")
+        if tap("Space Patrol S01E03", 7):
+            show_player_controls()
+            now = player_title("Space Patrol")
+            step(f"picked from Episodes: '{now}'")
+            if "E03" not in now:
+                note("Series player", f"choosing S01E03 from Episodes played '{now}'")
+        else:
+            save_screen("episodes-sheet"); note("Series player", "Episodes list did not show S01E03 (episodes-sheet.xml)")
+    else:
+        note("Series player", "no Episodes button in the player")
+    show_player_controls()
+    if tap("More options", 2):
+        shot("player_options_series")
+        swipe_up(0.6); shot("player_options_series_2")
+        back(1.2)
+    back(3)
+    back(2)
+
+
+def journey_live_extras():
+    """Live preview previous / next, Now / Next line, Player options and Go to channel number."""
+    home()
+    if not nav("Live"):
+        note("Live extras", "menu tab not found"); return
+    time.sleep(3)
+    dismiss_dialogs()
+    channel = find_any(playlist_names()[0])
+    if channel is None or not tap(channel, 6):
+        note("Live extras", "no channel to tune"); return
+    if tap("Next channel", 5):
+        shot("live_preview_next")
+        step("preview Next channel tapped")
+    else:
+        note("Live extras", "preview has no Next channel button")
+    tap("Previous channel", 4)
+    if not tap("Open full-screen player", 5):
+        note("Live extras", "no full-screen button"); return
+    time.sleep(3)
+    show_player_controls()
+    shot("player_live_controls_2")
+    if tap("More options", 2):
+        shot("player_options_live")
+        if tap("Go to channel number", 2):
+            shot("live_number_pad")
+            type_text("3", close_keyboard=False)
+            tap("Go", 6)
+            show_player_controls()
+            shot("live_after_number")
+            step("went to channel number 3")
+        else:
+            note("Live extras", "no 'Go to channel number' in Player options")
+    back(3)
+    back(2)
+
+
+def journey_other_screens():
+    """Downloads, hidden content and the source list, for the visual review."""
+    home()
+    if tap("My downloads", 3):
+        shot("downloads"); back(1.5)
+    if tap("App settings", 3):
+        shot("settings_from_home")
+        back(1.5)
+    if tap("What should I watch?", 3):
+        shot("what_to_watch"); back(1.5)
 
 
 def journey_rotation():
@@ -427,6 +557,25 @@ def crashes():
         seen.add(key)
         out.append("\n".join(lines[:28]))
     return out
+
+
+def strictmode():
+    """Main-thread disk / database / network work (emulator builds turn StrictMode on)."""
+    log = adb("logcat", "-d", "-b", "main", "-s", "StrictMode:D", timeout=120)
+    with open(os.path.join(OUT, "strictmode.txt"), "w") as f:
+        f.write(log)
+    places = {}
+    for block in re.split(r"(?=StrictMode policy violation)", log):
+        if "policy violation" not in block:
+            continue
+        kind = re.search(r"android\.os\.strictmode\.(\w+)", block)
+        frames = re.findall(r"at (com\.techgorb\.[\w.$]+\([\w.]+:\d+\))", block)
+        frames = [f for f in frames if ".security.LockGate" not in f] or frames
+        if not frames:
+            continue
+        key = f"{kind.group(1) if kind else 'violation'} at {frames[0]}"
+        places[key] = places.get(key, 0) + 1
+    return sorted(places.items(), key=lambda kv: -kv[1])
 
 
 def anrs():
@@ -478,11 +627,16 @@ def main():
     dismiss_dialogs()
     shot("welcome")
     if add_source():
-        for j in (journey_home_search, journey_live, journey_movies, journey_series, journey_settings, journey_rotation):
+        for j in (journey_home_search, journey_live, journey_movies, journey_series, journey_series_player,
+                  journey_live_extras, journey_settings, journey_other_screens, journey_rotation):
             try:
                 j()
             except Exception as e:   # a broken test step must not hide app crashes
                 note(j.__name__, f"test step error: {e}")
+    strict = strictmode()
+    step(f"StrictMode: {len(strict)} distinct main-thread disk/network places")
+    for where, count in strict[:25]:
+        note("Main thread", f"{count}× {where}")
     journey_crashes = crashes()
     step(f"crashes during the journeys: {len(journey_crashes)}")
     run_monkey()

@@ -122,7 +122,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
 
     private fun toggleFavourites() {
         favouritesOnly = !favouritesOnly
-        favouritesButton.text = if (favouritesOnly) "♥ Favourites" else "♡ All"
+        favouritesButton.text = if (favouritesOnly) "♥\uFE0E Favourites" else "♡ All"
         reload()
     }
 

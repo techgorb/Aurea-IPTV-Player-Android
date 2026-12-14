@@ -204,12 +204,8 @@ class MobileLiveActivity : AppCompatActivity() {
         }
         preview.addView(previewStatus, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         // ⛶ always opens the full player (brightness/volume gestures, track menus).
-        val fullscreen = MobileUi.button(this, "⛶") { openFullScreenPlayer() }.apply {
-            contentDescription = "Open full-screen player"
-            setTextColor(Color.WHITE)
-            textSize = 19f
-            background = GradientDrawable().apply { setColor(0xCC11151A.toInt()); cornerRadius = MobileUi.dp(this@MobileLiveActivity, 12).toFloat() }
-        }
+        val fullscreen = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_fullscreen, "Open full-screen player",
+            fill = 0xCC11151A.toInt(), stroke = false) { openFullScreenPlayer() }
         // ‹ › step through the channel list shown below, like channel up / down.
         fun stepButton(res: Int, description: String, direction: Int) =
             MobileUi.iconButton(this, res, description, Color.WHITE, 11) { stepPreviewChannel(direction) }.apply {
@@ -224,9 +220,8 @@ class MobileLiveActivity : AppCompatActivity() {
                 rightMargin = MobileUi.dp(this@MobileLiveActivity, 8)
             })
         // ⇄ jumps back to the previous channel.
-        lastChannelButton = MobileUi.button(this, "⇄") { previousChannel?.let { selectChannel(it) } }.apply {
-            contentDescription = "Previous channel"; setTextColor(Color.WHITE); textSize = 18f
-            background = GradientDrawable().apply { setColor(0x80000000.toInt()); cornerRadius = MobileUi.dp(this@MobileLiveActivity, 12).toFloat() }
+        lastChannelButton = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_swap, "Last watched channel",
+            fill = 0x80000000.toInt(), stroke = false) { previousChannel?.let { selectChannel(it) } }.apply {
             visibility = if (previousChannel != null) View.VISIBLE else View.GONE
         }
         if (horizontalGuide) {
@@ -234,10 +229,8 @@ class MobileLiveActivity : AppCompatActivity() {
             preview.addView(lastChannelButton, FrameLayout.LayoutParams(MobileUi.dp(this, 46), MobileUi.dp(this, 44), Gravity.TOP or Gravity.END).apply {
                 topMargin = MobileUi.dp(this@MobileLiveActivity, 58); rightMargin = MobileUi.dp(this@MobileLiveActivity, 112)
             })
-            val paneToggle = MobileUi.button(this, "☷") { toggleChannelPane() }.apply {
-                contentDescription = "Show or hide channel list"; setTextColor(Color.WHITE); textSize = 19f
-                background = GradientDrawable().apply { setColor(0xCC11151A.toInt()); cornerRadius = MobileUi.dp(this@MobileLiveActivity, 12).toFloat() }
-            }
+            val paneToggle = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_list, "Show or hide channel list",
+                fill = 0xCC11151A.toInt(), stroke = false) { toggleChannelPane() }
             preview.addView(paneToggle, FrameLayout.LayoutParams(MobileUi.dp(this, 46), MobileUi.dp(this, 44), Gravity.TOP or Gravity.END).apply {
                 topMargin = MobileUi.dp(this@MobileLiveActivity, 58); rightMargin = MobileUi.dp(this@MobileLiveActivity, 60)
             })
@@ -1538,13 +1531,13 @@ class MobileLiveActivity : AppCompatActivity() {
             }
             val favorites = favoritesFor(item.sourceId)
             val isFavorite = item.uid in favorites
-            holder.favorite.text = if (isFavorite) "♥" else "♡"
+            holder.favorite.text = if (isFavorite) "♥\uFE0E" else "♡"
             holder.favorite.setTextColor(if (isFavorite) MobileUi.ACCENT else Color.WHITE)
             holder.favorite.contentDescription = if (isFavorite) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             holder.favorite.setOnClickListener {
                 val added = db.toggleFavorite(item)
                 if (added) favorites.add(item.uid) else favorites.remove(item.uid)
-                holder.favorite.text = if (added) "♥" else "♡"
+                holder.favorite.text = if (added) "♥\uFE0E" else "♡"
                 holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
             }
             holder.programmeInfo.visibility = if (selected || horizontalGuide) View.VISIBLE else View.GONE

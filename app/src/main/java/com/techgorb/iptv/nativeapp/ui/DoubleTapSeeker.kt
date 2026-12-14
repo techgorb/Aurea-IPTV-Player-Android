@@ -74,7 +74,7 @@ class DoubleTapSeeker(private val surface: View, private val seek: (Long) -> Uni
             it.marginStart = m; it.marginEnd = m
             view.layoutParams = it
         }
-        view.text = if (forward) "${streakSeconds}s  ⏩" else "⏪  ${streakSeconds}s"
+        view.text = if (forward) "+${streakSeconds}s  »" else "«  −${streakSeconds}s"
         view.animate().cancel()
         view.alpha = 1f
         view.bringToFront()

@@ -64,7 +64,10 @@ class TouchLock(private val host: FrameLayout, private val onUnlocked: () -> Uni
     private val ctx = host.context
     private val handler = Handler(Looper.getMainLooper())
     private val icon = TextView(ctx).apply {
-        text = "🔒  Tap to unlock"
+        text = "Tap to unlock"
+        setCompoundDrawablesRelativeWithIntrinsicBounds(
+            MobileUi.icon(ctx, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_lock, Color.WHITE).apply { setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
+        compoundDrawablePadding = dp(8)
         setTextColor(Color.WHITE); textSize = 14f; gravity = Gravity.CENTER
         val p = dp(14); setPadding(p, p / 2, p, p / 2)
         background = GradientDrawable().apply { setColor(0xCC000000.toInt()); cornerRadius = dp(22).toFloat() }

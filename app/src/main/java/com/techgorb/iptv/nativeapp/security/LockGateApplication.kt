@@ -19,6 +19,10 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
 
     override fun onCreate() {
         super.onCreate()
+        if (com.techgorb.iptv.nativeapp.BuildConfig.EMULATOR_TEST) {
+            android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads().detectDiskWrites().detectNetwork().detectCustomSlowCalls().penaltyLog().build())
+        }
         registerActivityLifecycleCallbacks(this)
         // First launch after an update: repair saved data so fixes apply without
         // clearing data (keeps sources, favourites, history, downloads, settings).

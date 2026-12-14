@@ -382,13 +382,13 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                     val label: String
                     if (plan != null) {
                         wanted = SmartSearch.titles(this@MobileAllLibraryActivity, plan).map { Triple(kind, it.title, it.year) }
-                        label = "✨ " + plan.describe()
+                        label = "✦ " + plan.describe()
                     } else {
                         if (!aiPossible) return@runCatching null
                         val answer = GeminiAi.search(this@MobileAllLibraryActivity, term) ?: return@runCatching null
                         val picks = answer.picks.filter { it.mediaType == type }.ifEmpty { answer.picks }
                         wanted = picks.map { Triple(kind, it.title, it.year) }
-                        label = "✨ AI picks" + if (answer.label.isNotBlank()) " · ${answer.label}" else ""
+                        label = "✦ AI picks" + if (answer.label.isNotBlank()) " · ${answer.label}" else ""
                     }
                     val budget = ProviderTitleLookup.Budget(45, interactive = true, label = "smart_search_library")
                     val byIndex = java.util.TreeMap<Int, MediaEntry>()
@@ -634,14 +634,14 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             if (posterUrl != null) holder.poster.load(posterUrl) { crossfade(true); placeholder(android.graphics.drawable.ColorDrawable(MobileUi.PANEL_ALT)); error(android.graphics.drawable.ColorDrawable(MobileUi.PANEL_ALT)) }
             else holder.poster.setImageDrawable(android.graphics.drawable.GradientDrawable().apply { colors = intArrayOf(MobileUi.PANEL_ALT, MobileUi.PANEL); orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR })
             val isFavorite = item.uid in favoritesFor(item.sourceId)
-            holder.favorite.text = if (isFavorite) "♥" else "♡"
+            holder.favorite.text = if (isFavorite) "♥\uFE0E" else "♡"
             holder.favorite.setTextColor(if (isFavorite) MobileUi.ACCENT else Color.WHITE)
             holder.favorite.contentDescription = if (isFavorite) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             holder.favorite.setOnLongClickListener {
                 ContentActions.show(this@MobileAllLibraryActivity, item) { reload() }
                 true
             }
-            holder.favorite.setOnClickListener { val added = db.toggleFavorite(item); if (added) favoritesFor(item.sourceId).add(item.uid) else favoritesFor(item.sourceId).remove(item.uid); holder.favorite.text = if (added) "♥" else "♡"; holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE) }
+            holder.favorite.setOnClickListener { val added = db.toggleFavorite(item); if (added) favoritesFor(item.sourceId).add(item.uid) else favoritesFor(item.sourceId).remove(item.uid); holder.favorite.text = if (added) "♥\uFE0E" else "♡"; holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE) }
             holder.card.contentDescription = item.name
             holder.card.setOnClickListener { open(item) }
             holder.card.setOnLongClickListener {

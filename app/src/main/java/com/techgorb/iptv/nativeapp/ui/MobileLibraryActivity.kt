@@ -568,7 +568,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 })
             }
             val isFavorite = item.uid in favoriteIds
-            holder.favorite.text = if (isFavorite) "♥" else "♡"
+            holder.favorite.text = if (isFavorite) "♥\uFE0E" else "♡"
             holder.favorite.setTextColor(if (isFavorite) MobileUi.ACCENT else Color.WHITE)
             holder.favorite.contentDescription = if (isFavorite) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             holder.favorite.setOnLongClickListener {
@@ -578,7 +578,7 @@ class MobileLibraryActivity : AppCompatActivity() {
             holder.favorite.setOnClickListener {
                 val added = db.toggleFavorite(item)
                 if (added) favoriteIds.add(item.uid) else favoriteIds.remove(item.uid)
-                holder.favorite.text = if (added) "♥" else "♡"
+                holder.favorite.text = if (added) "♥\uFE0E" else "♡"
                 holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
                 Toast.makeText(this@MobileLibraryActivity, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
             }

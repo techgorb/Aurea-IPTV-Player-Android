@@ -105,20 +105,20 @@ class MobileHomeActivity : AppCompatActivity() {
         brand.addView(MobileUi.text(this, if (ProfileStore.isKids(this)) "Hi, ${ProfileStore.active(this).name}" else "Discover", 24f, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         // ✨ What should I watch? (mood → type → language) and 🎤 voice search.
-        if (!ProfileStore.isKids(this)) header.addView(MobileUi.button(this, "✨") { askWhatToWatch() }.apply { contentDescription = "What should I watch?" },
+        if (!ProfileStore.isKids(this)) header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_sparkle, "What should I watch?") { askWhatToWatch() },
             LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
-        header.addView(MobileUi.button(this, "🎤") { startVoiceSearch() }.apply { contentDescription = "Search by voice" },
+        header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_mic, "Search by voice") { startVoiceSearch() },
             LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
-        val downloadsButton = MobileUi.button(this, "↓") {
+        val downloadsButton = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_download, "My downloads") {
             startActivity(Intent(this, DownloadsActivity::class.java))
-        }.apply { contentDescription = "My downloads" }
+        }
         header.addView(downloadsButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply {
             marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
         })
-        val settingsButton = MobileUi.button(this, "⚙") { }
-        settingsButton.contentDescription = "App settings"
-        settingsButton.setOnClickListener { startActivity(Intent(this, MobileSourceManagerActivity::class.java)) }
-        header.addView(settingsButton)
+        val settingsButton = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_settings, "App settings") {
+            startActivity(Intent(this, MobileSourceManagerActivity::class.java))
+        }
+        header.addView(settingsButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)))
         body.addView(header)
         homeSearch = MobileUi.input(this, "Search movies, series and channels…")
         homeSearch.setSingleLine(true)
@@ -596,7 +596,7 @@ class MobileHomeActivity : AppCompatActivity() {
             if (!typing) homeScroll.descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
             if (keepScrollY > 0) homeScroll.scrollTo(0, keepScrollY)
         }
-        if (smartPendingFor == term && smartResult?.first != term) body.addView(MobileUi.text(this, "✨ Smart search · finding matching titles in your sources…", 12.5f).apply { setTextColor(MobileUi.ACCENT) },
+        if (smartPendingFor == term && smartResult?.first != term) body.addView(MobileUi.text(this, "✦ Smart search · finding matching titles in your sources…", 12.5f).apply { setTextColor(MobileUi.ACCENT) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
         smartResult?.takeIf { it.first == term }?.let { (_, label, entries) ->
             val heading = (if (label.startsWith("AI")) label else "Smart results · $label") +
@@ -701,7 +701,7 @@ class MobileHomeActivity : AppCompatActivity() {
             bottomMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
         })
         val favorite = TextView(this).apply {
-            text = if (db.favorite(item)) "♥" else "♡"
+            text = if (db.favorite(item)) "♥\uFE0E" else "♡"
             textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(if (db.favorite(item)) MobileUi.ACCENT else Color.WHITE)
@@ -715,7 +715,7 @@ class MobileHomeActivity : AppCompatActivity() {
             }
             setOnClickListener {
                 val added = db.toggleFavorite(item)
-                text = if (added) "♥" else "♡"
+                text = if (added) "♥\uFE0E" else "♡"
                 setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
                 contentDescription = if (added) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
                 Toast.makeText(this@MobileHomeActivity, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()

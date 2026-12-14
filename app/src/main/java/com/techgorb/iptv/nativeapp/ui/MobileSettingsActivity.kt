@@ -555,7 +555,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         if (canAdd) labels += "+  Add profile"
         if (profiles.size > 1) labels += "–  Remove a profile"
         val startIndex = labels.size
-        if (profiles.size > 1) labels += "⚙  When the app starts: " + ProfileStore.startLabel(this)
+        if (profiles.size > 1) labels += "When the app starts: " + ProfileStore.startLabel(this)
         AlertDialog.Builder(this).setTitle("Profiles")
             .setItems(labels.toTypedArray()) { _, which ->
                 when {

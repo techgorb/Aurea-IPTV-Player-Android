@@ -284,7 +284,7 @@ class DownloadsActivity : AppCompatActivity() {
                 val file = files[which]
                 androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle(file.name.removeSuffix(".ts"))
-                    .setItems(arrayOf("▶  Play", "🗑  Delete")) { _, action ->
+                    .setItems(arrayOf("Play", "Delete")) { _, action ->
                         if (action == 0) startActivity(android.content.Intent(this, VlcFallbackActivity::class.java)
                             .putExtra(VlcFallbackActivity.EXTRA_URL, android.net.Uri.fromFile(file).toString())
                             .putExtra(VlcFallbackActivity.EXTRA_TITLE, file.name.removeSuffix(".ts"))

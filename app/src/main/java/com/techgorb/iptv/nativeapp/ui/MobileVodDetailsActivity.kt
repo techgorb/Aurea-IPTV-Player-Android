@@ -208,7 +208,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             }
         })
         favoriteButton = TextView(this).apply {
-            text = if (db.favorite(item)) "♥" else "♡"
+            text = if (db.favorite(item)) "♥\uFE0E" else "♡"
             textSize = 19f; gravity = Gravity.CENTER
             setTextColor(if (db.favorite(item)) MobileUi.ACCENT else Color.WHITE)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileVodDetailsActivity, 1), 0x88707B85.toInt()) }
@@ -216,7 +216,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             contentDescription = if (db.favorite(item)) "Remove from favourites" else "Add to favourites"
             setOnClickListener {
                 val saved = db.toggleFavorite(item)
-                text = if (saved) "♥" else "♡"
+                text = if (saved) "♥\uFE0E" else "♡"
                 setTextColor(if (saved) MobileUi.ACCENT else Color.WHITE)
                 contentDescription = if (saved) "Remove from favourites" else "Add to favourites"
                 Toast.makeText(this@MobileVodDetailsActivity, if (saved) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()

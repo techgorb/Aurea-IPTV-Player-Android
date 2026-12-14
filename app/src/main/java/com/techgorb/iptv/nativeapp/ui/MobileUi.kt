@@ -118,6 +118,21 @@ object MobileUi {
         setOnLongClickListener { android.widget.Toast.makeText(context, description, android.widget.Toast.LENGTH_SHORT).show(); true }
     }
 
+    /** Square icon button on the same raised card as [button]: replaces emoji / text glyphs. */
+    fun cardIconButton(context: Context, res: Int, description: String, fill: Int = PANEL_RAISED,
+                       stroke: Boolean = true, paddingDp: Int = 10, onClick: (View) -> Unit): TextView = TextView(context).apply {
+        contentDescription = description
+        isClickable = true; isFocusable = true
+        val card = GradientDrawable().apply {
+            setColor(fill); cornerRadius = dp(context, 12).toFloat()
+            if (stroke) setStroke(dp(context, 1), STROKE)
+        }
+        background = android.graphics.drawable.LayerDrawable(arrayOf(card,
+            android.graphics.drawable.InsetDrawable(icon(context, res, TEXT), dp(context, paddingDp)), ripple(context)))
+        setOnClickListener { onClick(it) }
+        setOnLongClickListener { android.widget.Toast.makeText(context, description, android.widget.Toast.LENGTH_SHORT).show(); true }
+    }
+
     fun setIconBackground(view: View, res: Int, color: Int = TEXT, paddingDp: Int = 9, fill: Int = 0) {
         val ctx = view.context
         val layers = ArrayList<android.graphics.drawable.Drawable>()
