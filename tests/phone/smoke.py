@@ -49,8 +49,14 @@ def shot(name):
     adb("pull", "/data/local/tmp/shot.png", path)
     if not os.path.exists(path) or os.path.getsize(path) < 1000:
         # The software-GPU emulator can return empty device captures: ask the emulator itself.
-        adb("emu", "screenrecord", "screenshot", os.path.abspath(path))
-        time.sleep(1)
+        tmp = os.path.abspath(os.path.join(OUT, "_emu_shots"))
+        os.makedirs(tmp, exist_ok=True)
+        before = set(os.listdir(tmp))
+        adb("emu", "screenrecord", "screenshot", tmp)
+        time.sleep(1.5)
+        new = [f for f in os.listdir(tmp) if f not in before and f.endswith(".png")]
+        if new:
+            os.replace(os.path.join(tmp, new[0]), path)
     if not os.path.exists(path) or os.path.getsize(path) < 1000:
         raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
         if len(raw) > 1000:
