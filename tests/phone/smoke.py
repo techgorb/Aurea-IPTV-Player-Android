@@ -494,21 +494,24 @@ def journey_series_player():
     shot("player_series_controls")
     start = player_title("Space Patrol")
     step(f"playing '{start}'")
-    if find("Next episode") is None or find("Previous episode") is None:
+    show_player_controls()   # they hide after 4 s while video plays
+    root = dump()
+    if find("Next episode", root) is None or find("Previous episode", root) is None:
         save_screen("player-series"); note("Series player", "Previous / Next episode buttons missing (player-series.xml)")
     else:
-        tap("Next episode", 7)
+        show_player_controls(); tap("Next episode", 7)
         show_player_controls()
         after_next = player_title("Space Patrol")
         step(f"after Next episode: '{after_next}'")
         if not after_next or after_next == start:
             note("Series player", f"Next episode did not change the episode ('{start}' -> '{after_next}')")
-        tap("Previous episode", 7)
+        show_player_controls(); tap("Previous episode", 7)
         show_player_controls()
         after_prev = player_title("Space Patrol")
         step(f"after Previous episode: '{after_prev}'")
         if after_prev != start:
             note("Series player", f"Previous episode did not go back ('{after_next}' -> '{after_prev}', expected '{start}')")
+    show_player_controls()
     if tap("Episodes", 4):
         shot("player_episodes_sheet")
         if tap("Space Patrol S01E03", 7):
