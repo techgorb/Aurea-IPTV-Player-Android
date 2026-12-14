@@ -2,6 +2,19 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.22.1
+
+- Fixed: the **‹ ›** channel buttons on the Live TV preview showed as empty dark circles. The arrows are visible again.
+- Fixed: the category menu (Movies, Series, Live) was see-through, so posters and the bottom bar showed through it. It is now solid.
+- Same arrow-style back button on every screen (Live TV, TV guide, Library and Connections used a small "‹" text button).
+- Live TV header: the guide and ⋮ buttons now match.
+- Settings: Profiles, App log and Check for updates have their own icons instead of the same "i" icon. The TMDB switch now sits in a card like every other switch.
+- The TMDB hint on movie and series pages pointed to "Settings → Library & artwork", which does not exist. It now names **Movie info (TMDB)**.
+- Play (▶) and other symbols always draw as plain white icons, never as coloured emoji on some phones.
+- "1 sources" now reads "1 source".
+- Smoother Home: the source list and favourites are read once per screen instead of once per poster, and Home search runs in the background.
+- The app log is written in the background instead of on the screen thread.
+
 ## 0.22.0
 
 - Series: **previous episode** and **next episode** buttons either side of the 10-second buttons, in both players. Previous goes back across seasons too. A picked episode resumes where you left it.
