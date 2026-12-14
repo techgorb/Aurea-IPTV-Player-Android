@@ -440,10 +440,14 @@ def player_title(prefix):
 
 
 def show_player_controls():
+    """Tap the video (top 16:9 box in portrait, whole screen in landscape) until the controls show."""
     w, h = size()
-    sh("input", "tap", str(w // 2), str(int(h * 0.42))); time.sleep(1.2)
-    if find("More options") is None:   # the tap hid them: tap again
-        sh("input", "tap", str(w // 2), str(int(h * 0.42))); time.sleep(1.2)
+    y = int(w * 9 / 16 / 2) + 60 if h > w else h // 2
+    for _ in range(3):
+        if find("More options") is not None:
+            return True
+        sh("input", "tap", str(w // 2), str(y)); time.sleep(1.2)
+    return find("More options") is not None
 
 
 def journey_series_player():
@@ -455,11 +459,13 @@ def journey_series_player():
     if not tap("Space Patrol", 4):
         note("Series player", "series 'Space Patrol' not found"); return
     time.sleep(3)
+    tap("Close floating player", 2)   # a mini player left by the earlier journey
     if not tap("Play episode", 8):
         note("Series player", "no Play episode button"); return
     step(f"series episode -> {top_activity()}")
     time.sleep(4)
-    show_player_controls()
+    if not show_player_controls():
+        save_screen("player-no-controls"); note("Series player", f"player controls did not appear ({top_activity()}; player-no-controls.xml)")
     shot("player_series_controls")
     start = player_title("Space Patrol")
     step(f"playing '{start}'")
@@ -579,14 +585,27 @@ def crashes():
     return out
 
 
+STRICT_LOG = os.path.join(OUT, "strictmode.txt")
+_strict_proc = None
+
+
+def start_strictmode_capture():
+    """Record StrictMode lines for the whole run: the log buffer is too small to read them at the end."""
+    global _strict_proc
+    adb("logcat", "-G", "16M")
+    _strict_proc = subprocess.Popen(["adb", "logcat", "-v", "threadtime", "StrictMode:D", "*:S"],
+                                    stdout=open(STRICT_LOG, "w"), stderr=subprocess.DEVNULL)
+
+
 def strictmode():
     """Main-thread disk / database / network work (emulator builds turn StrictMode on)."""
-    log = adb("logcat", "-d", "-b", "main", "-s", "StrictMode:D", timeout=120)
-    with open(os.path.join(OUT, "strictmode.txt"), "w") as f:
-        f.write(log)
+    if _strict_proc is not None:
+        _strict_proc.terminate()
+    pid = sh("pidof", PKG).strip()
+    log = open(STRICT_LOG).read() if os.path.exists(STRICT_LOG) else ""
     places = {}
-    for block in re.split(r"(?=StrictMode policy violation)", log):
-        if "policy violation" not in block:
+    for block in re.split(r"(?=\S+ +\S+ +\d+ +\d+ +D StrictMode: StrictMode policy violation)", log):
+        if "policy violation" not in block or "com.techgorb" not in block:
             continue
         kind = re.search(r"android\.os\.strictmode\.(\w+)", block)
         frames = re.findall(r"at (com\.techgorb\.[\w.$]+\([\w.]+:\d+\))", block)
@@ -642,6 +661,7 @@ def main():
         sh("ime", "disable", ime)
     adb("logcat", "-c")
     adb("logcat", "-b", "all", "-c")
+    start_strictmode_capture()
     step("launch: " + sh("am", "start", "-W", "-n", HOME_ACTIVITY).strip().replace("\n", " | ")[-160:])
     time.sleep(3)
     dismiss_dialogs()
