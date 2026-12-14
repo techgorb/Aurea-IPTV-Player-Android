@@ -43,9 +43,23 @@ def step(msg):
 
 
 def shot(name):
-    # Capture on the device and pull: exec-out returns empty images on the software-GPU emulator.
-    sh("screencap", "-p", "/sdcard/shot.png")
-    adb("pull", "/sdcard/shot.png", os.path.join(OUT, f"{name}.png"))
+    """Screenshot plus the screen's layout (text, sizes, positions) for the review."""
+    path = os.path.join(OUT, f"{name}.png")
+    sh("screencap", "-p", "/data/local/tmp/shot.png")
+    adb("pull", "/data/local/tmp/shot.png", path)
+    if not os.path.exists(path) or os.path.getsize(path) < 1000:
+        # The software-GPU emulator can return empty device captures: ask the emulator itself.
+        adb("emu", "screenrecord", "screenshot", os.path.abspath(path))
+        time.sleep(1)
+    if not os.path.exists(path) or os.path.getsize(path) < 1000:
+        raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
+        if len(raw) > 1000:
+            open(path, "wb").write(raw)
+    ok = os.path.exists(path) and os.path.getsize(path) >= 1000
+    if not ok and not getattr(shot, "warned", False):
+        shot.warned = True
+        note("Screenshots", "screen capture returned empty images on this emulator")
+    save_screen(name)
 
 
 def playlist_names():
