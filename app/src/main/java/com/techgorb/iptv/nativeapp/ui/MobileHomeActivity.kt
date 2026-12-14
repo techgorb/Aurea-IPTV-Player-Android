@@ -195,7 +195,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (sourceIds.isEmpty() || recentlyAddedJob?.isActive == true) return
         val haveKeys = recentlyAddedCache.containsKey(recentlyAddedKey(sourceIds, Kind.MOVIE))
         recentlyAddedJob = lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
+            val loaded: Triple<String, List<MediaEntry>, List<MediaEntry>> = withContext<Triple<String, List<MediaEntry>, List<MediaEntry>>?>(Dispatchers.IO) {
                 val stamp = db.catalogStamp()
                 if (haveKeys && stamp == recentlyAddedStamp) return@withContext null
                 Triple(stamp,
