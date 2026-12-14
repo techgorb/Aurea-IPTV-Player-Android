@@ -195,7 +195,7 @@ class MobileSettingsActivity : AppCompatActivity() {
             { FeaturePreferences.followedAutoDownload(it) }, { c, v -> FeaturePreferences.setFollowedAutoDownload(c, v) })
 
         page = privacy.second
-        val profilesRow = MobileUi.settingsRow(this, R.drawable.ic_ui_info, profilesLabel()) { showProfiles() }
+        val profilesRow = MobileUi.settingsRow(this, R.drawable.ic_ui_person, profilesLabel()) { showProfiles() }
         profilesButton = (profilesRow.getChildAt(1) as LinearLayout).getChildAt(0) as android.widget.TextView
         page.addView(profilesRow)
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_lock, "App lock & parental PIN") { startActivity(Intent(this, MobileSecurityActivity::class.java)) })
@@ -209,8 +209,11 @@ class MobileSettingsActivity : AppCompatActivity() {
         var suppressTmdbToggleCallback = false
         val tmdbToggle = Switch(this).apply {
             text = "Enable TMDB metadata lookups"
-            textSize = 13.5f
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(MobileUi.TEXT)
+            background = MobileUi.card(this@MobileSettingsActivity, 12)
+            setPadding(MobileUi.dp(this@MobileSettingsActivity, 13), 0, MobileUi.dp(this@MobileSettingsActivity, 10), 0)
             MobileUi.styleSwitch(this)
             isChecked = TmdbSettings.enabled(this@MobileSettingsActivity)
             setOnCheckedChangeListener { button, checked ->
@@ -237,7 +240,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                 }
             }
         }
-        page.addView(tmdbToggle, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 52)))
+        page.addView(tmdbToggle, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 56)).apply { topMargin = MobileUi.dp(this@MobileSettingsActivity, 7) })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_edit, "TMDB API key",
             if (TmdbSettings.apiKey(this).isBlank()) "Not set" else "Saved") { showTmdbKeyDialog() })
         section(page, "AI HELP · GOOGLE GEMINI")

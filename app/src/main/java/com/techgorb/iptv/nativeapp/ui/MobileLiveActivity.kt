@@ -164,7 +164,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 setPadding(MobileUi.dp(this@MobileLiveActivity, 12), MobileUi.dp(this@MobileLiveActivity, 5), MobileUi.dp(this@MobileLiveActivity, 10), MobileUi.dp(this@MobileLiveActivity, 8))
             }
         }
-        header.addView(MobileUi.button(this, "‹") { finish() }, LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)))
+        header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_back, "Back", paddingDp = 11) { finish() }, LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)))
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(MobileUi.dp(this@MobileLiveActivity, 10), 0, 0, 0)
@@ -172,10 +172,10 @@ class MobileLiveActivity : AppCompatActivity() {
         heading.addView(MobileUi.text(this, "LIVE TV", 10.5f, true).apply { setTextColor(MobileUi.ACCENT); letterSpacing = 0.08f })
         heading.addView(MobileUi.text(this, if (visibleSources.size == 1) visibleSources.first().name else "${visibleSources.size} sources selected", 18f, true).apply { maxLines = 1 })
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(MobileUi.iconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_guide, "TV guide grid") { openGuideGrid() },
-            LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)))
-        val guideMenu = MobileUi.button(this, "⋮") { }.apply { contentDescription = "Programme guide settings" }
-        guideMenu.setOnClickListener { showGuideMenu(guideMenu) }
+        header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_guide, "TV guide grid", paddingDp = 11) { openGuideGrid() },
+            LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileLiveActivity, 8) })
+        lateinit var guideMenu: View
+        guideMenu = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_more, "Programme guide settings", paddingDp = 11) { showGuideMenu(guideMenu) }
         header.addView(guideMenu, LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)))
 
         val preview = FrameLayout(this).apply {
@@ -209,7 +209,7 @@ class MobileLiveActivity : AppCompatActivity() {
         // ‹ › step through the channel list shown below, like channel up / down.
         fun stepButton(res: Int, description: String, direction: Int) =
             MobileUi.iconButton(this, res, description, Color.WHITE, 11) { stepPreviewChannel(direction) }.apply {
-                background = GradientDrawable().apply { setColor(0x80000000.toInt()); cornerRadius = MobileUi.dp(this@MobileLiveActivity, 22).toFloat() }
+                MobileUi.setIconBackground(this, res, Color.WHITE, 11, 0x80000000.toInt())
             }
         preview.addView(stepButton(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_prev, "Previous channel", -1),
             FrameLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 44), Gravity.CENTER_VERTICAL or Gravity.START).apply {
@@ -831,7 +831,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 else -> "No channels yet. Refresh the source."
             }
             val total = if (page.indexed > 0L) page.indexed else visibleSources.sumOf { db.count(it.id, Kind.LIVE).toLong() }
-            status.text = "${visibleSources.size} sources · $total channels indexed · ${adapter.itemCount} shown"
+            status.text = "${visibleSources.size} ${if (visibleSources.size == 1) "source" else "sources"} · $total channels indexed · ${adapter.itemCount} shown"
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             empty.visibility = View.VISIBLE

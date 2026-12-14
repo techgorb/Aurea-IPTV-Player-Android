@@ -119,7 +119,7 @@ class MobileLibraryActivity : AppCompatActivity() {
     private fun buildScreen() {
         val root = MobileUi.vertical(this, 16)
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(MobileUi.button(this, "‹") { finish() }, LinearLayout.LayoutParams(MobileUi.dp(this, 48), MobileUi.dp(this, 44)))
+        top.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_back, "Back", paddingDp = 11) { finish() }, LinearLayout.LayoutParams(MobileUi.dp(this, 48), MobileUi.dp(this, 44)))
         val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(MobileUi.dp(this@MobileLibraryActivity, 12), 0, 0, 0) }
         heading.addView(MobileUi.label(this, source.name))
         heading.addView(MobileUi.text(this, when (kind) { Kind.LIVE -> "Live TV"; Kind.MOVIE -> "Movies"; Kind.SERIES -> "Series" }, 24f, true))

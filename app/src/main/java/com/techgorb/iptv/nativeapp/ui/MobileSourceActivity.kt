@@ -222,13 +222,9 @@ class MobileSourceActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
-        val backButton = MobileUi.button(this, "‹") {
+        val backButton = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_back, "Back", paddingDp = 11) {
             if (editing == null) { typeDetailsShown = false; requestLocalM3uPicker = false; buildSourceTypeScreen() }
             else finish()
-        }.apply {
-            textSize = 25f
-            contentDescription = "Back"
-            setPadding(0, 0, 0, MobileUi.dp(this@MobileSourceActivity, 2))
         }
         header.addView(backButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)))
         header.addView(MobileUi.label(this, "Connections"), LinearLayout.LayoutParams(-2, -2).apply {

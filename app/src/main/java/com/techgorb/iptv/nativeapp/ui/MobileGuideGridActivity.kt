@@ -88,7 +88,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(MobileUi.dp(this@MobileGuideGridActivity, 8), MobileUi.dp(this@MobileGuideGridActivity, 4), MobileUi.dp(this@MobileGuideGridActivity, 8), MobileUi.dp(this@MobileGuideGridActivity, 4))
         }
-        header.addView(MobileUi.button(this, "‹") { finish() }, LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)))
+        header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_back, "Back", paddingDp = 11) { finish() }, LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)))
         val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(MobileUi.dp(this@MobileGuideGridActivity, 6), 0, 0, 0) }
         heading.addView(MobileUi.text(this, "TV GUIDE", 10.5f, true).apply { setTextColor(MobileUi.ACCENT); letterSpacing = 0.08f })
         status = MobileUi.text(this, "Loading channels…", 12f).apply { setTextColor(MobileUi.MUTED); maxLines = 1 }

@@ -37,7 +37,7 @@ object MobileDropdown {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
             background = GradientDrawable().apply {
-                setColor(0xF511151A.toInt())
+                setColor(0xFF11151A.toInt())
                 cornerRadius = dp(16).toFloat()
                 setStroke(dp(1), 0x5528313A)
             }
