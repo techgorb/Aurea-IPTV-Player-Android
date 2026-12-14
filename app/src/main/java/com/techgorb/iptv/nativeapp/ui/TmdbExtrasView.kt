@@ -117,7 +117,7 @@ object TmdbExtrasView {
                 return@launch
             }
             extras.trailerKey?.let { key ->
-                container.addView(MobileUi.button(activity, "▶  Watch trailer") { TrailerActivity.open(activity, key, metadata.title) },
+                container.addView(MobileUi.button(activity, "▶\uFE0E  Watch trailer") { TrailerActivity.open(activity, key, metadata.title) },
                     LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 42)).apply { topMargin = MobileUi.dp(activity, 11) })
             }
             if (extras.cast.isNotEmpty()) {

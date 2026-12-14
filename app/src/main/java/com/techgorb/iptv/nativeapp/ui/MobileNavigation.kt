@@ -102,7 +102,7 @@ object MobileNavigation {
         fun updateMiniPlaybackButton(player: Player) {
             miniPlayPause?.apply {
                 val ready = player.currentMediaItem != null && player.playbackState != Player.STATE_IDLE
-                text = if (!ready) "…" else if (player.playWhenReady) "Ⅱ" else "▶"
+                text = if (!ready) "…" else if (player.playWhenReady) "Ⅱ" else "▶\uFE0E"
                 isEnabled = ready
                 alpha = if (ready) 1f else 0.55f
                 contentDescription = when {

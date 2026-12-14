@@ -200,7 +200,7 @@ class DownloadsActivity : AppCompatActivity() {
                 val storageLabel = if (record.storageKind == "CACHE") "segmented offline" else "file"
                 text.addView(MobileUi.text(this, "${parent}${record.kind.name.lowercase().replaceFirstChar { it.uppercase() }} · ${formatBytes(record.bytes)} · $storageLabel", 11f).apply { setTextColor(MobileUi.MUTED) })
                 row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
-                val play = MobileUi.button(this, "▶") { openOfflineRecord(record) }.apply {
+                val play = MobileUi.button(this, "▶\uFE0E") { openOfflineRecord(record) }.apply {
                     contentDescription = "Play ${record.title} offline"
                 }
                 row.addView(play, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)))

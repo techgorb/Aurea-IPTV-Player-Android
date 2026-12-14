@@ -236,7 +236,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
         val when_ = "${dayClock.format(Date(programme.startMs))}–${clock.format(Date(programme.endMs))}"
         when {
             programme.startMs <= now && programme.endMs > now -> {
-                options += "▶  Watch ${channel.name}" to { finishWith(channel, ACTION_WATCH) }
+                options += "▶\uFE0E  Watch ${channel.name}" to { finishWith(channel, ACTION_WATCH) }
                 options += "●  Record until it ends" to {
                     LiveTvScheduler.scheduleRecording(this, channel.sourceId, channel, programme.title, now, programme.endMs)
                     Toast.makeText(this, "Recording started. Find it in Downloads › Recordings.", Toast.LENGTH_LONG).show()
@@ -255,11 +255,11 @@ class MobileGuideGridActivity : AppCompatActivity() {
                     LiveTvScheduler.cancel(this, channel.sourceId, channel.uid, programme.startMs)
                     Toast.makeText(this, "Cancelled", Toast.LENGTH_SHORT).show()
                 }
-                options += "▶  Watch ${channel.name} now" to { finishWith(channel, ACTION_WATCH) }
+                options += "▶\uFE0E  Watch ${channel.name} now" to { finishWith(channel, ACTION_WATCH) }
             }
             else -> {
                 options += "⟲  Catch-up / full channel guide" to { finishWith(channel, ACTION_GUIDE) }
-                options += "▶  Watch ${channel.name} live" to { finishWith(channel, ACTION_WATCH) }
+                options += "▶\uFE0E  Watch ${channel.name} live" to { finishWith(channel, ACTION_WATCH) }
             }
         }
         val description = programme.description.take(220).let { if (it.isBlank()) "" else "\n\n$it" }

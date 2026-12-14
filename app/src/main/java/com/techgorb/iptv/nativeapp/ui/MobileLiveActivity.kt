@@ -1254,7 +1254,7 @@ class MobileLiveActivity : AppCompatActivity() {
             val labels = rows.map { r ->
                 val tag = when {
                     r.startMs <= now && r.endMs > now -> "●  NOW  "
-                    r.endMs <= now && r.archive -> "▶  "
+                    r.endMs <= now && r.archive -> "▶\uFE0E  "
                     r.startMs > now -> "◷  "
                     else -> "     "
                 }
@@ -1262,7 +1262,7 @@ class MobileLiveActivity : AppCompatActivity() {
             }
             val nowIndex = rows.indexOfFirst { it.endMs > now }.coerceAtLeast(0)
             val dialog = androidx.appcompat.app.AlertDialog.Builder(this@MobileLiveActivity)
-                .setTitle(channel.name + if (archiveRows.any { it.archive }) " · ▶ = catch-up available" else "")
+                .setTitle(channel.name + if (archiveRows.any { it.archive }) " · ▶\uFE0E = catch-up available" else "")
                 .setItems(labels.toTypedArray()) { _, which -> programmeActions(src, channel, rows[which]) }
                 .setNegativeButton("Close", null)
                 .show()
@@ -1278,10 +1278,10 @@ class MobileLiveActivity : AppCompatActivity() {
         val canCatchup = src.type == SourceType.XTREAM && row.archive && row.startLocal.isNotBlank()
         when {
             row.endMs <= now -> {
-                if (canCatchup) options += "▶  Watch (catch-up)" to { playCatchup(src, channel, row, row.endMs) }
+                if (canCatchup) options += "▶\uFE0E  Watch (catch-up)" to { playCatchup(src, channel, row, row.endMs) }
             }
             row.startMs <= now -> {
-                options += "▶  Watch live" to { selectChannel(channel) }
+                options += "▶\uFE0E  Watch live" to { selectChannel(channel) }
                 if (canCatchup) options += "⟲  Start over from the beginning" to { playCatchup(src, channel, row, now) }
                 options += "●  Record until it ends" to {
                     LiveTvScheduler.scheduleRecording(this, src.id, channel, row.title, now, row.endMs)

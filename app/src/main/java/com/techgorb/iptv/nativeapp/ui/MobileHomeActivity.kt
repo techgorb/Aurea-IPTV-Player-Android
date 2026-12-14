@@ -85,7 +85,15 @@ class MobileHomeActivity : AppCompatActivity() {
 
     private fun render() = renderContent()
 
+    // One favourites read per source and kind per Home draw, instead of three queries per poster.
+    private val favouriteCache = HashMap<String, Set<String>>()
+    private fun isFavourite(item: MediaEntry): Boolean =
+        item.uid in favouriteCache.getOrPut("${item.sourceId}:${item.kind.name}") {
+            runCatching { db.favoriteIds(item.sourceId, item.kind) }.getOrDefault(emptySet())
+        }
+
     private fun renderContent() {
+        favouriteCache.clear()
         val previousScroll = if (::homeScroll.isInitialized) homeScroll.scrollY else 0
         searchJob?.cancel()
         searchHandler.removeCallbacks(searchDebounce)
@@ -546,10 +554,14 @@ class MobileHomeActivity : AppCompatActivity() {
                 }
                 val currentEnabledIds = SourceSelection.enabled(this@MobileHomeActivity, db.sources()).map { it.id }.toSet()
                 if (isFinishing || isDestroyed || activeSearch != token || currentEnabledIds != ids.toSet()) return@launch
-                channelRows = LinkedHashMap<String, MediaEntry>().apply {
+                // Catalogue search runs off the main thread: typing stays smooth on big portals.
+                val indexedChannels = withContext(Dispatchers.IO) {
                     HiddenContentStore.visible(this@MobileHomeActivity,
                         db.mediaFromSources(ids, Kind.LIVE, limit = 500, query = token))
-                        .forEach { put("${it.sourceId}:${it.kind}:${it.uid}", it) }
+                }
+                if (isFinishing || isDestroyed || activeSearch != token) return@launch
+                channelRows = LinkedHashMap<String, MediaEntry>().apply {
+                    indexedChannels.forEach { put("${it.sourceId}:${it.kind}:${it.uid}", it) }
                     channelRows.values.forEach { putIfAbsent("${it.sourceId}:${it.kind}:${it.uid}", it) }
                 }
                 renderHomeSearchResults(token, movieRows.values.toList(), seriesRows.values.toList(), channelRows.values.toList(),
@@ -700,14 +712,15 @@ class MobileHomeActivity : AppCompatActivity() {
         }, FrameLayout.LayoutParams(MobileUi.dp(this, 22), MobileUi.dp(this, 22), Gravity.BOTTOM or Gravity.END).apply {
             bottomMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
         })
+        val isFav = isFavourite(item)
         val favorite = TextView(this).apply {
-            text = if (db.favorite(item)) "♥\uFE0E" else "♡"
+            text = if (isFav) "♥\uFE0E" else "♡"
             textSize = 18f
             gravity = Gravity.CENTER
-            setTextColor(if (db.favorite(item)) MobileUi.ACCENT else Color.WHITE)
+            setTextColor(if (isFav) MobileUi.ACCENT else Color.WHITE)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileHomeActivity, 1), 0x88707B85.toInt()) }
             elevation = MobileUi.dp(this@MobileHomeActivity, 5).toFloat()
-            contentDescription = if (db.favorite(item)) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
+            contentDescription = if (isFav) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             isClickable = true; isFocusable = true
             setOnLongClickListener {
                 ContentActions.show(this@MobileHomeActivity, item) { render() }
@@ -715,6 +728,7 @@ class MobileHomeActivity : AppCompatActivity() {
             }
             setOnClickListener {
                 val added = db.toggleFavorite(item)
+                favouriteCache.remove("${item.sourceId}:${item.kind.name}")
                 text = if (added) "♥\uFE0E" else "♡"
                 setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
                 contentDescription = if (added) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"

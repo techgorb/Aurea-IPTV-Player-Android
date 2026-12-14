@@ -29,9 +29,14 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
     companion object {
         private val decodedSourceCache=ConcurrentHashMap<Long,Source>()
         private val sourceCacheLock=Any()
+        /** Every source, in id order: read once, dropped whenever a source is added, changed or removed. */
+        @Volatile private var sourceListCache:List<Source>? = null
         private fun invalidateSource(id:Long)=synchronized(sourceCacheLock) {
             decodedSourceCache.remove(id)
+            sourceListCache = null
         }
+        /** Call after anything writes the sources table outside this class (restore, repair). */
+        fun forgetCachedSources()=synchronized(sourceCacheLock) { decodedSourceCache.clear(); sourceListCache = null }
     }
     private fun sourceRow(c:Cursor):Source = synchronized(sourceCacheLock) {
         val id=c.getLong(0)
@@ -631,9 +636,9 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         XtreamM3uApiCapability.clearCapability(appContext, s.id)
         StalkerProvider.forget(s.id)
     }
-    fun sources():List<Source> = readableDatabase.rawQuery(
+    fun sources():List<Source> = sourceListCache ?: readableDatabase.rawQuery(
         "SELECT id,name,type,server,username,password,mac,m3u_mode,follow_redirects,allow_insecure_http FROM sources ORDER BY id",null
-    ).use {c -> buildList {while(c.moveToNext())add(sourceRow(c))} }
+    ).use {c -> buildList {while(c.moveToNext())add(sourceRow(c))} }.also { sourceListCache = it }
     /** Single-row lookup avoids decrypting every IPTV credential on each D-pad event. */
     /** Live channels on the given sources sharing a TV-guide id (backup-channel matching). */
     fun liveByEpgId(sourceIds:List<Long>,epgId:String,limit:Int=10):List<MediaEntry> {
@@ -1168,6 +1173,10 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             }
         }
     }
+
+    /** Favourite uids per (source, kind), for screens that check many titles at once. */
+    fun favoriteKeys(sourceIds: Collection<Long>, kind: Kind): Set<String> =
+        sourceIds.flatMapTo(HashSet()) { id -> favoriteIds(id, kind).map { "$id:$it" } }
 
     fun favorite(m: MediaEntry): Boolean = readableDatabase.rawQuery("SELECT 1 FROM favorites WHERE source_id=? AND id=? AND kind=?",arrayOf(m.sourceId.toString(),m.uid,m.kind.name)).use { it.moveToFirst() }
     fun toggleFavorite(m: MediaEntry): Boolean {

@@ -351,7 +351,7 @@ class MobilePlayerActivity : AppCompatActivity() {
                     castOwnsPlayback = false; hideCastPanel()
                     AureaOfflineCastServer.stop()
                     awaitingPhoneResumeAfterCast = true
-                    message.text = "Casting ended · tap ▶ to continue on this phone"; message.visibility = View.VISIBLE
+                    message.text = "Casting ended · tap ▶\uFE0E to continue on this phone"; message.visibility = View.VISIBLE
                     updateTransportState(); showPlayerControls()
                 }, 8_000L)
             }
@@ -1391,7 +1391,7 @@ class MobilePlayerActivity : AppCompatActivity() {
         if (castOwnsPlayback && castController?.hasSession() != true) {
             castOwnsPlayback = false; hideCastPanel()
             awaitingPhoneResumeAfterCast = true
-            message.text = "Casting ended · tap ▶ to continue on this phone"; message.visibility = View.VISIBLE
+            message.text = "Casting ended · tap ▶\uFE0E to continue on this phone"; message.visibility = View.VISIBLE
         }
     }
 

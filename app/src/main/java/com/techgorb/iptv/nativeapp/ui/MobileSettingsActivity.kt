@@ -144,7 +144,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         addCategoryRow("⇩", "Downloads & storage", "Offline queue · data limits · storage", storage.first)
         addCategoryRow("▧", "Library & artwork", "Metadata lookups · TMDB key", library.first)
         addCategoryRow("CC", "Subtitles", "Auto subtitles · language · look · OpenSubtitles", subtitles.first)
-        addCategoryRow("▶", "Playback", "Background play · automatic playback", playback.first)
+        addCategoryRow("▶\uFE0E", "Playback", "Background play · automatic playback", playback.first)
         addCategoryRow("◈", "Security & privacy", "App lock · hidden content", privacy.first)
 
         // Opened from the Settings hub: jump straight into the requested page.

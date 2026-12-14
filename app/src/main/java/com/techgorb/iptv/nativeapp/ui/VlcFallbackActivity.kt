@@ -317,7 +317,7 @@ class VlcFallbackActivity : AppCompatActivity() {
                     castOwnsPlayback = false; hideCastPanel()
                     AureaOfflineCastServer.stop()
                     awaitingPhoneResumeAfterCast = true
-                    setStatus("Casting ended · tap ▶ to continue on this phone")
+                    setStatus("Casting ended · tap ▶\uFE0E to continue on this phone")
                     updatePlayButton(); showControls()
                 }, 8_000L)
             }
@@ -2444,7 +2444,7 @@ class VlcFallbackActivity : AppCompatActivity() {
             AureaOfflineCastServer.stop()
             castOwnsPlayback = false; hideCastPanel()
             awaitingPhoneResumeAfterCast = true
-            setStatus("Casting ended · tap ▶ to continue on this phone")
+            setStatus("Casting ended · tap ▶\uFE0E to continue on this phone")
         } else if (!castOwnsPlayback && resumeWhenForeground && !isFinishing) {
             resumeWhenForeground = false
             handler.post {

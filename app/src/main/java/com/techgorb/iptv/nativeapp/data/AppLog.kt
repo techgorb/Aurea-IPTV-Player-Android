@@ -28,10 +28,20 @@ object AppLog {
 
     private fun file(context: Context) = File(File(context.applicationContext.filesDir, DIRECTORY), FILE)
 
-    @Synchronized
+    // Log lines are written on one background thread: never file work on the main thread.
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "aurea-app-log").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
+
     fun record(context: Context, area: String, event: String, details: String = "") {
+        val app = context.applicationContext
+        val time = stamp.get()?.format(Date()) ?: ""
+        runCatching { writer.execute { write(app, time, area, event, details) } }
+    }
+
+    @Synchronized
+    private fun write(app: Context, time: String, area: String, event: String, details: String) {
         runCatching {
-            val app = context.applicationContext
             removeLegacyLogs(app)
             val f = file(app)
             f.parentFile?.mkdirs()
@@ -39,7 +49,6 @@ object AppLog {
                 val tail = f.readLines(Charsets.UTF_8).takeLast(2_500)
                 f.writeText(tail.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
             }
-            val time = stamp.get()?.format(Date()) ?: ""
             val line = "$time  ${area.uppercase(Locale.ROOT).take(10).padEnd(8)}  ${eventName(app, event).take(80)}" +
                 (redact(app, hideTitles(app, details)).replace('\n', ' ').replace('\r', ' ').take(MAX_LINE).let { if (it.isBlank()) "" else "  ·  $it" })
             f.appendText(line + "\n", Charsets.UTF_8)

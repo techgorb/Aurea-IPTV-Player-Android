@@ -23,7 +23,7 @@ import com.techgorb.iptv.nativeapp.R
  * preview (about 200dp) as well as full screen:
  *
  *   [TV  Playing on Living Room ……]          [CC Subtitles] [Sync]
- *              [−10]      ( ▶ / ⏸ )      [+10]
+ *              [−10]      ( ▶\uFE0E / ⏸ )      [+10]
  *   0:12 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1:45:00
  *   (vol−) ▬▬▬▬▬▬▬ (vol+)                         [■ Stop casting]
  *

@@ -33,8 +33,8 @@ object TmdbFixMatch {
     fun offHint(activity: AppCompatActivity): TextView {
         val noKey = TmdbSettings.apiKey(activity).isBlank()
         return MobileUi.text(activity,
-            if (noKey) "TMDB is off · add your free TMDB key in Settings → Library & artwork for plot, cast and ratings"
-            else "TMDB lookups are switched off · turn them on in Settings → Library & artwork", 12f).apply {
+            if (noKey) "TMDB is off · add your free TMDB key in Settings → Movie info (TMDB) for plot, cast and ratings"
+            else "TMDB lookups are switched off · turn them on in Settings → Movie info (TMDB)", 12f).apply {
             setTextColor(MobileUi.MUTED)
             setPadding(0, MobileUi.dp(activity, 8), 0, MobileUi.dp(activity, 4))
             isClickable = true
@@ -44,7 +44,7 @@ object TmdbFixMatch {
 
     fun show(activity: AppCompatActivity, item: MediaEntry, onFixed: () -> Unit) {
         if (!TmdbSettings.enabled(activity) || TmdbSettings.apiKey(activity).isBlank()) {
-            Toast.makeText(activity, "Add a TMDB key in Settings → Library & artwork first", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, "Add a TMDB key in Settings → Movie info (TMDB) first", Toast.LENGTH_LONG).show()
             return
         }
         val input = MobileUi.input(activity, "Title").apply { setText(TitleCleaner.parse(item.name).title) }

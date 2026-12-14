@@ -103,15 +103,34 @@ def find_any(names):
     return None
 
 
+def app_dump():
+    """The app's own layout dump (emulator test builds): works while video plays."""
+    sh("am", "broadcast", "-a", "com.techgorb.aurea.TEST_DUMP_UI", "-p", PKG)
+    time.sleep(0.6)
+    xml = sh("run-as", PKG, "cat", "files/ui.xml")
+    if "<hierarchy" in xml:
+        try:
+            return ET.fromstring(xml[xml.index("<hierarchy"):])
+        except ET.ParseError:
+            return None
+    return None
+
+
 def dump():
-    for _ in range(4):
-        sh("uiautomator", "dump", "/sdcard/u.xml")
-        xml = sh("cat", "/sdcard/u.xml")
-        if "<hierarchy" in xml:
-            try:
-                return ET.fromstring(xml[xml.index("<hierarchy"):])
-            except ET.ParseError:
-                pass
+    for _ in range(3):
+        sh("rm", "-f", "/sdcard/u.xml")   # never read the previous screen's file
+        out = sh("uiautomator", "dump", "/sdcard/u.xml")
+        if "ERROR" not in out:
+            xml = sh("cat", "/sdcard/u.xml")
+            if "<hierarchy" in xml:
+                try:
+                    return ET.fromstring(xml[xml.index("<hierarchy"):])
+                except ET.ParseError:
+                    pass
+        # Video on screen: uiautomator cannot get an idle screen. Ask the app instead.
+        root = app_dump()
+        if root is not None:
+            return root
         time.sleep(1)
     return None
 
@@ -411,7 +430,7 @@ def journey_settings():
     time.sleep(2)
     shot("settings_hub")
     swipe_up(0.8); shot("settings_hub_2"); swipe_down(0.8); swipe_down(0.8)
-    for row in ("Playback", "Subtitles", "Privacy & profiles", "Downloads & data", "Movie info (TMDB)", "Back up or restore"):
+    for row in ("Back up or restore", "Playback", "Subtitles", "Privacy & profiles", "Downloads & data", "Movie info (TMDB)"):
         if tap_scrolling(row, 2, swipes=2):
             name = "settings_" + re.sub(r"\W+", "_", row.lower())
             shot(name)

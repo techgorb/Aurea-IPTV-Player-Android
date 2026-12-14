@@ -1025,10 +1025,10 @@ class MobileSeriesActivity : AppCompatActivity() {
             textColumn.addView(title)
             textColumn.addView(subtitle,LinearLayout.LayoutParams(-1,-2).apply {topMargin=MobileUi.dp(this@MobileSeriesActivity,4)})
             row.addView(textColumn,LinearLayout.LayoutParams(0,-1,1f))
-            val play=MobileUi.text(this@MobileSeriesActivity,"▶",15f,true).apply {
+            val play=MobileUi.text(this@MobileSeriesActivity,"▶\uFE0E",15f,true).apply {
                 gravity=Gravity.CENTER
                 setTextColor(MobileUi.ACCENT)
-                // A real button: OK on ▶ plays the episode (same as OK on the row).
+                // A real button: OK on ▶\uFE0E plays the episode (same as OK on the row).
                 isClickable=true;isFocusable=true;contentDescription="Play episode"
                 setOnClickListener { row.performClick() }
             }
