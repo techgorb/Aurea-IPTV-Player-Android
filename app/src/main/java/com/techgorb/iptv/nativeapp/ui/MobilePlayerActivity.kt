@@ -304,7 +304,10 @@ class MobilePlayerActivity : AppCompatActivity() {
                 onAspectRatio = { setAspectRatio((ratioIndex + 1) % ratioModes.size) },
                 onMore = { showPlaybackOptionsPanel() },
                 onToggleRotationLock = { toggleRotationLock() },
-                onToggleFullscreen = { toggleFullscreen() }
+                onToggleFullscreen = { toggleFullscreen() },
+                onPreviousEpisode = { stepEpisode(-1) },
+                onNextEpisode = { stepEpisode(1) },
+                onEpisodes = { showEpisodeList() }
             )
         )
         castController = AureaCastController(this, playerChrome.castButton, object : AureaCastController.Listener {
@@ -531,7 +534,9 @@ class MobilePlayerActivity : AppCompatActivity() {
         if (!::videoHost.isInitialized) return
         val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLivePlayback },
             onSubtitles = { castPanel?.let { showSubtitleMenu(it) } },
-            onSync = { showSubtitleSyncFloater() }) {
+            onSync = { showSubtitleSyncFloater() },
+            onStep = { direction -> if (isLivePlayback) switchLiveChannel(direction) else stepEpisode(direction) },
+            canStep = { isLivePlayback || playingEntry?.let { it.kind == Kind.SERIES && it.parentId.isNotBlank() } == true }) {
             castController?.endSession(true)
         }.also { castPanel = it }
         if (panel.parent == null) videoHost.addView(panel, FrameLayout.LayoutParams(-1, -1))
@@ -765,6 +770,10 @@ class MobilePlayerActivity : AppCompatActivity() {
     private fun showPlaybackOptionsPanel() {
         showSharedPlayerSheet("Player options", "Playback settings")
         val choices = mutableListOf<PlayerActionSheet.Item>()
+        if (isLivePlayback) choices += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
+        playingEntry?.takeIf { !isLivePlayback && it.kind == Kind.SERIES && it.parentId.isNotBlank() }?.let {
+            choices += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
+        }
         choices += PlayerActionSheet.Item("Audio", trackSummary(C.TRACK_TYPE_AUDIO), action = {
             showTrackChoices(C.TRACK_TYPE_AUDIO, playerChrome.audioButton)
         })
@@ -1479,6 +1488,8 @@ class MobilePlayerActivity : AppCompatActivity() {
                     TmdbClient.cachedRuntime(this@MobilePlayerActivity, item)?.let(PlaybackTimelinePolicy::parseDuration)
                 }
                 titleView.text = item.name
+                playerChrome.setEpisodeMode(!isLivePlayback && item.kind == Kind.SERIES && item.parentId.isNotBlank())
+                if (isLivePlayback) refreshLiveInfo() else playerChrome.setInfo("")
 
                 // Reattach to the existing process-wide player instead of creating a
                 // second ExoPlayer when the user returns from Home/another tab or the
@@ -3089,6 +3100,148 @@ class MobilePlayerActivity : AppCompatActivity() {
         showPlayerChoicePanel(title, "Choose an available stream track", choices)
     }
 
+    /**
+     * On-screen previous / next episode and the episode list: plays [target]
+     * here, or on the TV while casting, resuming where it was left.
+     */
+    private fun playEpisode(target: MediaEntry) {
+        val source = playingSource ?: return
+        if (target.uid == playingEntry?.uid) return
+        saveCurrentHistory()
+        Toast.makeText(this, target.name, Toast.LENGTH_SHORT).show()
+        intent.putExtra("sourceId", source.id)
+        intent.putExtra("kind", Kind.SERIES.name)
+        intent.putExtra("itemId", target.uid)
+        intent.putExtra("title", target.name)
+        intent.putExtra("categoryId", target.categoryId)
+        intent.putExtra("parentId", target.parentId)
+        intent.removeExtra("startFromBeginning")
+        AutoNextEpisodeGuard.activate(source.id, target.uid)
+        castOwnsPlayback = false   // a live cast session sends it straight to the TV
+        startPlayback()
+    }
+
+    private var episodeLookupRunning = false
+
+    /** Previous (-1) or next (+1) episode from the on-screen buttons. */
+    private fun stepEpisode(direction: Int) {
+        val source = playingSource ?: return
+        val current = playingEntry ?: return
+        if (isLivePlayback || current.kind != Kind.SERIES || current.parentId.isBlank() || episodeLookupRunning) return
+        episodeLookupRunning = true
+        lifecycleScope.launch {
+            try {
+                val target = if (direction > 0) AutoNextEpisodeResolver.findNext(db, source, current)
+                    else EpisodeNavigator.previous(db, source, current)
+                if (playingEntry?.uid != current.uid || isFinishing || isDestroyed) return@launch
+                if (target == null) {
+                    Toast.makeText(this@MobilePlayerActivity,
+                        if (direction > 0) "No next episode found" else "This is the first episode", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                playEpisode(target)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                Toast.makeText(this@MobilePlayerActivity, "Couldn't find the episode", Toast.LENGTH_SHORT).show()
+            } finally {
+                episodeLookupRunning = false
+            }
+        }
+    }
+
+    /** Season and episode list inside the player. */
+    private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null) {
+        val source = playingSource ?: return
+        val current = playingEntry ?: return
+        if (current.kind != Kind.SERIES || current.parentId.isBlank()) return
+        showSharedPlayerSheet("Episodes", "Loading…")
+        lifecycleScope.launch {
+            try {
+                val seasons = EpisodeNavigator.seasons(db, source, current)
+                val season = seasonOverride ?: EpisodeNavigator.seasonOf(current, seasons) ?: seasons.firstOrNull()
+                val episodes = if (season == null) emptyList() else EpisodeNavigator.episodes(db, source, current, season)
+                if (isFinishing || isDestroyed || !playerActionSheet.isShowing || playingEntry?.uid != current.uid) return@launch
+                showSharedPlayerSheet("Episodes", season?.label ?: "No episode list from the provider")
+                val items = mutableListOf<PlayerActionSheet.Item>()
+                if (seasons.size > 1) items += PlayerActionSheet.Item("Change season", "${seasons.size} seasons") {
+                    showSharedPlayerSheet("Choose a season")
+                    playerActionSheet.addItems(seasons.map { ref ->
+                        PlayerActionSheet.Item(ref.label, selected = ref.number == season?.number) { showEpisodeList(ref) }
+                    })
+                }
+                items += episodes.map { ep ->
+                    val watched = runCatching { WatchedMarks.isWatched(this@MobilePlayerActivity, source.id, ep.entry.uid) }.getOrDefault(false)
+                    PlayerActionSheet.Item(ep.entry.name, listOfNotNull("Episode ${ep.episode}", "Watched".takeIf { watched }).joinToString(" · "),
+                        selected = ep.entry.uid == current.uid) {
+                        playerActionSheet.dismiss()
+                        playEpisode(ep.entry)
+                    }
+                }
+                if (items.isEmpty()) items += PlayerActionSheet.Item("No episodes found", "The provider returned no episode list") { }
+                playerActionSheet.addItems(items)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (!isFinishing && !isDestroyed) showSharedPlayerSheet("Episodes", "Couldn't load the episode list")
+            }
+        }
+    }
+
+    private val liveInfoTask = object : Runnable {
+        override fun run() { refreshLiveInfo(); controlsHandler.postDelayed(this, 60_000L) }
+    }
+    private var liveInfoStarted = false
+
+    /** Live: the guide's now / next programme under the channel name. */
+    private fun refreshLiveInfo() {
+        if (!::playerChrome.isInitialized) return
+        if (!isLivePlayback) { playerChrome.setInfo(""); return }
+        if (!liveInfoStarted) { liveInfoStarted = true; controlsHandler.postDelayed(liveInfoTask, 60_000L) }
+        val source = playingSource ?: return
+        val channel = playingEntry ?: return
+        lifecycleScope.launch {
+            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
+            if (!isFinishing && !isDestroyed && playingEntry?.uid == channel.uid) playerChrome.setInfo(text)
+        }
+    }
+
+    /** Live: type a channel number (your own numbers, else the position in this category). */
+    private fun showChannelNumberPad() {
+        val body = showSharedPlayerSheet("Go to channel", "Your channel numbers, or the position in this category")
+        val input = MobileUi.input(this, "Channel number").apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        }
+        val go = MobileUi.primaryButton(this, "Go") { }
+        body.addView(input, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        body.addView(go, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        go.setOnClickListener {
+            val number = input.text.toString().trim().toIntOrNull()
+            if (number == null || number <= 0) { input.error = "Enter a number"; return@setOnClickListener }
+            val source = playingSource ?: return@setOnClickListener
+            val categoryId = if (intent.hasExtra("categoryId")) intent.getStringExtra("categoryId")?.takeIf { it.isNotBlank() }
+                else playingEntry?.categoryId?.takeIf { it.isNotBlank() }
+            lifecycleScope.launch {
+                val target = EpisodeNavigator.channelByNumber(this@MobilePlayerActivity, db, source, categoryId, number)
+                if (isFinishing || isDestroyed) return@launch
+                if (target == null) { input.error = "No channel $number"; return@launch }
+                runCatching { playerActionSheet.dismiss() }
+                if (target.uid == playingEntry?.uid || switchingLiveChannel) return@launch
+                switchingLiveChannel = true
+                try { tuneLive(source, target) }
+                catch (error: Exception) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
+                } finally { switchingLiveChannel = false }
+            }
+        }
+        input.setOnEditorActionListener { _, _, _ -> go.performClick(); true }
+        input.requestFocus()
+        runCatching { getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(input, 0) }
+    }
+
     private fun switchLiveChannel(direction: Int) {
         if (!isLivePlayback || switchingLiveChannel) return
         val source = playingSource ?: return
@@ -3154,6 +3307,7 @@ class MobilePlayerActivity : AppCompatActivity() {
                         .putExtra("categoryId", nextItem.categoryId)
                         .putExtra("parentId", nextItem.parentId)
                     titleView.text = nextItem.name
+                    refreshLiveInfo()
                     lastCastPositionMs = 0L
                     resolvedPlaybackUrl = url
                     message.text = "Playing on TV"
@@ -3181,6 +3335,7 @@ class MobilePlayerActivity : AppCompatActivity() {
         if (castLocalRestorePending) castLocalRestorePending = false
         if (isLivePlayback && liveCandidates.size > 1) scheduleVideoFrameCheck()
         titleView.text = nextItem.name
+        refreshLiveInfo()
         intent.putExtra("itemId", nextItem.uid)
         liveStall.reset()
     }
@@ -3254,6 +3409,7 @@ class MobilePlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        controlsHandler.removeCallbacks(liveInfoTask)
         liveStall.stop()
         super.onDestroy()
     }
@@ -3269,8 +3425,7 @@ class MobilePlayerActivity : AppCompatActivity() {
         val entry = playingEntry
         when {
             isLivePlayback -> switchLiveChannel(direction)
-            direction > 0 && entry?.kind == Kind.SERIES && entry.parentId.isNotBlank() && !castOwnsPlayback ->
-                player?.let { maybeAutoPlayNextEpisode(it, immediate = true) }
+            entry?.kind == Kind.SERIES && entry.parentId.isNotBlank() -> stepEpisode(direction)
             else -> seekBy(direction * 30_000L)
         }
     }

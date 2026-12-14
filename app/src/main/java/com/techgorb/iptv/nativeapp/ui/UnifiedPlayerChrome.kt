@@ -40,7 +40,10 @@ class UnifiedPlayerChrome(
         val onAspectRatio: (View) -> Unit,
         val onMore: (View) -> Unit,
         val onToggleRotationLock: () -> Unit = {},
-        val onToggleFullscreen: () -> Unit = {}
+        val onToggleFullscreen: () -> Unit = {},
+        val onPreviousEpisode: () -> Unit = {},
+        val onNextEpisode: () -> Unit = {},
+        val onEpisodes: (View) -> Unit = {}
     )
 
     val overlay = LinearLayout(context).apply {
@@ -63,6 +66,14 @@ class UnifiedPlayerChrome(
     val durationView: TextView
     val previousChannelButton: TextView
     val nextChannelButton: TextView
+    /** Series only: previous / next episode either side of the seek buttons. */
+    val previousEpisodeButton: TextView
+    val nextEpisodeButton: TextView
+    /** Series only: opens the season and episode list. */
+    val episodesButton: TextView
+    /** Live: the guide's now / next line under the title. */
+    val infoView: TextView
+    private val playPauseParams: LinearLayout.LayoutParams
     val audioButton: TextView
     val subtitlesButton: TextView
     val speedButton: TextView
@@ -107,6 +118,15 @@ class UnifiedPlayerChrome(
         rotationLockButton = icon(R.drawable.ic_ui_rotate, "Lock screen rotation", 11) { callbacks.onToggleRotationLock() }
         topControls.addView(rotationLockButton, LinearLayout.LayoutParams(dp(44), dp(44)))
         topShade.addView(topControls, LinearLayout.LayoutParams(-1, -2))
+        infoView = MobileUi.text(context, "", 11.5f).apply {
+            setTextColor(0xE6FFFFFF.toInt())
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(50), 0, dp(12), 0)
+            setShadowLayer(4f, 0f, 1f, 0x99000000.toInt())
+            visibility = View.GONE
+        }
+        topShade.addView(infoView, LinearLayout.LayoutParams(-1, -2))
         overlay.addView(topShade, LinearLayout.LayoutParams(-1, -2))
 
         // ---- Centre: big play/pause with seek (VOD) or channel (Live) either side --
@@ -131,15 +151,27 @@ class UnifiedPlayerChrome(
             MobileUi.setIconBackground(this, R.drawable.ic_ui_forward, Color.WHITE, 12, sideFill)
             visibility = if (isLive) View.GONE else View.VISIBLE
         }
+        previousEpisodeButton = icon(R.drawable.ic_ui_prev, "Previous episode", 12) { callbacks.onPreviousEpisode() }.apply {
+            MobileUi.setIconBackground(this, R.drawable.ic_ui_prev, Color.WHITE, 12, sideFill)
+            visibility = View.GONE
+        }
+        nextEpisodeButton = icon(R.drawable.ic_ui_next, "Next episode", 12) { callbacks.onNextEpisode() }.apply {
+            MobileUi.setIconBackground(this, R.drawable.ic_ui_next, Color.WHITE, 12, sideFill)
+            visibility = View.GONE
+        }
         playPauseButton = icon(R.drawable.ic_ui_play, "Play", 16) { callbacks.onPlayPause() }.apply {
             MobileUi.setIconBackground(this, R.drawable.ic_ui_play, Color.WHITE, 16, 0x80000000.toInt())
         }
         val side = LinearLayout.LayoutParams(dp(52), dp(52))
+        val episodeSide = LinearLayout.LayoutParams(dp(44), dp(44))
+        centre.addView(previousEpisodeButton, LinearLayout.LayoutParams(episodeSide).apply { marginEnd = dp(14) })
         centre.addView(previousChannelButton, LinearLayout.LayoutParams(side))
         centre.addView(rewind, LinearLayout.LayoutParams(side))
-        centre.addView(playPauseButton, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginStart = dp(34); marginEnd = dp(34) })
+        playPauseParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginStart = dp(34); marginEnd = dp(34) }
+        centre.addView(playPauseButton, playPauseParams)
         centre.addView(forward, LinearLayout.LayoutParams(side))
         centre.addView(nextChannelButton, LinearLayout.LayoutParams(side))
+        centre.addView(nextEpisodeButton, LinearLayout.LayoutParams(episodeSide).apply { marginStart = dp(14) })
         middleControls.addView(centre, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         overlay.addView(middleControls, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -185,13 +217,33 @@ class UnifiedPlayerChrome(
         aspectButton = icon(R.drawable.ic_ui_aspect, "Picture size", 10, callbacks.onAspectRatio)
         fullscreenButton = icon(R.drawable.ic_ui_fullscreen, "Full screen", 9) { callbacks.onToggleFullscreen() }
         moreButton = icon(R.drawable.ic_ui_more, "More options", 9, callbacks.onMore)
-        listOf<View>(subtitlesButton, audioButton, speedButton, aspectButton, fullscreenButton, moreButton).forEach {
+        episodesButton = icon(R.drawable.ic_ui_guide, "Episodes", 10, callbacks.onEpisodes).apply { visibility = View.GONE }
+        listOf<View>(episodesButton, subtitlesButton, audioButton, speedButton, aspectButton, fullscreenButton, moreButton).forEach {
             actions.addView(it, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
         bottomShade.addView(actions, LinearLayout.LayoutParams(-1, dp(46)))
         bottomControls.addView(bottomShade, LinearLayout.LayoutParams(-1, -2))
         overlay.addView(bottomControls, LinearLayout.LayoutParams(-1, -2))
         host.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    /** Shows the series controls (previous / next episode and the episode list). */
+    fun setEpisodeMode(enabled: Boolean) {
+        val v = if (enabled) View.VISIBLE else View.GONE
+        previousEpisodeButton.visibility = v
+        nextEpisodeButton.visibility = v
+        episodesButton.visibility = v
+        val density = playPauseButton.resources.displayMetrics.density
+        val margin = ((if (enabled) 20 else 34) * density + 0.5f).toInt()
+        playPauseParams.marginStart = margin
+        playPauseParams.marginEnd = margin
+        playPauseButton.layoutParams = playPauseParams
+    }
+
+    /** Live guide line ("Now: … / Next: …"); blank hides it. */
+    fun setInfo(text: String) {
+        infoView.text = text
+        infoView.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
     }
 
     fun setControlsVisible(visible: Boolean) {

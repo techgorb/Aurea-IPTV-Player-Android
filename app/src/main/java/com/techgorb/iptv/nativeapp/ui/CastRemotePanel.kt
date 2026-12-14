@@ -35,6 +35,9 @@ class CastRemotePanel(
     private val isLive: () -> Boolean,
     private val onSubtitles: (() -> Unit)? = null,
     private val onSync: (() -> Unit)? = null,
+    /** Previous (-1) / next (+1) episode or channel; null hides the buttons. */
+    private val onStep: ((Int) -> Unit)? = null,
+    private val canStep: () -> Boolean = { onStep != null },
     private val onStop: () -> Unit
 ) : FrameLayout(context) {
     private val handler = Handler(Looper.getMainLooper())
@@ -49,6 +52,8 @@ class CastRemotePanel(
     }
     private val back = roundIcon(R.drawable.ic_ui_rewind10, 46, 26, 0x26FFFFFF, "Back 10 seconds") { seekBy(-10_000L) }
     private val forward = roundIcon(R.drawable.ic_ui_forward10, 46, 26, 0x26FFFFFF, "Forward 10 seconds") { seekBy(10_000L) }
+    private val previousItem = roundIcon(R.drawable.ic_ui_prev, 40, 22, 0x26FFFFFF, "Previous") { onStep?.invoke(-1) }
+    private val nextItem = roundIcon(R.drawable.ic_ui_next, 40, 22, 0x26FFFFFF, "Next") { onStep?.invoke(1) }
     private val elapsed = timeLabel()
     private val duration = timeLabel()
     private val seek = SeekBar(context).apply {
@@ -90,9 +95,11 @@ class CastRemotePanel(
 
         // Middle: transport.
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        controls.addView(previousItem, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
         controls.addView(back)
-        controls.addView(playPause, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginStart = dp(28); marginEnd = dp(28) })
+        controls.addView(playPause, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginStart = dp(22); marginEnd = dp(22) })
         controls.addView(forward)
+        controls.addView(nextItem, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(14) })
         column.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(4); bottomMargin = dp(4) })
 
         // Seek bar.
@@ -159,6 +166,11 @@ class CastRemotePanel(
         val subtitles = !live && onSubtitles != null
         subtitlesButton.visibility = if (subtitles) View.VISIBLE else View.GONE
         syncButton.visibility = if (subtitles && onSync != null) View.VISIBLE else View.GONE
+        val step = onStep != null && canStep()
+        previousItem.visibility = if (step) View.VISIBLE else View.GONE
+        nextItem.visibility = previousItem.visibility
+        previousItem.contentDescription = if (live) "Previous channel" else "Previous episode"
+        nextItem.contentDescription = if (live) "Next channel" else "Next episode"
         val d = total()
         val seekable = !live && d > 0
         back.visibility = if (seekable) View.VISIBLE else View.INVISIBLE

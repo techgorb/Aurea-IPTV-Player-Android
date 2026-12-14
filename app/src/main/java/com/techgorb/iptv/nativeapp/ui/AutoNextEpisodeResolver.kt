@@ -280,7 +280,7 @@ object AutoNextEpisodeResolver {
         return SeasonEpisodeOrder.firstInSeason(targetSeason, positioned)
     }
 
-    private fun resolveSeason(item: MediaEntry, seasons: List<StalkerSeason>): Int {
+    internal fun resolveSeason(item: MediaEntry, seasons: List<StalkerSeason>): Int {
         if (seasons.isNotEmpty()) {
             val seasonId = runCatching { JSONObject(item.stalkerMeta).optString("season_id") }.getOrDefault("")
             if (seasonId.isNotBlank()) {

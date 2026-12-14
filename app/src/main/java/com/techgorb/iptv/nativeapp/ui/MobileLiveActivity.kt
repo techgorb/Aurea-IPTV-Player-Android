@@ -210,6 +210,19 @@ class MobileLiveActivity : AppCompatActivity() {
             textSize = 19f
             background = GradientDrawable().apply { setColor(0xCC11151A.toInt()); cornerRadius = MobileUi.dp(this@MobileLiveActivity, 12).toFloat() }
         }
+        // ‹ › step through the channel list shown below, like channel up / down.
+        fun stepButton(res: Int, description: String, direction: Int) =
+            MobileUi.iconButton(this, res, description, Color.WHITE, 11) { stepPreviewChannel(direction) }.apply {
+                background = GradientDrawable().apply { setColor(0x80000000.toInt()); cornerRadius = MobileUi.dp(this@MobileLiveActivity, 22).toFloat() }
+            }
+        preview.addView(stepButton(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_prev, "Previous channel", -1),
+            FrameLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 44), Gravity.CENTER_VERTICAL or Gravity.START).apply {
+                leftMargin = MobileUi.dp(this@MobileLiveActivity, 8)
+            })
+        preview.addView(stepButton(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_next, "Next channel", 1),
+            FrameLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 44), Gravity.CENTER_VERTICAL or Gravity.END).apply {
+                rightMargin = MobileUi.dp(this@MobileLiveActivity, 8)
+            })
         // ⇄ jumps back to the previous channel.
         lastChannelButton = MobileUi.button(this, "⇄") { previousChannel?.let { selectChannel(it) } }.apply {
             contentDescription = "Previous channel"; setTextColor(Color.WHITE); textSize = 18f
@@ -923,6 +936,20 @@ class MobileLiveActivity : AppCompatActivity() {
         strip.removeAllViews(); strip.addView(row); strip.visibility = View.VISIBLE
     }
 
+    /** Preview ‹ ›: the channel above / below in the list, wrapping at the ends. */
+    private fun stepPreviewChannel(direction: Int) {
+        val current = selectedChannel
+        val target = adapter.neighbor(current?.sourceId ?: -1L, current?.uid.orEmpty(), direction)
+        if (target == null) {
+            Toast.makeText(this, "No channels in this list", Toast.LENGTH_SHORT).show()
+            return
+        }
+        selectChannel(target)
+        adapter.positionOf(target.sourceId, target.uid).takeIf { it >= 0 }?.let { position ->
+            runCatching { channels.scrollToPosition(position) }
+        }
+    }
+
     private fun selectChannel(channel: MediaEntry) {
         val same = selectedChannel?.let { it.sourceId == channel.sourceId && it.uid == channel.uid } == true
         if (!same) selectedChannel?.let { previousChannel = it; lastChannelButton?.visibility = View.VISIBLE }
@@ -1438,6 +1465,16 @@ class MobileLiveActivity : AppCompatActivity() {
         private var selectedSourceId = -1L
         private var selectedUid = ""
         private var programmes: List<EpgProgram> = emptyList()
+
+        fun positionOf(sourceId: Long, uid: String): Int = rows.indexOfFirst { it.sourceId == sourceId && it.uid == uid }
+
+        fun neighbor(sourceId: Long, uid: String, direction: Int): MediaEntry? {
+            if (rows.isEmpty()) return null
+            val index = positionOf(sourceId, uid)
+            if (index < 0) return rows.first()
+            if (rows.size == 1) return null
+            return rows[(index + direction).mod(rows.size)]
+        }
 
         private fun favoritesFor(sourceId: Long): MutableSet<String> =
             favoritesBySource.getOrPut(sourceId) { db.favoriteIds(sourceId, Kind.LIVE).toMutableSet() }

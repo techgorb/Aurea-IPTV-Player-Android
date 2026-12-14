@@ -2,6 +2,17 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.22.0
+
+- Series: **previous episode** and **next episode** buttons either side of the 10-second buttons, in both players. Previous goes back across seasons too. A picked episode resumes where you left it.
+- Series: an **Episodes** button in the player (and in Player options) lists the season's episodes, with watched ones marked and **Change season** to switch seasons. Works for Stalker, Xtream and M3U.
+- Live TV preview: **‹ ›** buttons on the preview step through the channel list below it.
+- Live TV player: the guide's **Now / Next** programme is shown under the channel name and refreshes every minute.
+- Live TV player: **Go to channel number** in Player options. It uses your own channel numbers first, otherwise the channel's position in the current category.
+- Casting remote: previous / next episode (or channel) buttons.
+- Headset and remote Previous / Next keys now change episode for series.
+- Home opens faster on large catalogues: "Recently added" is loaded in the background and kept until the catalogue changes, instead of sorting every title each time Home is drawn.
+
 ## 0.21.4
 
 - Fixed: auto-play next episode changed the title but kept playing the previous episode (the VLC player reloaded the old episode's link, for example when a subtitle was switched on).

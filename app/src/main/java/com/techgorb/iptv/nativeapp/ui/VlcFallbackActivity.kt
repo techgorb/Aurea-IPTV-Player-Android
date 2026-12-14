@@ -43,6 +43,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.data.Source
+import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.provider.IptvRequestProfiles
 import com.techgorb.iptv.nativeapp.provider.PlaylistUrls
 import org.videolan.libvlc.LibVLC
@@ -272,9 +274,14 @@ class VlcFallbackActivity : AppCompatActivity() {
                 onAspectRatio = { setAspectRatio((aspectModeIndex + 1) % aspectModes.size) },
                 onMore = { showAdvancedControls(it) },
                 onToggleRotationLock = { toggleRotationLock() },
-                onToggleFullscreen = { toggleFullscreen() }
+                onToggleFullscreen = { toggleFullscreen() },
+                onPreviousEpisode = { stepEpisode(-1) },
+                onNextEpisode = { stepEpisode(1) },
+                onEpisodes = { showEpisodeList() }
             )
         )
+        playerChrome.setEpisodeMode(!isLive && kindName == Kind.SERIES.name && parentId.isNotBlank())
+        if (isLive) handler.post(liveInfoTask)
         castController = AureaCastController(this, playerChrome.castButton, object : AureaCastController.Listener {
             override fun onCastSessionConnected(restored: Boolean) {
                 if (restored && castController?.isPlayingTitle(title) == true) {
@@ -567,9 +574,15 @@ class VlcFallbackActivity : AppCompatActivity() {
             kotlinx.coroutines.withTimeoutOrNull(60_000L) { accepted.await() } ?: return@launch
             if (isFinishing || isDestroyed || itemUid != endedUid || castController?.hasSession() != true) return@launch
             com.techgorb.iptv.nativeapp.data.AppLog.record(this@VlcFallbackActivity, "CAST", "AUTO_NEXT_EPISODE")
+            castEpisode(source, next, 0L)
+        }
+    }
+
+    /** Sends [next] to the TV in place of the episode being cast. */
+    private suspend fun castEpisode(source: Source, next: MediaEntry, resumeMs: Long) {
             val nextUrl = runCatching { withContext(Dispatchers.IO) { SourceMediaResolver.resolve(this@VlcFallbackActivity, source, next) } }.getOrDefault("")
             if (nextUrl.isBlank() && source.type != SourceType.M3U) {
-                Toast.makeText(this@VlcFallbackActivity, "Couldn't load the next episode", Toast.LENGTH_SHORT).show(); return@launch
+                Toast.makeText(this@VlcFallbackActivity, "Couldn't load this episode", Toast.LENGTH_SHORT).show(); return
             }
             itemUid = next.uid
             itemLegacyId = next.id
@@ -583,11 +596,165 @@ class VlcFallbackActivity : AppCompatActivity() {
             intent.putExtra(EXTRA_ITEM_UID, next.uid).putExtra(EXTRA_ITEM_ID, next.id)
                 .putExtra(EXTRA_TITLE, next.name).putExtra(EXTRA_CATEGORY_ID, next.categoryId)
                 .putExtra(EXTRA_PARENT_ID, next.parentId)
-            startPositionMs = 0L
-            lastKnownPositionMs = 0L
+            startPositionMs = resumeMs
+            lastKnownPositionMs = resumeMs
             titleLabel.text = next.name
             castOwnsPlayback = false
             startCastHandoff()
+    }
+
+    /** Plays [next] in this player in place of the current episode ([expectedUid]). */
+    private suspend fun switchEpisodeLocally(source: Source, next: MediaEntry, endedPlayer: MediaPlayer, resumeMs: Long, expectedUid: String) {
+        val endedUid = expectedUid
+        val rawUrl = withContext(Dispatchers.IO) {
+            SourceMediaResolver.resolve(this@VlcFallbackActivity, source, next)
+        }
+        require(rawUrl.isNotBlank()) { "Provider returned no URL for this episode" }
+        val streamUrl = PlaylistUrls.parse(rawUrl).url
+        require(!streamUrl.startsWith("http://", true) || source.allowInsecureHttp) {
+            "This episode returned HTTP but this source does not allow unencrypted connections"
+        }
+        if (isFinishing || isDestroyed || mediaPlayer !== endedPlayer || itemUid != endedUid) return
+        val vlc = libVlc ?: return
+        val speed = runCatching { endedPlayer.getRate() }.getOrDefault(1.0f).coerceIn(0.5f, 2.0f)
+        saveHistory()
+        val savedSubtitlePath = withContext(Dispatchers.IO) {
+            SubtitleMemory.get(this@VlcFallbackActivity, source.id, next.uid)
+                ?.file?.takeIf { it.isFile }?.absolutePath.orEmpty()
+        }
+        itemUid = next.uid
+        itemLegacyId = next.id
+        currentRawUrl = rawUrl
+        // Every later reload (subtitle switch, retry) reads this list: without
+        // resetting it the next episode's title played the previous episode.
+        alternateUrls = listOf(rawUrl)
+        alternateUrlIndex = 0
+        intent.putStringArrayListExtra(EXTRA_ALTERNATE_URLS, arrayListOf(rawUrl))
+        title = next.name
+        categoryId = next.categoryId
+        parentId = next.parentId
+        intent.putExtra(EXTRA_ITEM_UID, next.uid)
+            .putExtra(EXTRA_ITEM_ID, next.id)
+            .putExtra(EXTRA_TITLE, next.name)
+            .putExtra(EXTRA_CATEGORY_ID, next.categoryId)
+            .putExtra(EXTRA_PARENT_ID, next.parentId)
+            .putExtra(EXTRA_URL, rawUrl)
+            .putExtra(EXTRA_SUBTITLE_PATH, savedSubtitlePath)
+            .putExtra(EXTRA_AUDIO_TRACK_LABEL, "")
+            .putExtra(EXTRA_AUDIO_TRACK_LANGUAGE, "")
+            .putExtra(EXTRA_VIDEO_TRACK_LABEL, "")
+            .putExtra(EXTRA_VIDEO_TRACK_LANGUAGE, "")
+            .putExtra(EXTRA_SUBTITLE_TRACK_LABEL, "")
+            .putExtra(EXTRA_SUBTITLE_TRACK_LANGUAGE, "")
+            .putExtra(EXTRA_SUBTITLE_TRACK_STATE_KNOWN, false)
+            .putExtra(EXTRA_SUBTITLE_TRACK_ENABLED, true)
+            .putExtra(EXTRA_PLAYBACK_SPEED, speed)
+        startPositionMs = resumeMs
+        lastKnownPositionMs = resumeMs
+        requestedTracksApplied = false
+        titleLabel.text = next.name
+        setStatus("Loading episode…")
+        val media = createVlcMedia(vlc, streamUrl)
+        endedPlayer.setMedia(media)
+        media.release()
+        endedPlayer.play()
+        handler.postDelayed({
+            if (!isFinishing && mediaPlayer === endedPlayer) runCatching { endedPlayer.setRate(speed) }
+        }, 450L)
+        updatePlayButton()
+        AutoNextEpisodeGuard.activate(source.id, next.uid)
+    }
+
+    /**
+     * On-screen previous / next episode and the episode list: plays [target]
+     * here, or on the TV while casting, resuming where it was left.
+     */
+    private fun playEpisode(target: MediaEntry) {
+        val player = mediaPlayer
+        lifecycleScope.launch {
+            try {
+                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+                if (target.uid == itemUid) return@launch
+                saveHistory()
+                val resume = WatchHistory.resume(this@VlcFallbackActivity, source.id, target.uid, Kind.SERIES.name, target.id)
+                Toast.makeText(this@VlcFallbackActivity, target.name, Toast.LENGTH_SHORT).show()
+                if (castOwnsPlayback) castEpisode(source, target, resume)
+                else if (player != null) switchEpisodeLocally(source, target, player, resume, itemUid)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                setStatus("Couldn't load this episode")
+                showControls()
+            }
+        }
+    }
+
+    private var episodeLookupRunning = false
+
+    /** Previous (-1) or next (+1) episode from the on-screen buttons. */
+    private fun stepEpisode(direction: Int) {
+        if (isLive || kindName != Kind.SERIES.name || parentId.isBlank() || episodeLookupRunning) return
+        episodeLookupRunning = true
+        val fromUid = itemUid
+        lifecycleScope.launch {
+            try {
+                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+                val current = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.SERIES, fromUid) } ?: return@launch
+                val target = if (direction > 0) AutoNextEpisodeResolver.findNext(db, source, current)
+                    else EpisodeNavigator.previous(db, source, current)
+                if (itemUid != fromUid || isFinishing || isDestroyed) return@launch
+                if (target == null) {
+                    Toast.makeText(this@VlcFallbackActivity,
+                        if (direction > 0) "No next episode found" else "This is the first episode", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                playEpisode(target)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                Toast.makeText(this@VlcFallbackActivity, "Couldn't find the episode", Toast.LENGTH_SHORT).show()
+            } finally {
+                episodeLookupRunning = false
+            }
+        }
+    }
+
+    /** Season and episode list inside the player. */
+    private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null) {
+        if (kindName != Kind.SERIES.name || parentId.isBlank()) return
+        showPlayerSheet("Episodes", "Loading…")
+        val fromUid = itemUid
+        lifecycleScope.launch {
+            try {
+                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+                val current = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.SERIES, fromUid) } ?: return@launch
+                val seasons = EpisodeNavigator.seasons(db, source, current)
+                val season = seasonOverride ?: EpisodeNavigator.seasonOf(current, seasons) ?: seasons.firstOrNull()
+                val episodes = if (season == null) emptyList() else EpisodeNavigator.episodes(db, source, current, season)
+                if (isFinishing || isDestroyed || !playerActionSheet.isShowing) return@launch
+                showPlayerSheet("Episodes", season?.label ?: "No episode list from the provider")
+                val items = mutableListOf<PlayerActionSheet.Item>()
+                if (seasons.size > 1) items += PlayerActionSheet.Item("Change season", "${seasons.size} seasons") {
+                    showPlayerSheet("Choose a season")
+                    playerActionSheet.addItems(seasons.map { ref ->
+                        PlayerActionSheet.Item(ref.label, selected = ref.number == season?.number) { showEpisodeList(ref) }
+                    })
+                }
+                items += episodes.map { ep ->
+                    val watched = runCatching { WatchedMarks.isWatched(this@VlcFallbackActivity, source.id, ep.entry.uid) }.getOrDefault(false)
+                    PlayerActionSheet.Item(ep.entry.name, listOfNotNull("Episode ${ep.episode}", "Watched".takeIf { watched }).joinToString(" · "),
+                        selected = ep.entry.uid == itemUid) {
+                        playerActionSheet.dismiss()
+                        playEpisode(ep.entry)
+                    }
+                }
+                if (items.isEmpty()) items += PlayerActionSheet.Item("No episodes found", "The provider returned no episode list") { }
+                playerActionSheet.addItems(items)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (!isFinishing && !isDestroyed) showPlayerSheet("Episodes", "Couldn't load the episode list")
+            }
         }
     }
 
@@ -612,62 +779,7 @@ class VlcFallbackActivity : AppCompatActivity() {
                     kotlinx.coroutines.withTimeoutOrNull(60_000L) { accepted.await() } ?: return@launch
                 }
                 if (isFinishing || isDestroyed || mediaPlayer !== endedPlayer || itemUid != endedUid) return@launch
-                val rawUrl = withContext(Dispatchers.IO) {
-                    SourceMediaResolver.resolve(this@VlcFallbackActivity, source, next)
-                }
-                require(rawUrl.isNotBlank()) { "Provider returned no URL for the next episode" }
-                val streamUrl = PlaylistUrls.parse(rawUrl).url
-                require(!streamUrl.startsWith("http://", true) || source.allowInsecureHttp) {
-                    "The next episode returned HTTP but this source does not allow unencrypted connections"
-                }
-                if (isFinishing || isDestroyed || mediaPlayer !== endedPlayer || itemUid != endedUid) return@launch
-                val vlc = libVlc ?: return@launch
-                val speed = runCatching { endedPlayer.getRate() }.getOrDefault(1.0f).coerceIn(0.5f, 2.0f)
-                saveHistory()
-                val savedSubtitlePath = withContext(Dispatchers.IO) {
-                    SubtitleMemory.get(this@VlcFallbackActivity, source.id, next.uid)
-                        ?.file?.takeIf { it.isFile }?.absolutePath.orEmpty()
-                }
-                itemUid = next.uid
-                itemLegacyId = next.id
-                currentRawUrl = rawUrl
-                // Every later reload (subtitle switch, retry) reads this list: without
-                // resetting it the next episode's title played the previous episode.
-                alternateUrls = listOf(rawUrl)
-                alternateUrlIndex = 0
-                intent.putStringArrayListExtra(EXTRA_ALTERNATE_URLS, arrayListOf(rawUrl))
-                title = next.name
-                categoryId = next.categoryId
-                parentId = next.parentId
-                intent.putExtra(EXTRA_ITEM_UID, next.uid)
-                    .putExtra(EXTRA_ITEM_ID, next.id)
-                    .putExtra(EXTRA_TITLE, next.name)
-                    .putExtra(EXTRA_CATEGORY_ID, next.categoryId)
-                    .putExtra(EXTRA_PARENT_ID, next.parentId)
-                    .putExtra(EXTRA_URL, rawUrl)
-                    .putExtra(EXTRA_SUBTITLE_PATH, savedSubtitlePath)
-                    .putExtra(EXTRA_AUDIO_TRACK_LABEL, "")
-                    .putExtra(EXTRA_AUDIO_TRACK_LANGUAGE, "")
-                    .putExtra(EXTRA_VIDEO_TRACK_LABEL, "")
-                    .putExtra(EXTRA_VIDEO_TRACK_LANGUAGE, "")
-                    .putExtra(EXTRA_SUBTITLE_TRACK_LABEL, "")
-                    .putExtra(EXTRA_SUBTITLE_TRACK_LANGUAGE, "")
-                    .putExtra(EXTRA_SUBTITLE_TRACK_STATE_KNOWN, false)
-                    .putExtra(EXTRA_SUBTITLE_TRACK_ENABLED, true)
-                    .putExtra(EXTRA_PLAYBACK_SPEED, speed)
-                startPositionMs = 0L
-                lastKnownPositionMs = 0L
-                requestedTracksApplied = false
-                titleLabel.text = next.name
-                setStatus("Loading next episode…")
-                val media = createVlcMedia(vlc, streamUrl)
-                endedPlayer.setMedia(media)
-                media.release()
-                endedPlayer.play()
-                handler.postDelayed({
-                    if (!isFinishing && mediaPlayer === endedPlayer) runCatching { endedPlayer.setRate(speed) }
-                }, 450L)
-                updatePlayButton()
+                switchEpisodeLocally(source, next, endedPlayer, 0L, endedUid)
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
@@ -1016,7 +1128,9 @@ class VlcFallbackActivity : AppCompatActivity() {
         if (!::videoHost.isInitialized) return
         val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLive },
             onSubtitles = { castPanel?.let { showSubtitleTracks(it) } },
-            onSync = { showSubtitleSync() }) {
+            onSync = { showSubtitleSync() },
+            onStep = { direction -> if (isLive) switchLiveChannel(direction) else stepEpisode(direction) },
+            canStep = { isLive || (kindName == Kind.SERIES.name && parentId.isNotBlank()) }) {
             castController?.endSession(true)
         }.also { castPanel = it }
         if (panel.parent == null) videoHost.addView(panel, FrameLayout.LayoutParams(-1, -1))
@@ -1528,8 +1642,10 @@ class VlcFallbackActivity : AppCompatActivity() {
     }
 
     /** Live channel zap reuses the same indexed source/category neighbour as Media3. */
-    private fun switchLiveChannel(direction: Int) {
+    /** Channel up/down ([direction]) or straight to [target] (channel number). */
+    private fun switchLiveChannel(direction: Int, target: MediaEntry? = null) {
         if (!isLive || switchingLiveChannel || sourceId <= 0L || itemUid.isBlank()) return
+        if (target != null && target.uid == itemUid) return
         switchingLiveChannel = true
         showGestureHint("Switching channel…")
         lifecycleScope.launch {
@@ -1539,9 +1655,9 @@ class VlcFallbackActivity : AppCompatActivity() {
                     val current = db.mediaById(sourceId, Kind.LIVE, itemUid)
                         ?: error("The current channel is no longer indexed")
                     val preferredCategory = categoryId.takeIf { it.isNotBlank() }
-                    var next = db.mediaNeighbor(sourceId, Kind.LIVE, current.uid, preferredCategory, direction)
+                    var next = target ?: db.mediaNeighbor(sourceId, Kind.LIVE, current.uid, preferredCategory, direction)
                     if (next?.uid == current.uid) next = null
-                    if (next == null && preferredCategory != null) {
+                    if (next == null && target == null && preferredCategory != null) {
                         next = db.mediaNeighbor(sourceId, Kind.LIVE, current.uid, null, direction)
                             ?.takeIf { it.uid != current.uid }
                     }
@@ -1598,6 +1714,7 @@ class VlcFallbackActivity : AppCompatActivity() {
                                 .putStringArrayListExtra(EXTRA_ALTERNATE_URLS, ArrayList(candidates))
                             setStatus("")
                             updatePlayButton(); updateTimeline()
+                            refreshLiveInfo()
                             Toast.makeText(this@VlcFallbackActivity, "TV channel changed", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(this@VlcFallbackActivity, reason ?: "Could not change TV channel", Toast.LENGTH_LONG).show()
@@ -1637,6 +1754,7 @@ class VlcFallbackActivity : AppCompatActivity() {
                 val vlc = libVlc ?: error("The video engine is unavailable")
                 val active = mediaPlayer ?: error("The video player is unavailable")
                 setStatus("Connecting to ${selected.name}…")
+                refreshLiveInfo()
                 val media = createVlcMedia(vlc, first)
                 active.setMedia(media)
                 media.release()
@@ -1655,10 +1773,59 @@ class VlcFallbackActivity : AppCompatActivity() {
         }
     }
 
+    private val liveInfoTask = object : Runnable {
+        override fun run() { refreshLiveInfo(); handler.postDelayed(this, 60_000L) }
+    }
+
+    /** Live: the guide's now / next programme under the channel name. */
+    private fun refreshLiveInfo() {
+        if (!isLive || sourceId <= 0L || !::playerChrome.isInitialized) return
+        val uid = itemUid
+        lifecycleScope.launch {
+            val text = runCatching {
+                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@runCatching ""
+                val channel = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.LIVE, uid) } ?: return@runCatching ""
+                EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel))
+            }.getOrDefault("")
+            if (!isFinishing && !isDestroyed && itemUid == uid) playerChrome.setInfo(text)
+        }
+    }
+
+    /** Live: type a channel number (your own numbers, else the position in this category). */
+    private fun showChannelNumberPad() {
+        val body = showPlayerSheet("Go to channel", "Your channel numbers, or the position in this category")
+        val input = MobileUi.input(this, "Channel number").apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        }
+        val go = MobileUi.primaryButton(this, "Go") { }
+        body.addView(input, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        body.addView(go, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        go.setOnClickListener {
+            val number = input.text.toString().trim().toIntOrNull()
+            if (number == null || number <= 0) { input.error = "Enter a number"; return@setOnClickListener }
+            lifecycleScope.launch {
+                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+                val target = EpisodeNavigator.channelByNumber(this@VlcFallbackActivity, db, source, categoryId, number)
+                if (isFinishing || isDestroyed) return@launch
+                if (target == null) { input.error = "No channel $number"; return@launch }
+                runCatching { playerActionSheet.dismiss() }
+                switchLiveChannel(0, target)
+            }
+        }
+        input.setOnEditorActionListener { _, _, _ -> go.performClick(); true }
+        input.requestFocus()
+        runCatching { getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(input, 0) }
+    }
+
     private fun showAdvancedControls(anchor: View) {
         val hasSavedSubtitle = sourceId > 0L && itemUid.isNotBlank() && SubtitleMemory.get(this, sourceId, itemUid) != null
         val hasVideoTracks = runCatching { mediaPlayer?.getVideoTracks()?.any { it.id != -1 } == true }.getOrDefault(false)
         val items = mutableListOf<PlayerActionSheet.Item>()
+        if (isLive) items += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
+        if (!isLive && kindName == Kind.SERIES.name && parentId.isNotBlank())
+            items += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
         items += PlayerActionSheet.Item("Audio", action = { showAudioTracks(audioButton) })
         items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks(subtitleButton) })
         items += PlayerActionSheet.Item("Playback speed", action = { showPlaybackSpeeds(speedButton) })
@@ -2263,7 +2430,7 @@ class VlcFallbackActivity : AppCompatActivity() {
     private fun remoteNext(direction: Int) {
         when {
             isLive -> switchLiveChannel(direction)
-            direction > 0 && kindName == Kind.SERIES.name && parentId.isNotBlank() -> mediaPlayer?.let { maybeAutoPlayNextEpisode(it, immediate = true) }
+            kindName == Kind.SERIES.name && parentId.isNotBlank() -> stepEpisode(direction)
             else -> seekBy(direction * 30_000L)
         }
     }
@@ -2345,6 +2512,7 @@ class VlcFallbackActivity : AppCompatActivity() {
         audioFocusRequest = null
         handler.removeCallbacks(timelineTask)
         handler.removeCallbacks(hideControls)
+        handler.removeCallbacks(liveInfoTask)
         handler.removeCallbacks(primaryStartupTimeout)
         handler.removeCallbacks(gestureHintHide)
         runCatching { mediaPlayer?.stop() }

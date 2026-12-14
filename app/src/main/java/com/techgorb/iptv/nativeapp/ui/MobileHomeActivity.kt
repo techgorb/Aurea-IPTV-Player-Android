@@ -164,14 +164,15 @@ class MobileHomeActivity : AppCompatActivity() {
 
         if (ProfileStore.isKids(this)) { renderKidsHome(sourceIds); homeScroll.post { homeScroll.scrollTo(0, previousScroll) }; return }
 
+        ensureRecentlyAdded(sourceIds)
         renderHero(sourceIds)
         newBadges = emptyMap()
         renderNewEpisodes(sourceIds)
         renderContinueWatching(sourceIds)
         addContentRail("Watch later", runCatching { WatchLater.entries(this, db, sourceIds) }.getOrDefault(emptyList()))
         renderOfflineContent(sourceIds)
-        addContentRail("Recently added movies", db.mediaFromSources(sourceIds, Kind.MOVIE, limit = 14, sort = VodSort.RECENTLY_LOADED))
-        addContentRail("Recently added series", db.mediaFromSources(sourceIds, Kind.SERIES, limit = 14, sort = VodSort.RECENTLY_LOADED))
+        addContentRail("Recently added movies", recentlyAdded(sourceIds, Kind.MOVIE).take(14))
+        addContentRail("Recently added series", recentlyAdded(sourceIds, Kind.SERIES).take(14))
         renderYouMayLike(sourceIds)   // personal picks first
         renderTmdbRails(sourceIds)
         renderFavorites(sourceIds)
@@ -179,11 +180,44 @@ class MobileHomeActivity : AppCompatActivity() {
         homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
     }
 
+    // "Recently added" sorts the whole catalogue (slow on 100k-title portals), so it
+    // is read once on a background thread and kept until the catalogue changes.
+    private val recentlyAddedCache = HashMap<String, List<MediaEntry>>()
+    private var recentlyAddedStamp = ""
+    private var recentlyAddedJob: kotlinx.coroutines.Job? = null
+
+    private fun recentlyAddedKey(sourceIds: List<Long>, kind: Kind) = sourceIds.sorted().joinToString(",") + ":" + kind.name
+
+    private fun recentlyAdded(sourceIds: List<Long>, kind: Kind): List<MediaEntry> =
+        recentlyAddedCache[recentlyAddedKey(sourceIds, kind)].orEmpty()
+
+    private fun ensureRecentlyAdded(sourceIds: List<Long>) {
+        if (sourceIds.isEmpty() || recentlyAddedJob?.isActive == true) return
+        val haveKeys = recentlyAddedCache.containsKey(recentlyAddedKey(sourceIds, Kind.MOVIE))
+        recentlyAddedJob = lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                val stamp = db.catalogStamp()
+                if (haveKeys && stamp == recentlyAddedStamp) return@withContext null
+                Triple(stamp,
+                    runCatching { db.mediaFromSources(sourceIds, Kind.MOVIE, limit = 24, sort = VodSort.RECENTLY_LOADED) }.getOrDefault(emptyList()),
+                    runCatching { db.mediaFromSources(sourceIds, Kind.SERIES, limit = 14, sort = VodSort.RECENTLY_LOADED) }.getOrDefault(emptyList()))
+            } ?: return@launch
+            val movieKey = recentlyAddedKey(sourceIds, Kind.MOVIE)
+            val seriesKey = recentlyAddedKey(sourceIds, Kind.SERIES)
+            val changed = recentlyAddedCache[movieKey]?.map { it.uid } != loaded.second.map { it.uid } ||
+                recentlyAddedCache[seriesKey]?.map { it.uid } != loaded.third.map { it.uid }
+            recentlyAddedStamp = loaded.first
+            recentlyAddedCache[movieKey] = loaded.second
+            recentlyAddedCache[seriesKey] = loaded.third
+            if (changed && !isFinishing && !isDestroyed && activeSearch.isBlank()) render()
+        }
+    }
+
     /** Wide featured card: TMDB backdrop when known, title over a soft gradient. */
     private fun renderHero(sourceIds: List<Long>) {
         val recent = runCatching {
-            HiddenContentStore.visible(this, db.mediaFromSources(sourceIds, Kind.MOVIE, limit = 24, sort = VodSort.RECENTLY_LOADED)) +
-                HiddenContentStore.visible(this, db.mediaFromSources(sourceIds, Kind.SERIES, limit = 12, sort = VodSort.RECENTLY_LOADED))
+            HiddenContentStore.visible(this, recentlyAdded(sourceIds, Kind.MOVIE).take(24)) +
+                HiddenContentStore.visible(this, recentlyAdded(sourceIds, Kind.SERIES).take(12))
         }.getOrDefault(emptyList())
         if (recent.isEmpty()) return
         val withBackdrop = recent.firstNotNullOfOrNull { item ->

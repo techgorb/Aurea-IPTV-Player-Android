@@ -1061,6 +1061,11 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
      * categories/seasons. Auto-next must not stop at the end of the current
      * season's category when the following season is already indexed.
      */
+    /** Cheap change marker for cached Home rails: the newest media row id and row count of sources. */
+    fun catalogStamp(): String = runCatching {
+        readableDatabase.rawQuery("SELECT IFNULL(MAX(rowid),0) FROM media", null).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+    }.getOrDefault(0L).toString() + ":" + runCatching { sources().size }.getOrDefault(0)
+
     fun episodesForSeries(sourceId: Long, parent: String): List<MediaEntry> = readableDatabase.rawQuery(
         "SELECT source_id,id,kind,category_id,category_name,name,url,artwork,extension,parent_id,subtitle,stalker_meta,epg_id,uid FROM media WHERE source_id=? AND kind='SERIES' AND parent_id=? ORDER BY rowid ASC, uid COLLATE NOCASE",
         arrayOf(sourceId.toString(), parent)
