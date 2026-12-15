@@ -284,15 +284,10 @@ class UnifiedPlayerChrome(
         // The small portrait video leaves little height between the top bar and the timeline:
         // smaller round buttons there, so the play / pause circle is never cut off.
         val row = centreRow ?: return
+        // Scaled as a whole (circle and icon together) so the icons keep their proportions.
         val scale = if (compact) 0.75f else 1f
-        val density = row.resources.displayMetrics.density
-        for (i in 0 until row.childCount) {
-            val child = row.getChildAt(i)
-            val base = if (child === playPauseButton) 72 else if (child === previousEpisodeButton || child === nextEpisodeButton) 44 else 52
-            val size = (base * scale * density + 0.5f).toInt()
-            val lp = child.layoutParams as LinearLayout.LayoutParams
-            if (lp.width != size) { lp.width = size; lp.height = size; child.layoutParams = lp }
-        }
+        row.scaleX = scale
+        row.scaleY = scale
     }
 
 

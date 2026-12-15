@@ -897,7 +897,8 @@ class MobilePlayerActivity : AppCompatActivity() {
         controlsHandler.removeCallbacks(hideControlsTask)
         if (player?.isPlaying == true && !userSeeking && optionsPanel == null &&
             !(::playerActionSheet.isInitialized && playerActionSheet.isShowing))
-            controlsHandler.postDelayed(hideControlsTask, 4_000L)
+            // Test builds keep them longer so the phone test can read and tap them.
+            controlsHandler.postDelayed(hideControlsTask, if (com.techgorb.iptv.nativeapp.BuildConfig.EMULATOR_TEST) 15_000L else 4_000L)
     }
 
     private fun setControlsVisible(visible: Boolean) {
