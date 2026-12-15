@@ -6,6 +6,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 
 - Fixed: the **‹ ›** channel buttons on the Live TV preview showed as empty dark circles. The arrows are visible again.
 - Fixed: the category menu (Movies, Series, Live) was see-through, so posters and the bottom bar showed through it. It is now solid.
+- Series player held upright: the round play / pause button was cut off at the top and bottom. The middle buttons are now a little smaller there and fit.
 - Same arrow-style back button on every screen (Live TV, TV guide, Library and Connections used a small "‹" text button).
 - Live TV header: the guide and ⋮ buttons now match.
 - Settings: Profiles, App log and Check for updates have their own icons instead of the same "i" icon. The TMDB switch now sits in a card like every other switch.
