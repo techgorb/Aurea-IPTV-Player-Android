@@ -425,6 +425,8 @@ class MobileLibraryActivity : AppCompatActivity() {
             val rawPageSize = rows.size
             rows = HiddenContentStore.visible(this@MobileLibraryActivity, rows)
             if (reset) adapter.replace(rows) else adapter.append(rows)
+            // TV: the screen opens on its first title, not on the search box.
+            if (adapter.itemCount > 0) TvFocus.focusFirstItemOnce(list)
             offset += rawPageSize
             hasMore = rawPageSize == pageSize || remoteHasMore
             if (rows.isEmpty() && rawPageSize == pageSize) list.post { loadMore() }

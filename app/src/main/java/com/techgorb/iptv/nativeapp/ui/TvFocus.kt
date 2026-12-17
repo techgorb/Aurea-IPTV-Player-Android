@@ -50,6 +50,9 @@ object TvFocus {
                 // A whole page or list took the selection: hand it to its first item on screen.
                 new is ViewGroup && !highlightable(new) && new !is GuideGridView ->
                     new.post { if (new.isFocused) firstVisibleFocusable(new)?.requestFocus() }
+                // A panel or pop-up box (no action of its own) took the selection: its first option instead.
+                new is ViewGroup && !new.hasOnClickListeners() && new.focusables(View.FOCUS_DOWN).size > 1 ->
+                    new.post { if (new.isFocused) firstVisibleFocusable(new)?.requestFocus() }
                 new != null -> {
                     // Arriving in a list from outside onto a button inside a row (e.g. the ♡):
                     // select the row itself, so the channel/card is what you land on.
@@ -98,6 +101,8 @@ object TvFocus {
 
     fun isTvContextPublic(c: android.content.Context) = isTvContext(c)
 
+    private fun ViewGroup.focusables(direction: Int): List<View> = getFocusables(direction).filter { it !== this }
+
     /**
      * TV: a form (e.g. Add source) as a centred column no wider than [maxDp], with TV-safe side
      * margins, instead of fields stretched to the screen edges (which TVs can crop).
@@ -113,6 +118,22 @@ object TvFocus {
             val side = maxOf((48 * density).toInt(), (width - (maxDp * density).toInt()) / 2)
             if (v.paddingLeft != side || v.paddingRight != side) v.post { v.setPadding(side, v.paddingTop, side, v.paddingBottom) }
         }
+    }
+
+    /**
+     * TV: when a screen's grid or list first fills, select its first item (not the back
+     * button or the search box), once per screen, unless the viewer is already in the list.
+     */
+    fun focusFirstItemOnce(list: RecyclerView) {
+        if (!isTvContext(list.context) || list.getTag(R.id.tv_focus_first) == true) return
+        list.setTag(R.id.tv_focus_first, true)
+        list.postDelayed({
+            val activity = list.context as? Activity ?: return@post
+            val current = activity.currentFocus
+            if (current is EditText && current.text.isNotEmpty()) return@post   // typing a search
+            if (current != null && list.findContainingItemView(current) != null) return@post
+            list.getChildAt(0)?.requestFocus()
+        }, 200)
     }
 
     /** TV: a heart shows only on favourites (added with OK-hold); no empty hearts cluttering every tile. */
@@ -138,7 +159,7 @@ object TvFocus {
     /** First item actually on screen, preferring buttons and cards over text boxes (which would open the keyboard). */
     private fun firstVisibleFocusable(content: ViewGroup): View? {
         val rect = android.graphics.Rect()
-        val visible = content.getFocusables(View.FOCUS_DOWN).filter { v ->
+        val visible = content.focusables(View.FOCUS_DOWN).filter { v ->
             v !== content && v.isShown && v.getGlobalVisibleRect(rect) && rect.width() > 0 && rect.height() > 0 &&
                 (highlightable(v) || v is GuideGridView)
         }
@@ -164,9 +185,12 @@ object TvFocus {
         if (!highlightable(view)) return
         if (view.getTag(TAG_FOREGROUND) == null) view.setTag(TAG_FOREGROUND, view.foreground ?: NONE)
         view.foreground = outline(view)
-        if (view !is EditText) {
+        // Only cards in a scrolling row or grid grow a little (they get room around them);
+        // buttons, fields, chips and menu rows keep their size so the outline is never cropped.
+        val card = rowOf(view) === view || (view.parent as? View)?.parent is HorizontalScrollView
+        if (view !is EditText && card) {
             val small = view.width < view.resources.displayMetrics.widthPixels * 0.4f
-            val scale = if (small) 1.06f else 1.015f
+            val scale = if (small) 1.05f else 1.0f
             // Let the slightly larger item draw over its neighbours instead of being cut off:
             // plain containers stop clipping; a scrolling list gets a little inner room once
             // (clipping a list's own edge is what keeps scrolled-away rows out of sight).
@@ -363,13 +387,18 @@ object TvFocus {
 
         /** The nearest selectable item above / below, outside the side menu. */
         private fun verticalNeighbour(root: ViewGroup, rail: View, current: View, direction: Int): View? {
+            fun bounds(v: View, out: android.graphics.Rect) {
+                val loc = IntArray(2); v.getLocationOnScreen(loc)
+                out.set(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
+            }
             val from = android.graphics.Rect()
-            if (!current.getGlobalVisibleRect(from)) return null
+            bounds(current, from)
             val r = android.graphics.Rect()
             var best: View? = null
             var bestScore = Long.MAX_VALUE
             for (v in root.getFocusables(direction)) {
-                if (v === current || !v.isShown || isIn(v, rail) || !v.getGlobalVisibleRect(r)) continue
+                if (v === current || !v.isShown || isIn(v, rail) || v.width == 0) continue
+                bounds(v, r)
                 val gap = if (direction == View.FOCUS_DOWN) r.top - from.bottom else from.top - r.bottom
                 if (gap < -4) continue
                 val dx = kotlin.math.abs(r.centerX() - from.centerX()).toLong()
@@ -393,8 +422,10 @@ object TvFocus {
                     var page: View? = current.parent as? View
                     while (page != null && page !is ScrollView && page !is androidx.core.widget.NestedScrollView) page = page.parent as? View
                     val finder = android.view.FocusFinder.getInstance()
-                    ((page as? ViewGroup)?.let { finder.findNextFocus(it, current, direction) } ?: finder.findNextFocus(root, current, direction))
-                        ?.let { it.requestFocus(direction); return true }
+                    val rail = root.findViewWithTag<ViewGroup>(RAIL_TAG)
+                    var next = (page as? ViewGroup)?.let { finder.findNextFocus(it, current, direction) } ?: finder.findNextFocus(root, current, direction)
+                    if (next != null && rail != null && isIn(next, rail)) next = verticalNeighbour(root, rail, current, direction)
+                    next?.let { it.requestFocus(direction); return true }
                 }
             }
             // Up / down inside the screen never jump into the side menu (Right goes there).
@@ -410,6 +441,20 @@ object TvFocus {
                         if (current.dispatchKeyEvent(event)) return true
                         verticalNeighbour(root, rail, current, direction)?.let { it.requestFocus(direction); return true }
                         return true
+                    }
+                }
+            }
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                val field = activity.currentFocus as? EditText
+                val decor = activity.window?.decorView as? ViewGroup
+                if (field != null && decor != null) {
+                    val right = event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                    val atEdge = if (right) field.selectionEnd >= field.length() else field.selectionStart <= 0
+                    if (atEdge) {
+                        val direction = if (right) View.FOCUS_RIGHT else View.FOCUS_LEFT
+                        val r = android.graphics.Rect()
+                        if (field.getGlobalVisibleRect(r)) sameRowNeighbour(decor, field, r, direction)?.let { it.requestFocus(); return true }
                     }
                 }
             }

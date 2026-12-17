@@ -19,8 +19,10 @@ object TmdbFixMatch {
     fun link(activity: AppCompatActivity, item: MediaEntry, onFixed: () -> Unit): TextView =
         MobileUi.text(activity, "Wrong or missing? Fix match", 12f, true).apply {
             setTextColor(MobileUi.ACCENT)
-            setPadding(0, MobileUi.dp(activity, 8), 0, MobileUi.dp(activity, 4))
-            isClickable = true
+            // Room inside the selection outline on TV (text never touches or hides under it).
+            val side = if (TvFocus.isTvContextPublic(activity)) MobileUi.dp(activity, 12) else 0
+            setPadding(side, MobileUi.dp(activity, 8), side, MobileUi.dp(activity, 8))
+            isClickable = true; isFocusable = true
             setOnClickListener {
                 runCatching { show(activity, item, onFixed) }.onFailure {
                     com.techgorb.iptv.nativeapp.data.AppLog.record(activity, "TMDB", "FIX_MATCH_FAILED", it.javaClass.simpleName)
@@ -36,8 +38,10 @@ object TmdbFixMatch {
             if (noKey) "TMDB is off · add your free TMDB key in Settings → Movie info (TMDB) for plot, cast and ratings"
             else "TMDB lookups are switched off · turn them on in Settings → Movie info (TMDB)", 12f).apply {
             setTextColor(MobileUi.MUTED)
-            setPadding(0, MobileUi.dp(activity, 8), 0, MobileUi.dp(activity, 4))
-            isClickable = true
+            // Room inside the selection outline on TV (text never touches or hides under it).
+            val side = if (TvFocus.isTvContextPublic(activity)) MobileUi.dp(activity, 12) else 0
+            setPadding(side, MobileUi.dp(activity, 8), side, MobileUi.dp(activity, 8))
+            isClickable = true; isFocusable = true
             setOnClickListener { activity.startActivity(android.content.Intent(activity, MobileSettingsActivity::class.java).putExtra("category", "library")) }
         }
     }

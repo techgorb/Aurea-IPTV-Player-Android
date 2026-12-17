@@ -27,6 +27,8 @@ class PlayerActionSheet(
     private var scrim: View? = null
     private var panel: LinearLayout? = null
     private var body: LinearLayout? = null
+    private var selectedRow: View? = null
+    private var firstRow: View? = null
     val isShowing: Boolean get() = panel != null
 
     fun dismiss() {
@@ -36,6 +38,8 @@ class PlayerActionSheet(
         scrim = null
         panel = null
         body = null
+        selectedRow = null
+        firstRow = null
         if (wasShowing) onDismissed?.invoke()
     }
 
@@ -46,7 +50,8 @@ class PlayerActionSheet(
         val back = View(context).apply {
             setBackgroundColor(0x66000000)
             isClickable = true
-            isFocusable = true
+            // TV: the dimmed backdrop is never a stop for the remote.
+            isFocusable = !TvFocus.isTvContextPublic(context)
             setOnClickListener { dismiss() }
         }
         scrim = back
@@ -62,7 +67,8 @@ class PlayerActionSheet(
             }
             elevation = dp(22).toFloat()
             isClickable = true
-            isFocusable = true
+            // TV: the remote selects the options, not the whole box.
+            isFocusable = !TvFocus.isTvContextPublic(context)
         }
         panel = card
         val availableWidth = host.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
@@ -107,6 +113,12 @@ class PlayerActionSheet(
             addView(content)
         }
         card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        // TV: whatever the panel holds, the remote starts on its first option (not on the
+        // control behind it, and not on the close button).
+        if (TvFocus.isTvContextPublic(context)) card.post {
+            if (panel === card && !content.hasFocus()) content.getFocusables(View.FOCUS_DOWN)
+                .firstOrNull { it !== content && it.isShown }?.requestFocus()
+        }
         return content
     }
 
@@ -191,7 +203,11 @@ class PlayerActionSheet(
             container.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = if (index == 0) MobileUi.dp(context, 2) else MobileUi.dp(context, 6)
             })
+            if (item.selected) selectedRow = row
+            if (index == 0 && firstRow == null) firstRow = row
         }
+        // TV: the panel opens with its ticked option (or the first one) selected.
+        if (TvFocus.isTvContextPublic(context)) (selectedRow ?: firstRow)?.let { target -> target.post { if (panel != null) target.requestFocus() } }
     }
 
     fun addCustom(view: View, topMarginDp: Int = 4) {

@@ -147,11 +147,15 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             MobileUi.setIconBackground(this, R.drawable.ic_ui_back, Color.WHITE, 9, 0x66000000)
         }, LinearLayout.LayoutParams(MobileUi.dp(this, 40), MobileUi.dp(this, 40)))
         hero.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        content.addView(hero, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 330)))
+        val tv = TvFocus.isTv(this)
+        // TV: a shorter backdrop (the title and buttons are on the first screen) and TV-safe margins.
+        content.addView(hero, LinearLayout.LayoutParams(-1, if (tv) (resources.displayMetrics.heightPixels * 0.42f).toInt() else MobileUi.dp(this, 330)))
 
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(MobileUi.dp(this@MobileVodDetailsActivity, 20), MobileUi.dp(this@MobileVodDetailsActivity, 4), MobileUi.dp(this@MobileVodDetailsActivity, 20), MobileUi.dp(this@MobileVodDetailsActivity, 28))
+            val side = if (tv) 48 else 20
+            setPadding(MobileUi.dp(this@MobileVodDetailsActivity, side), MobileUi.dp(this@MobileVodDetailsActivity, 4), MobileUi.dp(this@MobileVodDetailsActivity, side), MobileUi.dp(this@MobileVodDetailsActivity, 28))
+            if (tv) setBackgroundColor(MobileUi.BG)
         }
         details.addView(MobileUi.text(this, item.name, 26f, true).apply { setLineSpacing(0f, 1.02f) }, LinearLayout.LayoutParams(-1, -2))
         val metadata = listOfNotNull(
@@ -174,10 +178,13 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         val cursor = WatchHistory.resume(this, item.sourceId, item.uid, item.kind.name, item.id)
         val continuing = cursor >= 5_000L
         fun chipParams() = LinearLayout.LayoutParams(0, -2, 1f)
-        actions.addView(MobileUi.actionChip(this, R.drawable.ic_ui_play, when {
+        val playChip = MobileUi.actionChip(this, R.drawable.ic_ui_play, when {
             movieOfflineSaved -> "Play offline"; continuing -> "Resume"; else -> "Play" }, MobileUi.ACCENT_STRONG) {
             launchPlayback(forceResume = continuing)
-        }, chipParams())
+        }
+        actions.addView(playChip, chipParams())
+        // TV: the page opens on Play / Resume.
+        if (tv) playChip.postDelayed({ if (!isFinishing) playChip.requestFocus() }, 150)
         if (continuing) actions.addView(MobileUi.actionChip(this, R.drawable.ic_ui_restart, "Start over") {
             launchPlayback(startFromBeginning = true) }, chipParams())
         fun laterLabel() = if (WatchLater.contains(this, item)) "On list" else "Watch later"

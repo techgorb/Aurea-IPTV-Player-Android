@@ -267,7 +267,11 @@ class UnifiedPlayerChrome(
         bottomControls.visibility = if (visible) View.VISIBLE else View.GONE
         // Remote: controls appear with Play/Pause selected, unless a control already is.
         if (visible && TvFocus.isTvContextPublic(playPauseButton.context) &&
-            listOf(topShade, middleControls, bottomControls).none { it.hasFocus() }) playPauseButton.post { playPauseButton.requestFocus() }
+            listOf(topShade, middleControls, bottomControls).none { it.hasFocus() }) playPauseButton.post {
+            // Not when a player panel (subtitles, audio, options…) has the selection.
+            val focused = playPauseButton.rootView.findFocus()
+            if (focused == null || generateSequence(focused as View?) { it.parent as? View }.any { it === overlay }) playPauseButton.requestFocus()
+        }
     }
 
     fun setPlaying(playing: Boolean) {

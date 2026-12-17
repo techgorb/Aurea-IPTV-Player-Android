@@ -533,13 +533,18 @@ def live_checks():
             first_row = focus_label()
             key(KEYS["UP"], 0.8)
             report.append(f"- category list: Up on '{first_row}' → '{focus_label()}'")
+            # Up on the first category goes to the header (TV guide button).
             if focus_label() == first_row:
-                note("Live TV", "category list: Up on the first row did not go round to the last row")
+                note("Live TV", "category list: Up on the first row did nothing")
+            key(KEYS["DOWN"], 0.8)
             burst(KEYS["DOWN"], 20)
             report.append(f"- category list: 20 quick Down presses → '{focus_label()}'")
             if focused(dump()) is None:
                 note("Live TV", "category list: nothing selected after quick scrolling")
-            key(4, 1.2)
+            key(KEYS["RIGHT"], 1.0)
+            report.append(f"- Right from a category → '{focus_label()}'")
+            if not is_channel(focus_label()):
+                note("Live TV", f"Right from a category did not go to the channel list ({focus_label()})")
     # Preview: OK tunes the channel, OK again opens full screen when it's playing.
     for _ in range(4):
         if is_channel(focus_label()):
@@ -552,6 +557,14 @@ def live_checks():
         act2 = top_activity()
         report.append(f"- OK again on the playing channel → screen: {act2.split('.')[-1]}")
         if "Player" in act2 or "Vlc" in act2:
+            # Full screen must stay up on its own (it used to drop back to the preview and pause).
+            time.sleep(12)
+            act3 = top_activity()
+            report.append(f"- 12 s later still full screen: {'Player' in act3 or 'Vlc' in act3} ({act3.split('.')[-1]})")
+            if "Player" not in act3 and "Vlc" not in act3:
+                note("Player", f"full screen closed by itself after 12 s (now on {act3.split('.')[-1]})")
+                log = adb("logcat", "-d", "-v", "brief", "ActivityTaskManager:I", "AureaPlayback:*", "*:S", timeout=60)
+                report.append("```\n" + "\n".join(log.strip().splitlines()[-25:]) + "\n```")
             shot("player_from_live")
             root = dump(); f = focused(root)
             report.append(f"- full-screen player: selected on open: {label(f) if f is not None else 'nothing'}")
@@ -565,9 +578,7 @@ def live_checks():
             report.append(f"- Back from the player → {top_activity().split('.')[-1]}")
         else:
             report.append("- (stream not playing in the emulator, so full screen was not opened; not counted as a problem)")
-        # Preview control buttons are reachable with the remote.
-        for b_ in ("☷", "⛶"):
-            report.append(f"- preview button {b_} reachable: {navigate_to(b_, 10, ('UP', 'DOWN'))}")
+
     crash = adb("logcat", "-d", "-b", "crash", timeout=60)
     if PKG in crash:
         note("Live TV", "crash: " + crash[-300:])

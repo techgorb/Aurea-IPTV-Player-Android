@@ -631,14 +631,30 @@ class MobileLiveActivity : AppCompatActivity() {
         list.removeAllViews()
         fillCategoryList(list, compact = true) { renderCategoryPane() }
         // TV: Up from the first category reaches the header (TV guide, settings), like TiviMate's top bar.
-        (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocusable }?.let { first ->
-            first.nextFocusUpId = guideGridButtonId
-            first.setOnKeyListener { _, keyCode, event ->
-                if (event.action == android.view.KeyEvent.ACTION_DOWN && keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
-                    findViewById<View>(guideGridButtonId)?.requestFocus() ?: false
-                } else false
+        // Right from any category goes straight into the channel list (the playing channel, else the top one).
+        val rows = (0 until list.childCount).map { list.getChildAt(it) }.filter { it.isFocusable }
+        rows.forEachIndexed { index, row ->
+            if (index == 0) row.nextFocusUpId = guideGridButtonId
+            row.setOnKeyListener { _, keyCode, event ->
+                if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_UP ->
+                        if (index == 0) findViewById<View>(guideGridButtonId)?.requestFocus() ?: false else false
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> focusChannelList()
+                    else -> false
+                }
             }
         }
+    }
+
+    /** TV: into the channel list, on the playing channel if it is on screen, else the first one shown. */
+    private fun focusChannelList(): Boolean {
+        if (!::channels.isInitialized || channels.childCount == 0) return false
+        val selected = adapter.indexOfSelected()
+        val holder = if (selected >= 0) channels.findViewHolderForAdapterPosition(selected)?.itemView else null
+        val target = holder?.takeIf { it.isShown } ?: (0 until channels.childCount).map { channels.getChildAt(it) }
+            .firstOrNull { it.isShown && it.isFocusable }
+        return target?.requestFocus() ?: false
     }
 
     private fun focusSelectedCategory() {

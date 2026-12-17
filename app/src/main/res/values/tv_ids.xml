@@ -4,4 +4,5 @@
     <item name="tv_focus_foreground" type="id" />
     <item name="tv_focus_centred" type="id" />
     <item name="tv_focus_room" type="id" />
+    <item name="tv_focus_first" type="id" />
 </resources>
