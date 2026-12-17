@@ -197,7 +197,11 @@ def walk(screen, direction, max_steps=18):
         if direction == "LEFT" and is_channel(plabel) and "All channels" in label(cur):
             # Left on a channel opens the category list (intended).
             report.append(f"- {screen} · LEFT on a channel opened the category list")
-            steps.write(json.dumps(rec) + "\n"); key(4, 1.2); break
+            # Categories are a fixed pane (Back would leave Live TV): Right returns to the channels.
+            key(KEYS["RIGHT"], 1.0)
+            if not is_channel(focus_label()):
+                note(screen, f"RIGHT from the category list did not return to the channels ({focus_label()})")
+            steps.write(json.dumps(rec) + "\n"); break
         moved = c != p or label(cur) != plabel
         # The list scrolled: compare positions in the new dump only.
         same_view_now = [n for n in root.iter("node") if label(n) == plabel and n.get("focusable") == "true"]
@@ -529,7 +533,7 @@ def live_checks():
             break
         key(KEYS["DOWN"], 0.5)
     if not is_channel(focus_label()):
-        note("Live TV", "could not get into the channel list with Down"); return
+        note("Live TV", f"could not get into the channel list (selected: {focus_label()}, screen: {top_activity()})"); return
     # Fast scrolling down and back up.
     sh("dumpsys", "gfxinfo", PKG, "reset")
     burst(KEYS["DOWN"], 25)

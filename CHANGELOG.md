@@ -2,6 +2,18 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.23.1
+
+- **Phone: fixed the update being blocked by Google Play Protect.** The phone app no longer contains the TV app's installer and start-up code, which it never used.
+- TV app:
+  - Full screen on Live TV now stays full screen. It no longer drops back to the preview and pauses.
+  - Right from the category list goes straight into the channels.
+  - Down from a text box (e.g. the Stalker MAC) goes to the button below, not the side menu. Left / Right at the end of the text leave the search box (e.g. to Sort).
+  - Movies and Series open on the first title, not the search box.
+  - Player panels (Subtitles, Audio, Picture size, More options) open with an option selected, not the whole box.
+  - The selection outline is no longer cut off at the sides.
+  - Title pages have proper TV margins and open with Play selected. The TMDB hint is no longer cut off.
+
 ## 0.23.0
 
 - **New: Aurea for Android TV.** A separate TV app (Android TV, Google TV, Fire TV) that shows on the TV's home screen. It installs alongside the phone app and uses the same sources and features (Stalker, Xtream, M3U, TMDB, OpenSubtitles).
