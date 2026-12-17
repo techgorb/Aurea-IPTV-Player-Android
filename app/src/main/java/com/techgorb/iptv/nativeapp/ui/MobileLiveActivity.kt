@@ -1658,7 +1658,9 @@ class MobileLiveActivity : AppCompatActivity() {
 
     override fun onStop() {
         PlayerBackgroundRuntime.setPlayerUiVisible(false)
-        if (handingOffToFullPlayer && previewPlayer != null && PlayerBackgroundRuntime.player() === previewPlayer) {
+        // Handed to the full-screen player: it owns the player now, even if it already took it out of
+        // the background runtime (TV, or background play off). Never release it from here.
+        if (handingOffToFullPlayer && previewPlayer != null) {
             if (::previewPlayerView.isInitialized) previewPlayerView.player = null
             PlaybackDiagnostics.record(
                 this, "LIVE_PREVIEW_HANDED_TO_FULL_PLAYER",
@@ -1692,7 +1694,7 @@ class MobileLiveActivity : AppCompatActivity() {
         epgJob?.cancel()
         PlayerBackgroundRuntime.setPlayerUiVisible(false)
         val retainBackground = shouldRetainLivePreviewInBackground() ||
-            (handingOffToFullPlayer && previewPlayer != null && PlayerBackgroundRuntime.player() === previewPlayer)
+            (handingOffToFullPlayer && previewPlayer != null)
         previewUiListener?.let { listener -> previewPlayer?.removeListener(listener) }
         previewUiListener = null
         if (!retainBackground) {
