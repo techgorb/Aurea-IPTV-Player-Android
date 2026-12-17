@@ -576,7 +576,8 @@ def live_checks():
         note("Live TV", "Back from the channel list left Live TV instead of going to the top controls")
         return
     # Left on a channel → category menu; Up on its first row → last row; quick scrolling.
-    key(KEYS["DOWN"], 0.6)
+    # Back on a channel opens the categories (TiviMate-style): Right goes back to the channels.
+    key(KEYS["RIGHT"] if not is_channel(focus_label()) else KEYS["DOWN"], 0.8)
     if is_channel(focus_label()):
         key(KEYS["LEFT"], 1.5)
         root = dump()
@@ -602,10 +603,12 @@ def live_checks():
             if not is_channel(focus_label()):
                 note("Live TV", f"Right from a category did not go to the channel list ({focus_label()})")
     # Preview: OK tunes the channel, OK again opens full screen when it's playing.
-    for _ in range(4):
+    for k in ("RIGHT", "RIGHT", "DOWN", "DOWN"):
         if is_channel(focus_label()):
             break
-        key(KEYS["DOWN"], 0.5)
+        key(KEYS[k], 0.5)
+    if not is_channel(focus_label()):
+        note("Live TV", f"could not get back to a channel for the preview checks ({focus_label()})")
     if is_channel(focus_label()):
         key(23, 8)
         report.append(f"- OK on a channel → screen: {top_activity().split('.')[-1]}, selected: {focus_label()}")
