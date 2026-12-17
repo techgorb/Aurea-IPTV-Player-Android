@@ -905,6 +905,7 @@ class MobilePlayerActivity : AppCompatActivity() {
 
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
+        if (visible && TvFocus.isTv(this)) zapBanner.dismiss()
         if (::playerChrome.isInitialized) playerChrome.setControlsVisible(visible)
         if (!visible) {
             closePlaybackOptionsPanel()
@@ -3242,11 +3243,24 @@ class MobilePlayerActivity : AppCompatActivity() {
             runCatching { playerActionSheet.dismiss() }
             if (target.uid == playingEntry?.uid || switchingLiveChannel) return@launch
             switchingLiveChannel = true
-            try { tuneLive(source, target) }
+            try { tuneLive(source, target); announceChannel(source, target) }
             catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
             } finally { switchingLiveChannel = false }
+        }
+    }
+
+    /** TV: the channel banner (number, name, Now / Next) after a channel change. */
+    private val zapBanner by lazy { ZapBanner(this) }
+
+    private fun announceChannel(source: Source, channel: MediaEntry) {
+        if (!TvFocus.isTv(this) || castOwnsPlayback) return
+        val number = runCatching { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.number(this, channel) }.getOrNull()
+        zapBanner.show(channel.name, number, "")
+        lifecycleScope.launch {
+            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
+            if (!isFinishing && !isDestroyed) zapBanner.update(channel.name, text)
         }
     }
 
@@ -3262,7 +3276,7 @@ class MobilePlayerActivity : AppCompatActivity() {
         switchingLiveChannel = true
         previousChannelButton?.isEnabled = false
         nextChannelButton?.isEnabled = false
-        Toast.makeText(this, "Switching channel…", Toast.LENGTH_SHORT).show()
+        if (!TvFocus.isTv(this)) Toast.makeText(this, "Switching channel…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             try {
                 // An empty category extra means All channels. A named category
@@ -3282,6 +3296,7 @@ class MobilePlayerActivity : AppCompatActivity() {
                 }
                 val nextItem = next ?: error("No other live channels are indexed for this source")
                 tuneLive(source, nextItem)
+                announceChannel(source, nextItem)
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()

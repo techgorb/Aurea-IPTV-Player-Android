@@ -1443,6 +1443,7 @@ class VlcFallbackActivity : AppCompatActivity() {
 
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
+        if (visible && TvFocus.isTv(this)) zapBanner.dismiss()
         if (::playerChrome.isInitialized) playerChrome.setControlsVisible(visible)
         if (!visible && ::playerActionSheet.isInitialized) playerActionSheet.dismiss()
     }
@@ -1657,6 +1658,19 @@ class VlcFallbackActivity : AppCompatActivity() {
     }
 
     /** Remote number keys (Live TV). */
+    /** TV: the channel banner (number, name, Now / Next) after a channel change. */
+    private val zapBanner by lazy { ZapBanner(this) }
+
+    private fun announceChannel(source: Source, channel: MediaEntry) {
+        if (!TvFocus.isTv(this) || castOwnsPlayback) return
+        val number = runCatching { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.number(this, channel) }.getOrNull()
+        zapBanner.show(channel.name, number, "")
+        lifecycleScope.launch {
+            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
+            if (!isFinishing && !isDestroyed) zapBanner.update(channel.name, text)
+        }
+    }
+
     private val channelDigits by lazy {
         ChannelDigitEntry(this) { number -> goToChannelNumber(number) { Toast.makeText(this, "No channel $number", Toast.LENGTH_SHORT).show() } }
     }
@@ -1665,7 +1679,7 @@ class VlcFallbackActivity : AppCompatActivity() {
         if (!isLive || switchingLiveChannel || sourceId <= 0L || itemUid.isBlank()) return
         if (target != null && target.uid == itemUid) return
         switchingLiveChannel = true
-        showGestureHint("Switching channel…")
+        if (!TvFocus.isTv(this)) showGestureHint("Switching channel…")
         lifecycleScope.launch {
             try {
                 val sourceAndNext = withContext(Dispatchers.IO) {
@@ -1779,6 +1793,7 @@ class VlcFallbackActivity : AppCompatActivity() {
                 active.play()
                 updatePlayButton()
                 schedulePrimaryStartupTimeout()
+                announceChannel(source, selected)
                 PlaybackDiagnostics.record(this@VlcFallbackActivity, "VLC_LIVE_CHANNEL_SWITCH", source.type.name,
                     Kind.LIVE.name, 0L, 0L, 1, null, "channelChanged=true candidateCount=${candidates.size}")
             } catch (failure: Exception) {

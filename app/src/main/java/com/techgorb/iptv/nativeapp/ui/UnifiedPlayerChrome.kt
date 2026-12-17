@@ -90,6 +90,8 @@ class UnifiedPlayerChrome(
     init {
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
+        // TV: everything sits in one slim bottom bar, so the picture is never covered in the middle.
+        val tv = TvFocus.isTvContextPublic(context)
         fun icon(res: Int, description: String, padding: Int = 9, action: (View) -> Unit) =
             MobileUi.iconButton(context, res, description, Color.WHITE, padding, action)
 
@@ -164,16 +166,19 @@ class UnifiedPlayerChrome(
         playPauseButton = icon(R.drawable.ic_ui_play, "Play", 16) { callbacks.onPlayPause() }.apply {
             MobileUi.setIconBackground(this, R.drawable.ic_ui_play, Color.WHITE, 16, 0x80000000.toInt())
         }
-        centre.addView(previousEpisodeButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
-        centre.addView(previousChannelButton, LinearLayout.LayoutParams(dp(52), dp(52)))
-        centre.addView(rewind, LinearLayout.LayoutParams(dp(52), dp(52)))
-        playPauseParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginStart = dp(34); marginEnd = dp(34) }
+        val side = if (tv) 40 else 52
+        val small = if (tv) 40 else 44
+        centre.addView(previousEpisodeButton, LinearLayout.LayoutParams(dp(small), dp(small)).apply { marginEnd = dp(if (tv) 8 else 14) })
+        centre.addView(previousChannelButton, LinearLayout.LayoutParams(dp(side), dp(side)))
+        centre.addView(rewind, LinearLayout.LayoutParams(dp(side), dp(side)))
+        playPauseParams = (if (tv) LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(12); marginEnd = dp(12) }
+            else LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginStart = dp(34); marginEnd = dp(34) })
         centre.addView(playPauseButton, playPauseParams)
-        centre.addView(forward, LinearLayout.LayoutParams(dp(52), dp(52)))
-        centre.addView(nextChannelButton, LinearLayout.LayoutParams(dp(52), dp(52)))
-        centre.addView(nextEpisodeButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(14) })
+        centre.addView(forward, LinearLayout.LayoutParams(dp(side), dp(side)))
+        centre.addView(nextChannelButton, LinearLayout.LayoutParams(dp(side), dp(side)))
+        centre.addView(nextEpisodeButton, LinearLayout.LayoutParams(dp(small), dp(small)).apply { marginStart = dp(if (tv) 8 else 14) })
         centreRow = centre
-        middleControls.addView(centre, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        if (!tv) middleControls.addView(centre, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         overlay.addView(middleControls, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // ---- Bottom: timeline + compact icon actions ---------------------------
@@ -219,10 +224,18 @@ class UnifiedPlayerChrome(
         fullscreenButton = icon(R.drawable.ic_ui_fullscreen, "Full screen", 9) { callbacks.onToggleFullscreen() }
         moreButton = icon(R.drawable.ic_ui_more, "More options", 9, callbacks.onMore)
         episodesButton = icon(R.drawable.ic_ui_guide, "Episodes", 10, callbacks.onEpisodes).apply { visibility = View.GONE }
+        if (tv) {
+            // Transport on the left, options on the right, one row; phone-only buttons hidden.
+            fullscreenButton.visibility = View.GONE
+            rotationLockButton.visibility = View.GONE
+            castButton.visibility = View.GONE
+            actions.addView(centre, LinearLayout.LayoutParams(-2, -2))
+            actions.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        }
         listOf<View>(episodesButton, subtitlesButton, audioButton, speedButton, aspectButton, fullscreenButton, moreButton).forEach {
             actions.addView(it, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
-        bottomShade.addView(actions, LinearLayout.LayoutParams(-1, dp(46)))
+        bottomShade.addView(actions, LinearLayout.LayoutParams(-1, if (tv) -2 else dp(46)))
         bottomControls.addView(bottomShade, LinearLayout.LayoutParams(-1, -2))
         overlay.addView(bottomControls, LinearLayout.LayoutParams(-1, -2))
         host.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -235,7 +248,8 @@ class UnifiedPlayerChrome(
         nextEpisodeButton.visibility = v
         episodesButton.visibility = v
         val density = playPauseButton.resources.displayMetrics.density
-        val margin = ((if (enabled) 20 else 34) * density + 0.5f).toInt()
+        val tv = TvFocus.isTvContextPublic(playPauseButton.context)
+        val margin = ((if (tv) 12 else if (enabled) 20 else 34) * density + 0.5f).toInt()
         playPauseParams.marginStart = margin
         playPauseParams.marginEnd = margin
         playPauseButton.layoutParams = playPauseParams
@@ -287,6 +301,7 @@ class UnifiedPlayerChrome(
         // The small portrait video leaves little height between the top bar and the timeline:
         // smaller round buttons there, so the play / pause circle is never cut off.
         val row = centreRow ?: return
+        if (TvFocus.isTvContextPublic(row.context)) return
         // Scaled as a whole (circle and icon together) so the icons keep their proportions.
         val scale = if (compact) 0.75f else 1f
         row.scaleX = scale
