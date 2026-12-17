@@ -443,7 +443,11 @@ class MobileLiveActivity : AppCompatActivity() {
                 val left = channelLeftDp + paneWidthDp + 14
                 val width = (screenDp - left - 16).coerceAtLeast(200)
                 val height = width * 9 / 16
-                (preview.background as? GradientDrawable)?.cornerRadius = MobileUi.dp(this, 12).toFloat()
+                (preview.background as? GradientDrawable)?.apply {
+                    cornerRadius = MobileUi.dp(this@MobileLiveActivity, 12).toFloat()
+                    setColor(0xFF06080A.toInt())
+                    setStroke(MobileUi.dp(this@MobileLiveActivity, 1), 0x66A6C5DA)
+                }
                 preview.clipToOutline = true
                 landscapeRoot.addView(preview, FrameLayout.LayoutParams(MobileUi.dp(this, width), MobileUi.dp(this, height), Gravity.TOP or Gravity.START).apply {
                     leftMargin = MobileUi.dp(this@MobileLiveActivity, left); topMargin = MobileUi.dp(this@MobileLiveActivity, 58)
