@@ -430,6 +430,13 @@ def main():
             explore(tab)
             if tab == "Movies":
                 movie_checks()
+                # A title's page: Play selected on open.
+                home(); go_tab("Movies"); press_ok(); time.sleep(4); dismiss_dialogs()
+                press_ok(); time.sleep(3)
+                tour("Movie page", 8)
+                key(4, 1.5)
+            if tab == "Settings":
+                settings_tour()
             if tab == "Live":
                 live_checks()
                 home(); go_tab("Live"); press_ok(); time.sleep(4); dismiss_dialogs()
@@ -449,6 +456,51 @@ def main():
         f.write("## Problems\n\n" + ("\n".join(f"- {p}" for p in problems) if problems else "None found.") + "\n\n")
         f.write("## Selection order per screen\n" + "\n".join(report) + "\n")
     print(open(os.path.join(OUT, "report.md")).read())
+
+
+def tour(screen, steps=12):
+    """A lighter look at a sub-screen: what is selected on open, a screenshot, Down and Up."""
+    report.append(f"\n### {screen}")
+    time.sleep(1.2)
+    root = dump(); f = focused(root)
+    report.append(f"- selected on open: {label(f) if f is not None else 'NOTHING'}")
+    if f is None:
+        note(screen, "nothing is selected when it opens")
+    shot(re.sub(r"\W+", "_", screen.lower()))
+    for d in ("DOWN", "UP"):
+        walk(screen, d, steps)
+
+
+SETTINGS_ROWS = ["Back up or restore", "Playback", "Downloads & data", "Subtitles", "Movie info (TMDB)",
+                 "Privacy & profiles", "Start with the TV", "App log", "Check for updates", "About & disclaimer"]
+
+
+def settings_tour():
+    """Every Settings sub-menu: open it with OK, look around, Back."""
+    for row in SETTINGS_ROWS:
+        if not navigate_to(row, 20, ("DOWN", "UP")):
+            note("Settings", f"could not reach '{row}' with the remote"); continue
+        press_ok(); time.sleep(2.5)
+        tour(f"Settings · {row}")
+        key(4, 1.5)
+        if "SourceManager" not in top_activity() and "Settings" not in top_activity():
+            key(4, 1.5)
+
+
+def player_panels_tour():
+    """In the full-screen player: open each control's panel; the first option must be selected."""
+    for name in ("Subtitles", "Audio track", "Picture size", "More options"):
+        key(23, 1.2)   # controls up
+        if not navigate_to(name, 6, ("DOWN", "UP")):
+            note("Player", f"could not reach '{name}' with the remote"); continue
+        press_ok(); time.sleep(1.5)
+        root = dump(); f = focused(root)
+        lbl = label(f) if f is not None else "NOTHING"
+        report.append(f"- player · {name} panel opens with: {lbl}")
+        shot("player_panel_" + re.sub(r"\W+", "_", name.lower()))
+        if f is None or name.lower() in lbl.lower() and "close" not in lbl.lower():
+            note("Player", f"'{name}' panel opened without one of its options selected ({lbl})")
+        key(4, 1.2)
 
 
 def burst(code, n):
@@ -566,6 +618,7 @@ def live_checks():
                 log = adb("logcat", "-d", "-v", "brief", "ActivityTaskManager:I", "AureaPlayback:*", "*:S", timeout=60)
                 report.append("```\n" + "\n".join(log.strip().splitlines()[-25:]) + "\n```")
             shot("player_from_live")
+            player_panels_tour()
             root = dump(); f = focused(root)
             report.append(f"- full-screen player: selected on open: {label(f) if f is not None else 'nothing'}")
             key(85, 1.5)   # play/pause
