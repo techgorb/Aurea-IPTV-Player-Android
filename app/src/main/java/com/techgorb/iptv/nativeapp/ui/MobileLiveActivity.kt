@@ -256,7 +256,8 @@ class MobileLiveActivity : AppCompatActivity() {
         heading.addView(MobileUi.text(this, "LIVE TV", 10.5f, true).apply { setTextColor(MobileUi.ACCENT); letterSpacing = 0.08f })
         heading.addView(MobileUi.text(this, if (visibleSources.size == 1) visibleSources.first().name else "${visibleSources.size} sources selected", 18f, true).apply { maxLines = 1 })
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_guide, "TV guide grid", paddingDp = 11) { openGuideGrid() },
+        header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_guide, "TV guide grid", paddingDp = 11) { openGuideGrid() }
+            .also { it.id = View.generateViewId(); guideGridButtonId = it.id },
             LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileLiveActivity, 8) })
         lateinit var guideMenu: View
         guideMenu = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_more, "Programme guide settings", paddingDp = 11) { showGuideMenu(guideMenu) }
@@ -411,7 +412,7 @@ class MobileLiveActivity : AppCompatActivity() {
                     }
                     elevation = MobileUi.dp(this@MobileLiveActivity, 12).toFloat()
                 }
-                TvFocus.centredMenu(catScroll)
+                // (No wrap-round here: Up from the first category goes to the header.)
                 categoryPaneList = list
                 categoryPaneScroll = catScroll
                 landscapeRoot.addView(catScroll, FrameLayout.LayoutParams(MobileUi.dp(this, 210), -1, Gravity.START).apply {
@@ -577,10 +578,21 @@ class MobileLiveActivity : AppCompatActivity() {
     private var categoryPaneList: LinearLayout? = null
     private var categoryPaneScroll: android.widget.ScrollView? = null
 
+    private var guideGridButtonId = View.NO_ID
+
     private fun renderCategoryPane() {
         val list = categoryPaneList ?: return
         list.removeAllViews()
         fillCategoryList(list, compact = true) { renderCategoryPane() }
+        // TV: Up from the first category reaches the header (TV guide, settings), like TiviMate's top bar.
+        (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocusable }?.let { first ->
+            first.nextFocusUpId = guideGridButtonId
+            first.setOnKeyListener { _, keyCode, event ->
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+                    findViewById<View>(guideGridButtonId)?.requestFocus() ?: false
+                } else false
+            }
+        }
     }
 
     private fun focusSelectedCategory() {

@@ -433,6 +433,8 @@ def main():
             if tab == "Live":
                 live_checks()
                 home(); go_tab("Live"); press_ok(); time.sleep(4); dismiss_dialogs()
+                # The header is reached from the category pane: Left, then Up from the top.
+                key(KEYS["LEFT"], 0.8)
                 if navigate_to("TV guide grid", 45, ("UP", "DOWN")):
                     press_ok()
                     time.sleep(5)
@@ -465,7 +467,11 @@ def live_checks():
     act = top_activity()
     if "All channels" in focus_label() or "Recently played" in focus_label():
         key(4, 1.2)   # a category list left open
-    # Into the channel list.
+    # Into the channel list: Right from the category pane (TiviMate-style), else Down.
+    for _ in range(3):
+        if is_channel(focus_label()):
+            break
+        key(KEYS["RIGHT"], 0.6)
     for _ in range(6):
         if is_channel(focus_label()):
             break
