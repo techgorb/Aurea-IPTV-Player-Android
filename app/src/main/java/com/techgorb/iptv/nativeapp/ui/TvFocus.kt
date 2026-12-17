@@ -128,10 +128,10 @@ object TvFocus {
         if (!isTvContext(list.context) || list.getTag(R.id.tv_focus_first) == true) return
         list.setTag(R.id.tv_focus_first, true)
         list.postDelayed({
-            val activity = list.context as? Activity ?: return@post
+            val activity = list.context as? Activity ?: return@postDelayed
             val current = activity.currentFocus
-            if (current is EditText && current.text.isNotEmpty()) return@post   // typing a search
-            if (current != null && list.findContainingItemView(current) != null) return@post
+            if (current is EditText && current.text.isNotEmpty()) return@postDelayed   // typing a search
+            if (current != null && list.findContainingItemView(current) != null) return@postDelayed
             list.getChildAt(0)?.requestFocus()
         }, 200)
     }
