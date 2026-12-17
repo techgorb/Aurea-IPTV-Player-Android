@@ -21,6 +21,9 @@ android {
     }
     // Store native libraries compressed inside the APK (they were stored raw,
     // which is what pushed the APK past 200 MB). Android unpacks them on install.
+    // TV-only code (boot start, in-app installer) lives in src/tvOnly and is compiled by :tv only;
+    // the phone APK gets the small stand-ins in src/phoneOnly.
+    sourceSets { getByName("main") { java.srcDirs("src/main/java", "src/phoneOnly/java") } }
     packaging {
         jniLibs { useLegacyPackaging = true }
         resources { excludes += listOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "DebugProbesKt.bin") }

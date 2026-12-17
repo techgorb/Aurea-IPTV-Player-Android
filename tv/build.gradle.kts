@@ -30,7 +30,7 @@ android {
     sourceSets {
         getByName("main") {
             manifest.srcFile("src/main/AndroidManifest.xml")
-            java.srcDirs("../app/src/main/java")
+            java.srcDirs("../app/src/main/java", "../app/src/tvOnly/java")
             res.srcDirs("../app/src/main/res", "src/main/res")
             assets.srcDirs("../app/src/main/assets")
         }
