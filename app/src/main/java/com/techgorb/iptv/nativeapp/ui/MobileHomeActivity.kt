@@ -164,7 +164,10 @@ class MobileHomeActivity : AppCompatActivity() {
             welcome.addView(MobileUi.label(this, "WELCOME"))
             welcome.addView(MobileUi.text(this, "A better way to watch", 25f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 8) })
             welcome.addView(MobileUi.text(this, "Add an M3U, Xtream or Stalker source to start.", 14f).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 9) })
-            welcome.addView(MobileUi.primaryButton(this, "＋  Add your first source") { startActivity(Intent(this, MobileSourceActivity::class.java)) }, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 50)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 20) })
+            val addFirst = MobileUi.primaryButton(this, "＋  Add your first source") { startActivity(Intent(this, MobileSourceActivity::class.java)) }
+            welcome.addView(addFirst, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 50)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 20) })
+            // TV: the remote starts on the one thing to do here.
+            if (TvFocus.isTvContextPublic(this)) { addFirst.isFocusable = true; addFirst.post { addFirst.requestFocus() } }
             body.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 25) })
             renderOfflineContent(emptyList())
             homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
@@ -735,8 +738,7 @@ class MobileHomeActivity : AppCompatActivity() {
             elevation = MobileUi.dp(this@MobileHomeActivity, 5).toFloat()
             contentDescription = if (isFav) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             // TV: the remote selects the poster, not this small button (favourites are in the OK-hold menu).
-            if (TvFocus.isTvContextPublic(context)) isFocusable = false
-            isClickable = true; isFocusable = true
+            isClickable = true; isFocusable = !TvFocus.isTvContextPublic(context)
             setOnLongClickListener {
                 ContentActions.show(this@MobileHomeActivity, item) { render() }
                 true

@@ -339,6 +339,24 @@ object TvFocus {
             return best
         }
 
+        /** The nearest selectable item above / below, outside the side menu. */
+        private fun verticalNeighbour(root: ViewGroup, rail: View, current: View, direction: Int): View? {
+            val from = android.graphics.Rect()
+            if (!current.getGlobalVisibleRect(from)) return null
+            val r = android.graphics.Rect()
+            var best: View? = null
+            var bestScore = Long.MAX_VALUE
+            for (v in root.getFocusables(direction)) {
+                if (v === current || !v.isShown || isIn(v, rail) || !v.getGlobalVisibleRect(r)) continue
+                val gap = if (direction == View.FOCUS_DOWN) r.top - from.bottom else from.top - r.bottom
+                if (gap < -4) continue
+                val dx = kotlin.math.abs(r.centerX() - from.centerX()).toLong()
+                val score = gap.toLong() * 4 + dx
+                if (score < bestScore) { best = v; bestScore = score }
+            }
+            return best
+        }
+
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             // Text fields: up/down always go to the field or button above/below (a text
             // field would otherwise keep them to move its cursor, trapping the remote).
@@ -355,6 +373,22 @@ object TvFocus {
                     val finder = android.view.FocusFinder.getInstance()
                     ((page as? ViewGroup)?.let { finder.findNextFocus(it, current, direction) } ?: finder.findNextFocus(root, current, direction))
                         ?.let { it.requestFocus(direction); return true }
+                }
+            }
+            // Up / down inside the screen never jump into the side menu (Right goes there).
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                val current = activity.currentFocus
+                val root = activity.window?.decorView as? ViewGroup
+                val rail = root?.findViewWithTag<ViewGroup>(RAIL_TAG)
+                if (current != null && root != null && rail != null && rail.isShown && !isIn(current, rail)) {
+                    val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN
+                    val next = android.view.FocusFinder.getInstance().findNextFocus(root, current, direction)
+                    if (next != null && isIn(next, rail)) {
+                        if (current.dispatchKeyEvent(event)) return true
+                        verticalNeighbour(root, rail, current, direction)?.let { it.requestFocus(direction); return true }
+                        return true
+                    }
                 }
             }
             if (event.action == KeyEvent.ACTION_DOWN &&

@@ -38,8 +38,27 @@ def key(code, wait=0.7):
 
 
 def shot(name):
-    with open(os.path.join(OUT, f"{name}.png"), "wb") as f:
-        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+    """Screenshot. The software-GPU TV emulator often returns empty device captures,
+    so fall back to the emulator's own screenshot."""
+    path = os.path.join(OUT, f"{name}.png")
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
+    if len(raw) > 1000:
+        open(path, "wb").write(raw)
+        return
+    sh("screencap", "-p", "/data/local/tmp/shot.png")
+    adb("pull", "/data/local/tmp/shot.png", path)
+    if os.path.exists(path) and os.path.getsize(path) >= 1000:
+        return
+    tmp = os.path.abspath(os.path.join(OUT, "_emu_shots"))
+    os.makedirs(tmp, exist_ok=True)
+    before = set(os.listdir(tmp))
+    adb("emu", "screenrecord", "screenshot", tmp)
+    time.sleep(1.5)
+    new = [f for f in os.listdir(tmp) if f not in before and f.endswith(".png")]
+    if new:
+        os.replace(os.path.join(tmp, new[0]), path)
+    elif os.path.exists(path) and os.path.getsize(path) < 1000:
+        os.remove(path)
 
 
 def app_dump():
