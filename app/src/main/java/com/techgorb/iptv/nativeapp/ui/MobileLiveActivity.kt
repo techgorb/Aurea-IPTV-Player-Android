@@ -1111,6 +1111,10 @@ class MobileLiveActivity : AppCompatActivity() {
         // this is a foreground hand-off, not permission to keep playing after exit.
         PlayerBackgroundRuntime.keep(active, activeSource, channel, previewResolvedUrl, previewMimeType)
         handingOffToFullPlayer = true
+        // The full player owns playback now: this screen must not react to its buffering, errors
+        // or READY (a backup-channel switch or a second full-screen open would take the player away).
+        autoFullScreen = false
+        handler.removeCallbacks(autoFullTask)
         startActivity(Intent(this, MobilePlayerActivity::class.java)
             .putExtra("sourceId", activeSource.id)
             .putExtra("itemId", channel.uid)
@@ -1233,13 +1237,13 @@ class MobileLiveActivity : AppCompatActivity() {
         previewUiListener?.let { old -> previewPlayer?.removeListener(old) }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (token != previewToken || isDestroyed) return
+                if (token != previewToken || isDestroyed || handingOffToFullPlayer) return
                 when (state) {
                     Player.STATE_BUFFERING -> {
                         previewStatus.text = "Buffering ${channel.name}…"; previewStatus.visibility = View.VISIBLE
                         // Still buffering after 20 s: treat it as a failed channel.
                         previewStatus.postDelayed({
-                            if (token == previewToken && !isDestroyed && previewPlayer?.playbackState == Player.STATE_BUFFERING &&
+                            if (token == previewToken && !isDestroyed && !handingOffToFullPlayer && previewPlayer?.playbackState == Player.STATE_BUFFERING &&
                                 selectedChannel?.uid == channel.uid) tryBackupChannel(channel)
                         }, 20_000L)
                     }
@@ -1252,7 +1256,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
-                if (token != previewToken || isDestroyed) return
+                if (token != previewToken || isDestroyed || handingOffToFullPlayer) return
                 previewStatus.text = "Can’t play ${channel.name}."
                 previewStatus.visibility = View.VISIBLE
                 tryBackupChannel(channel)
@@ -1281,7 +1285,7 @@ class MobileLiveActivity : AppCompatActivity() {
             val matches = withContext(Dispatchers.IO) {
                 runCatching { com.techgorb.iptv.nativeapp.data.ChannelMatcher.findBackups(this@MobileLiveActivity, db, failed, otherIds) }.getOrDefault(emptyList())
             }.filterNot { com.techgorb.iptv.nativeapp.data.ChannelMatcher.linkKey(it.channel) in backupTried }
-            if (isDestroyed || selectedChannel?.uid != failed.uid) return@launch
+            if (isDestroyed || handingOffToFullPlayer || selectedChannel?.uid != failed.uid) return@launch
             val best = matches.firstOrNull() ?: return@launch
             val sourceName = availableSources.firstOrNull { it.id == best.channel.sourceId }?.name ?: "your other source"
             com.techgorb.iptv.nativeapp.data.AppLog.record(this@MobileLiveActivity, "PLAYBACK", "BACKUP_CHANNEL_FOUND",
