@@ -5,7 +5,9 @@ name: Build AUREA APK
     # Test-only changes don't need a new APK.
     paths-ignore:
       - 'tests/phone/**'
+      - 'tests/tv/**'
       - '.github/workflows/phone-smoke-test.yml'
+      - '.github/workflows/tv-test.yml'
   workflow_dispatch:
 
 permissions:
@@ -58,21 +60,23 @@ jobs:
           echo "Key fingerprint (SHA-256):"
           keytool -list -v -keystore "$KS" -storepass android -alias androiddebugkey | grep 'SHA256:'
 
-      - name: Build APK
-        run: bash ./gradlew --no-daemon --console=plain --stacktrace clean :app:assembleDebug
+      - name: Build APKs (phone and TV)
+        run: bash ./gradlew --no-daemon --console=plain --stacktrace clean :app:assembleDebug :tv:assembleDebug
 
       - name: Check the APK is signed with the saved key
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER=$(ls -d "$SDK"/build-tools/*/apksigner | sort -V | tail -1)
           want=$(keytool -list -v -keystore "$AUREA_KEYSTORE" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: *//p' | tr -d ':' | tr 'A-F' 'a-f')
-          got=$("$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/.*certificate SHA-256 digest: *//p' | head -1)
           echo "saved key: $want"
-          echo "APK:       $got"
-          if [ -z "$got" ] || [ "$want" != "$got" ]; then
-            echo "::error::The APK is not signed with the saved key, so it would not install as an update."
-            exit 1
-          fi
+          for apk in app/build/outputs/apk/debug/app-debug.apk tv/build/outputs/apk/debug/tv-debug.apk; do
+            got=$("$APKSIGNER" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -1)
+            echo "$apk: $got"
+            if [ -z "$got" ] || [ "$want" != "$got" ]; then
+              echo "::error::$apk is not signed with the saved key, so it would not install as an update."
+              exit 1
+            fi
+          done
 
       - name: Name the APK
         id: apk
@@ -80,14 +84,20 @@ jobs:
           VERSION=$(sed -n 's/.*versionName *= *"\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
           NAME="AUREA-IPTV-${VERSION}-build${GITHUB_RUN_NUMBER}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          # The TV app's name sorts after the phone's: older phone versions take the first APK.
+          TV_NAME="AUREA-TV-${VERSION}-build${GITHUB_RUN_NUMBER}.apk"
+          cp tv/build/outputs/apk/debug/tv-debug.apk "$TV_NAME"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "tv_name=$TV_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK (Actions artifact)
         uses: actions/upload-artifact@v5
         with:
           name: ${{ steps.apk.outputs.name }}
-          path: ${{ steps.apk.outputs.name }}
+          path: |
+            ${{ steps.apk.outputs.name }}
+            ${{ steps.apk.outputs.tv_name }}
           if-no-files-found: error
           retention-days: 14
 
@@ -97,6 +107,7 @@ jobs:
         run: |
           VERSION='${{ steps.apk.outputs.version }}'
           NAME='${{ steps.apk.outputs.name }}'
+          TV_NAME='${{ steps.apk.outputs.tv_name }}'
           # Release notes: this version's "## <version>" section of CHANGELOG.md.
           awk -v v="## ${VERSION}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md || echo "Build ${GITHUB_RUN_NUMBER} of ${VERSION}" > notes.md
@@ -106,3 +117,5 @@ jobs:
             --notes-file "$NOTES" \
             --target "$GITHUB_SHA" \
             --latest
+          # Phone APK first, then the TV APK.
+          gh release upload "v${VERSION}-build${GITHUB_RUN_NUMBER}" "$TV_NAME"

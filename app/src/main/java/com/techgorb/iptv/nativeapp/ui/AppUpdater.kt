@@ -106,7 +106,10 @@ object AppUpdater {
             var apkUrl = ""; var apkName = ""; var size = 0L
             if (assets != null) for (i in 0 until assets.length()) {
                 val a = assets.optJSONObject(i) ?: continue
-                if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
+                val name = a.optString("name")
+                // Each release carries the phone APK (AUREA-IPTV-…) and the TV APK (AUREA-TV-…).
+                if (name.endsWith(".apk", ignoreCase = true) &&
+                    name.startsWith("AUREA-TV-", ignoreCase = true) == com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) {
                     apkUrl = a.optString("browser_download_url"); apkName = a.optString("name"); size = a.optLong("size"); break
                 }
             }

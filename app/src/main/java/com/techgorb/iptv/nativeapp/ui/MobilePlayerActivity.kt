@@ -274,10 +274,12 @@ class MobilePlayerActivity : AppCompatActivity() {
         // The same backend-neutral chrome is used by the LibVLC surface. Only the
         // callbacks below differ; controls, gestures, hit targets and panels do not.
         val tapSurface = View(this).apply {
-            isClickable = true
+            // TVs have no touch screen: no gesture detectors there, only remote keys.
+            val tv = TvFocus.isTv(this@MobilePlayerActivity)
+            isClickable = !tv
             isFocusable = false
             setBackgroundColor(Color.TRANSPARENT)
-            configurePlayerGestures(this)
+            if (!tv) configurePlayerGestures(this)
         }
         videoHost.addView(tapSurface, FrameLayout.LayoutParams(-1, -1))
 
@@ -3443,7 +3445,25 @@ class MobilePlayerActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { remoteNext(-1); return true }
             KeyEvent.KEYCODE_MEDIA_STOP -> { finish(); return true }
         }
+        // With the controls hidden, the D-pad works like a TV: up/down change channel,
+        // left/right seek, OK shows the controls. With controls shown it moves focus.
+        if (!controlsVisible && TvFocus.isTv(this)) when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (isLivePlayback) { switchLiveChannel(1); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (isLivePlayback) { switchLiveChannel(-1); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (!isLivePlayback) { seekBy(-10_000L); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!isLivePlayback) { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showPlayerControls(); return true }
+        }
         return super.onKeyDown(keyCode, event)
+    }
+
+    // Hidden controls may still hold focus; route the D-pad to the TV-style keys first.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Moving around the controls keeps them on screen.
+        if (event.action == KeyEvent.ACTION_DOWN && controlsVisible) scheduleControlsHide()
+        if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && TvFocus.isTv(this) && event.keyCode in PLAYER_DPAD_KEYS &&
+            onKeyDown(event.keyCode, event)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     private fun accountPlaybackBytes(
@@ -3484,6 +3504,7 @@ class MobilePlayerActivity : AppCompatActivity() {
     /** YouTube-style picture-in-picture when the user presses Home during playback. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (TvFocus.isTv(this)) return   // TV: pressing Home stops playback (no picture-in-picture)
         if (android.os.Build.VERSION.SDK_INT < 26 || castOwnsPlayback) return
         if (!com.techgorb.iptv.nativeapp.data.FeaturePreferences.pictureInPicture(this)) return
         if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
@@ -3555,3 +3576,5 @@ class MobilePlayerActivity : AppCompatActivity() {
 
 private const val TICK_MS = 2_000L
 private const val STALL_LIMIT_MS = 20_000L
+private val PLAYER_DPAD_KEYS = setOf(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+    android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)

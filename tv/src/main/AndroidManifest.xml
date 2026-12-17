@@ -1,0 +1,73 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Start with the TV (both switches are off until the user turns them on). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Android TV / Google TV / Fire TV app: needs a TV, no touch screen. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="true" />
+    <application android:name=".security.LockGateApplication" android:label="Aurea IPTV Player" android:theme="@style/MobileTheme" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:banner="@drawable/tv_banner" android:allowBackup="false" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true" android:resizeableActivity="true">
+        <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.techgorb.iptv.nativeapp.ui.AureaCastOptionsProvider" />
+        <receiver android:name="androidx.mediarouter.media.MediaTransferReceiver" android:exported="true" />
+        <service android:name=".ui.PlaybackKeepAliveService" android:exported="true" android:permission="android.permission.BIND_MEDIA_BROWSER_SERVICE" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <!-- Background play, notification, lock screen and Bluetooth buttons only (Android Auto removed in 0.13.4). -->
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+        <receiver android:name=".data.AutoStart$BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".data.AutoStart$WakeWatchService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Opens the app when the TV wakes from standby, a setting the user turns on." />
+        </service>
+        <activity android:name=".ui.PersonActivity" android:exported="false" android:theme="@style/MobileTheme" />
+        <activity android:name=".ui.TrailerActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/MobileTheme" />
+        <service android:name=".ui.CastRelayService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
+        <activity android:name=".ui.MobileHomeActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Android TV / Google TV / Fire TV home screen (uses the TV banner). -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ui.MobileSourceActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MobileSourceManagerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MobileLiveActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".ui.MobileGuideGridActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".ui.MobileLibraryActivity" android:exported="false" />
+        <activity android:name=".ui.MobileAllLibraryActivity" android:exported="false" />
+        <activity android:name=".ui.MobileVodDetailsActivity" android:exported="false" />
+        <activity android:name=".ui.MobileSeriesActivity" android:exported="false" />
+        <activity android:name=".ui.MobilePlayerActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.VlcFallbackActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MobileUsageActivity" android:exported="false" />
+        <activity android:name=".ui.MobileSettingsActivity" android:exported="false" />
+        <activity android:name=".ui.DownloadsActivity" android:exported="false" />
+        <activity android:name=".ui.HiddenContentActivity" android:exported="false" />
+        <activity android:name=".ui.MobileSecurityActivity" android:exported="false" />
+        <activity android:name=".ui.AppLockActivity" android:exported="false" />
+        <activity android:name=".ui.MobileBackupActivity" android:exported="false" />
+    </application>
+</manifest>

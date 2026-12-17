@@ -33,6 +33,8 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
         // Re-queue downloads that were auto-paused for playback if the app was killed.
         com.techgorb.iptv.nativeapp.data.DownloadPlaybackGate.recover(this)
         com.techgorb.iptv.nativeapp.data.FollowedSeries.schedule(this)
+        // "Open when the TV wakes up" listener, if switched on (TVs only).
+        runCatching { com.techgorb.iptv.nativeapp.data.AutoStart.syncWakeService(this) }
         val app = this
         Thread({ runCatching { com.techgorb.iptv.nativeapp.data.OfflineAutoClean.sweep(app) } }, "aurea-auto-clean").apply { priority = Thread.MIN_PRIORITY }.start()
     }
@@ -125,6 +127,8 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
     override fun onActivityResumed(a: Activity) {
         if (SecurityPrefs.hideRecentPreviews(this)) a.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         else if (a !is AppLockActivity) a.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        // TVs and boxes: visible remote focus on every screen.
+        runCatching { com.techgorb.iptv.nativeapp.ui.TvFocus.attach(a) }
     }
     override fun onActivityPaused(a: Activity) = Unit
     override fun onActivitySaveInstanceState(a: Activity, b: Bundle) = Unit

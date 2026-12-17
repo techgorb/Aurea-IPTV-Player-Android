@@ -1,0 +1,70 @@
+name: TV app test
+# Builds this commit, runs it on an Android TV emulator and drives it with the
+# remote (D-pad) on every main screen. Report and screenshots are uploaded as an artifact.
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tv-nav:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Test build of this commit, with the x86 libraries the emulator needs.
+      - name: Build test APK
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER=$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" 'platforms;android-36' 'build-tools;35.0.0'
+          echo "sdk.dir=$SDK" > local.properties
+          bash ./gradlew --no-daemon --console=plain :tv:assembleDebug -PaureaEmulatorTest
+          cp tv/build/outputs/apk/debug/tv-debug.apk app.apk
+
+      - name: Run on Android TV emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r app.apk
+            PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/phone/sample.m3u" OUT=tv-out python3 tests/tv/navtest.py
+
+      # Also attach to a pre-release named tv-test, readable without artifact storage.
+      - name: Publish report to tv-test release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d tv-out ] || exit 0
+          cd tv-out && zip -q -r ../tv-report.zip . && cd ..
+          gh release view tv-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create tv-test -R "$GITHUB_REPOSITORY" --prerelease --title "TV navigation test report" --notes "Latest Android TV emulator navigation test (not an app release)." --target "$GITHUB_SHA"
+          gh release upload tv-test tv-report.zip -R "$GITHUB_REPOSITORY" --clobber
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv-navigation-report
+          path: tv-out/

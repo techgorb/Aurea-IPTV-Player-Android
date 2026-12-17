@@ -68,6 +68,8 @@ object TestUiDump {
             .append("\" package=\"").append(pkg)
             .append("\" content-desc=\"").append(esc(view.contentDescription))
             .append("\" clickable=\"").append(view.isClickable)
+            .append("\" focusable=\"").append(view.isFocusable).append("\" focused=\"").append(view.isFocused)
+            .append("\" enabled=\"").append(view.isEnabled)
             .append("\" bounds=\"[").append(loc[0]).append(',').append(loc[1]).append("][")
             .append(loc[0] + view.width).append(',').append(loc[1] + view.height).append("]\">")
         if (view is ViewGroup) for (i in 0 until view.childCount) write(view.getChildAt(i), pkg, out)

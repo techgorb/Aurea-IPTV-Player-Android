@@ -16,6 +16,8 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + (if (project.hasProperty("aureaEmulatorTest")) listOf("x86", "x86_64") else emptyList()) }
         // Emulator test builds only: StrictMode logs main-thread disk/database work.
         buildConfigField("boolean", "EMULATOR_TEST", if (project.hasProperty("aureaEmulatorTest")) "true" else "false")
+        // The TV app (module :tv) compiles these same sources with IS_TV_APP = true.
+        buildConfigField("boolean", "IS_TV_APP", "false")
     }
     // Store native libraries compressed inside the APK (they were stored raw,
     // which is what pushed the APK past 200 MB). Android unpacks them on install.
