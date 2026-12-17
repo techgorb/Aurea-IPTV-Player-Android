@@ -97,6 +97,11 @@ object TvFocus {
     }
 
     fun isTvContextPublic(c: android.content.Context) = isTvContext(c)
+
+    /** TV: a heart shows only on favourites (added with OK-hold); no empty hearts cluttering every tile. */
+    fun favouriteBadge(view: View, isFavourite: Boolean) {
+        if (isTvContext(view.context)) view.visibility = if (isFavourite) View.VISIBLE else View.GONE
+    }
     private fun isTvContext(c: android.content.Context): Boolean = tvCache ?: AutoStart.isTv(c).also { tvCache = it }
 
     /** A screen opened (or its list refreshed) with nothing selected: select an item that is on screen. */
@@ -395,6 +400,11 @@ object TvFocus {
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
                 val current = activity.currentFocus
                 val root = activity.window?.decorView as? ViewGroup
+                // The side menu is the right edge of the screen: Right there does nothing.
+                if (current != null && root != null && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    val rail = root.findViewWithTag<ViewGroup>(RAIL_TAG)
+                    if (rail != null && isIn(current, rail)) return true
+                }
                 if (current != null && root != null && current.isShown && current !is EditText && current !is GuideGridView &&
                     current !is android.widget.SeekBar) {
                     val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) View.FOCUS_LEFT else View.FOCUS_RIGHT

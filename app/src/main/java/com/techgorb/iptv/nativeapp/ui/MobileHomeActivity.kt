@@ -145,6 +145,12 @@ class MobileHomeActivity : AppCompatActivity() {
         homeSearch.visibility = if (sources.isEmpty()) View.GONE else View.VISIBLE
         body.addView(homeSearch, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 48)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 12) })
         RecentSearches.attach(homeSearch, "home")
+        // TV: Down from the top buttons lands on the search box (not past it), Up from below returns to it.
+        if (TvFocus.isTvContextPublic(this) && homeSearch.visibility == View.VISIBLE) {
+            homeSearch.id = View.generateViewId()
+            for (i in 0 until header.childCount) header.getChildAt(i).nextFocusDownId = homeSearch.id
+            homeSearch.nextFocusUpId = settingsButton.id.takeIf { it != View.NO_ID } ?: View.generateViewId().also { settingsButton.id = it }
+        }
         homeSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -255,6 +261,7 @@ class MobileHomeActivity : AppCompatActivity() {
             background = MobileUi.card(this@MobileHomeActivity, 20); clipToOutline = true
             isClickable = true; isFocusable = true
             contentDescription = "Featured ${featured.name}"
+            if (::homeSearch.isInitialized && homeSearch.id != View.NO_ID) nextFocusUpId = homeSearch.id
             setOnClickListener { openMedia(featured) }
         }
         val image = ImageView(this).apply {
@@ -752,6 +759,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 Toast.makeText(this@MobileHomeActivity, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
             }
         }
+        TvFocus.favouriteBadge(favorite, isFav)
         posterFrame.addView(favorite, FrameLayout.LayoutParams(MobileUi.dp(this, 32), MobileUi.dp(this, 32), Gravity.TOP or Gravity.END).apply {
             topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
         })

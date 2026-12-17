@@ -286,7 +286,13 @@ class MobileLiveActivity : AppCompatActivity() {
             setPadding(MobileUi.dp(this@MobileLiveActivity, 14), MobileUi.dp(this@MobileLiveActivity, 9), MobileUi.dp(this@MobileLiveActivity, 14), MobileUi.dp(this@MobileLiveActivity, 9))
             setBackgroundColor(0x990B0D10.toInt())
         }
-        preview.addView(previewStatus, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        // TV: the hint sits bottom-right, clear of the category and channel panes.
+        if (TvFocus.isTv(this)) {
+            previewStatus.text = "Choose a channel and press OK to watch"
+            preview.addView(previewStatus, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                rightMargin = MobileUi.dp(this@MobileLiveActivity, 24); bottomMargin = MobileUi.dp(this@MobileLiveActivity, 24)
+            })
+        } else preview.addView(previewStatus, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         // ⛶ always opens the full player (brightness/volume gestures, track menus).
         val fullscreen = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_fullscreen, "Open full-screen player",
             fill = 0xCC11151A.toInt(), stroke = false) { openFullScreenPlayer() }
@@ -295,11 +301,12 @@ class MobileLiveActivity : AppCompatActivity() {
             MobileUi.iconButton(this, res, description, Color.WHITE, 11) { stepPreviewChannel(direction) }.apply {
                 MobileUi.setIconBackground(this, res, Color.WHITE, 11, 0x80000000.toInt())
             }
-        preview.addView(stepButton(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_prev, "Previous channel", -1),
+        // TV: the remote's channel keys do this; no buttons hidden under the panes.
+        if (!TvFocus.isTv(this)) preview.addView(stepButton(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_prev, "Previous channel", -1),
             FrameLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 44), Gravity.CENTER_VERTICAL or Gravity.START).apply {
                 leftMargin = MobileUi.dp(this@MobileLiveActivity, 8)
             })
-        preview.addView(stepButton(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_next, "Next channel", 1),
+        if (!TvFocus.isTv(this)) preview.addView(stepButton(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_next, "Next channel", 1),
             FrameLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 44), Gravity.CENTER_VERTICAL or Gravity.END).apply {
                 rightMargin = MobileUi.dp(this@MobileLiveActivity, 8)
             })
@@ -1667,7 +1674,8 @@ class MobileLiveActivity : AppCompatActivity() {
             val programmeInfo = MobileUi.text(this@MobileLiveActivity, "", 10.5f).apply { setTextColor(MobileUi.ACCENT); maxLines = 2 }
             val guide = LinearLayout(this@MobileLiveActivity).apply { orientation = LinearLayout.VERTICAL }
             if (horizontalGuide) {
-                card.addView(namePanel, LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, 160), -1).apply { marginEnd = MobileUi.dp(this@MobileLiveActivity, 8) })
+                card.gravity = Gravity.CENTER_VERTICAL
+                card.addView(namePanel, LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, 160), -2).apply { marginEnd = MobileUi.dp(this@MobileLiveActivity, 8) })
                 val schedulePanel = LinearLayout(this@MobileLiveActivity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
                 schedulePanel.addView(programmeInfo, LinearLayout.LayoutParams(-1, -2))
                 schedulePanel.addView(guide, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileLiveActivity, 4) })
@@ -1693,6 +1701,7 @@ class MobileLiveActivity : AppCompatActivity() {
             val favorites = favoritesFor(item.sourceId)
             val isFavorite = item.uid in favorites
             holder.favorite.text = if (isFavorite) "♥\uFE0E" else "♡"
+            TvFocus.favouriteBadge(holder.favorite, isFavorite)
             holder.favorite.setTextColor(if (isFavorite) MobileUi.ACCENT else Color.WHITE)
             holder.favorite.contentDescription = if (isFavorite) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             holder.favorite.setOnClickListener {
@@ -1713,7 +1722,11 @@ class MobileLiveActivity : AppCompatActivity() {
                 }
                 renderTimeline(holder.guide, programmes)
             } else {
-                holder.programmeInfo.text = if (horizontalGuide) "Tap channel to load schedule" else ""
+                holder.programmeInfo.text = when {
+                    !horizontalGuide -> ""
+                    TvFocus.isTv(this@MobileLiveActivity) -> ""
+                    else -> "Tap channel to load schedule"
+                }
                 holder.guide.removeAllViews()
             }
             holder.root.setOnClickListener {

@@ -339,6 +339,8 @@ object MobileNavigation {
                     setOnClickListener { if (!active) navigate(activity, destination.label, liveSourceId, this) }
                     // Left goes back to where you were in the screen.
                     setOnKeyListener { _, keyCode, event ->
+                        // The menu is the right edge: Right does nothing (never wraps into the page).
+                        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@setOnKeyListener true
                         if (event.action == android.view.KeyEvent.ACTION_DOWN && keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
                             val back = lastContent?.get()
                             if (back != null && back.isAttachedToWindow && back.isShown) { back.requestFocus(); true } else false

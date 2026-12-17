@@ -571,6 +571,7 @@ class MobileLibraryActivity : AppCompatActivity() {
             }
             val isFavorite = item.uid in favoriteIds
             holder.favorite.text = if (isFavorite) "♥\uFE0E" else "♡"
+            TvFocus.favouriteBadge(holder.favorite, isFavorite)
             holder.favorite.setTextColor(if (isFavorite) MobileUi.ACCENT else Color.WHITE)
             holder.favorite.contentDescription = if (isFavorite) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             holder.favorite.setOnLongClickListener {
