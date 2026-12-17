@@ -2,6 +2,22 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.23.0
+
+- **New: Aurea for Android TV.** A separate TV app (Android TV, Google TV, Fire TV) that shows on the TV's home screen. It installs alongside the phone app and uses the same sources and features (Stalker, Xtream, M3U, TMDB, OpenSubtitles).
+  - Made for the remote: Up, Down, Left and Right go where you'd expect on every screen. The side menu is on the right.
+  - Live TV like TiviMate: categories on the left (with **Favourites** and Recently played), channels in the middle, and a preview window with Now / Next on the right.
+  - Press OK on a channel to watch it in the preview. Press OK again, or leave it for 5 seconds, and it goes full screen.
+  - Change channel by typing its number on the remote. Channel up / down, Last channel and Guide buttons work too.
+  - A channel banner (number, name, Now / Next) shows briefly after each channel change.
+  - Player controls sit in a slim bar at the bottom, so they don't cover the picture. Play / pause, stop, fast forward, rewind, next and previous work from the remote.
+  - TV guide with a preview window of the channel you're watching.
+  - Add a favourite by holding OK on a channel or title.
+  - Stalker: the MAC address is filled in for you, and you can change it.
+  - Updates install from inside the app (Settings → Check for updates). It is also available at a fixed download link for the Downloader app.
+  - Lighter on low-powered TVs: smaller image cache and no fades.
+- Phone app: no visible changes in this version.
+
 ## 0.22.1
 
 - Fixed: the **‹ ›** channel buttons on the Live TV preview showed as empty dark circles. The arrows are visible again.
