@@ -3,6 +3,9 @@ name: TV app test
 # remote (D-pad) on every main screen. Report and screenshots are uploaded as an artifact.
 "on":
   workflow_dispatch:
+  # Work on the TV app happens on the tv branch: each push there is tested.
+  push:
+    branches: [tv]
 
 permissions:
   contents: write
