@@ -770,7 +770,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (visibleEntries.isEmpty()) return
         val available = resources.displayMetrics.widthPixels - body.paddingLeft - body.paddingRight
         val gap = MobileUi.dp(this, 9)
-        val columns = (available / MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 100 else 118)).coerceIn(3, 9)
+        val columns = (available / MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 112 else 118)).coerceIn(3, 9)
         val tileWidth = (available - gap * (columns - 1)) / columns
         body.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 20) })
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -813,7 +813,7 @@ class MobileHomeActivity : AppCompatActivity() {
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         visibleEntries.forEach { item ->
-            row.addView(posterTile(item, MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 96 else 126), title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
+            row.addView(posterTile(item, MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 112 else 126), title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
         }
         rail.addView(row)
         body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
@@ -889,7 +889,7 @@ class MobileHomeActivity : AppCompatActivity() {
             }.take(14))
     }
 
-    private val cwWidth: Int get() = if (TvFocus.isTvContextPublic(this)) 104 else 136
+    private val cwWidth: Int get() = if (TvFocus.isTvContextPublic(this)) 128 else 136
 
     private fun renderContinueWatching(sourceIds: List<Long>) {
         val rows = WatchHistory.list(this)
