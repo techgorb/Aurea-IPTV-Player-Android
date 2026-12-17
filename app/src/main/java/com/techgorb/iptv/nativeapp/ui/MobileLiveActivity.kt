@@ -464,6 +464,13 @@ class MobileLiveActivity : AppCompatActivity() {
             setLiveSystemBars(fullscreen = false)
         }
         if (horizontalGuide) setContentView(shell) else setContentView(edgeToEdge(shell))
+        // TV: open on the channel list (TiviMate), not on a header button.
+        if (TvFocus.isTv(this) && horizontalGuide) channels.postDelayed({
+            val f = currentFocus
+            val inLists = f != null && (channels.findContainingItemView(f) != null ||
+                categoryPaneList?.let { list -> generateSequence(f as View?) { it.parent as? View }.any { it === list } } == true)
+            if (!inLists && !isFinishing) (channels.getChildAt(0) ?: categoryPaneList?.getChildAt(0))?.requestFocus()
+        }, 700)
         androidx.core.view.ViewCompat.requestApplyInsets(window.decorView)
         skeleton = PlaceholderRows.after(empty, false, 2)
         RecentSearches.attach(search, "live")
@@ -1706,7 +1713,8 @@ class MobileLiveActivity : AppCompatActivity() {
             val providerName = availableSources.firstOrNull { it.id == item.sourceId }?.name
                 ?: db.source(item.sourceId)?.name ?: "Source"
             holder.name.text = item.name
-            holder.meta.text = (ChannelCustomizations.number(this@MobileLiveActivity, item)?.let { "CH $it · " } ?: "") + "$providerName · ${item.categoryName.ifBlank { "Live channel" }}" + if (item.epgId.isNotBlank()) " · EPG ${item.epgId}" else ""
+            holder.meta.text = (ChannelCustomizations.number(this@MobileLiveActivity, item)?.let { "CH $it · " } ?: "") + "$providerName · ${item.categoryName.ifBlank { "Live channel" }}" +
+                if (item.epgId.isNotBlank() && !TvFocus.isTv(this@MobileLiveActivity)) " · EPG ${item.epgId}" else ""
             holder.root.background = MobileUi.card(this@MobileLiveActivity, 12).apply {
                 setColor(if (selected) MobileUi.ACCENT_SOFT else MobileUi.PANEL)
             }
