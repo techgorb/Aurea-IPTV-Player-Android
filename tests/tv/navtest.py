@@ -612,18 +612,26 @@ def live_checks():
     if is_channel(focus_label()):
         key(23, 8)
         report.append(f"- OK on a channel → screen: {top_activity().split('.')[-1]}, selected: {focus_label()}")
-        key(23, 4)
         act2 = top_activity()
-        report.append(f"- OK again on the playing channel → screen: {act2.split('.')[-1]}")
+        if "Player" not in act2 and "Vlc" not in act2:
+            # Not full screen yet (no 5-second auto full screen): OK again on the playing channel.
+            key(23, 4)
+            act2 = top_activity()
+            report.append(f"- OK again on the playing channel → screen: {act2.split('.')[-1]}")
         if "Player" in act2 or "Vlc" in act2:
             # Full screen must stay up on its own (it used to drop back to the preview and pause).
-            time.sleep(12)
+            # No keys pressed: watch which screen is on top every 2 s for 16 s.
+            timeline = []
+            for _ in range(8):
+                time.sleep(2)
+                timeline.append(top_activity().split('.')[-1])
             act3 = top_activity()
-            report.append(f"- 12 s later still full screen: {'Player' in act3 or 'Vlc' in act3} ({act3.split('.')[-1]})")
+            report.append(f"- full screen, no keys, every 2 s: {' → '.join(timeline)}")
             if "Player" not in act3 and "Vlc" not in act3:
                 note("Player", f"full screen closed by itself after 12 s (now on {act3.split('.')[-1]})")
-                log = adb("logcat", "-d", "-v", "brief", "ActivityTaskManager:I", "AureaPlayback:*", "*:S", timeout=60)
-                report.append("```\n" + "\n".join(log.strip().splitlines()[-25:]) + "\n```")
+                log = adb("logcat", "-d", "-v", "brief", timeout=60)
+                keep = [l for l in log.splitlines() if any(t in l for t in ("ActivityTaskManager", "techgorb", "AndroidRuntime", "ExoPlayer", "MediaCodec", "Aurea"))]
+                report.append("```\n" + "\n".join(keep[-60:]) + "\n```")
             shot("player_from_live")
             player_panels_tour()
             root = dump(); f = focused(root)
