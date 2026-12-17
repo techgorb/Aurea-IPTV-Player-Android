@@ -117,6 +117,12 @@ class MobileGuideGridActivity : AppCompatActivity() {
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         grid.contentDescription = "TV guide"
+        // TV: the remote starts in the programme grid, not on Back.
+        if (TvFocus.isTv(this)) {
+            grid.isFocusable = true
+            grid.post { grid.requestFocus() }
+            grid.postDelayed({ if (!isFinishing && !grid.hasFocus()) grid.requestFocus() }, 400)
+        }
         reload()
     }
 

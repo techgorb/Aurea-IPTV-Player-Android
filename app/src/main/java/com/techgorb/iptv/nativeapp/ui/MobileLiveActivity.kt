@@ -1759,7 +1759,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 ContentActions.show(this@MobileLiveActivity, item, includeRecentRemoval = currentCategory == "__recent__") { reload() }
                 true
             }
-            holder.root.contentDescription = if (selected) "$providerName · ${item.name}, selected and playing. Programme schedule below." else "$providerName · ${item.name}. Tap to tune and view the programme schedule."
+            holder.root.contentDescription = if (selected) "$providerName · ${item.name}, selected and playing. Programme schedule below." else "$providerName · ${item.name}. " + if (TvFocus.isTv(this@MobileLiveActivity)) "Press OK to watch." else "Tap to tune and view the programme schedule."
         }
 
         override fun getItemCount() = rows.size

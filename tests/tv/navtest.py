@@ -194,7 +194,7 @@ def walk(screen, direction, max_steps=18):
             rec["flag"] = "NO_FOCUS"; note(screen, f"{direction} from '{plabel}': nothing selected afterwards")
             steps.write(json.dumps(rec) + "\n"); break
         c = b(cur); rec.update({"to": label(cur), "to_b": c})
-        if direction == "LEFT" and "Tap to tune" in plabel and "All channels" in label(cur):
+        if direction == "LEFT" and is_channel(plabel) and "All channels" in label(cur):
             # Left on a channel opens the category list (intended).
             report.append(f"- {screen} · LEFT on a channel opened the category list")
             steps.write(json.dumps(rec) + "\n"); key(4, 1.2); break
@@ -215,7 +215,7 @@ def walk(screen, direction, max_steps=18):
             note(screen, f"SKIPPED: {direction} '{plabel}' → '{label(cur)}' passed over {skipped[:3]}")
         back = {"RIGHT": c[0] < pnow[0] - 20, "LEFT": c[0] > pnow[0] + 20,
                 "DOWN": c[1] < pnow[1] - 20, "UP": c[1] > pnow[1] + 20}[direction]
-        wrapped = back and direction in ("UP", "DOWN") and "Tap to tune" in plabel and "Tap to tune" in label(cur)
+        wrapped = back and direction in ("UP", "DOWN") and is_channel(plabel) and is_channel(label(cur))
         if wrapped:
             rec["flag"] = "WRAPPED"; report.append(f"- {screen} · {direction} wrapped round: '{plabel}' → '{label(cur)}'")
         elif back:
@@ -458,15 +458,15 @@ def burst(code, n):
 
 
 def is_channel(lbl):
-    return "Tap to tune" in (lbl or "")
+    lbl = lbl or ""
+    return "Tap to tune" in lbl or "Press OK to watch" in lbl or "selected and playing" in lbl
 
 
 def live_checks():
     """Fast scrolling, wrap-round, Back, Left → categories, the category menu and the preview controls."""
     report.append("\n### Live TV · remote behaviour")
     act = top_activity()
-    if "All channels" in focus_label() or "Recently played" in focus_label():
-        key(4, 1.2)   # a category list left open
+    # (A category in the side pane may be selected: Right goes into the channels below.)
     # Into the channel list: Right from the category pane (TiviMate-style), else Down.
     for _ in range(3):
         if is_channel(focus_label()):
