@@ -126,6 +126,7 @@ class MobileLiveActivity : AppCompatActivity() {
     /** Remote keys on the Live screen (TV): Back from the list goes to the top controls first. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!TvFocus.isTv(this) || !::channels.isInitialized) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) { handler.removeCallbacks(autoFullTask); autoFullScreen = false }
         val inList = currentFocus?.let { channels.findContainingItemView(it) } != null
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_DOWN && inList && categoryPaneList?.isShown == true) {
@@ -289,10 +290,9 @@ class MobileLiveActivity : AppCompatActivity() {
         }
         // TV: the hint sits bottom-right, clear of the category and channel panes.
         if (TvFocus.isTv(this)) {
-            previewStatus.text = "Choose a channel and press OK to watch"
-            preview.addView(previewStatus, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-                rightMargin = MobileUi.dp(this@MobileLiveActivity, 24); bottomMargin = MobileUi.dp(this@MobileLiveActivity, 24)
-            })
+            previewStatus.text = "Choose a channel and press OK"
+            previewStatus.textSize = 12f
+            preview.addView(previewStatus, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         } else preview.addView(previewStatus, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         // ⛶ always opens the full player (brightness/volume gestures, track menus).
         val fullscreen = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_fullscreen, "Open full-screen player",
@@ -316,7 +316,9 @@ class MobileLiveActivity : AppCompatActivity() {
             fill = 0x80000000.toInt(), stroke = false) { previousChannel?.let { selectChannel(it) } }.apply {
             visibility = if (previousChannel != null) View.VISIBLE else View.GONE
         }
-        if (horizontalGuide) {
+        if (TvFocus.isTv(this)) {
+            // TV: OK opens full screen, the remote's keys change channel; no buttons on the preview.
+        } else if (horizontalGuide) {
             // Landscape: top-right row  ⇄  ☷  ⛶  (the channel list sits on the left).
             preview.addView(lastChannelButton, FrameLayout.LayoutParams(MobileUi.dp(this, 46), MobileUi.dp(this, 44), Gravity.TOP or Gravity.END).apply {
                 topMargin = MobileUi.dp(this@MobileLiveActivity, 58); rightMargin = MobileUi.dp(this@MobileLiveActivity, 112)
@@ -332,7 +334,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 leftMargin = MobileUi.dp(this@MobileLiveActivity, 8)
             })
         }
-        preview.addView(fullscreen, FrameLayout.LayoutParams(MobileUi.dp(this, 46), MobileUi.dp(this, 44), Gravity.TOP or Gravity.END).apply {
+        if (!TvFocus.isTv(this)) preview.addView(fullscreen, FrameLayout.LayoutParams(MobileUi.dp(this, 46), MobileUi.dp(this, 44), Gravity.TOP or Gravity.END).apply {
             topMargin = MobileUi.dp(this@MobileLiveActivity, if (horizontalGuide) 58 else 8)
             rightMargin = MobileUi.dp(this@MobileLiveActivity, 8)
         })
@@ -381,7 +383,7 @@ class MobileLiveActivity : AppCompatActivity() {
             // is a translucent left drawer; its search and category controls remain
             // fixed while only the channel/EPG collection scrolls.
             val landscapeRoot = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-            landscapeRoot.addView(preview, FrameLayout.LayoutParams(-1, -1))
+            if (!TvFocus.isTv(this)) landscapeRoot.addView(preview, FrameLayout.LayoutParams(-1, -1))
             landscapeRoot.addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             val pane = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -435,6 +437,25 @@ class MobileLiveActivity : AppCompatActivity() {
             })
             channelPane = pane
             pane.visibility = if (channelPaneOpen) View.VISIBLE else View.GONE
+            if (TvFocus.isTv(this)) {
+                // TiviMate-style preview window top-right, with the channel and programme under it.
+                val screenDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+                val left = channelLeftDp + paneWidthDp + 14
+                val width = (screenDp - left - 16).coerceAtLeast(200)
+                val height = width * 9 / 16
+                (preview.background as? GradientDrawable)?.cornerRadius = MobileUi.dp(this, 12).toFloat()
+                preview.clipToOutline = true
+                landscapeRoot.addView(preview, FrameLayout.LayoutParams(MobileUi.dp(this, width), MobileUi.dp(this, height), Gravity.TOP or Gravity.START).apply {
+                    leftMargin = MobileUi.dp(this@MobileLiveActivity, left); topMargin = MobileUi.dp(this@MobileLiveActivity, 58)
+                })
+                tvPreviewInfo = MobileUi.text(this, "", 13f).apply {
+                    setTextColor(0xFFD7E0E8.toInt()); maxLines = 6
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                landscapeRoot.addView(tvPreviewInfo, FrameLayout.LayoutParams(MobileUi.dp(this, width), -2, Gravity.TOP or Gravity.START).apply {
+                    leftMargin = MobileUi.dp(this@MobileLiveActivity, left + 2); topMargin = MobileUi.dp(this@MobileLiveActivity, 58 + height + 12)
+                })
+            }
             bottomNavigation = View(this).apply { visibility = View.GONE }
             shell.addView(landscapeRoot, FrameLayout.LayoutParams(-1, -1))
             setLiveSystemBars(fullscreen = true)
@@ -586,6 +607,20 @@ class MobileLiveActivity : AppCompatActivity() {
     private var categoryPaneScroll: android.widget.ScrollView? = null
 
     private var guideGridButtonId = View.NO_ID
+    /** TV: channel name and Now / Next under the preview window. */
+    private var tvPreviewInfo: TextView? = null
+    /** TV: staying on a channel you picked for a few seconds goes full screen (TiviMate). */
+    private val autoFullTask = Runnable {
+        if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@Runnable
+        if (selectedChannel == null) return@Runnable
+        val ready = previewPlayer?.playbackState == Player.STATE_READY
+        if (ready) openFullScreenPlayer() else autoFullScreen = true
+    }
+    private fun scheduleAutoFull() {
+        if (!TvFocus.isTv(this)) return
+        handler.removeCallbacks(autoFullTask)
+        handler.postDelayed(autoFullTask, 5_000L)
+    }
 
     private fun renderCategoryPane() {
         val list = categoryPaneList ?: return
@@ -713,6 +748,12 @@ class MobileLiveActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (lentToGuide) {
+            // Back from the TV guide: the preview comes home (and plays again if Home paused it).
+            lentToGuide = false
+            if (LivePreviewHandoff.pausedByGuide) previewPlayer?.play()
+            LivePreviewHandoff.clear()
+        }
         // Live TV owns its inline preview while this screen is visible. The compact
         // navigation mini-player is reserved for when another screen covers it.
         PlayerBackgroundRuntime.setPlayerUiVisible(true)
@@ -1084,8 +1125,16 @@ class MobileLiveActivity : AppCompatActivity() {
     }
 
     /** The full channels × time guide. */
+    /** TV: the preview keeps playing while the guide is open (it shows it in its own window). */
+    private var lentToGuide = false
+
     private fun openGuideGrid() {
         val ids = visibleSources.ifEmpty { availableSources }.map { it.id }
+        if (TvFocus.isTv(this) && previewPlayer != null) {
+            lentToGuide = true
+            LivePreviewHandoff.player = previewPlayer
+            LivePreviewHandoff.title = selectedChannel?.name.orEmpty()
+        }
         guideGridLauncher.launch(MobileGuideGridActivity.intent(this, ids, selectedChannel?.uid.orEmpty()))
     }
 
@@ -1596,6 +1645,9 @@ class MobileLiveActivity : AppCompatActivity() {
                 source.type.name, Kind.LIVE.name, 0L, 0L, 0, null,
                 "sourceId=${source.id} serviceStarted=$backgroundServiceStarted"
             )
+        } else if (lentToGuide && previewPlayer != null) {
+            // The TV guide shows this player in its preview window.
+            if (::previewPlayerView.isInitialized) previewPlayerView.player = null
         } else if (shouldRetainLivePreviewInBackground()) {
             // A Live session whose category allows background audio is already
             // owned by the foreground service. Do not cancel URL resolution or
@@ -1731,7 +1783,8 @@ class MobileLiveActivity : AppCompatActivity() {
                 holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
             }
             holder.programmeInfo.visibility = if (selected || horizontalGuide) View.VISIBLE else View.GONE
-            holder.guide.visibility = if (selected) View.VISIBLE else View.GONE
+            // TV: the schedule is under the preview window; rows stay one size.
+            holder.guide.visibility = if (selected && !TvFocus.isTv(this@MobileLiveActivity)) View.VISIBLE else View.GONE
             if (selected) {
                 val now = System.currentTimeMillis()
                 val current = EpgTimeline.current(programmes, now)
@@ -1741,6 +1794,7 @@ class MobileLiveActivity : AppCompatActivity() {
                     if (next != null) append("\nNext · ${clock.format(Date(next.startMs))} · ${next.title}")
                 }
                 renderTimeline(holder.guide, programmes)
+                tvPreviewInfo?.text = "${ChannelCustomizations.number(this@MobileLiveActivity, item)?.let { "$it  " } ?: ""}${item.name}\n${holder.programmeInfo.text}"
             } else {
                 holder.programmeInfo.text = when {
                     !horizontalGuide -> ""
@@ -1751,9 +1805,11 @@ class MobileLiveActivity : AppCompatActivity() {
             }
             holder.root.setOnClickListener {
                 // Tapping (OK on TV) the channel that is already playing opens it full screen.
-                val playing = item.sourceId == selectedSourceId && item.uid == selectedUid &&
-                    previewPlayer?.playbackState == Player.STATE_READY
-                if (playing) openFullScreenPlayer() else selectChannel(item)
+                val chosen = item.sourceId == selectedSourceId && item.uid == selectedUid
+                val playing = chosen && previewPlayer?.playbackState == Player.STATE_READY
+                if (playing) openFullScreenPlayer()
+                else if (chosen && TvFocus.isTv(this@MobileLiveActivity)) autoFullScreen = true   // OK twice: full screen as soon as it plays
+                else { selectChannel(item); scheduleAutoFull() }
             }
             holder.root.setOnLongClickListener {
                 ContentActions.show(this@MobileLiveActivity, item, includeRecentRemoval = currentCategory == "__recent__") { reload() }

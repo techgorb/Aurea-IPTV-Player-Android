@@ -107,6 +107,36 @@ class MobileGuideGridActivity : AppCompatActivity() {
         favouritesButton = control("♡ All") { toggleFavourites() }
         header.addView(favouritesButton, lp())
         root.addView(header, LinearLayout.LayoutParams(-1, -2))
+        // TV: the playing channel in a preview window above the grid (TiviMate-style).
+        LivePreviewHandoff.player?.takeIf { TvFocus.isTv(this) }?.let { lent ->
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(MobileUi.dp(this@MobileGuideGridActivity, 16), MobileUi.dp(this@MobileGuideGridActivity, 4), MobileUi.dp(this@MobileGuideGridActivity, 16), MobileUi.dp(this@MobileGuideGridActivity, 8))
+            }
+            val box = android.widget.FrameLayout(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.BLACK); cornerRadius = MobileUi.dp(this@MobileGuideGridActivity, 10).toFloat()
+                }
+                clipToOutline = true
+            }
+            val view = (layoutInflater.inflate(com.techgorb.iptv.nativeapp.R.layout.aurea_live_preview_player, box, false) as androidx.media3.ui.PlayerView).apply {
+                useController = false
+                isFocusable = false
+                setShutterBackgroundColor(android.graphics.Color.BLACK)
+                player = lent
+            }
+            box.addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
+            guidePreviewView = view
+            top.addView(box, LinearLayout.LayoutParams(MobileUi.dp(this, 256), MobileUi.dp(this, 144)))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(MobileUi.dp(this@MobileGuideGridActivity, 18), MobileUi.dp(this@MobileGuideGridActivity, 6), 0, 0) }
+            info.addView(MobileUi.text(this, "NOW WATCHING", 10.5f, true).apply { setTextColor(MobileUi.ACCENT); letterSpacing = 0.08f })
+            info.addView(MobileUi.text(this, LivePreviewHandoff.title, 20f, true).apply { maxLines = 1 })
+            info.addView(MobileUi.text(this, "Choose a channel and press OK to watch it full screen. Back returns to Live TV.", 12.5f).apply {
+                setTextColor(MobileUi.MUTED); maxLines = 2
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileGuideGridActivity, 6) })
+            top.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            root.addView(top, LinearLayout.LayoutParams(-1, -2))
+        }
 
         grid = GuideGridView(this).apply {
             playingUid = intent.getStringExtra(EXTRA_PLAYING_UID).orEmpty()
@@ -124,6 +154,28 @@ class MobileGuideGridActivity : AppCompatActivity() {
             grid.postDelayed({ if (!isFinishing && !grid.hasFocus()) grid.requestFocus() }, 400)
         }
         reload()
+    }
+
+    private var guidePreviewView: androidx.media3.ui.PlayerView? = null
+
+    override fun onResume() {
+        super.onResume()
+        // Home pressed in the guide, then back: the lent preview plays again.
+        if (LivePreviewHandoff.pausedByGuide) LivePreviewHandoff.player?.play()
+        LivePreviewHandoff.pausedByGuide = false
+        guidePreviewView?.let { if (it.player == null) it.player = LivePreviewHandoff.player }
+    }
+
+    override fun onPause() {
+        // Let the Live screen take its player back.
+        guidePreviewView?.player = null
+        super.onPause()
+    }
+
+    override fun onStop() {
+        // Leaving for another app (not back to Live): no sound behind the TV's home screen.
+        if (!isFinishing) LivePreviewHandoff.player?.let { if (it.isPlaying) { it.pause(); LivePreviewHandoff.pausedByGuide = true } }
+        super.onStop()
     }
 
     private fun toggleFavourites() {

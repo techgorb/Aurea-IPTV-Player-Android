@@ -98,6 +98,23 @@ object TvFocus {
 
     fun isTvContextPublic(c: android.content.Context) = isTvContext(c)
 
+    /**
+     * TV: a form (e.g. Add source) as a centred column no wider than [maxDp], with TV-safe side
+     * margins, instead of fields stretched to the screen edges (which TVs can crop).
+     */
+    fun centredForm(root: View, maxDp: Int = 760) {
+        if (!isTvContext(root.context)) return
+        val density = root.resources.displayMetrics.density
+        var lastWidth = -1
+        root.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
+            val width = r - l
+            if (width == lastWidth || width <= 0) return@addOnLayoutChangeListener
+            lastWidth = width
+            val side = maxOf((48 * density).toInt(), (width - (maxDp * density).toInt()) / 2)
+            if (v.paddingLeft != side || v.paddingRight != side) v.post { v.setPadding(side, v.paddingTop, side, v.paddingBottom) }
+        }
+    }
+
     /** TV: a heart shows only on favourites (added with OK-hold); no empty hearts cluttering every tile. */
     fun favouriteBadge(view: View, isFavourite: Boolean) {
         if (isTvContext(view.context)) view.visibility = if (isFavourite) View.VISIBLE else View.GONE

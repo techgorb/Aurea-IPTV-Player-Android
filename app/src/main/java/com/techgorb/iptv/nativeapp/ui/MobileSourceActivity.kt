@@ -112,6 +112,7 @@ class MobileSourceActivity : AppCompatActivity() {
     private fun buildSourceTypeScreen() {
         val scroll = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
         val root = MobileUi.vertical(this, 20)
+        TvFocus.centredForm(root)
         scroll.addView(root)
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -207,6 +208,7 @@ class MobileSourceActivity : AppCompatActivity() {
         typeDetailsShown = true
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val root = MobileUi.vertical(this, 20)
+        TvFocus.centredForm(root)
         scroll.addView(root)
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
