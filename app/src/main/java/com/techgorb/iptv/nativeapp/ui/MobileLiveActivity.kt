@@ -128,13 +128,21 @@ class MobileLiveActivity : AppCompatActivity() {
         if (!TvFocus.isTv(this) || !::channels.isInitialized) return super.dispatchKeyEvent(event)
         val inList = currentFocus?.let { channels.findContainingItemView(it) } != null
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && inList && categoryPaneList?.isShown == true) {
+                backToTop = true; focusSelectedCategory(); return true
+            }
             if (event.action == KeyEvent.ACTION_DOWN && inList && categoryButton.isShown) {
                 backToTop = true; categoryButton.requestFocus(); return true
             }
             if (event.action == KeyEvent.ACTION_UP && backToTop) { backToTop = false; return true }
         }
+        // Number keys: go to that channel (your own channel numbers, else the position in this list).
+        if (event.action == KeyEvent.ACTION_DOWN && currentFocus !is android.widget.EditText &&
+            (channelDigits.digitOf(event.keyCode) != null || channelDigits.active) && channelDigits.onKey(event.keyCode)) return true
         if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { zap(-1); return true }
+            KeyEvent.KEYCODE_LAST_CHANNEL -> { previousChannel?.let { selectChannel(it) }; return true }
+            KeyEvent.KEYCODE_GUIDE -> { openGuideGrid(); return true }
             KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT -> { zap(1); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                 previewPlayer?.let { p ->
@@ -148,6 +156,23 @@ class MobileLiveActivity : AppCompatActivity() {
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private val channelDigits by lazy {
+        ChannelDigitEntry(this) { number ->
+            lifecycleScope.launch {
+                val custom = withContext(Dispatchers.IO) {
+                    runCatching {
+                        ChannelCustomizations.numberedChannels(this@MobileLiveActivity, db, visibleSources.map { it.id }.toSet())
+                            .firstOrNull { ChannelCustomizations.number(this@MobileLiveActivity, it) == number }
+                    }.getOrNull()
+                }
+                val target = custom ?: adapter.entryAt(number - 1)
+                if (target == null) { Toast.makeText(this@MobileLiveActivity, "No channel $number", Toast.LENGTH_SHORT).show(); return@launch }
+                selectChannel(target)
+                adapter.positionOf(target.sourceId, target.uid).takeIf { it >= 0 }?.let { channels.scrollToPosition(it) }
+            }
+        }
     }
 
     /** Next/previous channel in the list, wrapping round at the ends. */
@@ -366,8 +391,37 @@ class MobileLiveActivity : AppCompatActivity() {
             pane.addView(empty, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 38)))
             pane.addView(channels, LinearLayout.LayoutParams(-1, 0, 1f))
             val paneWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density * 0.43f).toInt().coerceIn(270, 360)
+            // TV: categories in their own column left of the channels (TiviMate-style), not a pop-up.
+            var channelLeftDp = 8
+            if (TvFocus.isTv(this)) {
+                val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(MobileUi.dp(this@MobileLiveActivity, 4), MobileUi.dp(this@MobileLiveActivity, 6), MobileUi.dp(this@MobileLiveActivity, 4), MobileUi.dp(this@MobileLiveActivity, 6)) }
+                val catScroll = android.widget.ScrollView(this).apply {
+                    isVerticalScrollBarEnabled = false
+                    addView(list, FrameLayout.LayoutParams(-1, -2))
+                    background = GradientDrawable().apply {
+                        setColor(0xF00E1216.toInt())
+                        cornerRadius = MobileUi.dp(this@MobileLiveActivity, 14).toFloat()
+                    }
+                    elevation = MobileUi.dp(this@MobileLiveActivity, 12).toFloat()
+                }
+                TvFocus.centredMenu(catScroll)
+                categoryPaneList = list
+                categoryPaneScroll = catScroll
+                landscapeRoot.addView(catScroll, FrameLayout.LayoutParams(MobileUi.dp(this, 210), -1, Gravity.START).apply {
+                    leftMargin = MobileUi.dp(this@MobileLiveActivity, 8)
+                    topMargin = MobileUi.dp(this@MobileLiveActivity, 58)
+                    bottomMargin = MobileUi.dp(this@MobileLiveActivity, 8)
+                })
+                catScroll.visibility = if (channelPaneOpen) View.VISIBLE else View.GONE
+                channelLeftDp = 8 + 210 + 8
+                // The pane replaces the category button.
+                categoryButton.visibility = View.GONE
+                renderCategoryPane()
+            } else {
+                categoryPaneList = null; categoryPaneScroll = null
+            }
             landscapeRoot.addView(pane, FrameLayout.LayoutParams(MobileUi.dp(this, paneWidthDp), -1, Gravity.START).apply {
-                leftMargin = MobileUi.dp(this@MobileLiveActivity, 8)
+                leftMargin = MobileUi.dp(this@MobileLiveActivity, channelLeftDp)
                 topMargin = MobileUi.dp(this@MobileLiveActivity, 58)
                 bottomMargin = MobileUi.dp(this@MobileLiveActivity, 8)
             })
@@ -453,10 +507,12 @@ class MobileLiveActivity : AppCompatActivity() {
     private fun toggleChannelPane() {
         channelPaneOpen = !channelPaneOpen
         channelPane?.visibility = if (channelPaneOpen) View.VISIBLE else View.GONE
+        categoryPaneScroll?.visibility = if (channelPaneOpen) View.VISIBLE else View.GONE
     }
 
     private fun categoryButtonLabel(): String {
         if (currentCategory == "__recent__") return "Recently played  ▾"
+        if (currentCategory == "__favorites__") return "Favourites  ▾"
         val visible = availableSources.filter { it.id in visibleSourceIds }
         val restricted = visible.mapNotNull { p -> LiveBrowsePreferences.selectedCategoryIds(this, p.id)?.let { p to it } }
         if (restricted.isEmpty()) return "All channels  ▾"
@@ -481,6 +537,7 @@ class MobileLiveActivity : AppCompatActivity() {
     }
 
     private fun renderCategoryTabs() {
+        renderCategoryPane()
         categoryButton.text = categoryButtonLabel()
         categoryButton.contentDescription = "Choose Live TV sources and categories. ${categoryButtonLabel()}"
     }
@@ -490,33 +547,69 @@ class MobileLiveActivity : AppCompatActivity() {
      * provider is enabled, each provider header has a switch to hide/show it.
      */
     private fun showLiveCategoryMenu() {
-        val enabledIds = availableSources.map { it.id }.toSet()
+        // TV: the categories are a pane beside the channels; Left goes there instead.
+        categoryPaneList?.let { pane ->
+            if (pane.isShown) { focusSelectedCategory(); return }
+        }
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(8)) }
         val scroll = android.widget.ScrollView(this).apply { addView(content, android.widget.FrameLayout.LayoutParams(-1, -2)) }
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(scroll).create()
         TvFocus.centredMenu(scroll)
+        fillCategoryList(content, compact = false) { dialog.dismiss() }
+        dialog.setOnShowListener {
+            dialog.window?.setLayout(dp(380).coerceAtMost(resources.displayMetrics.widthPixels - dp(32)),
+                dp(580).coerceAtMost(resources.displayMetrics.heightPixels - dp(80)))
+            TvFocus.attachWindow(dialog.window?.decorView)
+        }
+        dialog.show()
+    }
+
+    /** TV category pane (TiviMate-style column left of the channels). */
+    private var categoryPaneList: LinearLayout? = null
+    private var categoryPaneScroll: android.widget.ScrollView? = null
+
+    private fun renderCategoryPane() {
+        val list = categoryPaneList ?: return
+        list.removeAllViews()
+        fillCategoryList(list, compact = true) { renderCategoryPane() }
+    }
+
+    private fun focusSelectedCategory() {
+        val list = categoryPaneList ?: return
+        val target = (0 until list.childCount).map { list.getChildAt(it) }
+            .firstOrNull { it.isFocusable && it.tag == "selected" } ?: (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocusable }
+        target?.requestFocus()
+    }
+
+    /** The category rows (All, Favourites, Recently played, then each provider's categories). */
+    private fun fillCategoryList(content: LinearLayout, compact: Boolean, close: () -> Unit) {
+        val enabledIds = availableSources.map { it.id }.toSet()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
 
         fun isOnlySelected(pid: Long, cid: String): Boolean =
-            currentCategory != "__recent__" && LiveBrowsePreferences.selectedCategoryIds(this, pid) == setOf(cid) &&
+            currentCategory != "__recent__" && currentCategory != "__favorites__" && LiveBrowsePreferences.selectedCategoryIds(this, pid) == setOf(cid) &&
                 availableSources.filter { it.id != pid && it.id in visibleSourceIds }
                     .all { LiveBrowsePreferences.selectedCategoryIds(this, it.id)?.isEmpty() == true }
-        val allSelected = currentCategory != "__recent__" &&
+        val allSelected = currentCategory != "__recent__" && currentCategory != "__favorites__" &&
             availableSources.filter { it.id in visibleSourceIds }.all { LiveBrowsePreferences.selectedCategoryIds(this, it.id) == null }
 
         fun row(label: String, selected: Boolean, indent: Int = 0, onLongPress: (() -> Unit)? = null, onTap: () -> Unit) {
-            content.addView(MobileUi.text(this, (if (selected) "✓  " else "") + label, 14f, selected).apply {
+            content.addView(MobileUi.text(this, (if (selected && !compact) "✓  " else "") + label, if (compact) 13f else 14f, selected).apply {
                 setTextColor(if (selected) MobileUi.ACCENT_STRONG else MobileUi.TEXT)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12 + indent), 0, dp(12), 0)
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                if (compact && selected) background = GradientDrawable().apply { setColor(MobileUi.ACCENT_SOFT); cornerRadius = dp(10).toFloat() }
+                tag = if (selected) "selected" else null
                 val ta = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
                 foreground = try { ta.getDrawable(0) } finally { ta.recycle() }
-                isClickable = true
-                setOnClickListener { onTap(); dialog.dismiss() }
-                onLongPress?.let { action -> setOnLongClickListener { dialog.dismiss(); action(); true } }
-            }, LinearLayout.LayoutParams(-1, dp(46)))
+                isClickable = true; isFocusable = true
+                setOnClickListener { onTap(); close() }
+                onLongPress?.let { action -> setOnLongClickListener { close(); action(); true } }
+            }, LinearLayout.LayoutParams(-1, dp(if (compact) 42 else 46)))
         }
         fun applyAndReload() { renderCategoryTabs(); reload() }
 
@@ -525,6 +618,7 @@ class MobileLiveActivity : AppCompatActivity() {
             LiveBrowsePreferences.showAllCategories(this, enabledIds)
             applyAndReload()
         }
+        row("Favourites", currentCategory == "__favorites__") { currentCategory = "__favorites__"; applyAndReload() }
         row("Recently played", currentCategory == "__recent__") { currentCategory = "__recent__"; applyAndReload() }
 
         val multiple = availableSources.size > 1
@@ -545,7 +639,7 @@ class MobileLiveActivity : AppCompatActivity() {
                         if (on) visibleSourceIds.add(provider.id) else visibleSourceIds.remove(provider.id)
                         LiveBrowsePreferences.setVisibleSourceIds(this@MobileLiveActivity, enabledIds, visibleSourceIds)
                         visibleSources = availableSources.filter { it.id in visibleSourceIds }
-                        dialog.dismiss(); applyAndReload()
+                        close(); applyAndReload()
                     }
                 })
                 content.addView(header, LinearLayout.LayoutParams(-1, -2))
@@ -589,12 +683,6 @@ class MobileLiveActivity : AppCompatActivity() {
                 }
             }
         }
-        dialog.setOnShowListener {
-            dialog.window?.setLayout(dp(380).coerceAtMost(resources.displayMetrics.widthPixels - dp(32)),
-                dp(580).coerceAtMost(resources.displayMetrics.heightPixels - dp(80)))
-            TvFocus.attachWindow(dialog.window?.decorView)
-        }
-        dialog.show()
     }
 
     override fun onResume() {
@@ -831,7 +919,13 @@ class MobileLiveActivity : AppCompatActivity() {
                 val rows = ArrayList<MediaEntry>()
                 var more = false
                 var indexed = 0L
-                if (currentCategory == "__recent__") {
+                if (currentCategory == "__favorites__") {
+                    val favouriteRows = db.favoriteMedia(visibleSources.map { it.id }, Kind.LIVE)
+                        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
+                    rows.addAll(favouriteRows.drop(offset).take(pageSize))
+                    more = favouriteRows.size > offset + pageSize
+                    indexed = favouriteRows.size.toLong()
+                } else if (currentCategory == "__recent__") {
                     val visibleIds = visibleSources.map { it.id }.toSet()
                     val historyRows = WatchHistory.list(this@MobileLiveActivity).asSequence()
                         .filter { it.sourceId in visibleIds && it.kind == Kind.LIVE.name }

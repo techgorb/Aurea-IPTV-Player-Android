@@ -1174,6 +1174,27 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         }
     }
 
+    /** All favourites of one kind across the given sources, oldest first (the order they were added). */
+    fun favoriteMedia(sourceIds: List<Long>, kind: Kind): List<MediaEntry> {
+        if (sourceIds.isEmpty()) return emptyList()
+        val placeholders = sourceIds.joinToString(",") { "?" }
+        val args = (sourceIds.map { it.toString() } + kind.name).toTypedArray()
+        return readableDatabase.rawQuery(
+            "SELECT m.source_id,m.id,m.kind,m.category_id,m.category_name,m.name,m.url,m.artwork,m.extension,m.parent_id,m.subtitle,m.stalker_meta,m.epg_id,m.uid " +
+                "FROM favorites f JOIN media m ON m.source_id=f.source_id AND m.uid=f.id AND m.kind=f.kind " +
+                "WHERE m.source_id IN ($placeholders) AND f.kind=? ORDER BY f.rowid", args
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) add(MediaEntry(
+                    c.getLong(0), c.getString(1), Kind.valueOf(c.getString(2)), c.getString(3),
+                    c.getString(4), c.getString(5), c.getString(6) ?: "", c.getString(7) ?: "",
+                    c.getString(8) ?: "", c.getString(9) ?: "", c.getString(10) ?: "",
+                    c.getString(11) ?: "", c.getString(12) ?: "", c.getString(13) ?: c.getString(1)
+                ))
+            }
+        }
+    }
+
     /** Favourite uids per (source, kind), for screens that check many titles at once. */
     fun favoriteKeys(sourceIds: Collection<Long>, kind: Kind): Set<String> =
         sourceIds.flatMapTo(HashSet()) { id -> favoriteIds(id, kind).map { "$id:$it" } }

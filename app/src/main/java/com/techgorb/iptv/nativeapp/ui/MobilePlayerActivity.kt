@@ -3223,26 +3223,36 @@ class MobilePlayerActivity : AppCompatActivity() {
         go.setOnClickListener {
             val number = input.text.toString().trim().toIntOrNull()
             if (number == null || number <= 0) { input.error = "Enter a number"; return@setOnClickListener }
-            val source = playingSource ?: return@setOnClickListener
-            val categoryId = if (intent.hasExtra("categoryId")) intent.getStringExtra("categoryId")?.takeIf { it.isNotBlank() }
-                else playingEntry?.categoryId?.takeIf { it.isNotBlank() }
-            lifecycleScope.launch {
-                val target = EpisodeNavigator.channelByNumber(this@MobilePlayerActivity, db, source, categoryId, number)
-                if (isFinishing || isDestroyed) return@launch
-                if (target == null) { input.error = "No channel $number"; return@launch }
-                runCatching { playerActionSheet.dismiss() }
-                if (target.uid == playingEntry?.uid || switchingLiveChannel) return@launch
-                switchingLiveChannel = true
-                try { tuneLive(source, target) }
-                catch (error: Exception) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
-                } finally { switchingLiveChannel = false }
-            }
+            goToChannelNumber(number) { input.error = "No channel $number" }
         }
         input.setOnEditorActionListener { _, _, _ -> go.performClick(); true }
         input.requestFocus()
         runCatching { getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(input, 0) }
+    }
+
+    /** Tunes channel [number]: the user's own channel numbers first, else the position in this category. */
+    private fun goToChannelNumber(number: Int, onMissing: () -> Unit) {
+        val source = playingSource ?: return
+        val categoryId = if (intent.hasExtra("categoryId")) intent.getStringExtra("categoryId")?.takeIf { it.isNotBlank() }
+            else playingEntry?.categoryId?.takeIf { it.isNotBlank() }
+        lifecycleScope.launch {
+            val target = EpisodeNavigator.channelByNumber(this@MobilePlayerActivity, db, source, categoryId, number)
+            if (isFinishing || isDestroyed) return@launch
+            if (target == null) { onMissing(); return@launch }
+            runCatching { playerActionSheet.dismiss() }
+            if (target.uid == playingEntry?.uid || switchingLiveChannel) return@launch
+            switchingLiveChannel = true
+            try { tuneLive(source, target) }
+            catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
+            } finally { switchingLiveChannel = false }
+        }
+    }
+
+    /** Remote number keys (Live TV). */
+    private val channelDigits by lazy {
+        ChannelDigitEntry(this) { number -> goToChannelNumber(number) { Toast.makeText(this, "No channel $number", Toast.LENGTH_SHORT).show() } }
     }
 
     private fun switchLiveChannel(direction: Int) {
@@ -3461,6 +3471,9 @@ class MobilePlayerActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // Moving around the controls keeps them on screen.
         if (event.action == KeyEvent.ACTION_DOWN && controlsVisible) scheduleControlsHide()
+        // TV remote number keys change channel (OK confirms, Back cancels while digits show).
+        if (event.action == KeyEvent.ACTION_DOWN && isLivePlayback && TvFocus.isTv(this) && currentFocus !is android.widget.EditText &&
+            (channelDigits.digitOf(event.keyCode) != null || channelDigits.active) && channelDigits.onKey(event.keyCode)) return true
         if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && TvFocus.isTv(this) && event.keyCode in PLAYER_DPAD_KEYS &&
             onKeyDown(event.keyCode, event)) return true
         return super.dispatchKeyEvent(event)

@@ -51,15 +51,19 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .memoryCache {
             MemoryCache.Builder(this)
-                .maxSizePercent(0.18)
+                // TV boxes have little memory: a smaller artwork cache there.
+                .maxSizePercent(if (com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) 0.12 else 0.18)
                 .build()
         }
         .diskCache {
             DiskCache.Builder()
                 .directory(cacheDir.resolve("artwork_cache"))
-                .maxSizeBytes(256L * 1024L * 1024L)
+                // TV boxes often have 8 GB of storage: keep the artwork cache smaller there.
+                .maxSizeBytes(if (com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) 128L * 1024L * 1024L else 256L * 1024L * 1024L)
                 .build()
         }
+        // TV: posters in 16-bit colour (half the memory; no visible difference on posters).
+        .allowRgb565(com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP)
         .okHttpClient {
             OkHttpClient.Builder()
                 .connectTimeout(8, TimeUnit.SECONDS)
@@ -82,7 +86,7 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
                 }
                 .build()
         }
-        .crossfade(true)
+        .crossfade(!com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP)   // TV: no fade, less work per poster
         .build()
 
     override fun onActivityStarted(activity: Activity) {

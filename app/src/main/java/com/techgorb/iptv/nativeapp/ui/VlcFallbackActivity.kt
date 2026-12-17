@@ -1644,6 +1644,23 @@ class VlcFallbackActivity : AppCompatActivity() {
 
     /** Live channel zap reuses the same indexed source/category neighbour as Media3. */
     /** Channel up/down ([direction]) or straight to [target] (channel number). */
+    /** Tunes channel [number]: the user's own channel numbers first, else the position in this category. */
+    private fun goToChannelNumber(number: Int, onMissing: () -> Unit) {
+        lifecycleScope.launch {
+            val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+            val target = EpisodeNavigator.channelByNumber(this@VlcFallbackActivity, db, source, categoryId, number)
+            if (isFinishing || isDestroyed) return@launch
+            if (target == null) { onMissing(); return@launch }
+            runCatching { playerActionSheet.dismiss() }
+            switchLiveChannel(0, target)
+        }
+    }
+
+    /** Remote number keys (Live TV). */
+    private val channelDigits by lazy {
+        ChannelDigitEntry(this) { number -> goToChannelNumber(number) { Toast.makeText(this, "No channel $number", Toast.LENGTH_SHORT).show() } }
+    }
+
     private fun switchLiveChannel(direction: Int, target: MediaEntry? = null) {
         if (!isLive || switchingLiveChannel || sourceId <= 0L || itemUid.isBlank()) return
         if (target != null && target.uid == itemUid) return
@@ -1806,14 +1823,7 @@ class VlcFallbackActivity : AppCompatActivity() {
         go.setOnClickListener {
             val number = input.text.toString().trim().toIntOrNull()
             if (number == null || number <= 0) { input.error = "Enter a number"; return@setOnClickListener }
-            lifecycleScope.launch {
-                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
-                val target = EpisodeNavigator.channelByNumber(this@VlcFallbackActivity, db, source, categoryId, number)
-                if (isFinishing || isDestroyed) return@launch
-                if (target == null) { input.error = "No channel $number"; return@launch }
-                runCatching { playerActionSheet.dismiss() }
-                switchLiveChannel(0, target)
-            }
+            goToChannelNumber(number) { input.error = "No channel $number" }
         }
         input.setOnEditorActionListener { _, _, _ -> go.performClick(); true }
         input.requestFocus()
@@ -2440,6 +2450,9 @@ class VlcFallbackActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // Moving around the controls keeps them on screen.
         if (event.action == KeyEvent.ACTION_DOWN && controlsVisible) scheduleHide()
+        // TV remote number keys change channel (OK confirms, Back cancels while digits show).
+        if (event.action == KeyEvent.ACTION_DOWN && isLive && TvFocus.isTv(this) && currentFocus !is android.widget.EditText &&
+            (channelDigits.digitOf(event.keyCode) != null || channelDigits.active) && channelDigits.onKey(event.keyCode)) return true
         if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && TvFocus.isTv(this) && event.keyCode in TV_DPAD_KEYS &&
             onKeyDown(event.keyCode, event)) return true
         return super.dispatchKeyEvent(event)

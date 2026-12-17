@@ -257,7 +257,7 @@ class MobileSourceActivity : AppCompatActivity() {
         password = MobileUi.input(this, "Password", true)
         addField(root, "Xtream password", password)
         mac = MobileUi.input(this, "00:1A:79:XX:XX:XX")
-        addField(root, "Stalker registered MAC address", mac)
+        addField(root, "Stalker MAC address (pre-filled for this device, you can change it)", mac)
 
         mode = MobileUi.button(this, m3uModeLabel()) { showM3uModeMenu() }.apply {
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
@@ -321,6 +321,8 @@ class MobileSourceActivity : AppCompatActivity() {
         show(username, selected == SourceType.XTREAM)
         show(password, selected == SourceType.XTREAM)
         show(mac, selected == SourceType.STALKER)
+        if (selected == SourceType.STALKER && mac.text.isNullOrBlank())
+            mac.setText(com.techgorb.iptv.nativeapp.data.MacAddress.deviceDefault(this))
         show(mode, selected == SourceType.M3U)
         chooseFileButton.visibility = if (selected == SourceType.M3U) View.VISIBLE else View.GONE
         if (selected != SourceType.M3U) server.hint = "https://provider.example"

@@ -119,3 +119,7 @@ jobs:
             --latest
           # Phone APK first, then the TV APK.
           gh release upload "v${VERSION}-build${GITHUB_RUN_NUMBER}" "$TV_NAME"
+          # Fixed names for short links (the TV "Downloader" app, a browser): always the newest
+          # release, e.g. https://github.com/<owner>/<repo>/releases/latest/download/AUREA-TV.apk
+          cp "$TV_NAME" AUREA-TV.apk
+          gh release upload "v${VERSION}-build${GITHUB_RUN_NUMBER}" AUREA-TV.apk

@@ -26,4 +26,18 @@ object MacAddress {
         }
         return hex.chunked(2).joinToString(":")
     }
+
+    /**
+     * This device's MAC for Stalker portals: a MAG-style address (00:1A:79:…) made once and kept,
+     * so it stays the same for every portal and after updates. Android doesn't let apps read the
+     * real hardware MAC, so this is what the provider registers (or the user types their own).
+     */
+    fun deviceDefault(context: android.content.Context): String {
+        val prefs = context.getSharedPreferences("aurea_device", android.content.Context.MODE_PRIVATE)
+        prefs.getString("stalker_mac", null)?.let { saved -> normalize(saved)?.let { return it } }
+        val random = java.security.SecureRandom()
+        val made = "00:1A:79:" + (1..3).joinToString(":") { String.format(Locale.ROOT, "%02X", random.nextInt(256)) }
+        prefs.edit().putString("stalker_mac", made).apply()
+        return made
+    }
 }

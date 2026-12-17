@@ -109,7 +109,7 @@ object AppUpdater {
                 val name = a.optString("name")
                 // Each release carries the phone APK (AUREA-IPTV-…) and the TV APK (AUREA-TV-…).
                 if (name.endsWith(".apk", ignoreCase = true) &&
-                    name.startsWith("AUREA-TV-", ignoreCase = true) == com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) {
+                    name.startsWith("AUREA-TV", ignoreCase = true) == com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) {
                     apkUrl = a.optString("browser_download_url"); apkName = a.optString("name"); size = a.optLong("size"); break
                 }
             }
@@ -128,7 +128,9 @@ object AppUpdater {
             .setTitle("Update available")
             .setMessage(message)
             .setPositiveButton("Download") { _, _ ->
-                if (release.apkUrl.isBlank()) openPage(activity, release.pageUrl) else startDownload(activity, release)
+                if (release.apkUrl.isBlank()) openPage(activity, release.pageUrl)
+                else if (com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) TvUpdateInstaller.start(activity, release.apkUrl, release.version)
+                else startDownload(activity, release)
             }
         if (allowSkip) {
             builder.setNegativeButton("Later", null)
