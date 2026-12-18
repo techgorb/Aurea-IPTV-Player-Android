@@ -29,33 +29,79 @@ class PlayerActionSheet(
     private var body: LinearLayout? = null
     private var selectedRow: View? = null
     private var firstRow: View? = null
+    private var currentTitle: String = ""
     val isShowing: Boolean get() = panel != null
+
+    /** A panel opened from another one (e.g. More options › Subtitles): Back returns to it. */
+    private class Level(val panel: LinearLayout, val body: LinearLayout?, val title: String,
+                        val selectedRow: View?, val firstRow: View?, val focused: View?)
+    private val parents = ArrayList<Level>()
 
     fun dismiss() {
         val wasShowing = panel != null || scrim != null
         scrim?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         panel?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        parents.forEach { level -> (level.panel.parent as? android.view.ViewGroup)?.removeView(level.panel) }
+        parents.clear()
         scrim = null
         panel = null
         body = null
         selectedRow = null
         firstRow = null
+        currentTitle = ""
         if (wasShowing) onDismissed?.invoke()
     }
 
+    /**
+     * Back (remote or phone): one step at a time. A panel opened from another panel returns to
+     * it, with the option that opened it selected; the first panel closes. False if none is open.
+     */
+    fun back(): Boolean {
+        if (panel == null) return false
+        val parent = parents.removeLastOrNull() ?: run { dismiss(); return true }
+        panel?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        panel = parent.panel
+        body = parent.body
+        currentTitle = parent.title
+        selectedRow = parent.selectedRow
+        firstRow = parent.firstRow
+        parent.panel.visibility = View.VISIBLE
+        val target = parent.focused?.takeIf { it.isAttachedToWindow }
+            ?: parent.selectedRow ?: parent.firstRow
+            ?: parent.body?.getFocusables(View.FOCUS_DOWN)?.firstOrNull { it !== parent.body && it.isShown }
+        target?.post { if (panel === parent.panel) target.requestFocus() }
+        return true
+    }
+
     fun show(title: String, subtitle: String = ""): LinearLayout {
-        dismiss()
+        val current = panel
+        if (current != null && title != currentTitle) {
+            // Opened from the panel on screen: keep it underneath, Back returns to it.
+            val focused = current.findFocus()
+            current.visibility = View.GONE
+            parents += Level(current, body, currentTitle, selectedRow, firstRow, focused)
+            panel = null; body = null; selectedRow = null; firstRow = null
+        } else if (current != null) {
+            // The same panel redrawn (e.g. after a change): replace it in place.
+            (current.parent as? android.view.ViewGroup)?.removeView(current)
+            panel = null; body = null; selectedRow = null; firstRow = null
+        } else {
+            dismiss()
+        }
+        currentTitle = title
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
-        val back = View(context).apply {
-            setBackgroundColor(0x66000000)
-            isClickable = true
-            // TV: the dimmed backdrop is never a stop for the remote.
-            isFocusable = !TvFocus.isTvContextPublic(context)
-            setOnClickListener { dismiss() }
+        if (scrim == null) {
+            val back = View(context).apply {
+                setBackgroundColor(0x66000000)
+                isClickable = true
+                // TV: the dimmed backdrop is never a stop for the remote.
+                isFocusable = !TvFocus.isTvContextPublic(context)
+                setOnClickListener { dismiss() }
+            }
+            scrim = back
+            host.addView(back, FrameLayout.LayoutParams(-1, -1))
         }
-        scrim = back
-        host.addView(back, FrameLayout.LayoutParams(-1, -1))
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -157,8 +203,11 @@ class PlayerActionSheet(
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    dismiss()
+                    // An option that opens another panel keeps this one underneath (Back returns
+                    // here); any other option closes the panels.
+                    val before = panel
                     item.action()
+                    if (panel === before) dismiss()
                 }
             }
             val labels = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }

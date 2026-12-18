@@ -1048,6 +1048,13 @@ class MobileSeriesActivity : AppCompatActivity() {
                 contentDescription="Download episode in AUREA"
             }
             row.addView(download,LinearLayout.LayoutParams(MobileUi.dp(activityContext,38),MobileUi.dp(activityContext,44)))
+            if (TvFocus.isTv(this@MobileSeriesActivity)) {
+                // TV: the row is the one stop (OK plays, hold OK for Download / Open in another app);
+                // the download mark stays as a status only.
+                play.visibility=View.GONE
+                external.visibility=View.GONE
+                download.isFocusable=false
+            }
             root.addView(row,LinearLayout.LayoutParams(-1,-2))
             root.addView(View(this@MobileSeriesActivity).apply {setBackgroundColor(0x2228313A)},LinearLayout.LayoutParams(-1,MobileUi.dp(activityContext,1)).apply {
                 topMargin=MobileUi.dp(this@MobileSeriesActivity,6)
@@ -1085,9 +1092,14 @@ class MobileSeriesActivity : AppCompatActivity() {
             holder.row.setOnLongClickListener {
                 val episode=item ?: return@setOnLongClickListener false
                 val nowWatched="${episode.sourceId}:${episode.uid}" in watchedKeys
+                val savedNow = OfflineContentStore.contains(this@MobileSeriesActivity, episode.sourceId, episode.kind, episode.uid)
+                // Hold OK / long-press: everything for this episode in one menu (on TV the row is the only stop).
                 MobileChoiceDialog.show(this@MobileSeriesActivity, episode.name, "",
-                    listOf(if(nowWatched)"Mark as not watched" else "Mark as watched", "Mark all earlier episodes watched"), -1) { choice ->
+                    listOf(if(nowWatched)"Mark as not watched" else "Mark as watched", "Mark all earlier episodes watched",
+                        if (savedNow) "Remove download" else "Download", "Open in another app"), -1) { choice ->
                     when(choice) {
+                        2 -> { holder.download.performClick(); return@show }
+                        3 -> { ExternalMediaHandoff.offer(this@MobileSeriesActivity, db, episode); return@show }
                         0 -> WatchedMarks.set(this@MobileSeriesActivity, episode.sourceId, episode.uid, !nowWatched)
                         1 -> {
                             val list=if(virtualStalkerList)providerEntries.values.toList() else fullItems.toList()

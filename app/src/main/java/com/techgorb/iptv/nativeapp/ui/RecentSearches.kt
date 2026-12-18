@@ -58,11 +58,18 @@ object RecentSearches {
             if (container is LinearLayout) LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(ctx, 6) }
             else ViewGroup.LayoutParams(-1, -2))
 
+        var shownTerms: List<String>? = null
+        lateinit var refreshRef: () -> Unit
+        // Stays open while the selection is in the box or on one of its chips (the remote moves
+        // Down from the box onto them).
+        val chipFocus = View.OnFocusChangeListener { _, _ -> strip.post { refreshRef() } }
         fun refresh() {
             val terms = list(ctx, key)
-            val show = field.hasFocus() && field.text.isNullOrBlank() && terms.isNotEmpty()
+            val show = (field.hasFocus() || strip.hasFocus()) && field.text.isNullOrBlank() && terms.isNotEmpty()
             strip.visibility = if (show) View.VISIBLE else View.GONE
-            if (!show) return
+            if (!show) { shownTerms = null; return }
+            if (terms == shownTerms) return   // already drawn: don't rebuild under the selection
+            shownTerms = terms
             chips.removeAllViews()
             terms.forEach { term ->
                 val chip = LinearLayout(ctx).apply {
@@ -74,8 +81,11 @@ object RecentSearches {
                 chip.addView(MobileUi.text(ctx, term, 12.5f).apply {
                     maxLines = 1
                     isClickable = true
-                    setOnClickListener { field.setText(term); field.setSelection(term.length) }
-                })
+                    isFocusable = true
+                    gravity = Gravity.CENTER_VERTICAL
+                    onFocusChangeListener = chipFocus
+                    setOnClickListener { field.requestFocus(); field.setText(term); field.setSelection(term.length) }
+                }, LinearLayout.LayoutParams(-2, -1))
                 chip.addView(TextView(ctx).apply {
                     text = "×"
                     textSize = 16f
@@ -83,12 +93,20 @@ object RecentSearches {
                     gravity = Gravity.CENTER
                     contentDescription = "Remove $term"
                     isClickable = true
-                    setOnClickListener { remove(ctx, key, term); refresh() }
+                    isFocusable = true
+                    onFocusChangeListener = chipFocus
+                    setOnClickListener {
+                        remove(ctx, key, term)
+                        // Removing the selected chip: the selection goes back to the box.
+                        if (list(ctx, key).isEmpty()) field.requestFocus()
+                        shownTerms = null; refresh()
+                    }
                 }, LinearLayout.LayoutParams(MobileUi.dp(ctx, 32), MobileUi.dp(ctx, 34)))
                 chips.addView(chip, LinearLayout.LayoutParams(-2, MobileUi.dp(ctx, 34)).apply { marginEnd = MobileUi.dp(ctx, 7) })
             }
         }
 
+        refreshRef = { refresh() }
         val handler = Handler(Looper.getMainLooper())
         val commit = Runnable { add(ctx, key, field.text?.toString().orEmpty()) }
         field.addTextChangedListener(object : TextWatcher {
@@ -104,7 +122,8 @@ object RecentSearches {
         field.setOnFocusChangeListener { v, has ->
             previousFocus?.onFocusChange(v, has)
             if (!has && !field.text.isNullOrBlank()) { handler.removeCallbacks(commit); commit.run() }
-            refresh()
+            // Leaving the box: decide after the selection lands (it may be moving onto a chip).
+            if (has) refresh() else strip.post { refresh() }
         }
         field.setOnEditorActionListener { _, _, _ -> handler.removeCallbacks(commit); commit.run(); false }
         refresh()

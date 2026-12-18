@@ -64,7 +64,7 @@ import java.io.IOException
 
 /** Touch-oriented player shell. LibVLC is first choice; Media3 handles automatic fallback and protected/background sessions. */
 @OptIn(UnstableApi::class)
-class MobilePlayerActivity : AppCompatActivity() {
+class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private lateinit var db: CatalogDatabase
     private var player: androidx.media3.exoplayer.ExoPlayer? = null
     /** True only after the foreground playback service was launched while this Activity was visible. */
@@ -410,6 +410,14 @@ class MobilePlayerActivity : AppCompatActivity() {
         }
         videoHost.addView(message, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER))
         setContentView(root)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (stepBack()) return
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
+            }
+        })
         applyResponsivePlayerLayout()
         updateTransportState()
         updateTimeline()
@@ -608,8 +616,7 @@ class MobilePlayerActivity : AppCompatActivity() {
                 val target = (position + deltaMs).coerceIn(0L, duration)
                 castController?.seekTo(target)
                 lastCastPositionMs = target
-                showGestureHint(if (deltaMs < 0) "−10 seconds" else "+10 seconds")
-                showPlayerControls()
+                afterRemoteSeek(deltaMs, target, duration)
             }
             return
         }
@@ -618,8 +625,29 @@ class MobilePlayerActivity : AppCompatActivity() {
         val duration = active.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: Long.MAX_VALUE
         val target = (active.currentPosition + deltaMs).coerceIn(0L, duration)
         active.seekTo(target)
+        afterRemoteSeek(deltaMs, target, if (duration == Long.MAX_VALUE) 0L else duration)
+    }
+
+    /** TV full screen: seek shows only the slim time bar; the controls stay away. */
+    private fun afterRemoteSeek(deltaMs: Long, target: Long, duration: Long) {
+        if (TvFocus.isTv(this) && !controlsVisible) { tvSeekOsd.showSeek(deltaMs, target, duration); return }
+        if (TvFocus.isTv(this)) { updateTimeline(); scheduleControlsHide(); return }
         showGestureHint(if (deltaMs < 0) "−10 seconds" else "+10 seconds")
         showPlayerControls()
+    }
+
+    private val tvSeekOsd by lazy { TvSeekOsd(playerRoot) }
+
+    /** TV: the player takes the remote itself while its controls are hidden. */
+    override fun handlesRemoteKeysItself(): Boolean = TvFocus.isTv(this) && !controlsVisible && optionsPanel == null &&
+        !(::playerActionSheet.isInitialized && playerActionSheet.isShowing)
+
+    /** Back, one step at a time: the open panel (to the one it came from), then (TV) the controls, then leave. */
+    private fun stepBack(): Boolean {
+        if (::playerActionSheet.isInitialized && playerActionSheet.back()) return true
+        if (optionsPanel != null) { closePlaybackOptionsPanel(); return true }
+        if (TvFocus.isTv(this) && controlsVisible) { setControlsVisible(false); return true }
+        return false
     }
 
     /** Video-surface gestures: single tap toggles chrome, double tap seeks, horizontal swipe scrubs,
@@ -905,7 +933,7 @@ class MobilePlayerActivity : AppCompatActivity() {
 
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
-        if (visible && TvFocus.isTv(this)) zapBanner.dismiss()
+        if (visible && TvFocus.isTv(this)) { zapBanner.dismiss(); tvSeekOsd.dismiss() }
         if (::playerChrome.isInitialized) playerChrome.setControlsVisible(visible)
         if (!visible) {
             closePlaybackOptionsPanel()
@@ -3445,7 +3473,11 @@ class MobilePlayerActivity : AppCompatActivity() {
     private fun remotePlayPause(play: Boolean?) {
         if (castOwnsPlayback) castController?.let { if (play == null || play != it.isPlaying()) it.togglePlayback() }
         else player?.let { active -> val wantPlay = play ?: !active.isPlaying; if (wantPlay) active.play() else active.pause() }
-        updateTransportState(); showPlayerControls()
+        updateTransportState()
+        if (TvFocus.isTv(this) && !controlsVisible && !castOwnsPlayback) player?.let { active ->
+            val duration = active.duration.takeIf { it > 0L && it != C.TIME_UNSET && !isLivePlayback } ?: 0L
+            tvSeekOsd.showPlayState(active.playWhenReady, active.currentPosition, duration)
+        } else showPlayerControls()
     }
 
     /** Remote Next / Previous: channel for live, episode (or 30 s skip) otherwise. */
@@ -3475,8 +3507,12 @@ class MobilePlayerActivity : AppCompatActivity() {
         if (!controlsVisible && TvFocus.isTv(this)) when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> if (isLivePlayback) { switchLiveChannel(1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN -> if (isLivePlayback) { switchLiveChannel(-1); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (!isLivePlayback) { seekBy(-10_000L); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!isLivePlayback) { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val back = keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                if (!isLivePlayback) seekBy(if (back) -10_000L else 10_000L)
+                else { val s = playingSource; val e = playingEntry; if (s != null && e != null) announceChannel(s, e) }   // Live: what's on
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showPlayerControls(); return true }
         }
         return super.onKeyDown(keyCode, event)

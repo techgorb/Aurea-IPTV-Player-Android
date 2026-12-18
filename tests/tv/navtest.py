@@ -494,8 +494,10 @@ def settings_tour():
 def player_panels_tour():
     """In the full-screen player: open each control's panel; the first option must be selected."""
     for name in ("Subtitles", "Audio track", "Picture size", "More options"):
-        key(23, 1.2)   # controls up
-        if not navigate_to(name, 6, ("DOWN", "UP")):
+        # Controls up (OK only while they're hidden: with them up, OK would press the selected button).
+        if not any(label(n) in ("Pause", "Play") for n in focusables(dump())):
+            key(23, 1.2)
+        if not navigate_to(name, 10, ("RIGHT", "LEFT")):
             note("Player", f"could not reach '{name}' with the remote"); continue
         press_ok(); time.sleep(1.5)
         root = dump(); f = focused(root)
@@ -505,6 +507,8 @@ def player_panels_tour():
         if f is None or name.lower() in lbl.lower() and "close" not in lbl.lower():
             note("Player", f"'{name}' panel opened without one of its options selected ({lbl})")
         key(4, 1.2)
+        if "Player" not in top_activity() and "Vlc" not in top_activity():
+            note("Player", f"Back on the '{name}' panel left the player (should close only the panel)"); return
 
 
 def burst(code, n):

@@ -62,7 +62,7 @@ import java.io.File
  * The URL and headers are received only through an explicit internal Activity
  * intent. They are never written to logs, history or saved preferences.
  */
-class VlcFallbackActivity : AppCompatActivity() {
+class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     private var libVlc: LibVLC? = null
     private var mediaPlayer: MediaPlayer? = null
     private lateinit var videoLayout: VLCVideoLayout
@@ -1269,9 +1269,11 @@ class VlcFallbackActivity : AppCompatActivity() {
             return
         }
         val player = mediaPlayer ?: return
-        if (player.isPlaying()) player.pause() else player.play()
+        val willPlay = !player.isPlaying()
+        if (willPlay) player.play() else player.pause()
         updatePlayButton()
-        showControls()
+        if (TvFocus.isTv(this) && !controlsVisible) tvSeekOsd.showPlayState(willPlay, safeTime(), if (isLive) 0L else safeDuration())
+        else showControls()
     }
 
     private fun updatePlayButton() {
@@ -1386,7 +1388,34 @@ class VlcFallbackActivity : AppCompatActivity() {
         val target = (player.getTime() + deltaMs).coerceIn(0L, duration)
         player.setTime(target)
         lastKnownPositionMs = target
-        showControls()
+        // TV full screen: only the slim time bar, the controls stay away.
+        if (TvFocus.isTv(this) && !controlsVisible) tvSeekOsd.showSeek(deltaMs, target, duration)
+        else if (TvFocus.isTv(this)) { updateTimeline(); scheduleHide() }
+        else showControls()
+    }
+
+    private val tvSeekOsd by lazy { TvSeekOsd(playerRoot) }
+
+    /** TV: the player takes the remote itself while its controls are hidden. */
+    override fun handlesRemoteKeysItself(): Boolean = TvFocus.isTv(this) && !controlsVisible &&
+        !(::playerActionSheet.isInitialized && playerActionSheet.isShowing)
+
+    /** Back, one step at a time: the open panel (to the one it came from), then (TV) the controls, then leave. */
+    private fun stepBack(): Boolean {
+        if (::playerActionSheet.isInitialized && playerActionSheet.back()) return true
+        if (TvFocus.isTv(this) && controlsVisible) { setControlsVisible(false); return true }
+        return false
+    }
+
+    /** TV, Live: Left / Right with the controls hidden show what's on (the channel banner). */
+    private fun announceCurrentChannel() {
+        if (sourceId <= 0L || itemUid.isBlank()) return
+        lifecycleScope.launch {
+            val pair = withContext(Dispatchers.IO) {
+                runCatching { db.source(sourceId)?.let { src -> db.mediaById(sourceId, Kind.LIVE, itemUid)?.let { src to it } } }.getOrNull()
+            } ?: return@launch
+            if (!isFinishing && !isDestroyed) announceChannel(pair.first, pair.second)
+        }
     }
 
     private fun saveHistory(positionMs: Long? = null, durationMs: Long? = null) {
@@ -1443,7 +1472,7 @@ class VlcFallbackActivity : AppCompatActivity() {
 
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
-        if (visible && TvFocus.isTv(this)) zapBanner.dismiss()
+        if (visible && TvFocus.isTv(this)) { zapBanner.dismiss(); tvSeekOsd.dismiss() }
         if (::playerChrome.isInitialized) playerChrome.setControlsVisible(visible)
         if (!visible && ::playerActionSheet.isInitialized) playerActionSheet.dismiss()
     }
@@ -2447,15 +2476,17 @@ class VlcFallbackActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> { remoteNext(1); return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { remoteNext(-1); return true }
             KeyEvent.KEYCODE_MEDIA_STOP -> { closePlayer(); return true }
-            KeyEvent.KEYCODE_BACK -> { closePlayer(); return true }
+            KeyEvent.KEYCODE_BACK -> { if (!stepBack()) closePlayer(); return true }
         }
         // With the controls hidden, the D-pad works like a TV: up/down change channel,
         // left/right seek, OK shows the controls. With controls shown it moves focus.
         if (!controlsVisible && TvFocus.isTv(this)) when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> if (isLive) { switchLiveChannel(1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN -> if (isLive) { switchLiveChannel(-1); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (!isLive) { seekBy(-10_000L); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!isLive) { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (!isLive) seekBy(if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -10_000L else 10_000L) else announceCurrentChannel()
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showControls(); return true }
         }
         return super.onKeyDown(keyCode, event)

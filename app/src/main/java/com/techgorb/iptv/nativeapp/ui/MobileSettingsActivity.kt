@@ -55,6 +55,14 @@ class MobileSettingsActivity : AppCompatActivity() {
             homePage.visibility = android.view.View.VISIBLE
             scroll.smoothScrollTo(0, 0)
         }
+        // Back from a settings page returns to the settings list (one step), not out of Settings.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!intent.hasExtra("category") && homePage.visibility != android.view.View.VISIBLE) { showHome(); return }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        })
         fun createCategoryPage(title: String, description: String): Pair<LinearLayout, LinearLayout> {
             val host = MobileUi.vertical(this, 16).apply { visibility = android.view.View.GONE }
             val header = LinearLayout(this).apply {

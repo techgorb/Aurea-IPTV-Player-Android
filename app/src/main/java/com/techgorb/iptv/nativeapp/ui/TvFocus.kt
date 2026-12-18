@@ -25,6 +25,9 @@ import com.techgorb.iptv.nativeapp.data.AutoStart
  * One listener per screen and no per-item work, so it costs nothing on weak boxes.
  * Phones are unchanged.
  */
+/** A screen (the players) that handles the remote itself at the moment, before any focus rules. */
+interface TvRemoteKeys { fun handlesRemoteKeysItself(): Boolean }
+
 object TvFocus {
     private const val TAG_ATTACHED = R.id.tv_focus_attached
     private const val TAG_FOREGROUND = R.id.tv_focus_foreground
@@ -46,6 +49,9 @@ object TvFocus {
         }
         decor.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             old?.let { unmark(it) }
+            // A text box selected with the remote doesn't open the keyboard (it would take the
+            // arrow keys and trap the selection); OK opens it.
+            (new as? EditText)?.showSoftInputOnFocus = false
             when {
                 // A whole page or list took the selection: hand it to its first item on screen.
                 new is ViewGroup && !highlightable(new) && new !is GuideGridView ->
@@ -185,38 +191,8 @@ object TvFocus {
         if (!highlightable(view)) return
         if (view.getTag(TAG_FOREGROUND) == null) view.setTag(TAG_FOREGROUND, view.foreground ?: NONE)
         view.foreground = outline(view)
-        // Only cards in a scrolling row or grid grow a little (they get room around them);
-        // buttons, fields, chips and menu rows keep their size so the outline is never cropped.
-        val card = rowOf(view) === view || (view.parent as? View)?.parent is HorizontalScrollView
-        if (view !is EditText && card) {
-            val small = view.width < view.resources.displayMetrics.widthPixels * 0.4f
-            val scale = if (small) 1.05f else 1.0f
-            // Let the slightly larger item draw over its neighbours instead of being cut off:
-            // plain containers stop clipping; a scrolling list gets a little inner room once
-            // (clipping a list's own edge is what keeps scrolled-away rows out of sight).
-            var parent = view.parent as? ViewGroup
-            repeat(3) {
-                val p = parent ?: return@repeat
-                if (p is RecyclerView || p is ScrollView || p is HorizontalScrollView || p is androidx.core.widget.NestedScrollView) roomFor(p)
-                else p.clipChildren = false
-                parent = p.parent as? ViewGroup
-            }
-            view.animate().scaleX(scale).scaleY(scale).setDuration(110).start()
-            view.translationZ = 8f
-        }
-    }
-
-    private const val TAG_ROOM = R.id.tv_focus_room
-
-    private fun roomFor(list: ViewGroup) {
-        if (list.getTag(TAG_ROOM) == true) return
-        list.setTag(TAG_ROOM, true)
-        val d = list.resources.displayMetrics.density
-        val side = (12 * d).toInt(); val top = (10 * d).toInt()
-        list.setPadding(maxOf(list.paddingLeft, side), maxOf(list.paddingTop, top), maxOf(list.paddingRight, side), maxOf(list.paddingBottom, top))
-        if (list is RecyclerView) list.clipToPadding = false
-        if (list is ScrollView) list.clipToPadding = false
-        if (list is HorizontalScrollView) list.clipToPadding = false
+        // Nothing grows: the outline is drawn inside the item's own edges, so no row, list or
+        // screen edge can ever cut it off (a grown card was clipped at the top and bottom).
     }
 
     private fun unmark(view: View) {
@@ -409,6 +385,20 @@ object TvFocus {
         }
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            // Players handle the remote themselves while their controls are hidden (seek, channel, …).
+            if ((activity as? TvRemoteKeys)?.handlesRemoteKeysItself() == true) return original.dispatchKeyEvent(event)
+            // OK on a text box opens the keyboard (selecting it doesn't).
+            val field = activity.currentFocus as? EditText
+            if (field != null && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                    ((event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) && field.text.isEmpty()))) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    field.showSoftInputOnFocus = true
+                    val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    imm?.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    field.setSelection(field.text.length)
+                }
+                return true
+            }
             // Text fields: up/down always go to the field or button above/below (a text
             // field would otherwise keep them to move its cursor, trapping the remote).
             if (event.action == KeyEvent.ACTION_DOWN &&

@@ -646,9 +646,10 @@ class MobileHomeActivity : AppCompatActivity() {
         val channels = HiddenContentStore.visible(this, channelsInput).distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }
         // These are horizontally scrollable rails, so show the whole ordinary
         // provider result set (including all 51 Pushpa rows), not an arbitrary 18.
-        if (movies.isNotEmpty()) addContentGrid("Movies · ${movies.size}", movies, key = "movies")
-        if (series.isNotEmpty()) addContentGrid("Series · ${series.size}", series, key = "series")
-        if (channels.isNotEmpty()) addContentGrid("Channels · ${channels.size}", channels, initialRows = 2, key = "channels")
+        // One horizontal row each: Movies, Series, Live TV (Left / Right scrolls a row, Down goes to the next).
+        if (movies.isNotEmpty()) addContentRail("Movies · ${movies.size}", movies)
+        if (series.isNotEmpty()) addContentRail("Series · ${series.size}", series)
+        if (channels.isNotEmpty()) addContentRail("Live TV · ${channels.size}", channels)
         val smartShown = smartResult?.let { it.first == term && it.third.isNotEmpty() } == true
         // While smart search is still looking, "No matches" would be premature: it often
         // finds titles a little later (portal look-ups take a while).
