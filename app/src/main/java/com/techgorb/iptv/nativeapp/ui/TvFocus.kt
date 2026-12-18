@@ -154,6 +154,12 @@ object TvFocus {
         decor.postDelayed({
             if (activity.isFinishing) return@postDelayed
             val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@postDelayed
+            // Once per screen: the item it names to open on (Android gives the selection to the first
+            // item, e.g. the player's Back, where OK would leave the screen).
+            if (decor.getTag(R.id.tv_initial_focus) != true) {
+                val preferred = content.focusables(View.FOCUS_DOWN).firstOrNull { it.getTag(R.id.tv_initial_focus) == true && it.isShown }
+                if (preferred != null) { decor.setTag(R.id.tv_initial_focus, true); preferred.requestFocus(); return@postDelayed }
+            }
             val current = activity.currentFocus
             if (current != null && current.isShown && (highlightable(current) || current is GuideGridView || current is EditText)) {
                 mark(current); return@postDelayed
@@ -169,7 +175,9 @@ object TvFocus {
             v !== content && v.isShown && v.getGlobalVisibleRect(rect) && rect.width() > 0 && rect.height() > 0 &&
                 (highlightable(v) || v is GuideGridView)
         }
-        return visible.firstOrNull { it !is EditText } ?: visible.firstOrNull()
+        // A screen can name the item it opens on (the players: Play / Pause, never Back).
+        return visible.firstOrNull { it.getTag(R.id.tv_initial_focus) == true }
+            ?: visible.firstOrNull { it !is EditText } ?: visible.firstOrNull()
     }
 
     private fun highlightable(view: View): Boolean {

@@ -648,6 +648,9 @@ def live_checks():
             report.append(f"- play/pause and channel-up keys handled; still on: {top_activity().split('.')[-1]}")
             if "Player" not in top_activity() and "Vlc" not in top_activity():
                 note("Player", "media keys closed the player")
+                log = adb("logcat", "-d", "-v", "brief", timeout=60)
+                keep = [l for l in log.splitlines() if any(t in l for t in ("ActivityTaskManager", "AndroidRuntime", "AureaPlayback", "PLAYER", "Vlc"))]
+                report.append("```\n" + "\n".join(keep[-50:]) + "\n```")
             key(4, 2); key(4, 2)
             report.append(f"- Back from the player → {top_activity().split('.')[-1]}")
         else:

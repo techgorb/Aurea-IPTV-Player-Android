@@ -928,7 +928,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (player?.isPlaying == true && !userSeeking && optionsPanel == null &&
             !(::playerActionSheet.isInitialized && playerActionSheet.isShowing))
             // Test builds keep them longer so the phone test can read and tap them.
-            controlsHandler.postDelayed(hideControlsTask, if (com.techgorb.iptv.nativeapp.BuildConfig.EMULATOR_TEST) 15_000L else 4_000L)
+            controlsHandler.postDelayed(hideControlsTask, if (com.techgorb.iptv.nativeapp.BuildConfig.EMULATOR_TEST) 60_000L else 4_000L)
     }
 
     private fun setControlsVisible(visible: Boolean) {

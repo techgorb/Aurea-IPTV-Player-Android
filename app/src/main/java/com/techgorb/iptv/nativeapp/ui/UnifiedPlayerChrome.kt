@@ -164,6 +164,7 @@ class UnifiedPlayerChrome(
             visibility = View.GONE
         }
         playPauseButton = icon(R.drawable.ic_ui_play, "Play", 16) { callbacks.onPlayPause() }.apply {
+            setTag(R.id.tv_initial_focus, true)   // TV: the player opens with Play / Pause selected
             MobileUi.setIconBackground(this, R.drawable.ic_ui_play, Color.WHITE, 16, 0x80000000.toInt())
         }
         val side = if (tv) 40 else 52
