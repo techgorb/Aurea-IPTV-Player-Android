@@ -114,6 +114,8 @@ def screen_size(root):
 
 
 def focusables(root):
+    if root is None or root.find(".//node") is None:   # screen couldn't be read (e.g. video playing)
+        return []
     w, h = screen_size(root)
     out = []
     for n in root.iter("node"):
