@@ -446,14 +446,11 @@ def main():
             if tab == "Live":
                 live_checks()
                 home(); go_tab("Live"); press_ok(); time.sleep(4); dismiss_dialogs()
-                # The header is reached from the category pane: Left, then Up from the top.
-                key(KEYS["LEFT"], 0.8)
-                if navigate_to("TV guide grid", 45, ("UP", "DOWN")):
-                    press_ok()
-                    time.sleep(5)
-                    explore_grid()
-                else:
-                    note("Live", "could not reach 'TV guide grid' with the remote")
+                # Live TV is the TV guide on TV: programme rows under the preview (no separate grid).
+                time.sleep(3)
+                shot("live_guide")
+                report.append("\n### Live TV guide screen")
+                report.append(f"- selected: {focus_label()}")
         else:
             note(tab, "could not reach this tab in the menu bar with the remote")
     home_search_back()
@@ -596,7 +593,7 @@ def live_checks():
             first_row = focus_label()
             key(KEYS["UP"], 0.8)
             report.append(f"- category list: Up on '{first_row}' → '{focus_label()}'")
-            # Up on the first category goes to the header (TV guide button).
+            # Up on the first category goes round to the last one.
             if focus_label() == first_row:
                 note("Live TV", "category list: Up on the first row did nothing")
             key(KEYS["DOWN"], 0.8)

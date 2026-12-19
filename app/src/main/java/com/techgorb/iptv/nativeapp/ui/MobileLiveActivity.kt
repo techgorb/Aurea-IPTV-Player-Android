@@ -45,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withPermit
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -114,9 +115,10 @@ class MobileLiveActivity : AppCompatActivity() {
     }
     private val guideRefresh = object : Runnable {
         override fun run() {
-            if (!isFinishing && selectedChannel != null) {
+            if (!isFinishing && selectedChannel != null && !tvGuide) {
                 adapter.refreshSelectedSchedule(selectedPrograms)
             }
+            if (!isFinishing) refreshTvGuide()
             handler.postDelayed(this, 60_000L)
         }
     }
@@ -252,11 +254,13 @@ class MobileLiveActivity : AppCompatActivity() {
         heading.addView(MobileUi.text(this, "LIVE TV", 10.5f, true).apply { setTextColor(MobileUi.ACCENT); letterSpacing = 0.08f })
         heading.addView(MobileUi.text(this, if (visibleSources.size == 1) visibleSources.first().name else "${visibleSources.size} sources selected", 18f, true).apply { maxLines = 1 })
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_guide, "TV guide grid", paddingDp = 11) { openGuideGrid() }
+        // TV: this screen is the guide itself (programmes on every channel row), so no guide-grid button.
+        if (!tvGuide) header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_guide, "TV guide grid", paddingDp = 11) { openGuideGrid() }
             .also { it.id = View.generateViewId(); guideGridButtonId = it.id },
             LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileLiveActivity, 8) })
         lateinit var guideMenu: View
         guideMenu = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_more, "Programme guide settings", paddingDp = 11) { showGuideMenu(guideMenu) }
+        if (tvGuide) { guideMenu.id = View.generateViewId(); guideGridButtonId = guideMenu.id }
         header.addView(guideMenu, LinearLayout.LayoutParams(MobileUi.dp(this, 44), MobileUi.dp(this, 42)))
 
         val preview = FrameLayout(this).apply {
@@ -375,7 +379,9 @@ class MobileLiveActivity : AppCompatActivity() {
         }
 
         val shell = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
-        if (horizontalGuide) {
+        if (tvGuide) {
+            buildTvGuideScreen(shell, header, preview, filterRow)
+        } else if (horizontalGuide) {
             // In landscape the selected channel fills the display. The channel list
             // is a translucent left drawer; its search and category controls remain
             // fixed while only the channel/EPG collection scrolls.
@@ -539,6 +545,225 @@ class MobileLiveActivity : AppCompatActivity() {
             controller.show(androidx.core.view.WindowInsetsCompat.Type.statusBars() or androidx.core.view.WindowInsetsCompat.Type.navigationBars())
         }
         controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    // ---- TV: Live TV and the TV guide on one screen (TiviMate-style) ----
+
+    /** TV: every channel row carries its programmes for the next hours; details and preview on top. */
+    private val tvGuide: Boolean get() = horizontalGuide && TvFocus.isTv(this)
+    private val rowGuides = HashMap<String, List<EpgProgram>>()
+    private val rowGuideRequested = HashSet<String>()
+    private val guideNetwork = kotlinx.coroutines.sync.Semaphore(3)
+    private var tvRuler: LinearLayout? = null
+    private var tvRulerStart = 0L
+    private var tvInfoName: TextView? = null
+    private var tvInfoTitle: TextView? = null
+    private var tvInfoTime: TextView? = null
+    private var tvInfoProgress: android.widget.ProgressBar? = null
+    private var tvInfoDesc: TextView? = null
+    private var tvInfoNext: TextView? = null
+    private var focusedGuideChannel: MediaEntry? = null
+    private val guideNameColumnDp = 250
+    private val guideSpanMs = 3 * 3_600_000L
+
+    private fun guideWindowStart(now: Long = System.currentTimeMillis()) = Math.floorDiv(now, 1_800_000L) * 1_800_000L
+    private fun guideKey(e: MediaEntry) = "${e.sourceId}:${e.uid}"
+
+    private fun buildTvGuideScreen(shell: FrameLayout, header: LinearLayout, preview: FrameLayout, filterRow: LinearLayout) {
+        val dm = resources.displayMetrics
+        val screenDp = (dm.widthPixels / dm.density).toInt()
+        fun dp(v: Int) = MobileUi.dp(this, v)
+        val root = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
+        // Preview window top-right.
+        val previewW = (screenDp * 0.36f).toInt().coerceIn(240, 520)
+        val previewH = previewW * 9 / 16
+        (preview.background as? GradientDrawable)?.apply {
+            cornerRadius = dp(12).toFloat(); setColor(0xFF06080A.toInt()); setStroke(dp(1), 0x66A6C5DA)
+        }
+        preview.clipToOutline = true
+        root.addView(preview, FrameLayout.LayoutParams(dp(previewW), dp(previewH), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(10); rightMargin = dp(14)
+        })
+        // Header (back, title, search, menu) and the programme details top-left.
+        val leftW = screenDp - previewW - 14 - 14 - 10
+        header.background = null
+        header.setPadding(dp(4), dp(2), dp(4), dp(2))
+        header.addView(filterRow, header.childCount - 1, LinearLayout.LayoutParams(dp(250), dp(44)).apply { marginEnd = dp(8) })
+        root.addView(header, FrameLayout.LayoutParams(dp(leftW), -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(8); topMargin = dp(8) })
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tvInfoName = MobileUi.text(this, "", 13f, true).apply { setTextColor(MobileUi.ACCENT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        tvInfoTitle = MobileUi.text(this, "Choose a channel", 21f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        tvInfoTime = MobileUi.text(this, "", 12.5f).apply { setTextColor(MobileUi.MUTED); maxLines = 1 }
+        tvInfoProgress = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT_STRONG)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x33FFFFFF); visibility = View.INVISIBLE
+        }
+        tvInfoDesc = MobileUi.text(this, "", 12.5f).apply { setTextColor(0xFFC4CED8.toInt()); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
+        tvInfoNext = MobileUi.text(this, "", 12f).apply { setTextColor(MobileUi.MUTED); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        info.addView(tvInfoName)
+        info.addView(tvInfoTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        info.addView(tvInfoTime, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        info.addView(tvInfoProgress, LinearLayout.LayoutParams(dp(220), dp(4)).apply { topMargin = dp(5) })
+        info.addView(tvInfoDesc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        info.addView(tvInfoNext, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+        root.addView(info, FrameLayout.LayoutParams(dp(leftW - 20), -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(22); topMargin = dp(64) })
+        // Guide below: categories on the left, channel rows with their programmes on the right.
+        val bottomTop = 10 + previewH + 10
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(6), dp(4), dp(6)) }
+        val catScroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(list, FrameLayout.LayoutParams(-1, -2))
+            background = GradientDrawable().apply { setColor(0xF00E1216.toInt()); cornerRadius = dp(14).toFloat() }
+        }
+        categoryPaneList = list
+        categoryPaneScroll = catScroll
+        root.addView(catScroll, FrameLayout.LayoutParams(dp(196), -1, Gravity.START).apply {
+            leftMargin = dp(8); topMargin = dp(bottomTop); bottomMargin = dp(8)
+        })
+        categoryButton.visibility = View.GONE
+        val pane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val ruler = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tvRuler = ruler
+        pane.addView(ruler, LinearLayout.LayoutParams(-1, dp(24)))
+        pane.addView(empty, LinearLayout.LayoutParams(-1, dp(38)))
+        pane.addView(channels, LinearLayout.LayoutParams(-1, 0, 1f))
+        channels.setPadding(0, dp(2), 0, dp(10))
+        root.addView(pane, FrameLayout.LayoutParams(-1, -1).apply {
+            leftMargin = dp(8 + 196 + 8); rightMargin = dp(10); topMargin = dp(bottomTop - 2); bottomMargin = dp(4)
+        })
+        channelPane = pane
+        renderGuideRuler(force = true)
+        renderCategoryPane()
+        bottomNavigation = View(this).apply { visibility = View.GONE }
+        shell.addView(root, FrameLayout.LayoutParams(-1, -1))
+        setLiveSystemBars(fullscreen = true)
+    }
+
+    /** Times across the top of the guide rows (half-hour steps from the current half hour). */
+    private fun renderGuideRuler(force: Boolean = false) {
+        val ruler = tvRuler ?: return
+        val start = guideWindowStart()
+        if (!force && start == tvRulerStart) return
+        tvRulerStart = start
+        ruler.removeAllViews()
+        // Status (channels shown) over the name column, then one label per half hour.
+        (status.parent as? ViewGroup)?.removeView(status)
+        status.maxLines = 1; status.ellipsize = android.text.TextUtils.TruncateAt.END
+        ruler.addView(status, LinearLayout.LayoutParams(MobileUi.dp(this, guideNameColumnDp + 9 + 6), -2))
+        val steps = (guideSpanMs / 1_800_000L).toInt()
+        for (i in 0 until steps) {
+            ruler.addView(MobileUi.text(this, clock.format(Date(start + i * 1_800_000L)), 11f, true).apply {
+                setTextColor(MobileUi.MUTED); setPadding(MobileUi.dp(this@MobileLiveActivity, 4), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        ruler.addView(View(this), LinearLayout.LayoutParams(MobileUi.dp(this, 9), 1))
+    }
+
+    /** The programmes of one channel row, sized by duration across the guide window. */
+    private fun renderGuideStrip(container: LinearLayout, item: MediaEntry) {
+        container.removeAllViews()
+        val start = guideWindowStart()
+        val now = System.currentTimeMillis()
+        val programmes = rowGuides[guideKey(item)]
+        fun block(text: String, current: Boolean, known: Boolean) = MobileUi.text(this, text, 12.5f, current).apply {
+            setTextColor(if (!known) 0xFF6F7C88.toInt() else if (current) Color.WHITE else 0xFFC4CED8.toInt())
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(MobileUi.dp(this@MobileLiveActivity, 8), 0, MobileUi.dp(this@MobileLiveActivity, 6), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = MobileUi.dp(this@MobileLiveActivity, 7).toFloat()
+                setColor(if (current) 0xFF243444.toInt() else 0xFF161C22.toInt())
+            }
+        }
+        if (programmes == null) {
+            requestRowGuide(item)
+            container.addView(block("", false, false), LinearLayout.LayoutParams(0, -1, 1f))
+            return
+        }
+        val segments = EpgTimeline.segments(programmes, start, (guideSpanMs / 3_600_000L).toInt())
+        segments.forEachIndexed { index, seg ->
+            val current = seg.hasProgramme && seg.startMs <= now && seg.endMs > now
+            val text = if (seg.hasProgramme) seg.title else if (programmes.isEmpty() && index == 0) "No programme information" else ""
+            container.addView(block(text, current, seg.hasProgramme), LinearLayout.LayoutParams(0, -1, (seg.durationMs / 60_000f).coerceAtLeast(1f)).apply {
+                if (index > 0) marginStart = MobileUi.dp(this@MobileLiveActivity, 2)
+            })
+        }
+    }
+
+    /** Guide data for a row on screen: imported XMLTV / provider guide first, Stalker asked a few at a time. */
+    private fun requestRowGuide(item: MediaEntry) {
+        val key = guideKey(item)
+        if (rowGuides.containsKey(key) || !rowGuideRequested.add(key)) return
+        val src = availableSources.firstOrNull { it.id == item.sourceId } ?: run { rowGuideRequested.remove(key); return }
+        val from = guideWindowStart() - 3_600_000L
+        val to = from + 10 * 3_600_000L
+        lifecycleScope.launch {
+            val list = try {
+                withContext(Dispatchers.IO) { rowGuideFor(src, item, from, to) }
+            } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
+            if (list == null) { rowGuideRequested.remove(key); return@launch }   // scrolled away: ask again when shown
+            rowGuides[key] = list
+            val pos = adapter.positionOf(item.sourceId, item.uid)
+            (channels.findViewHolderForAdapterPosition(pos) as? ChannelAdapter.Holder)?.let { renderGuideStrip(it.guide, item) }
+            if (focusedGuideChannel?.let(::guideKey) == key) showGuideInfo(item)
+        }
+    }
+
+    private suspend fun rowGuideFor(source: Source, channel: MediaEntry, from: Long, to: Long): List<EpgProgram>? {
+        val ids = listOf(channel.epgId, channel.id).filter { it.isNotBlank() }.distinct()
+        for (id in ids) {
+            val cached = db.epgWindow(source.id, id, from, to)
+            if (cached.isNotEmpty()) return cached
+        }
+        if (source.type != SourceType.STALKER) return emptyList()
+        return guideNetwork.withPermit {
+            // Only rows still on (or near) the screen: fast scrolling must not queue the whole list.
+            val near = withContext(Dispatchers.Main) {
+                val lm = channels.layoutManager as? LinearLayoutManager
+                val p = adapter.positionOf(channel.sourceId, channel.uid)
+                lm != null && p >= 0 && p >= lm.findFirstVisibleItemPosition() - 8 && p <= lm.findLastVisibleItemPosition() + 8
+            }
+            if (!near) null
+            else EpgRepository(db).schedule(source, channel).filter { it.endMs > from && it.startMs < to }
+        }
+    }
+
+    /** The focused row's programme (now / next) above the guide. */
+    private fun showGuideInfo(item: MediaEntry) {
+        if (!tvGuide) return
+        focusedGuideChannel = item
+        val pos = adapter.positionOf(item.sourceId, item.uid)
+        tvInfoName?.text = (if (pos >= 0) "${pos + 1}   " else "") + item.name
+        val programmes = rowGuides[guideKey(item)]
+        val now = System.currentTimeMillis()
+        val current = programmes?.let { EpgTimeline.current(it, now) }
+        val next = programmes?.let { EpgTimeline.next(it, now) }
+        tvInfoTitle?.text = current?.title ?: if (programmes == null) item.name else "No programme information"
+        tvInfoTime?.text = current?.let {
+            val left = ((it.endMs - now) / 60_000L).coerceAtLeast(0L)
+            "${clock.format(Date(it.startMs))} – ${clock.format(Date(it.endMs))}  ·  $left min left"
+        } ?: ""
+        tvInfoProgress?.let { bar ->
+            if (current != null && current.endMs > current.startMs) {
+                bar.visibility = View.VISIBLE
+                bar.progress = (((now - current.startMs) * 1000L) / (current.endMs - current.startMs)).toInt().coerceIn(0, 1000)
+            } else bar.visibility = View.INVISIBLE
+        }
+        tvInfoDesc?.text = current?.description.orEmpty()
+        tvInfoNext?.text = next?.let { "Next  ${clock.format(Date(it.startMs))}   ${it.title}" } ?: ""
+    }
+
+    /** Every minute: the time ruler moves on each half hour; the rows on screen and the details follow. */
+    private fun refreshTvGuide() {
+        if (!tvGuide || !::channels.isInitialized) return
+        val moved = guideWindowStart() != tvRulerStart
+        renderGuideRuler()
+        if (moved) for (i in 0 until channels.childCount) {
+            val holder = channels.getChildViewHolder(channels.getChildAt(i)) as? ChannelAdapter.Holder ?: continue
+            val entry = adapter.entryAt(holder.bindingAdapterPosition) ?: continue
+            renderGuideStrip(holder.guide, entry)
+        }
+        focusedGuideChannel?.let { showGuideInfo(it) }
     }
 
     private fun toggleChannelPane() {
@@ -1811,7 +2036,17 @@ class MobileLiveActivity : AppCompatActivity() {
             namePanel.addView(meta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileLiveActivity, 2) })
             val programmeInfo = MobileUi.text(this@MobileLiveActivity, "", 10.5f).apply { setTextColor(MobileUi.ACCENT); maxLines = 2 }
             val guide = LinearLayout(this@MobileLiveActivity).apply { orientation = LinearLayout.VERTICAL }
-            if (horizontalGuide) {
+            if (tvGuide) {
+                // TV guide row: number and name, then this channel's programmes across the time window.
+                card.gravity = Gravity.CENTER_VERTICAL
+                card.setPadding(MobileUi.dp(this@MobileLiveActivity, 9), MobileUi.dp(this@MobileLiveActivity, 5), MobileUi.dp(this@MobileLiveActivity, 9), MobileUi.dp(this@MobileLiveActivity, 5))
+                (card.layoutParams as? RecyclerView.LayoutParams)?.setMargins(0, MobileUi.dp(this@MobileLiveActivity, 2), 0, MobileUi.dp(this@MobileLiveActivity, 2))
+                name.maxLines = 1; name.ellipsize = android.text.TextUtils.TruncateAt.END
+                meta.visibility = View.GONE
+                guide.orientation = LinearLayout.HORIZONTAL
+                card.addView(namePanel, LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, guideNameColumnDp), -2).apply { marginEnd = MobileUi.dp(this@MobileLiveActivity, 6) })
+                card.addView(guide, LinearLayout.LayoutParams(0, MobileUi.dp(this@MobileLiveActivity, 36), 1f))
+            } else if (horizontalGuide) {
                 card.gravity = Gravity.CENTER_VERTICAL
                 // TV: the name gets the room it needs (one line), the schedule shares what is left.
                 val tvRow = TvFocus.isTv(this@MobileLiveActivity)
@@ -1868,7 +2103,7 @@ class MobileLiveActivity : AppCompatActivity() {
                     append(current?.let { "Now · ${clock.format(Date(it.startMs))} · ${it.title}" } ?: "Now · No programme information")
                     if (next != null) append("\nNext · ${clock.format(Date(next.startMs))} · ${next.title}")
                 }
-                renderTimeline(holder.guide, programmes)
+                if (!tvGuide) renderTimeline(holder.guide, programmes)
                 tvPreviewInfo?.text = "${position + 1}  ${item.name}\n${holder.programmeInfo.text}"
             } else {
                 holder.programmeInfo.text = when {
@@ -1889,6 +2124,12 @@ class MobileLiveActivity : AppCompatActivity() {
             holder.root.setOnLongClickListener {
                 ContentActions.show(this@MobileLiveActivity, item, includeRecentRemoval = currentCategory == "__recent__") { reload() }
                 true
+            }
+            if (tvGuide) {
+                holder.meta.visibility = View.GONE
+                holder.guide.visibility = View.VISIBLE
+                renderGuideStrip(holder.guide, item)
+                holder.root.setOnFocusChangeListener { _, has -> if (has) showGuideInfo(item) }
             }
             holder.root.contentDescription = if (selected) "$providerName · ${item.name}, selected and playing. Programme schedule below." else "$providerName · ${item.name}. " + if (TvFocus.isTv(this@MobileLiveActivity)) "Press OK to watch." else "Tap to tune and view the programme schedule."
         }

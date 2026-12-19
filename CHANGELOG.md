@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.24.0
+
+- TV app: **Live TV and the TV guide are one screen** (like TiviMate):
+  - Every channel row shows its programmes for the next three hours, with times across the top.
+  - Up top: the selected channel's programme (title, time, how long is left, description, what's next) beside the preview window.
+  - Categories stay on the left. OK plays the channel in the preview, OK again goes full screen.
+
 ## 0.23.7
 
 - **Subtitles stay on.** The subtitle you choose for a movie or an episode is remembered: leaving the player and coming back, or resuming the title later, keeps it (or keeps it off).
