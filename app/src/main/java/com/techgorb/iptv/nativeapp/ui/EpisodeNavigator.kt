@@ -116,17 +116,9 @@ object EpisodeNavigator {
         ).joinToString("\n")
     }
 
-    /**
-     * Live channel by number: the user's own channel numbers first, then the
-     * channel's position in the current category list (the same order as
-     * channel up/down).
-     */
+    /** Live channel by number: its place (1, 2, 3 … from the top) in the current category list. */
     suspend fun channelByNumber(context: android.content.Context, db: CatalogDatabase, source: Source, categoryId: String?, number: Int): MediaEntry? = withContext(Dispatchers.IO) {
         if (number <= 0) return@withContext null
-        val custom = runCatching {
-            com.techgorb.iptv.nativeapp.data.ChannelCustomizations.channelByNumber(context, db, listOf(source.id), number)
-        }.getOrNull()
-        if (custom != null) return@withContext custom
         db.media(source.id, Kind.LIVE, categoryId?.takeIf { it.isNotBlank() }, null, limit = 1, offset = number - 1).firstOrNull()
     }
 }

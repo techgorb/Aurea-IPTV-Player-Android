@@ -747,7 +747,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             showPlayerSheet("Channels", if (category == null) "All channels" else channels.firstOrNull()?.categoryName ?: "This category")
             if (channels.isEmpty()) { playerActionSheet.addItems(listOf(PlayerActionSheet.Item("No channels found") { })); return@launch }
             playerActionSheet.addItems(channels.mapIndexed { index, channel ->
-                val number = ChannelCustomizations.displayNumber(this@VlcFallbackActivity, channel) ?: (index + 1)
+                val number = index + 1
                 PlayerActionSheet.Item("$number   ${channel.name}", selected = channel.uid == itemUid) { switchLiveChannel(0, channel) }
             })
         }
@@ -1724,9 +1724,11 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun announceChannel(source: Source, channel: MediaEntry) {
         if (!TvFocus.isTv(this) || castOwnsPlayback) return
-        val number = runCatching { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.displayNumber(this, channel) }.getOrNull()
-        zapBanner.show(channel.name, number, "")
+        zapBanner.show(channel.name, null, "")
         lifecycleScope.launch {
+            // Channel number = place in this category's list (1, 2, 3 … from the top).
+            val number = withContext(Dispatchers.IO) { runCatching { db.livePosition(source.id, categoryId.takeIf { it.isNotBlank() }, channel.uid) }.getOrNull() }
+            if (number != null && !isFinishing && !isDestroyed) zapBanner.show(channel.name, number, "")
             val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
             if (!isFinishing && !isDestroyed) zapBanner.update(channel.name, text)
         }

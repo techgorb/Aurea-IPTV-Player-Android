@@ -222,8 +222,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
             if (sourceIndex >= sources.size) exhausted = true
             val base = rows.size
             page.forEachIndexed { i, entry ->
-                val custom = ChannelCustomizations.displayNumber(this@MobileGuideGridActivity, entry)
-                rows += GuideGridView.Row(entry, custom ?: (base + i + 1))
+                rows += GuideGridView.Row(entry, base + i + 1)
             }
             grid.rows = ArrayList(rows)
             loadingChannels = false

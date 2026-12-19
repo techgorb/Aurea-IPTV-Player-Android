@@ -3249,7 +3249,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             showSharedPlayerSheet("Channels", if (categoryId == null) "All channels" else current.categoryName.ifBlank { "This category" })
             if (channels.isEmpty()) { playerActionSheet.addItems(listOf(PlayerActionSheet.Item("No channels found") { })); return@launch }
             playerActionSheet.addItems(channels.mapIndexed { index, channel ->
-                val number = ChannelCustomizations.displayNumber(this@MobilePlayerActivity, channel) ?: (index + 1)
+                val number = index + 1
                 PlayerActionSheet.Item("$number   ${channel.name}", selected = channel.uid == current.uid) {
                     if (channel.uid != playingEntry?.uid && !switchingLiveChannel) {
                     switchingLiveChannel = true
@@ -3330,9 +3330,11 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun announceChannel(source: Source, channel: MediaEntry) {
         if (!TvFocus.isTv(this) || castOwnsPlayback) return
-        val number = runCatching { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.displayNumber(this, channel) }.getOrNull()
-        zapBanner.show(channel.name, number, "")
+        zapBanner.show(channel.name, null, "")
         lifecycleScope.launch {
+            // Channel number = place in this category's list (1, 2, 3 … from the top).
+            val number = withContext(Dispatchers.IO) { runCatching { db.livePosition(source.id, (if (intent.hasExtra("categoryId")) intent.getStringExtra("categoryId") else channel.categoryId)?.takeIf { it.isNotBlank() }, channel.uid) }.getOrNull() }
+            if (number != null && !isFinishing && !isDestroyed) zapBanner.show(channel.name, number, "")
             val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
             if (!isFinishing && !isDestroyed) zapBanner.update(channel.name, text)
         }

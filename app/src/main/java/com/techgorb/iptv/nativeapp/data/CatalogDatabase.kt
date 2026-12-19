@@ -1100,8 +1100,22 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             c.getString(12)?:"",c.getString(13)?:c.getString(1))) }
     }
     /** Stable provider identity lookup. Never depend on a search result window to resume an episode. */
-    /** Live channel by the provider's channel number (stored in subtitle for Live rows). */
-    fun liveByNumber(sourceId:Long,number:Int):MediaEntry? = if(number<=0)null else mediaByKey(sourceId,Kind.LIVE,"subtitle",number.toString())
+    /** 1-based place of a Live channel in its list (name order, as in Live TV): its channel number. */
+    fun livePosition(sourceId:Long,categoryId:String?,uid:String):Int? {
+        val database=readableDatabase
+        val current=database.rawQuery("SELECT name,id,rowid FROM media WHERE source_id=? AND kind=? AND uid=? LIMIT 1",
+            arrayOf(sourceId.toString(),Kind.LIVE.name,uid)).use { c -> if(c.moveToFirst()) Triple(c.getString(0),c.getString(1),c.getLong(2)) else null } ?: return null
+        val args=mutableListOf(sourceId.toString(),Kind.LIVE.name)
+        val categoryFilter=if(categoryId.isNullOrBlank()) "" else {
+            args.add(categoryId);args.add(categoryId)
+            " AND (m.category_id=? OR EXISTS (SELECT 1 FROM media_category_memberships mc WHERE mc.source_id=m.source_id AND mc.kind=m.kind AND mc.uid=m.uid AND mc.category_id=?))"
+        }
+        val tieColumn=if(categoryId.isNullOrBlank()) "m.rowid" else "m.id"
+        val tieValue=if(categoryId.isNullOrBlank()) current.third.toString() else current.second
+        args.add(current.first);args.add(current.first);args.add(tieValue)
+        return database.rawQuery("SELECT COUNT(*) FROM media m WHERE m.source_id=? AND m.kind=?$categoryFilter AND (m.name COLLATE NOCASE < ? OR (m.name COLLATE NOCASE = ? AND $tieColumn < ?))",
+            args.toTypedArray()).use { c -> if(c.moveToFirst()) c.getInt(0)+1 else null }
+    }
     fun mediaById(sourceId:Long,kind:Kind,id:String):MediaEntry? =
         mediaByKey(sourceId,kind,"uid",id) ?: mediaByKey(sourceId,kind,"id",id)
     private fun mediaByKey(sourceId:Long,kind:Kind,column:String,value:String):MediaEntry? = readableDatabase.rawQuery(

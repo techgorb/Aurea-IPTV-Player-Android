@@ -48,7 +48,8 @@ class GuideGridView(context: Context) : View(context) {
     private val wide = resources.configuration.screenWidthDp >= 600
     private val rowH = px(if (wide) 60f else 56f)
     private val headerH = px(32f)
-    private val labelW = px(if (wide) 200f else 128f)
+    // Wide enough for long channel names (and four-digit numbers) on one line on a TV.
+    private val labelW = px(if (wide) 260f else 128f)
     private val pxPerMin = px(if (wide) 5f else 4f)
     private val gap = px(2f)
 
@@ -207,7 +208,7 @@ class GuideGridView(context: Context) : View(context) {
             }
             fill.color = MobileUi.STROKE
             canvas.drawRect(0f, top + rowH - px(1f), labelW, top + rowH, fill)
-            val numW = px(30f)
+            val numW = maxOf(px(30f), numPaint.measureText(row.number.toString()) + px(10f))
             drawText(canvas, row.number.toString(), numPaint, px(8f), top + rowH / 2 + px(4f), numW - px(4f))
             val nameX = px(8f) + numW
             val nameW = labelW - nameX - px(6f)

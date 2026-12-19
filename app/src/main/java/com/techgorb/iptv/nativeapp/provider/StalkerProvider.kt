@@ -300,7 +300,7 @@ class StalkerProvider(private val source: Source) {
         val genre=liveGenre(c,fallbackGenre)
         val label=categories[genre] ?: c.optString("genre_name").takeIf { it.isNotBlank() }
             ?: if(genre=="0" || genre.isBlank()) "Other" else "Group $genre"
-        MediaEntry(source.id,id,Kind.LIVE,genre,label,c.optString("name",c.optString("title","Channel $id")),c.optString("cmd",""),c.optString("logo",c.optString("icon","")),subtitle=c.optString("number").trim().toIntOrNull()?.takeIf { it > 0 }?.toString().orEmpty(),epgId=c.optString("xmltv_id",c.optString("epg_channel_id","")),
+        MediaEntry(source.id,id,Kind.LIVE,genre,label,c.optString("name",c.optString("title","Channel $id")),c.optString("cmd",""),c.optString("logo",c.optString("icon","")),epgId=c.optString("xmltv_id",c.optString("epg_channel_id","")),
             // Only the portal's adult flag is kept for channels (Kids profiles hide them).
             stalkerMeta=if(c.optString("censored")=="1") "{\"censored\":\"1\"}" else "")
     }

@@ -262,7 +262,6 @@ class XtreamProvider(private val source: Source) {
                         var icon = ""
                         var ext = if (kind == Kind.MOVIE) "mp4" else ""
                         var epg = ""
-                        var channelNumber = ""
                         var addedAt = 0L
                         val metadata = JSONObject()
                         val metadataFields = setOf(
@@ -304,7 +303,6 @@ class XtreamProvider(private val source: Source) {
                                 } else reader.skipValue()
                                 "container_extension" -> if(kind == Kind.MOVIE)ext = reader.scalarOrEmpty().ifBlank { "mp4" } else reader.skipValue()
                                 "epg_channel_id" -> epg = reader.scalarOrEmpty()
-                                "num" -> if (kind == Kind.LIVE) channelNumber = reader.scalarOrEmpty().trim().toIntOrNull()?.takeIf { it > 0 }?.toString().orEmpty() else reader.skipValue()
                                 "added", "added_at", "created_at" -> addedAt = maxOf(addedAt,
                                     ProviderAddedDate.parse(reader.scalarOrEmpty()))
                                 else -> if (topField in metadataFields) {
@@ -323,7 +321,7 @@ class XtreamProvider(private val source: Source) {
                         // Resolve only at playback time; saved media rows contain IDs, not credentials.
                         val stream=""
                         batch.add(MediaEntry(source.id,id,kind,genre,category?.name ?: genre,
-                            name,stream,icon,ext,subtitle=channelNumber,epgId=epg,stalkerMeta=metadata.toString(),providerAddedAt=addedAt))
+                            name,stream,icon,ext,epgId=epg,stalkerMeta=metadata.toString(),providerAddedAt=addedAt))
                         count++
                         if(batch.size >= batchLimit) {
                             onBatch(batch)

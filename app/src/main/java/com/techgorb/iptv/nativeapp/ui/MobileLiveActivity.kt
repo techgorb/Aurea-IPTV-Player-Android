@@ -162,12 +162,8 @@ class MobileLiveActivity : AppCompatActivity() {
     private val channelDigits by lazy {
         ChannelDigitEntry(this) { number ->
             lifecycleScope.launch {
-                val custom = withContext(Dispatchers.IO) {
-                    runCatching {
-                        ChannelCustomizations.channelByNumber(this@MobileLiveActivity, db, visibleSources.map { it.id }, number)
-                    }.getOrNull()
-                }
-                val target = custom ?: adapter.entryAt(number - 1)
+                // Channel numbers are the list order: 1, 2, 3 … from the top.
+                val target = adapter.entryAt(number - 1)
                 if (target == null) { Toast.makeText(this@MobileLiveActivity, "No channel $number", Toast.LENGTH_SHORT).show(); return@launch }
                 selectChannel(target)
                 adapter.positionOf(target.sourceId, target.uid).takeIf { it >= 0 }?.let { channels.scrollToPosition(it) }
@@ -1190,7 +1186,7 @@ class MobileLiveActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         recent.forEach { h ->
             row.addView(MobileUi.text(this, h.title, 12f, true).apply {
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = MobileUi.dp(this@MobileLiveActivity, 150)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = MobileUi.dp(this@MobileLiveActivity, if (TvFocus.isTv(this@MobileLiveActivity)) 240 else 150)
                 background = MobileUi.card(this@MobileLiveActivity, 14)
                 setPadding(MobileUi.dp(this@MobileLiveActivity, 12), MobileUi.dp(this@MobileLiveActivity, 7), MobileUi.dp(this@MobileLiveActivity, 12), MobileUi.dp(this@MobileLiveActivity, 7))
                 isClickable = true
@@ -1814,8 +1810,8 @@ class MobileLiveActivity : AppCompatActivity() {
             val selected = item.sourceId == selectedSourceId && item.uid == selectedUid
             val providerName = availableSources.firstOrNull { it.id == item.sourceId }?.name
                 ?: db.source(item.sourceId)?.name ?: "Source"
-            val channelNumber = ChannelCustomizations.displayNumber(this@MobileLiveActivity, item)
-            holder.name.text = if (channelNumber == null) item.name else android.text.SpannableString("$channelNumber   ${item.name}").apply {
+            val channelNumber = position + 1
+            holder.name.text = android.text.SpannableString("$channelNumber   ${item.name}").apply {
                 setSpan(android.text.style.ForegroundColorSpan(MobileUi.ACCENT), 0, channelNumber.toString().length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             holder.meta.text = "$providerName · ${item.categoryName.ifBlank { "Live channel" }}" +
@@ -1850,7 +1846,7 @@ class MobileLiveActivity : AppCompatActivity() {
                     if (next != null) append("\nNext · ${clock.format(Date(next.startMs))} · ${next.title}")
                 }
                 renderTimeline(holder.guide, programmes)
-                tvPreviewInfo?.text = "${ChannelCustomizations.displayNumber(this@MobileLiveActivity, item)?.let { "$it  " } ?: ""}${item.name}\n${holder.programmeInfo.text}"
+                tvPreviewInfo?.text = "${position + 1}  ${item.name}\n${holder.programmeInfo.text}"
             } else {
                 holder.programmeInfo.text = when {
                     !horizontalGuide -> ""

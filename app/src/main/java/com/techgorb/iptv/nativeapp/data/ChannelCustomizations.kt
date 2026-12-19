@@ -59,16 +59,6 @@ object ChannelCustomizations {
 
     // ---- numbers ----
     fun number(c: Context, item: MediaEntry): Int? = snapshot(c).numbers[key(item)]
-    /** Number shown and dialled: the user's own number, else the provider's channel number. */
-    fun displayNumber(c: Context, item: MediaEntry): Int? =
-        number(c, item) ?: if (item.kind == Kind.LIVE) item.subtitle.trim().toIntOrNull()?.takeIf { it > 0 } else null
-    /** Channel with this number in these sources: a user number first, then the provider's. */
-    fun channelByNumber(c: Context, db: CatalogDatabase, sourceIds: Collection<Long>, number: Int): MediaEntry? {
-        numberedChannels(c, db, sourceIds.toSet()).firstOrNull { number(c, it) == number }?.let { return it }
-        for (id in sourceIds) runCatching { db.liveByNumber(id, number) }.getOrNull()
-            ?.takeIf { number(c, it) == null }?.let { return it }
-        return null
-    }
     fun setNumber(c: Context, item: MediaEntry, number: Int?) {
         val numbers = snapshot(c).numbers.toMutableMap()
         // One channel per number: giving a number to a channel takes it from the other one.
