@@ -41,6 +41,22 @@ object TvUpdateInstaller {
                 .show()
             return
         }
+        // Android closes an app while it updates itself. Opening it again afterwards needs
+        // "Display over other apps"; offer it once, the update works either way.
+        if (!com.techgorb.iptv.nativeapp.data.AutoStart.canOpenFromBackground(activity) &&
+            !com.techgorb.iptv.nativeapp.data.AutoStart.askedOverlayForUpdate(activity) &&
+            com.techgorb.iptv.nativeapp.data.AutoStart.permissionIntent(activity) != null) {
+            com.techgorb.iptv.nativeapp.data.AutoStart.setAskedOverlayForUpdate(activity)
+            AlertDialog.Builder(activity)
+                .setTitle("Reopen after updating?")
+                .setMessage("The TV closes Aurea while it installs the update. To have Aurea open again by itself when the update is in, allow \"Display over other apps\" on the next screen, then come back and choose Check for updates again.")
+                .setPositiveButton("Allow") { _, _ ->
+                    com.techgorb.iptv.nativeapp.data.AutoStart.permissionIntent(activity)?.let { runCatching { activity.startActivity(it) } }
+                }
+                .setNegativeButton("Update now") { _, _ -> start(activity, url, version) }
+                .show()
+            return
+        }
         val progress = AlertDialog.Builder(activity)
             .setTitle("Updating to $version")
             .setMessage("Downloading… 0%")
@@ -129,6 +145,10 @@ object TvUpdateInstaller {
                 ContextCompat.registerReceiver(app, receiver, IntentFilter(ACTION_STATUS), ContextCompat.RECEIVER_NOT_EXPORTED)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 val status = PendingIntent.getBroadcast(app, sessionId, Intent(ACTION_STATUS).setPackage(app.packageName), flags)
+                com.techgorb.iptv.nativeapp.data.AutoStart.markReopenAfterUpdate(app)
+                val reopens = com.techgorb.iptv.nativeapp.data.AutoStart.canOpenFromBackground(app)
+                Toast.makeText(activity, if (reopens) "Installing the update. Aurea closes for a moment and opens again by itself."
+                    else "Installing the update. Aurea closes for a moment: open it again from the TV home screen.", Toast.LENGTH_LONG).show()
                 session.commit(status.intentSender)
             }
         }.onFailure {

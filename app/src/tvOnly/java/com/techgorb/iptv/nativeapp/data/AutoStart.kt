@@ -75,6 +75,25 @@ object AutoStart {
             .onFailure { AppLog.recordError(app, "APP", "AUTOSTART_FAILED", it, "reason=$reason") }
     }
 
+    /** An in-app update is being installed: open the app again once the new version is in. */
+    fun markReopenAfterUpdate(c: Context) { prefs(c).edit().putLong("reopen_after_update", System.currentTimeMillis()).apply() }
+    fun askedOverlayForUpdate(c: Context) = prefs(c).getBoolean("asked_overlay_update", false)
+    fun setAskedOverlayForUpdate(c: Context) { prefs(c).edit().putBoolean("asked_overlay_update", true).apply() }
+
+    private fun reopenAfterUpdate(c: Context) {
+        val app = c.applicationContext
+        val at = prefs(app).getLong("reopen_after_update", 0L)
+        if (at <= 0L) return
+        prefs(app).edit().remove("reopen_after_update").apply()
+        if (System.currentTimeMillis() - at > 30 * 60_000L) return
+        if (!canOpenFromBackground(app)) { AppLog.record(app, "APP", "REOPEN_AFTER_UPDATE_SKIPPED", "permission=missing"); return }
+        val intent = Intent(app, com.techgorb.iptv.nativeapp.ui.MobileHomeActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        runCatching { app.startActivity(intent) }
+            .onSuccess { AppLog.record(app, "APP", "REOPENED_AFTER_UPDATE", "") }
+            .onFailure { AppLog.recordError(app, "APP", "REOPEN_AFTER_UPDATE_FAILED", it, "") }
+    }
+
     fun syncWakeService(c: Context) {
         val app = c.applicationContext
         if (!isTv(app)) return   // phone app: the service isn't declared
@@ -91,7 +110,8 @@ object AutoStart {
                 action != "com.htc.intent.action.QUICKBOOT_POWERON" && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
             if (!isTv(context)) return
             syncWakeService(context)
-            if (action != Intent.ACTION_MY_PACKAGE_REPLACED && onBoot(context)) launch(context, "boot")
+            if (action == Intent.ACTION_MY_PACKAGE_REPLACED) reopenAfterUpdate(context)
+            else if (onBoot(context)) launch(context, "boot")
         }
     }
 

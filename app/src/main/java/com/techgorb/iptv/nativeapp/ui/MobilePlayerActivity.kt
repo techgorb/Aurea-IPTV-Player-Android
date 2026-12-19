@@ -1000,7 +1000,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (introSkipper == null && ::playerRoot.isInitialized) introSkipper = IntroSkipper(this, playerRoot)
         val skipEntry = playingEntry
         // Wait ~8 s so the stream's own subtitle tracks are known before deciding.
-        if (skipEntry != null && position > 8_000L && !isLivePlayback && !castOwnsPlayback) {
+        if (skipEntry != null && position > 8_000L && !isLivePlayback && !castOwnsPlayback &&
+            playingSource?.let { SeriesTrackMemory.titleSubtitle(this, it.id, skipEntry.uid) } == null) {
             val src = playingSource
             val providerHasSubtitles = runCatching { active?.currentTracks?.containsType(C.TRACK_TYPE_TEXT) == true }.getOrDefault(false)
             if (src != null && providerHasSubtitles && com.techgorb.iptv.nativeapp.data.FeaturePreferences.autoSubtitles(this) &&
@@ -1686,6 +1687,20 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                         active.trackSelectionParameters = b.build()
                     }
                 }
+                // This title's own subtitle choice wins (resume keeps the subtitles that were on).
+                val titleSubtitle = if (kind == Kind.LIVE) null else SeriesTrackMemory.titleSubtitle(this@MobilePlayerActivity, source.id, item.uid)
+                titleSubtitle?.let { choice ->
+                    runCatching {
+                        val b = active.trackSelectionParameters.buildUpon()
+                        when {
+                            choice.subtitleOff || choice.subtitle == "downloaded" -> b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                            choice.subtitle.startsWith("lang:") -> b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                .setPreferredTextLanguage(choice.subtitle.removePrefix("lang:")).setSelectUndeterminedTextLanguage(true)
+                            else -> b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setSelectUndeterminedTextLanguage(true)
+                        }
+                        active.trackSelectionParameters = b.build()
+                    }
+                }
                 VolumeBoost.applyToSession(runCatching { active.audioSessionId }.getOrDefault(0))
                 if (sendToTvWhenReady && castController?.hasSession() == true) {
                     sendToTvWhenReady = false
@@ -1698,7 +1713,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 active.prepare()
                 active.playWhenReady = if (castLocalRestorePending) castResumeAfterReturn else true
                 if (castLocalRestorePending) castLocalRestorePending = false
-                if (!isLivePlayback) {
+                // A downloaded subtitle comes back on unless this title was last set to off or to a stream track.
+                if (!isLivePlayback && (titleSubtitle == null || titleSubtitle.subtitle == "downloaded")) {
                     val savedSubtitle = withContext(Dispatchers.IO) {
                         SubtitleMemory.get(this@MobilePlayerActivity, source.id, item.uid)
                     }
@@ -2596,12 +2612,27 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         val builder = active.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
         if (selection == null) {
             builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            rememberTitleSubtitle(null, off = true)
+            rememberSeriesTrack(C.TRACK_TYPE_TEXT, null)
         } else {
             val (group, track) = selection
             builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(track)))
+            val language = group.getTrackFormat(track).language
+            rememberTitleSubtitle(language, off = false)
+            rememberSeriesTrack(C.TRACK_TYPE_TEXT, language ?: "und")
         }
         active.trackSelectionParameters = builder.build()
+    }
+
+    /** This title's subtitle choice, so leaving and resuming (or coming back to it later) keeps it. */
+    private fun rememberTitleSubtitle(language: String?, off: Boolean, downloaded: Boolean = false) {
+        val src = playingSource ?: return
+        val item = playingEntry ?: return
+        if (isLivePlayback) return
+        val lang = language?.takeUnless { it.isBlank() || it == "und" }
+        val label = when { off -> ""; downloaded -> "downloaded"; lang != null -> "lang:$lang"; else -> "any" }
+        SeriesTrackMemory.setTitleSubtitle(this, src.id, item.uid, label, off)
     }
 
     private var syncPill: SubtitleSyncPill? = null
@@ -2706,6 +2737,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         val source = playingSource ?: return
         val item = playingEntry ?: return
         val generation = ++downloadedSubtitleGeneration
+        rememberTitleSubtitle(null, off = false, downloaded = true)
         lifecycleScope.launch {
             try {
                 val cues = withContext(Dispatchers.IO) {
@@ -3131,6 +3163,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             builder.setTrackTypeDisabled(type, type == C.TRACK_TYPE_TEXT)
             active.trackSelectionParameters = builder.build()
             rememberSeriesTrack(type, null)
+            if (type == C.TRACK_TYPE_TEXT) rememberTitleSubtitle(null, off = true)
         }
         selectable.forEach { (group, track) ->
             val format = group.getTrackFormat(track)
@@ -3147,6 +3180,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(track)))
                 active.trackSelectionParameters = builder.build()
                 rememberSeriesTrack(type, format.language)
+                if (type == C.TRACK_TYPE_TEXT) rememberTitleSubtitle(format.language, off = false)
             }
         }
         if (selectable.isEmpty()) {
