@@ -2,6 +2,19 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.23.2
+
+- TV app:
+  - **Live TV full screen stays full screen.** It no longer drops back to the preview.
+  - Full-screen remote, without bringing up the player controls: Left / Right and ⏪ ⏩ skip 10 seconds with a slim time bar; Next / Previous go to the next or previous episode (or channel); Channel up / down, Up / Down and number keys change channel; Play / Pause shows a small Paused bar.
+  - The player opens with Play / Pause selected, never Back.
+  - Back goes one step at a time: a player menu opened from another menu returns to it, then the controls close, then the player. Settings pages go back to the settings list.
+  - Text boxes don't open the keyboard just by being selected: press OK to type. Up / Down / Left / Right move in and out of them.
+  - Recent searches under the search box can be reached with Down.
+  - Episodes: the row is the one stop. Hold OK for Download and Open in another app (and watched marks).
+  - The selection outline no longer gets cut off on poster rows.
+- Phone and TV: Discover search results are shown as one row each of Movies, Series and Live TV.
+
 ## 0.23.1
 
 - **Phone: fixed the update being blocked by Google Play Protect.** The phone app no longer contains the TV app's installer and start-up code, which it never used.
