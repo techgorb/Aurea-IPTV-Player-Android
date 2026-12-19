@@ -1976,6 +1976,13 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 if (isPlaying) {
                     message.visibility = View.GONE
                     scheduleControlsHide()
+                } else if (TvFocus.isTv(this@MobilePlayerActivity) && !controlsVisible) {
+                    // TV full screen: a seek's short buffering must not bring up the controls (the
+                    // Left / Right still being pressed would then move between buttons). Paused: the slim bar.
+                    if (!active.playWhenReady && !castOwnsPlayback) {
+                        val duration = active.duration.takeIf { it > 0L && it != C.TIME_UNSET && !isLivePlayback } ?: 0L
+                        tvSeekOsd.showPlayState(false, active.currentPosition, duration)
+                    }
                 } else {
                     showPlayerControls()
                 }

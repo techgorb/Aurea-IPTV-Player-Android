@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.23.6
+
+- TV player: **Left / Right in full screen only seek.** The controls no longer pop up while seeking (a seek's short buffering used to bring them up, and the next presses then moved between the buttons).
+
 ## 0.23.5
 
 - Live TV:

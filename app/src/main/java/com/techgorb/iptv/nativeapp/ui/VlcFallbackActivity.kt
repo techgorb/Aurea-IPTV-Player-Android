@@ -471,7 +471,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                             }
                             MediaPlayer.Event.Paused -> {
                                 updatePlayButton()
-                                showControls()
+                                // TV full screen: the slim Paused bar is enough; the controls stay away.
+                                if (!(TvFocus.isTv(this@VlcFallbackActivity) && !controlsVisible)) showControls()
                             }
                             MediaPlayer.Event.Stopped -> updatePlayButton()
                             MediaPlayer.Event.EndReached -> {
