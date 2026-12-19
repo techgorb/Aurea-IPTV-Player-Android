@@ -165,7 +165,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 handler.removeCallbacks(debounce)
-                handler.postDelayed(debounce, 220)
+                handler.postDelayed(debounce, if (TvFocus.isTv(this@MobileAllLibraryActivity)) 450L else 220L)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -529,7 +529,9 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 }
                 empty.setOnClickListener(if (adapter.itemCount == 0 && providerCanLoadMore) View.OnClickListener { loadMore() } else null)
                 if (stalkerSources.isNotEmpty() && searchTerm.isBlank()) loadCategoriesForSelectedSource()
-                if (reset && searchTerm.isNotBlank() && !specialCategory) {
+                // Provider search from two letters (one letter matches nearly everything and
+                // pulled hundreds of portal pages); a short search reads only a few pages.
+                if (reset && searchTerm.replace(" ", "").length >= 2 && !specialCategory) {
                     if (adapter.itemCount == 0) {
                         empty.text = "Searching supported providers while checking the indexed catalogue…"
                         empty.visibility = View.VISIBLE
@@ -537,7 +539,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                     withContext(Dispatchers.IO) {
                         for (src in stalkerSources) {
                             currentCoroutineContext().ensureActive()
-                            try { repository.searchStalkerVod(src, kind, searchTerm, maxPages = 250) }
+                            try { repository.searchStalkerVod(src, kind, searchTerm, maxPages = if (searchTerm.length < 4) 6 else 250) }
                             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
                             catch (_: Exception) { /* Keep the indexed result set. */ }
                         }

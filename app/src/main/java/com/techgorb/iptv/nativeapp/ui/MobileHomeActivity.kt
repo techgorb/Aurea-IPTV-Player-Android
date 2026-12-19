@@ -157,7 +157,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 searchHandler.removeCallbacks(searchDebounce)
                 searchJob?.cancel()
                 activeSearch = s?.toString()?.trim().orEmpty()
-                searchHandler.postDelayed(searchDebounce, 280L)
+                searchHandler.postDelayed(searchDebounce, if (TvFocus.isTvContextPublic(this@MobileHomeActivity)) 500L else 280L)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -477,8 +477,8 @@ class MobileHomeActivity : AppCompatActivity() {
                 // Show the indexed results immediately while provider requests run.
                 val local = withContext(Dispatchers.IO) {
                     Triple(
-                        HiddenContentStore.visible(this@MobileHomeActivity, db.mediaFromSources(ids, Kind.MOVIE, limit = 500, query = token)),
-                        HiddenContentStore.visible(this@MobileHomeActivity, db.mediaFromSources(ids, Kind.SERIES, limit = 500, query = token)),
+                        HiddenContentStore.visible(this@MobileHomeActivity, db.mediaFromSources(ids, Kind.MOVIE, limit = 240, query = token)),
+                        HiddenContentStore.visible(this@MobileHomeActivity, db.mediaFromSources(ids, Kind.SERIES, limit = 240, query = token)),
                         HiddenContentStore.visible(this@MobileHomeActivity, db.mediaFromSources(ids, Kind.LIVE, limit = 500, query = token))
                     )
                 }

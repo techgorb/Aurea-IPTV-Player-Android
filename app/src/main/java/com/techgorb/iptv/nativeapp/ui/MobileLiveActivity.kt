@@ -505,7 +505,7 @@ class MobileLiveActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (suppressSearchWatcher) return
                 handler.removeCallbacks(searchTask)
-                handler.postDelayed(searchTask, 300)
+                handler.postDelayed(searchTask, if (TvFocus.isTv(this@MobileLiveActivity)) 450L else 300L)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })

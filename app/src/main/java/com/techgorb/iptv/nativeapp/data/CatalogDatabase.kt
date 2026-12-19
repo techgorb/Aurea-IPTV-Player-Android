@@ -992,7 +992,11 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             VodSort.RELEASE_YEAR->"$YEAR_SQL DESC, m.name COLLATE NOCASE ASC"
         }
         val search=query?.trim().orEmpty()
-        val fts=if(search.isNotBlank())ftsExpression(search) else null
+        // One character matches almost every title: use names starting with it (an index range
+        // read in name order) instead of every word starting with it (a huge FTS match + sort).
+        val oneChar=search.length==1
+        val fts=if(search.isNotBlank() && !oneChar)ftsExpression(search) else null
+        fun likeTerm(term:String)=(if(oneChar) "" else "%")+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
         val args=if(fts!=null) arrayOf(fts)+sourceIds.map{it.toString()}.toTypedArray()+arrayOf(kind.name)+
             (if(selectedCategory!=null) arrayOf(selectedCategory,selectedCategory) else emptyArray())+
             arrayOf(limit.coerceIn(1,500).toString(),offset.coerceAtLeast(0).toString())
@@ -1000,7 +1004,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                 add(kind.name)
                 if(selectedCategory!=null) { add(selectedCategory);add(selectedCategory) }
                 if(search.isNotBlank()) search.split(Regex("\\s+")).filter {it.isNotBlank()}.take(8).forEach {term ->
-                    add("%"+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%")
+                    add(likeTerm(term))
                 }
                 add(limit.coerceIn(1,500).toString());add(offset.coerceAtLeast(0).toString())
             }.toTypedArray()
@@ -1016,7 +1020,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                 add(kind.name)
                 if(selectedCategory!=null) { add(selectedCategory); add(selectedCategory) }
                 if(search.isNotBlank()) search.split(Regex("\\s+")).filter {it.isNotBlank()}.take(8).forEach {term ->
-                    add("%"+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%")
+                    add(likeTerm(term))
                 }
                 add(limit.coerceIn(1,500).toString()); add(offset.coerceAtLeast(0).toString())
             }.toTypedArray()

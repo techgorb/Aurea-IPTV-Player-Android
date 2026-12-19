@@ -186,7 +186,7 @@ class MobileLibraryActivity : AppCompatActivity() {
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                handler.removeCallbacks(searchTask); handler.postDelayed(searchTask, 350)
+                handler.removeCallbacks(searchTask); handler.postDelayed(searchTask, if (TvFocus.isTv(this@MobileLibraryActivity)) 450L else 350L)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -388,7 +388,7 @@ class MobileLibraryActivity : AppCompatActivity() {
             // let the same local query/sort pipeline render them. Xtream and M3U
             // have no standard full-catalogue search endpoint and remain local-index based.
             val hasVerifiedXtreamApi = XtreamM3uApiCapability.providerSource(this@MobileLibraryActivity, source) != null
-            val runProviderSearch = selectedCategory != "__recent__" && reset && query.isNotBlank() &&
+            val runProviderSearch = selectedCategory != "__recent__" && reset && query.replace(" ", "").length >= 2 &&
                 (source.type == SourceType.STALKER || hasVerifiedXtreamApi) && kind != Kind.LIVE
             if (selectedCategory != "__recent__" && kind != Kind.LIVE && source.type == SourceType.STALKER && query.isBlank() && rows.size < pageSize) {
                 // Stalker catalogue browsing remains progressive and category-scoped.
@@ -449,7 +449,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 }
                 withContext(Dispatchers.IO) {
                     try {
-                        if (source.type == SourceType.STALKER) repository.searchStalkerVod(source, kind, query, maxPages = 250)
+                        if (source.type == SourceType.STALKER) repository.searchStalkerVod(source, kind, query, maxPages = if (query.length < 4) 6 else 250)
                         else {
                             val apiSource = XtreamM3uApiCapability.providerSource(this@MobileLibraryActivity, source)
                             if (apiSource != null && repository.xtreamNeedsProviderSearch(source, kind)) {
