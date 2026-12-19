@@ -2,6 +2,14 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.24.1
+
+- TV app: the Live TV / guide screen is laid out like TiviMate:
+  - Categories run the full height on the left.
+  - The preview window sits at the top, with the selected programme's details beside it.
+  - Today's date and time head the guide, above the half-hour marks.
+  - A line across the rows shows the current time.
+
 ## 0.24.0
 
 - TV app: **Live TV and the TV guide are one screen** (like TiviMate):

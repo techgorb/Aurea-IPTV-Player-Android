@@ -574,25 +574,42 @@ class MobileLiveActivity : AppCompatActivity() {
         val screenDp = (dm.widthPixels / dm.density).toInt()
         fun dp(v: Int) = MobileUi.dp(this, v)
         val root = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
-        // Preview window top-right.
-        val previewW = (screenDp * 0.36f).toInt().coerceIn(240, 520)
+        // Categories: a full-height column on the left.
+        val catW = 196
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(6), dp(4), dp(6)) }
+        val catScroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(list, FrameLayout.LayoutParams(-1, -2))
+            background = GradientDrawable().apply { setColor(0xF00E1216.toInt()); cornerRadius = dp(14).toFloat() }
+        }
+        categoryPaneList = list
+        categoryPaneScroll = catScroll
+        root.addView(catScroll, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START).apply {
+            leftMargin = dp(8); topMargin = dp(8); bottomMargin = dp(8)
+        })
+        categoryButton.visibility = View.GONE
+        // Preview window at the top, next to the categories.
+        val contentLeft = 8 + catW + 12
+        val previewW = (screenDp * 0.34f).toInt().coerceIn(240, 500)
         val previewH = previewW * 9 / 16
         (preview.background as? GradientDrawable)?.apply {
             cornerRadius = dp(12).toFloat(); setColor(0xFF06080A.toInt()); setStroke(dp(1), 0x66A6C5DA)
         }
         preview.clipToOutline = true
-        root.addView(preview, FrameLayout.LayoutParams(dp(previewW), dp(previewH), Gravity.TOP or Gravity.END).apply {
-            topMargin = dp(10); rightMargin = dp(14)
+        root.addView(preview, FrameLayout.LayoutParams(dp(previewW), dp(previewH), Gravity.TOP or Gravity.START).apply {
+            leftMargin = dp(contentLeft); topMargin = dp(10)
         })
-        // Header (back, title, search, menu) and the programme details top-left.
-        val leftW = screenDp - previewW - 14 - 14 - 10
+        // Right of the preview: back / search / menu, then the selected programme.
+        val infoLeft = contentLeft + previewW + 16
+        val infoW = (screenDp - infoLeft - 12).coerceAtLeast(200)
         header.background = null
-        header.setPadding(dp(4), dp(2), dp(4), dp(2))
-        header.addView(filterRow, header.childCount - 1, LinearLayout.LayoutParams(dp(250), dp(44)).apply { marginEnd = dp(8) })
-        root.addView(header, FrameLayout.LayoutParams(dp(leftW), -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(8); topMargin = dp(8) })
+        header.setPadding(0, 0, 0, 0)
+        header.getChildAt(1)?.visibility = View.GONE   // "LIVE TV / source" title: the screen says it already
+        header.addView(filterRow, header.childCount - 1, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
+        root.addView(header, FrameLayout.LayoutParams(dp(infoW), -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(infoLeft); topMargin = dp(8) })
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tvInfoName = MobileUi.text(this, "", 13f, true).apply { setTextColor(MobileUi.ACCENT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        tvInfoTitle = MobileUi.text(this, "Choose a channel", 21f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        tvInfoTitle = MobileUi.text(this, "Choose a channel", 20f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         tvInfoTime = MobileUi.text(this, "", 12.5f).apply { setTextColor(MobileUi.MUTED); maxLines = 1 }
         tvInfoProgress = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT_STRONG)
@@ -603,33 +620,26 @@ class MobileLiveActivity : AppCompatActivity() {
         info.addView(tvInfoName)
         info.addView(tvInfoTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         info.addView(tvInfoTime, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
-        info.addView(tvInfoProgress, LinearLayout.LayoutParams(dp(220), dp(4)).apply { topMargin = dp(5) })
+        info.addView(tvInfoProgress, LinearLayout.LayoutParams(dp(200), dp(4)).apply { topMargin = dp(5) })
         info.addView(tvInfoDesc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         info.addView(tvInfoNext, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-        root.addView(info, FrameLayout.LayoutParams(dp(leftW - 20), -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(22); topMargin = dp(64) })
-        // Guide below: categories on the left, channel rows with their programmes on the right.
-        val bottomTop = 10 + previewH + 10
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(6), dp(4), dp(6)) }
-        val catScroll = android.widget.ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            addView(list, FrameLayout.LayoutParams(-1, -2))
-            background = GradientDrawable().apply { setColor(0xF00E1216.toInt()); cornerRadius = dp(14).toFloat() }
-        }
-        categoryPaneList = list
-        categoryPaneScroll = catScroll
-        root.addView(catScroll, FrameLayout.LayoutParams(dp(196), -1, Gravity.START).apply {
-            leftMargin = dp(8); topMargin = dp(bottomTop); bottomMargin = dp(8)
-        })
-        categoryButton.visibility = View.GONE
+        root.addView(info, FrameLayout.LayoutParams(dp(infoW - 4), -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(infoLeft + 4); topMargin = dp(60) })
+        // The guide under the preview: time row, then channel rows with their programmes and a "now" line.
         val pane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val ruler = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         tvRuler = ruler
         pane.addView(ruler, LinearLayout.LayoutParams(-1, dp(24)))
         pane.addView(empty, LinearLayout.LayoutParams(-1, dp(38)))
-        pane.addView(channels, LinearLayout.LayoutParams(-1, 0, 1f))
+        val listFrame = FrameLayout(this)
+        listFrame.addView(channels, FrameLayout.LayoutParams(-1, -1))
+        val nowLine = View(this).apply { setBackgroundColor(MobileUi.ACCENT); alpha = 0.8f; isFocusable = false }
+        listFrame.addView(nowLine, FrameLayout.LayoutParams(dp(2), -1))
+        tvNowLine = nowLine
+        listFrame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionNowLine() }
+        pane.addView(listFrame, LinearLayout.LayoutParams(-1, 0, 1f))
         channels.setPadding(0, dp(2), 0, dp(10))
         root.addView(pane, FrameLayout.LayoutParams(-1, -1).apply {
-            leftMargin = dp(8 + 196 + 8); rightMargin = dp(10); topMargin = dp(bottomTop - 2); bottomMargin = dp(4)
+            leftMargin = dp(8 + catW + 8); rightMargin = dp(10); topMargin = dp(10 + previewH + 8); bottomMargin = dp(4)
         })
         channelPane = pane
         renderGuideRuler(force = true)
@@ -639,6 +649,21 @@ class MobileLiveActivity : AppCompatActivity() {
         setLiveSystemBars(fullscreen = true)
     }
 
+    private var tvNowLine: View? = null
+    private var tvRulerClock: TextView? = null
+    private val rulerDay = SimpleDateFormat("EEE, MMM d, HH:mm", Locale.getDefault())
+
+    /** The "now" line across the programme rows. */
+    private fun positionNowLine() {
+        val line = tvNowLine ?: return
+        val frame = line.parent as? View ?: return
+        val stripStart = MobileUi.dp(this, guideNameColumnDp + 9 + 6).toFloat()
+        val stripWidth = frame.width - stripStart - MobileUi.dp(this, 9)
+        if (stripWidth <= 0f) return
+        val fraction = ((System.currentTimeMillis() - guideWindowStart()).toFloat() / guideSpanMs).coerceIn(0f, 1f)
+        line.translationX = stripStart + stripWidth * fraction
+    }
+
     /** Times across the top of the guide rows (half-hour steps from the current half hour). */
     private fun renderGuideRuler(force: Boolean = false) {
         val ruler = tvRuler ?: return
@@ -646,10 +671,10 @@ class MobileLiveActivity : AppCompatActivity() {
         if (!force && start == tvRulerStart) return
         tvRulerStart = start
         ruler.removeAllViews()
-        // Status (channels shown) over the name column, then one label per half hour.
-        (status.parent as? ViewGroup)?.removeView(status)
-        status.maxLines = 1; status.ellipsize = android.text.TextUtils.TruncateAt.END
-        ruler.addView(status, LinearLayout.LayoutParams(MobileUi.dp(this, guideNameColumnDp + 9 + 6), -2))
+        // Today's date and the time over the name column, then one label per half hour.
+        val day = MobileUi.text(this, rulerDay.format(Date()), 12f, true).apply { setTextColor(MobileUi.ACCENT); maxLines = 1 }
+        tvRulerClock = day
+        ruler.addView(day, LinearLayout.LayoutParams(MobileUi.dp(this, guideNameColumnDp + 9 + 6), -2).apply { leftMargin = MobileUi.dp(this@MobileLiveActivity, 4) })
         val steps = (guideSpanMs / 1_800_000L).toInt()
         for (i in 0 until steps) {
             ruler.addView(MobileUi.text(this, clock.format(Date(start + i * 1_800_000L)), 11f, true).apply {
@@ -758,6 +783,8 @@ class MobileLiveActivity : AppCompatActivity() {
         if (!tvGuide || !::channels.isInitialized) return
         val moved = guideWindowStart() != tvRulerStart
         renderGuideRuler()
+        tvRulerClock?.text = rulerDay.format(Date())
+        positionNowLine()
         if (moved) for (i in 0 until channels.childCount) {
             val holder = channels.getChildViewHolder(channels.getChildAt(i)) as? ChannelAdapter.Holder ?: continue
             val entry = adapter.entryAt(holder.bindingAdapterPosition) ?: continue
