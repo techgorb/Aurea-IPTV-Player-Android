@@ -2,6 +2,19 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.23.3
+
+- **Search no longer freezes or crashes on TV.** Discover, Movies, Series and Live TV search is much faster: one letter finds names starting with it, the provider is asked from two letters, and result rows show 24 at a time with a "More" tile.
+- TV player:
+  - Hold Left / Right (or ⏪ ⏩) to seek faster; the jump happens when you let go.
+  - Left / Right on the progress bar seek.
+- Live TV:
+  - **Channel numbers** in front of channel names (the provider's numbers, or your own). Number keys use them. Refresh the source once to get the provider's numbers.
+  - TV: channel names use the whole row instead of wrapping onto two lines.
+  - Pressing OK twice opens full screen once and stays there.
+  - Back from full screen returns to the channel you were watching there, not the one you first opened.
+  - Player: **Channel list** button instead of Subtitles; it lists this category's channels with numbers. Subtitle options are hidden for Live TV.
+
 ## 0.23.2
 
 - TV app:

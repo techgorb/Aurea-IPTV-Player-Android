@@ -309,7 +309,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 onToggleFullscreen = { toggleFullscreen() },
                 onPreviousEpisode = { stepEpisode(-1) },
                 onNextEpisode = { stepEpisode(1) },
-                onEpisodes = { showEpisodeList() }
+                onEpisodes = { if (isLivePlayback) showChannelList() else showEpisodeList() }
             )
         )
         castController = AureaCastController(this, playerChrome.castButton, object : AureaCastController.Listener {
@@ -807,20 +807,23 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private fun showPlaybackOptionsPanel() {
         showSharedPlayerSheet("Player options", "Playback settings")
         val choices = mutableListOf<PlayerActionSheet.Item>()
-        if (isLivePlayback) choices += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
+        if (isLivePlayback) {
+            choices += PlayerActionSheet.Item("Channel list", "Channels in this category", action = { showChannelList() })
+            choices += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
+        }
         playingEntry?.takeIf { !isLivePlayback && it.kind == Kind.SERIES && it.parentId.isNotBlank() }?.let {
             choices += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
         }
         choices += PlayerActionSheet.Item("Audio", trackSummary(C.TRACK_TYPE_AUDIO), action = {
             showTrackChoices(C.TRACK_TYPE_AUDIO, playerChrome.audioButton)
         })
-        choices += PlayerActionSheet.Item("Subtitles", action = {
+        if (!isLivePlayback) choices += PlayerActionSheet.Item("Subtitles", action = {
             showSubtitleMenu(playerChrome.subtitlesButton)
         })
         choices += PlayerActionSheet.Item("Playback speed", playbackSpeedLabel(), action = {
             showPlaybackSpeedChoices()
         })
-        choices += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = {
+        if (!isLivePlayback) choices += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = {
             showSubtitlePlayerSettings()
         })
         val hasSavedSubtitle = playingSource?.let { source ->
@@ -1528,6 +1531,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 }
                 titleView.text = item.name
                 playerChrome.setEpisodeMode(!isLivePlayback && item.kind == Kind.SERIES && item.parentId.isNotBlank())
+                playerChrome.setChannelListMode(isLivePlayback)
                 if (isLivePlayback) refreshLiveInfo() else playerChrome.setInfo("")
 
                 // Reattach to the existing process-wide player instead of creating a
@@ -3227,6 +3231,41 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         }
     }
 
+    /** Live: the channels of this category (with numbers); choosing one tunes it here. */
+    private fun showChannelList() {
+        val source = playingSource ?: return
+        val current = playingEntry ?: return
+        val categoryId = if (intent.hasExtra("categoryId")) intent.getStringExtra("categoryId")?.takeIf { it.isNotBlank() }
+            else current.categoryId.takeIf { it.isNotBlank() }
+        showSharedPlayerSheet("Channels", "Loading…")
+        lifecycleScope.launch {
+            val channels = withContext(Dispatchers.IO) {
+                runCatching {
+                    ChannelCustomizations.apply(this@MobilePlayerActivity,
+                        HiddenContentStore.visible(this@MobilePlayerActivity, db.media(source.id, Kind.LIVE, categoryId, null, limit = 400)))
+                }.getOrDefault(emptyList())
+            }
+            if (isFinishing || isDestroyed || !playerActionSheet.isShowing || playingEntry?.uid != current.uid) return@launch
+            showSharedPlayerSheet("Channels", if (categoryId == null) "All channels" else current.categoryName.ifBlank { "This category" })
+            if (channels.isEmpty()) { playerActionSheet.addItems(listOf(PlayerActionSheet.Item("No channels found") { })); return@launch }
+            playerActionSheet.addItems(channels.mapIndexed { index, channel ->
+                val number = ChannelCustomizations.displayNumber(this@MobilePlayerActivity, channel) ?: (index + 1)
+                PlayerActionSheet.Item("$number   ${channel.name}", selected = channel.uid == current.uid) {
+                    if (channel.uid != playingEntry?.uid && !switchingLiveChannel) {
+                    switchingLiveChannel = true
+                    lifecycleScope.launch {
+                        try { tuneLive(source, channel); announceChannel(source, channel) }
+                        catch (error: Exception) {
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                            Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
+                        } finally { switchingLiveChannel = false }
+                    }
+                    }
+                }
+            })
+        }
+    }
+
     private val liveInfoTask = object : Runnable {
         override fun run() { refreshLiveInfo(); controlsHandler.postDelayed(this, 60_000L) }
     }
@@ -3291,7 +3330,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun announceChannel(source: Source, channel: MediaEntry) {
         if (!TvFocus.isTv(this) || castOwnsPlayback) return
-        val number = runCatching { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.number(this, channel) }.getOrNull()
+        val number = runCatching { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.displayNumber(this, channel) }.getOrNull()
         zapBanner.show(channel.name, number, "")
         lifecycleScope.launch {
             val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
@@ -3639,6 +3678,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         val source = playingSource
         val item = playingEntry
         if (active != null && source != null && item != null) saveCurrentHistory()
+        if (isLivePlayback && item != null && item.kind == Kind.LIVE) PlayerBackgroundRuntime.lastLiveChannel = item
         if (active != null) {
             usageAnalyticsListener?.let(active::removeAnalyticsListener)
             playbackUiListener?.let(active::removeListener)

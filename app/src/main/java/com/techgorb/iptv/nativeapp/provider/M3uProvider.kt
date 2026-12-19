@@ -321,6 +321,7 @@ object M3uProvider {
         readLines: suspend (updateBase: (String) -> Unit, consume: suspend (String) -> Unit) -> Unit
     ): Int {
         var count = 0
+        var liveNumber = 0
         val duplicateIds=HashMap<String,Int>()
         val batch = ArrayList<MediaEntry>(200)
         val seenSeries=HashSet<String>()
@@ -448,8 +449,14 @@ object M3uProvider {
                             seriesName,artwork=attrs["tvg-logo"].orEmpty(),stalkerMeta=seriesMetadata.toString()))
                     }
                 }
+                // Channel number: the playlist's tvg-chno, else its place among the playlist's channels.
+                val channelNumber = if (kind == Kind.LIVE) {
+                    liveNumber++
+                    (attrs["tvg-chno"] ?: attrs["channel-number"] ?: attrs["tvg-num"])?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.toString()
+                        ?: liveNumber.toString()
+                } else ""
                 batch.add(MediaEntry(source.id,id,kind,genre,genre,name,streamUrl,attrs["tvg-logo"].orEmpty(),
-                    parentId=seriesName,epgId=attrs["tvg-id"].orEmpty(),stalkerMeta=providerMetadata.toString(),providerAddedAt=providerAddedAt))
+                    parentId=seriesName,subtitle=channelNumber,epgId=attrs["tvg-id"].orEmpty(),stalkerMeta=providerMetadata.toString(),providerAddedAt=providerAddedAt))
                 count++;meta = null; pendingGroup = ""; pendingHeaders.clear()
                 if (batch.size >= 200) { emit(batch.toList());batch.clear() }
                 }

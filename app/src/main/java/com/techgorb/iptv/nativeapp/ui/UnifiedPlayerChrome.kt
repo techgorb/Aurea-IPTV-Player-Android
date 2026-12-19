@@ -256,6 +256,14 @@ class UnifiedPlayerChrome(
         playPauseButton.layoutParams = playPauseParams
     }
 
+    /** Live TV: no Subtitles button; the list button opens the channel list instead of episodes. */
+    fun setChannelListMode(live: Boolean) {
+        if (!live) return
+        subtitlesButton.visibility = View.GONE
+        episodesButton.visibility = View.VISIBLE
+        episodesButton.contentDescription = "Channel list"
+    }
+
     /** Live guide line ("Now: … / Next: …"); blank hides it. */
     fun setInfo(text: String) {
         infoView.text = text

@@ -164,8 +164,7 @@ class MobileLiveActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 val custom = withContext(Dispatchers.IO) {
                     runCatching {
-                        ChannelCustomizations.numberedChannels(this@MobileLiveActivity, db, visibleSources.map { it.id }.toSet())
-                            .firstOrNull { ChannelCustomizations.number(this@MobileLiveActivity, it) == number }
+                        ChannelCustomizations.channelByNumber(this@MobileLiveActivity, db, visibleSources.map { it.id }, number)
                     }.getOrNull()
                 }
                 val target = custom ?: adapter.entryAt(number - 1)
@@ -802,6 +801,21 @@ class MobileLiveActivity : AppCompatActivity() {
         renderCategoryTabs()
         // Reattach a retained Live session after returning from Home or another
         // Activity. The service/runtime remains the owner while the screen is away.
+        // Changed channel in full screen: come back on the channel that was playing there,
+        // not on the one first opened (and re-tune that one below if the player was released).
+        val returned = PlayerBackgroundRuntime.takeLastLiveChannel()?.takeIf { back ->
+            handingOffToFullPlayer && refreshed.any { it.id == back.sourceId } &&
+                (back.uid != selectedChannel?.uid || back.sourceId != selectedChannel?.sourceId)
+        }
+        if (returned != null) {
+            previousChannel = selectedChannel?.also { lastChannelButton?.visibility = View.VISIBLE }
+            selectedChannel = returned
+            selectedPrograms = emptyList()
+            source = refreshed.firstOrNull { it.id == returned.sourceId } ?: source
+            adapter.setSelected(returned.sourceId, returned.uid, emptyList())
+            loadSchedule(returned)
+            adapter.positionOf(returned.sourceId, returned.uid).takeIf { it >= 0 }?.let { channels.scrollToPosition(it) }
+        }
         val retained = PlayerBackgroundRuntime.snapshot()?.takeIf { snapshot ->
             snapshot.kind == Kind.LIVE && snapshot.source.id in refreshed.map { it.id } &&
                 (selectedChannel == null || (snapshot.item.uid == selectedChannel?.uid &&
@@ -823,6 +837,7 @@ class MobileLiveActivity : AppCompatActivity() {
         } else if (previewPlayer != null) {
             if (PlayerBackgroundRuntime.player() === previewPlayer || !handingOffToFullPlayer) {
                 previewPlayerView.player = previewPlayer
+                if (returned != null) previewPlayer?.let { attachPreviewUiListener(it, returned, previewToken) }
             } else {
                 // Full Player released an ineligible foreground session on exit.
                 // Re-tune the selected channel rather than attaching a stale player.
@@ -1090,6 +1105,9 @@ class MobileLiveActivity : AppCompatActivity() {
 
     /** Transfer the current preview player into the full-screen native player without opening a second stream. */
     private fun openFullScreenPlayer() {
+        // Already opening: a second OK (double press) must not start a second full-screen player,
+        // which would take the stream from the first and drop back to this screen.
+        if (handingOffToFullPlayer) return
         val channel = selectedChannel
         if (channel == null) {
             Toast.makeText(this, "Choose a channel first", Toast.LENGTH_SHORT).show()
@@ -1210,6 +1228,10 @@ class MobileLiveActivity : AppCompatActivity() {
         adapter.setSelected(channel.sourceId, channel.uid, emptyList())
         val previewState = previewPlayer?.playbackState
         if (!same || previewPlayer == null || previewState == Player.STATE_IDLE || previewState == Player.STATE_ENDED) tunePreview(channel)
+        loadSchedule(channel)
+    }
+
+    private fun loadSchedule(channel: MediaEntry) {
         val token = ++requestToken
         epgJob?.cancel()
         val programmeSource = source
@@ -1772,7 +1794,9 @@ class MobileLiveActivity : AppCompatActivity() {
             val guide = LinearLayout(this@MobileLiveActivity).apply { orientation = LinearLayout.VERTICAL }
             if (horizontalGuide) {
                 card.gravity = Gravity.CENTER_VERTICAL
-                card.addView(namePanel, LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, 160), -2).apply { marginEnd = MobileUi.dp(this@MobileLiveActivity, 8) })
+                // TV: the name gets the room it needs (one line), the schedule shares what is left.
+                val tvRow = TvFocus.isTv(this@MobileLiveActivity)
+                card.addView(namePanel, (if (tvRow) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, 160), -2)).apply { marginEnd = MobileUi.dp(this@MobileLiveActivity, 8) })
                 val schedulePanel = LinearLayout(this@MobileLiveActivity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
                 schedulePanel.addView(programmeInfo, LinearLayout.LayoutParams(-1, -2))
                 schedulePanel.addView(guide, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileLiveActivity, 4) })
@@ -1790,8 +1814,11 @@ class MobileLiveActivity : AppCompatActivity() {
             val selected = item.sourceId == selectedSourceId && item.uid == selectedUid
             val providerName = availableSources.firstOrNull { it.id == item.sourceId }?.name
                 ?: db.source(item.sourceId)?.name ?: "Source"
-            holder.name.text = item.name
-            holder.meta.text = (ChannelCustomizations.number(this@MobileLiveActivity, item)?.let { "CH $it · " } ?: "") + "$providerName · ${item.categoryName.ifBlank { "Live channel" }}" +
+            val channelNumber = ChannelCustomizations.displayNumber(this@MobileLiveActivity, item)
+            holder.name.text = if (channelNumber == null) item.name else android.text.SpannableString("$channelNumber   ${item.name}").apply {
+                setSpan(android.text.style.ForegroundColorSpan(MobileUi.ACCENT), 0, channelNumber.toString().length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            holder.meta.text = "$providerName · ${item.categoryName.ifBlank { "Live channel" }}" +
                 if (item.epgId.isNotBlank() && !TvFocus.isTv(this@MobileLiveActivity)) " · EPG ${item.epgId}" else ""
             holder.root.background = MobileUi.card(this@MobileLiveActivity, 12).apply {
                 setColor(if (selected) MobileUi.ACCENT_SOFT else MobileUi.PANEL)
@@ -1809,6 +1836,9 @@ class MobileLiveActivity : AppCompatActivity() {
                 holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
             }
             holder.programmeInfo.visibility = if (selected || horizontalGuide) View.VISIBLE else View.GONE
+            // TV rows: Now / Next is under the preview window, so the name has the whole row.
+            if (horizontalGuide && TvFocus.isTv(this@MobileLiveActivity))
+                (holder.programmeInfo.parent as? View)?.visibility = View.GONE
             // TV: the schedule is under the preview window; rows stay one size.
             holder.guide.visibility = if (selected && !TvFocus.isTv(this@MobileLiveActivity)) View.VISIBLE else View.GONE
             if (selected) {
@@ -1820,7 +1850,7 @@ class MobileLiveActivity : AppCompatActivity() {
                     if (next != null) append("\nNext · ${clock.format(Date(next.startMs))} · ${next.title}")
                 }
                 renderTimeline(holder.guide, programmes)
-                tvPreviewInfo?.text = "${ChannelCustomizations.number(this@MobileLiveActivity, item)?.let { "$it  " } ?: ""}${item.name}\n${holder.programmeInfo.text}"
+                tvPreviewInfo?.text = "${ChannelCustomizations.displayNumber(this@MobileLiveActivity, item)?.let { "$it  " } ?: ""}${item.name}\n${holder.programmeInfo.text}"
             } else {
                 holder.programmeInfo.text = when {
                     !horizontalGuide -> ""

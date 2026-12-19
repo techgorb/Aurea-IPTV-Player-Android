@@ -43,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.data.ChannelCustomizations
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.provider.IptvRequestProfiles
@@ -277,10 +278,11 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 onToggleFullscreen = { toggleFullscreen() },
                 onPreviousEpisode = { stepEpisode(-1) },
                 onNextEpisode = { stepEpisode(1) },
-                onEpisodes = { showEpisodeList() }
+                onEpisodes = { if (isLive) showChannelList() else showEpisodeList() }
             )
         )
         playerChrome.setEpisodeMode(!isLive && kindName == Kind.SERIES.name && parentId.isNotBlank())
+        playerChrome.setChannelListMode(isLive)
         if (isLive) handler.post(liveInfoTask)
         castController = AureaCastController(this, playerChrome.castButton, object : AureaCastController.Listener {
             override fun onCastSessionConnected(restored: Boolean) {
@@ -728,6 +730,29 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     /** Season and episode list inside the player. */
+    /** Live: the channels of this category (with numbers); choosing one tunes it here. */
+    private fun showChannelList() {
+        if (!isLive || sourceId <= 0L) return
+        val category = categoryId.takeIf { it.isNotBlank() }
+        val fromUid = itemUid
+        showPlayerSheet("Channels", "Loading…")
+        lifecycleScope.launch {
+            val channels = withContext(Dispatchers.IO) {
+                runCatching {
+                    ChannelCustomizations.apply(this@VlcFallbackActivity,
+                        HiddenContentStore.visible(this@VlcFallbackActivity, db.media(sourceId, Kind.LIVE, category, null, limit = 400)))
+                }.getOrDefault(emptyList())
+            }
+            if (isFinishing || isDestroyed || !playerActionSheet.isShowing || itemUid != fromUid) return@launch
+            showPlayerSheet("Channels", if (category == null) "All channels" else channels.firstOrNull()?.categoryName ?: "This category")
+            if (channels.isEmpty()) { playerActionSheet.addItems(listOf(PlayerActionSheet.Item("No channels found") { })); return@launch }
+            playerActionSheet.addItems(channels.mapIndexed { index, channel ->
+                val number = ChannelCustomizations.displayNumber(this@VlcFallbackActivity, channel) ?: (index + 1)
+                PlayerActionSheet.Item("$number   ${channel.name}", selected = channel.uid == itemUid) { switchLiveChannel(0, channel) }
+            })
+        }
+    }
+
     private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null) {
         if (kindName != Kind.SERIES.name || parentId.isBlank()) return
         showPlayerSheet("Episodes", "Loading…")
@@ -1699,7 +1724,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun announceChannel(source: Source, channel: MediaEntry) {
         if (!TvFocus.isTv(this) || castOwnsPlayback) return
-        val number = runCatching { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.number(this, channel) }.getOrNull()
+        val number = runCatching { com.techgorb.iptv.nativeapp.data.ChannelCustomizations.displayNumber(this, channel) }.getOrNull()
         zapBanner.show(channel.name, number, "")
         lifecycleScope.launch {
             val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
@@ -1885,15 +1910,16 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         val hasSavedSubtitle = sourceId > 0L && itemUid.isNotBlank() && SubtitleMemory.get(this, sourceId, itemUid) != null
         val hasVideoTracks = runCatching { mediaPlayer?.getVideoTracks()?.any { it.id != -1 } == true }.getOrDefault(false)
         val items = mutableListOf<PlayerActionSheet.Item>()
+        if (isLive) items += PlayerActionSheet.Item("Channel list", "Channels in this category", action = { showChannelList() })
         if (isLive) items += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
         if (!isLive && kindName == Kind.SERIES.name && parentId.isNotBlank())
             items += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
         items += PlayerActionSheet.Item("Audio", action = { showAudioTracks(audioButton) })
-        items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks(subtitleButton) })
+        if (!isLive) items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks(subtitleButton) })
         items += PlayerActionSheet.Item("Playback speed", action = { showPlaybackSpeeds(speedButton) })
-        items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
+        if (!isLive) items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
         if (hasVideoTracks) items += PlayerActionSheet.Item("Video quality", action = { showVideoTracks() })
-        items += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSync() })
+        if (!isLive) items += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSync() })
         items += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
         items += PlayerActionSheet.Item("Audio delay", audioDelayLabel(), action = { showAudioDelayChoices() })
         items += PlayerActionSheet.Item("Sleep timer", SleepTimer.label(), action = { showSleepTimerChoices() })

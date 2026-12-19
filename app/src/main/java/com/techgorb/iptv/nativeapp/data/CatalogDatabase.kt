@@ -1100,6 +1100,8 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             c.getString(12)?:"",c.getString(13)?:c.getString(1))) }
     }
     /** Stable provider identity lookup. Never depend on a search result window to resume an episode. */
+    /** Live channel by the provider's channel number (stored in subtitle for Live rows). */
+    fun liveByNumber(sourceId:Long,number:Int):MediaEntry? = if(number<=0)null else mediaByKey(sourceId,Kind.LIVE,"subtitle",number.toString())
     fun mediaById(sourceId:Long,kind:Kind,id:String):MediaEntry? =
         mediaByKey(sourceId,kind,"uid",id) ?: mediaByKey(sourceId,kind,"id",id)
     private fun mediaByKey(sourceId:Long,kind:Kind,column:String,value:String):MediaEntry? = readableDatabase.rawQuery(

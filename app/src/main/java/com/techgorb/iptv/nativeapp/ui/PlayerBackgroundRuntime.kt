@@ -24,6 +24,9 @@ object PlayerBackgroundRuntime {
     )
 
     @Volatile private var current: Snapshot? = null
+    /** The Live channel the full-screen player was on when it closed (it can zap away from the one it opened). */
+    @Volatile var lastLiveChannel: MediaEntry? = null
+    fun takeLastLiveChannel(): MediaEntry? = lastLiveChannel.also { lastLiveChannel = null }
     @Volatile private var playerUiVisible: Boolean = false
 
     @Synchronized
