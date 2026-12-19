@@ -380,6 +380,13 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         previousChannelButton = playerChrome.previousChannelButton
         nextChannelButton = playerChrome.nextChannelButton
 
+        // TV: Left / Right on the progress bar seek (10 s a press, faster while held).
+        seekBar.setOnKeyListener { _, keyCode, event ->
+            if (!TvFocus.isTv(this) || isLivePlayback || castOwnsPlayback ||
+                (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT)) return@setOnKeyListener false
+            if (event.action == KeyEvent.ACTION_DOWN) remoteSeek(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, event) else remoteSeeker.release()
+            true
+        }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
@@ -3496,8 +3503,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             KeyEvent.KEYCODE_SPACE -> if (currentFocus !is android.widget.EditText) { remotePlayPause(null); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { remotePlayPause(true); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { remotePlayPause(false); return true }
-            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> { seekBy(-10_000L); return true }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> { seekBy(10_000L); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> { remoteSeek(false, event); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> { remoteSeek(true, event); return true }
             KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> { remoteNext(1); return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { remoteNext(-1); return true }
             KeyEvent.KEYCODE_MEDIA_STOP -> { finish(); return true }
@@ -3509,7 +3516,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             KeyEvent.KEYCODE_DPAD_DOWN -> if (isLivePlayback) { switchLiveChannel(-1); return true }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val back = keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-                if (!isLivePlayback) seekBy(if (back) -10_000L else 10_000L)
+                if (!isLivePlayback) remoteSeek(!back, event)
                 else { val s = playingSource; val e = playingEntry; if (s != null && e != null) announceChannel(s, e) }   // Live: what's on
                 return true
             }
@@ -3519,7 +3526,35 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     // Hidden controls may still hold focus; route the D-pad to the TV-style keys first.
+    /** Remote ⏪ ⏩ / Left / Right: 10 s a press, faster while held (TV); one seek when let go. */
+    private fun remoteSeek(forward: Boolean, event: KeyEvent?) {
+        if (!TvFocus.isTv(this) || castOwnsPlayback || isLivePlayback) { seekBy(if (forward) 10_000L else -10_000L); return }
+        if (!remoteSeeker.step(forward, event?.repeatCount ?: 0)) seekBy(if (forward) 10_000L else -10_000L)
+    }
+
+    private val remoteSeeker by lazy {
+        RemoteSeeker(
+            position = { player?.currentPosition ?: 0L },
+            duration = { player?.let(::playbackDuration)?.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L },
+            seekTo = { target -> player?.seekTo(target); userSeeking = false; updateTimeline(); if (controlsVisible) scheduleControlsHide() },
+            preview = { delta, target, total ->
+                if (!controlsVisible) tvSeekOsd.showSeek(delta, target, total)
+                else {
+                    // On the controls: the bar and the time move with the button.
+                    userSeeking = true
+                    controlsHandler.removeCallbacks(hideControlsTask)
+                    if (::seekBar.isInitialized) seekBar.progress = PlaybackTimelinePolicy.progressPermille(target, total) ?: seekBar.progress
+                    if (::elapsedView.isInitialized) elapsedView.text = formatTime(target)
+                }
+            })
+    }
+
+    private fun isSeekKey(code: Int) = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+        code == KeyEvent.KEYCODE_MEDIA_REWIND || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Seek button let go: seek now (holding only moved the target).
+        if (event.action == KeyEvent.ACTION_UP && isSeekKey(event.keyCode) && remoteSeeker.active) { remoteSeeker.release(); return true }
         // Moving around the controls keeps them on screen.
         if (event.action == KeyEvent.ACTION_DOWN && controlsVisible) scheduleControlsHide()
         // TV remote number keys change channel (OK confirms, Back cancels while digits show).

@@ -502,7 +502,12 @@ class MobileHomeActivity : AppCompatActivity() {
                 // Stalker source (type=vod, category=0), then classify each returned
                 // record into the Movies or Series rail. Follow provider page totals;
                 // never issue separate default Movie and Series searches.
-                for (source in configured.filter { it.type == SourceType.STALKER }) {
+                // One letter matches nearly everything: search the provider only from two letters on,
+                // and keep short searches to a few pages (a one-letter portal search froze TV boxes).
+                val typed = token.replace(" ", "").length
+                val remoteAllowed = typed >= 2
+                val maxPages = if (typed < 4) 6 else 250
+                for (source in configured.filter { it.type == SourceType.STALKER && remoteAllowed }) {
                     currentSearchCoroutineCheck()
                     for (module in withContext(Dispatchers.IO) { repository.stalkerSearchModules(source) }) {
                     var page = 1
@@ -510,7 +515,7 @@ class MobileHomeActivity : AppCompatActivity() {
                     var consecutiveUnmatchedPages = 0
                     var pageHasMore = true
                     try {
-                        while (pageHasMore && page <= 250) {
+                        while (pageHasMore && page <= maxPages) {
                             currentSearchCoroutineCheck()
                             val response = repository.searchStalkerVodPage(source, token, module, page, "0")
                             if (response.signature.isBlank()) {
@@ -555,6 +560,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 // once, but retain indexed results for providers that ignore it.
                 withContext(Dispatchers.IO) {
                     for (source in configured) {
+                        if (!remoteAllowed) break
                         val apiSource = XtreamM3uApiCapability.providerSource(this@MobileHomeActivity, source) ?: continue
                         currentCoroutineContext().ensureActive()
                         for (kind in listOf(Kind.MOVIE, Kind.SERIES, Kind.LIVE)) {
@@ -647,9 +653,9 @@ class MobileHomeActivity : AppCompatActivity() {
         // These are horizontally scrollable rails, so show the whole ordinary
         // provider result set (including all 51 Pushpa rows), not an arbitrary 18.
         // One horizontal row each: Movies, Series, Live TV (Left / Right scrolls a row, Down goes to the next).
-        if (movies.isNotEmpty()) addContentRail("Movies · ${movies.size}", movies)
-        if (series.isNotEmpty()) addContentRail("Series · ${series.size}", series)
-        if (channels.isNotEmpty()) addContentRail("Live TV · ${channels.size}", channels)
+        if (movies.isNotEmpty()) addContentRail("Movies · ${movies.size}", movies, pageSize = 24)
+        if (series.isNotEmpty()) addContentRail("Series · ${series.size}", series, pageSize = 24)
+        if (channels.isNotEmpty()) addContentRail("Live TV · ${channels.size}", channels, pageSize = 24)
         val smartShown = smartResult?.let { it.first == term && it.third.isNotEmpty() } == true
         // While smart search is still looking, "No matches" would be premature: it often
         // finds titles a little later (portal look-ups take a while).
@@ -806,7 +812,7 @@ class MobileHomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun addContentRail(title: String, entries: List<MediaEntry>) {
+    private fun addContentRail(title: String, entries: List<MediaEntry>, pageSize: Int = Int.MAX_VALUE) {
         val visibleEntries = HiddenContentStore.visible(this, entries)
         if (visibleEntries.isEmpty()) return
         if (title == "Recently played") {
@@ -823,9 +829,29 @@ class MobileHomeActivity : AppCompatActivity() {
             setOnScrollChangeListener { _, scrollX, _, _, _ -> homeRailScrollPositions[title] = scrollX }
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        visibleEntries.forEach { item ->
-            row.addView(posterTile(item, MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 112 else 126), title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
+        val tileWidth = MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 112 else 126)
+        // Search can match thousands of titles: draw a page at a time (a "More" tile adds the next),
+        // never every poster at once (that froze and crashed TV boxes on a one-letter search).
+        var shown = 0
+        lateinit var addPage: () -> Unit
+        addPage = {
+            val next = visibleEntries.subList(shown, minOf(visibleEntries.size, shown + pageSize))
+            next.forEach { item ->
+                row.addView(posterTile(item, tileWidth, title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
+            }
+            shown += next.size
+            if (shown < visibleEntries.size) {
+                val more = MobileUi.button(this, "More\n${visibleEntries.size - shown} left") { }
+                more.setOnClickListener {
+                    val firstNew = row.childCount - 1
+                    row.removeView(more)
+                    addPage()
+                    row.getChildAt(firstNew)?.requestFocus()
+                }
+                row.addView(more, LinearLayout.LayoutParams(tileWidth, -1))
+            }
         }
+        addPage()
         rail.addView(row)
         body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
         rail.post { rail.scrollTo(homeRailScrollPositions[title] ?: 0, 0) }

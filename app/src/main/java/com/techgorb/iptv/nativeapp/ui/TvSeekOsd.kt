@@ -59,7 +59,8 @@ class TvSeekOsd(private val host: FrameLayout) {
     /** After a seek: "⏩ +10 s" with the new position on the bar. */
     fun showSeek(deltaMs: Long, positionMs: Long, durationMs: Long) {
         val secs = kotlin.math.abs(deltaMs) / 1000
-        show((if (deltaMs < 0) "⏪  −" else "⏩  +") + "$secs s", positionMs, durationMs, keep = false)
+        val amount = if (secs < 60) "$secs s" else format(secs * 1000)
+        show((if (deltaMs < 0) "⏪  −" else "⏩  +") + amount, positionMs, durationMs, keep = false)
     }
 
     /** Paused stays on screen until playback resumes; playing shows briefly. */
