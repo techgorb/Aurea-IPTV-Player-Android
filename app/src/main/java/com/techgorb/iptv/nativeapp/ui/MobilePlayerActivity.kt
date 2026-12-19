@@ -65,6 +65,11 @@ import java.io.IOException
 /** Touch-oriented player shell. LibVLC is first choice; Media3 handles automatic fallback and protected/background sessions. */
 @OptIn(UnstableApi::class)
 class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
+    companion object {
+        /** Opened from the Live TV preview: on Back, hand the playing channel back to it. */
+        const val EXTRA_FROM_LIVE_PREVIEW = "fromLivePreview"
+    }
+
     private lateinit var db: CatalogDatabase
     private var player: androidx.media3.exoplayer.ExoPlayer? = null
     /** True only after the foreground playback service was launched while this Activity was visible. */
@@ -3406,6 +3411,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 if (success) {
                     playingSource = source
                     playingEntry = nextItem
+                    PlayerBackgroundRuntime.lastLiveChannel = nextItem
                     intent.putExtra("itemId", nextItem.id)
                         .putExtra("title", nextItem.name)
                         .putExtra("categoryId", nextItem.categoryId)
@@ -3433,6 +3439,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         ++frameCheckGeneration
         playingSource = source
         playingEntry = nextItem
+        // Live TV reads this when it comes back (before this screen's onStop runs).
+        PlayerBackgroundRuntime.lastLiveChannel = nextItem
         active.setMediaItem(mediaItemForPlayback(active, liveCandidates.firstOrNull() ?: url, source.server), 0L)
         active.prepare()
         active.playWhenReady = if (castLocalRestorePending) castResumeAfterReturn else true
@@ -3695,7 +3703,14 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             runCatching {
                 active.currentMediaItem != null && active.playbackState != Player.STATE_ENDED
             }.getOrDefault(false)
-        if (keepInBackground) {
+        // Back to the Live TV screen it came from: hand the playing channel back to its preview
+        // (Live TV is already showing again) instead of stopping it and re-tuning the first channel.
+        val handBack = !keepInBackground && isFinishing && isLivePlayback && !castOwnsPlayback &&
+            active != null && source != null && item != null && intent.getBooleanExtra(EXTRA_FROM_LIVE_PREVIEW, false) &&
+            runCatching { active.playbackState != Player.STATE_ENDED && active.playbackState != Player.STATE_IDLE }.getOrDefault(false)
+        if (handBack) {
+            PlayerBackgroundRuntime.keep(active!!, source!!, item!!, resolvedPlaybackUrl, activeMimeType, activeOfflineCacheKey, isOfflinePlayback, activeOfflineCacheId)
+        } else if (keepInBackground) {
             // The service was already promoted to foreground while this Activity
             // was visible. Retain the player even during BUFFERING; isPlaying can
             // briefly be false during normal network/decode transitions.

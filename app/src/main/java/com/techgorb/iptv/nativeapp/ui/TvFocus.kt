@@ -277,7 +277,7 @@ object TvFocus {
      * or skipping rows. Left/right keep Android's normal behaviour.
      */
     fun holdFocusAtEnds(list: RecyclerView, centre: Boolean = false, canWrap: (() -> Boolean)? = null, onLeft: (() -> Boolean)? = null,
-                        above: (() -> View?)? = null) {
+                        above: (() -> View?)? = null, onTopUp: (() -> Boolean)? = null) {
         if (centre) list.setTag(TAG_CENTRED, true)
         // Up/down from a row, or from a button inside it (e.g. the ♡), go to the row above/below
         // itself, not to the same button in the next row.
@@ -301,6 +301,7 @@ object TvFocus {
             } else {
                 if (position - span >= 0) position - span
                 else if (wrap) count - 1                    // top of the list: round to the last item
+                else if (onTopUp?.invoke() == true) return@OnKeyListener true
                 else {
                     // Top row: go to the control just above the list (never skip over it).
                     val up = above?.invoke()?.takeIf { it.isShown && it.isFocusable }

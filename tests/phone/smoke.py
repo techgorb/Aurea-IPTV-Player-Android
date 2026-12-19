@@ -574,7 +574,7 @@ def journey_other_screens():
     home()
     if tap("My downloads", 3):
         shot("downloads"); back(1.5)
-    if tap("App settings", 3):
+    if tap("Settings", 3):
         shot("settings_from_home")
         back(1.5)
     if tap("What should I watch?", 3):

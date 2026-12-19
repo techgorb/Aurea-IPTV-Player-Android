@@ -357,7 +357,9 @@ class MobileLiveActivity : AppCompatActivity() {
             if (TvFocus.isTv(this@MobileLiveActivity)) TvFocus.holdFocusAtEnds(this, centre = true,
                 // Up on the first channel goes to the last one (once the whole list is loaded);
                 // Left opens the categories, like a TV guide.
-                canWrap = { !hasMore }, onLeft = { showLiveCategoryMenu(); true })
+                canWrap = { !hasMore }, onLeft = { showLiveCategoryMenu(); true },
+                // Up on the first channel while more are still to load: load them all, then go to the last.
+                onTopUp = { if (hasMore) { jumpToLastChannel(); true } else false })
             layoutManager = LinearLayoutManager(this@MobileLiveActivity)
             adapter = this@MobileLiveActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -625,16 +627,18 @@ class MobileLiveActivity : AppCompatActivity() {
         val list = categoryPaneList ?: return
         list.removeAllViews()
         fillCategoryList(list, compact = true) { renderCategoryPane() }
-        // TV: Up from the first category reaches the header (TV guide, settings), like TiviMate's top bar.
-        // Right from any category goes straight into the channel list (the playing channel, else the top one).
+        // TV: the categories go round: Up on the first goes to the last, Down on the last to the first.
+        // Left reaches the header (TV guide, settings). Right goes straight into the channel list.
         val rows = (0 until list.childCount).map { list.getChildAt(it) }.filter { it.isFocusable }
         rows.forEachIndexed { index, row ->
-            if (index == 0) row.nextFocusUpId = guideGridButtonId
             row.setOnKeyListener { _, keyCode, event ->
                 if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
                 when (keyCode) {
                     android.view.KeyEvent.KEYCODE_DPAD_UP ->
-                        if (index == 0) findViewById<View>(guideGridButtonId)?.requestFocus() ?: false else false
+                        if (index == 0 && rows.size > 1) rows.last().requestFocus() else false
+                    android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
+                        if (index == rows.size - 1 && rows.size > 1) rows.first().requestFocus() else false
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> findViewById<View>(guideGridButtonId)?.requestFocus() ?: false
                     android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> focusChannelList()
                     else -> false
                 }
@@ -1003,6 +1007,23 @@ class MobileLiveActivity : AppCompatActivity() {
         loadJob = lifecycleScope.launch { loadPage(revision) }
     }
 
+    /** Loads the rest of the channel list and selects its last channel (Up from the first one). */
+    private fun jumpToLastChannel() {
+        val myRevision = revision
+        lifecycleScope.launch {
+            var pages = 0
+            while (hasMore && myRevision == revision && pages < 400 && !isFinishing) {
+                if (loading) { kotlinx.coroutines.delay(50); continue }
+                loadPage(myRevision); pages++
+            }
+            if (myRevision != revision || isFinishing) return@launch
+            val last = adapter.itemCount - 1
+            if (last < 0) return@launch
+            (channels.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(last, channels.height / 3)
+            channels.post { channels.findViewHolderForAdapterPosition(last)?.itemView?.requestFocus() }
+        }
+    }
+
     private fun loadMore() {
         if (loading || !hasMore) return
         lifecycleScope.launch { loadPage(revision) }
@@ -1124,6 +1145,7 @@ class MobileLiveActivity : AppCompatActivity() {
         // Register the in-app player even when background playback is disabled:
         // this is a foreground hand-off, not permission to keep playing after exit.
         PlayerBackgroundRuntime.keep(active, activeSource, channel, previewResolvedUrl, previewMimeType)
+        PlayerBackgroundRuntime.lastLiveChannel = null
         handingOffToFullPlayer = true
         // The full player owns playback now: this screen must not react to its buffering, errors
         // or READY (a backup-channel switch or a second full-screen open would take the player away).
@@ -1135,7 +1157,8 @@ class MobileLiveActivity : AppCompatActivity() {
             .putExtra("kind", Kind.LIVE.name)
             .putExtra("title", channel.name)
             .putExtra("categoryId", channel.categoryId)
-            .putExtra("sourceType", activeSource.type.name))
+            .putExtra("sourceType", activeSource.type.name)
+            .putExtra(MobilePlayerActivity.EXTRA_FROM_LIVE_PREVIEW, true))
     }
 
     private var previousChannel: MediaEntry? = null

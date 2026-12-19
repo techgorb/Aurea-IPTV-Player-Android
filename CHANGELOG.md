@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.23.5
+
+- Live TV:
+  - **Back from full screen keeps the channel you changed to.** If you went through channels with Up / Down in full screen, the preview now carries on with the channel you were on, without reloading it.
+  - TV: the category list and the channel list go round. Up on the first goes to the last, Down on the last goes to the first. Left on a category goes to the buttons at the top.
+- Home: the Settings button at the top is gone (Settings is in the menu).
+
 ## 0.23.4
 
 - **Search no longer freezes or crashes on TV.** Discover, Movies, Series and Live TV search is much faster: one letter finds names starting with it, the provider is asked from two letters, and result rows show 24 at a time with a "More" tile.

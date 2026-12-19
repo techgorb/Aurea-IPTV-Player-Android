@@ -132,13 +132,8 @@ class MobileHomeActivity : AppCompatActivity() {
         val downloadsButton = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_download, "My downloads") {
             startActivity(Intent(this, DownloadsActivity::class.java))
         }
-        header.addView(downloadsButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply {
-            marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
-        })
-        val settingsButton = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_settings, "App settings") {
-            startActivity(Intent(this, MobileSourceManagerActivity::class.java))
-        }
-        header.addView(settingsButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)))
+        // Settings is in the navigation menu; no second Settings button up here.
+        header.addView(downloadsButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)))
         body.addView(header)
         homeSearch = MobileUi.input(this, "Search movies, series and channels…")
         homeSearch.setSingleLine(true)
@@ -149,7 +144,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (TvFocus.isTvContextPublic(this) && homeSearch.visibility == View.VISIBLE) {
             homeSearch.id = View.generateViewId()
             for (i in 0 until header.childCount) header.getChildAt(i).nextFocusDownId = homeSearch.id
-            homeSearch.nextFocusUpId = settingsButton.id.takeIf { it != View.NO_ID } ?: View.generateViewId().also { settingsButton.id = it }
+            homeSearch.nextFocusUpId = downloadsButton.id.takeIf { it != View.NO_ID } ?: View.generateViewId().also { downloadsButton.id = it }
         }
         homeSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
