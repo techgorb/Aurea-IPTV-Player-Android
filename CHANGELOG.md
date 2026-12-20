@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.24.5
+
+- TV: **TiviMate-style focus.** The selected item is shown with a lighter filled background instead of a coloured border, on every screen and in dialogs. Posters get a light wash and an accent bar under them, so the picture stays clear.
+
 ## 0.24.4
 
 - TV: **Watch trailer plays smoothly.** On TV the trailer opens in the YouTube app (or SmartTube), which plays it natively. A web page player stutters on TV boxes. Without a YouTube app, the in-app player is used, now with hardware drawing.

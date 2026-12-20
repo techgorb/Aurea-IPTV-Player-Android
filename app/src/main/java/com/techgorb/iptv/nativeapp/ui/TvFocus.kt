@@ -188,11 +188,41 @@ object TvFocus {
         return view.width * view.height < screen.widthPixels * screen.heightPixels * 0.5f
     }
 
-    private fun outline(view: View): Drawable = GradientDrawable().apply {
+    /**
+     * TiviMate-style focus: no border. The selected item gets a lighter filled background;
+     * posters and pictures get a light wash and an accent bar along the bottom, so the
+     * picture itself stays clear.
+     */
+    private fun outline(view: View): Drawable {
         val d = view.resources.displayMetrics.density
-        setColor(0x1FFFFFFF)
-        setStroke((3 * d).toInt(), MobileUi.ACCENT_STRONG)
-        cornerRadius = 12 * d
+        val fill = GradientDrawable().apply {
+            setColor(if (isPicture(view)) 0x1AFFFFFF else 0x38FFFFFF)
+            cornerRadius = 12 * d
+        }
+        if (!isPicture(view)) return fill
+        val bar = GradientDrawable().apply { setColor(MobileUi.ACCENT_STRONG); cornerRadius = 2 * d }
+        return android.graphics.drawable.LayerDrawable(arrayOf(fill, bar)).apply {
+            setLayerGravity(1, android.view.Gravity.BOTTOM or android.view.Gravity.FILL_HORIZONTAL)
+            setLayerHeight(1, (4 * d).toInt())
+            setLayerInset(1, (10 * d).toInt(), 0, (10 * d).toInt(), (3 * d).toInt())
+        }
+    }
+
+    /** A poster, logo or still: an image fills most of the item. */
+    private fun isPicture(view: View): Boolean {
+        if (view is android.widget.ImageView) return true
+        val group = view as? android.view.ViewGroup ?: return false
+        val area = view.width * view.height
+        if (area <= 0) return false
+        for (i in 0 until group.childCount) {
+            val c = group.getChildAt(i)
+            if (c is android.widget.ImageView && c.width * c.height >= area * 0.4f) return true
+            if (c is android.view.ViewGroup && c !is RecyclerView) for (j in 0 until c.childCount) {
+                val g = c.getChildAt(j)
+                if (g is android.widget.ImageView && g.width * g.height >= area * 0.4f) return true
+            }
+        }
+        return false
     }
 
     private fun mark(view: View) {
