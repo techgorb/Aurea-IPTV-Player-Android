@@ -30,6 +30,15 @@ class TrailerActivity : AppCompatActivity() {
         private const val EXTRA_TITLE = "title"
         fun open(context: Context, youtubeKey: String, title: String) {
             if (!youtubeKey.matches(Regex("[A-Za-z0-9_-]{6,20}"))) return
+            // TV boxes play YouTube in a web page badly (stutters, drops frames): use the
+            // YouTube app there, which plays it natively. The in-app player is the fallback.
+            if (TvFocus.isTvContextPublic(context)) {
+                val watch = Uri.parse("https://www.youtube.com/watch?v=$youtubeKey")
+                for (pkg in listOf("com.google.android.youtube.tv", "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv", "com.google.android.youtube")) {
+                    if (runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, watch).setPackage(pkg)) }.isSuccess) return
+                }
+                if (runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$youtubeKey"))) }.isSuccess) return
+            }
             context.startActivity(Intent(context, TrailerActivity::class.java)
                 .putExtra(EXTRA_KEY, youtubeKey).putExtra(EXTRA_TITLE, title))
         }
@@ -52,6 +61,7 @@ class TrailerActivity : AppCompatActivity() {
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val view = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false

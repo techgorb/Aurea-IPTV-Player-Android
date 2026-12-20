@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.24.4
+
+- TV: **Watch trailer plays smoothly.** On TV the trailer opens in the YouTube app (or SmartTube), which plays it natively. A web page player stutters on TV boxes. Without a YouTube app, the in-app player is used, now with hardware drawing.
+
 ## 0.24.3
 
 - TV menu:
