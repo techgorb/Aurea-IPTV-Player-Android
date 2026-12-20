@@ -2113,7 +2113,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             maxLines = 2
         }
         val saveButton = MobileUi.primaryButton(this, "Save & enable") { }
-        panel.addView(keyInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(4) })
+        keyInput.setText(OpenSubtitlesClient.apiKey(this))
+        panel.addView(MobileUi.withShowButton(this, keyInput), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(4) })
         panel.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         panel.addView(saveButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
 

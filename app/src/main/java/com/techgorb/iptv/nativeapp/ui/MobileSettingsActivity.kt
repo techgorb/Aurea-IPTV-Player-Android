@@ -704,7 +704,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         val input = MobileUi.input(this, "OpenSubtitles API key", secret = true).apply { setText(OpenSubtitlesClient.apiKey(this@MobileSettingsActivity)) }
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("OpenSubtitles API key")
-            .setView(dialogBox(input))
+            .setView(dialogBox(MobileUi.withShowButton(this, input)))
             .setPositiveButton("Save") { _, _ ->
                 val key = input.text.toString().trim()
                 if (key.isBlank()) return@setPositiveButton
@@ -810,8 +810,8 @@ class MobileSettingsActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Gemini API key")
-            .setMessage("Paste only the API key from Google AI Studio (aistudio.google.com → Get API key). The project name and number aren't needed. The key stays encrypted on this phone.")
-            .setView(field)
+            .setMessage("Paste only the API key from Google AI Studio (aistudio.google.com → Get API key). The project name and number aren't needed. The key stays encrypted on this device.")
+            .setView(dialogBox(MobileUi.withShowButton(this, field)))
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Remove key", null)
             .setPositiveButton("Save & test", null)
@@ -851,7 +851,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("TMDB API key")
             .setMessage("Paste the API key from your TMDB account settings.")
-            .setView(field)
+            .setView(dialogBox(MobileUi.withShowButton(this, field)))
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Remove key", null)
             .setPositiveButton("Save", null)

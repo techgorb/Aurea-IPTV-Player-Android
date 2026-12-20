@@ -29,14 +29,17 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
         // clearing data (keeps sources, favourites, history, downloads, settings).
         com.techgorb.iptv.nativeapp.data.UpdateRepair.runIfUpdated(this)
         com.techgorb.iptv.nativeapp.data.CrashLog.install(this)
-        runCatching { com.techgorb.iptv.nativeapp.data.AccountExpiry.schedule(this) }
         // Re-queue downloads that were auto-paused for playback if the app was killed.
         com.techgorb.iptv.nativeapp.data.DownloadPlaybackGate.recover(this)
-        com.techgorb.iptv.nativeapp.data.FollowedSeries.schedule(this)
         // "Open when the TV wakes up" listener, if switched on (TVs only).
         runCatching { com.techgorb.iptv.nativeapp.data.AutoStart.syncWakeService(this) }
         val app = this
-        Thread({ runCatching { com.techgorb.iptv.nativeapp.data.OfflineAutoClean.sweep(app) } }, "aurea-auto-clean").apply { priority = Thread.MIN_PRIORITY }.start()
+        // Background jobs are scheduled off the main thread, so the first screen opens sooner.
+        Thread({
+            runCatching { com.techgorb.iptv.nativeapp.data.AccountExpiry.schedule(app) }
+            runCatching { com.techgorb.iptv.nativeapp.data.FollowedSeries.schedule(app) }
+            runCatching { com.techgorb.iptv.nativeapp.data.OfflineAutoClean.sweep(app) }
+        }, "aurea-auto-clean").apply { priority = Thread.MIN_PRIORITY }.start()
     }
 
     /** Players that hold a provider connection (offline playback is excluded). */

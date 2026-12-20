@@ -90,6 +90,28 @@ object MobileUi {
         if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
     }
 
+    /** A hidden field (API key, password) with a Show / Hide button beside it, usable with the remote too. */
+    fun withShowButton(context: Context, field: EditText): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        addView(field, LinearLayout.LayoutParams(0, -1, 1f))
+        val hidden = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val shown = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        lateinit var toggle: android.widget.TextView
+        toggle = button(context, "Show") {
+            val reveal = field.inputType != shown
+            val end = field.text?.length ?: 0
+            field.inputType = if (reveal) shown else hidden
+            field.typeface = android.graphics.Typeface.DEFAULT
+            field.setSelection(end)
+            toggle.text = if (reveal) "Hide" else "Show"
+            toggle.contentDescription = if (reveal) "Hide key" else "Show key"
+        }
+        toggle.contentDescription = "Show key"
+        toggle.isFocusable = true
+        addView(toggle, LinearLayout.LayoutParams(dp(context, 76), -1).apply { marginStart = dp(context, 8) })
+    }
+
     fun vertical(context: Context, padding: Int = 18): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(context, padding), dp(context, padding), dp(context, padding), dp(context, padding))

@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.24.2
+
+- **Faster start, smoother first minute.** Home was drawn twice when the app opened, then redrawn whole each time a row finished loading (Recently added, TMDB rows, You may like). The remote's focus jumped and moving around lagged until it all settled. Now Home is drawn once and late rows slot in without rebuilding the screen. Saved TMDB rows are read off the main thread, and background jobs are scheduled off it too.
+- **Show button for API keys** (TMDB, OpenSubtitles, Gemini) in Settings and in the player's OpenSubtitles key panel, on phone and TV.
+
 ## 0.24.1
 
 - TV app: the Live TV / guide screen is laid out like TiviMate:

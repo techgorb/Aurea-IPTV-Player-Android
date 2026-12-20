@@ -75,6 +75,9 @@ class MobileHomeActivity : AppCompatActivity() {
         super.onResume()
         // Coming back from a title opened from search results: keep the results (and the
         // selection on that title) instead of rebuilding Home and losing the search.
+        // The first resume follows onCreate's own draw: drawing Home twice at launch made it slow
+        // to open and moved the remote's focus while it settled.
+        if (firstResume) { firstResume = false; return }
         if (::body.isInitialized && (activeSearch.isBlank() || !::homeSearch.isInitialized || homeSearch.text.isNullOrBlank())) render()
     }
 
@@ -95,7 +98,30 @@ class MobileHomeActivity : AppCompatActivity() {
             .putExtra("autoplay_full", open == com.techgorb.iptv.nativeapp.data.AutoStart.OPEN_LIVE_FULL))
     }
 
+    private var firstResume = true
+
     private fun render() = renderContent()
+
+    // The featured card and the "Recently added" rails load in the background. They are drawn
+    // into these slots when ready, so Home isn't rebuilt (and the remote's focus doesn't jump).
+    private var railTarget: LinearLayout? = null
+    private var heroSlot: LinearLayout? = null
+    private var recentSlot: LinearLayout? = null
+    private var slotSources: List<Long> = emptyList()
+
+    private fun fillRecentSlots() {
+        val hero = heroSlot ?: return
+        val recent = recentSlot ?: return
+        if (hero.parent == null || recent.parent == null) return
+        hero.removeAllViews(); recent.removeAllViews()
+        railTarget = hero
+        try { renderHero(slotSources) } finally { railTarget = null }
+        railTarget = recent
+        try {
+            addContentRail("Recently added movies", recentlyAdded(slotSources, Kind.MOVIE).take(14))
+            addContentRail("Recently added series", recentlyAdded(slotSources, Kind.SERIES).take(14))
+        } finally { railTarget = null }
+    }
 
     // One favourites read per source and kind per Home draw, instead of three queries per poster.
     private val favouriteCache = HashMap<String, Set<String>>()
@@ -188,15 +214,16 @@ class MobileHomeActivity : AppCompatActivity() {
 
         if (ProfileStore.isKids(this)) { renderKidsHome(sourceIds); homeScroll.post { homeScroll.scrollTo(0, previousScroll) }; return }
 
+        slotSources = sourceIds
+        heroSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         ensureRecentlyAdded(sourceIds)
-        renderHero(sourceIds)
         newBadges = emptyMap()
         renderNewEpisodes(sourceIds)
         renderContinueWatching(sourceIds)
         addContentRail("Watch later", runCatching { WatchLater.entries(this, db, sourceIds) }.getOrDefault(emptyList()))
         renderOfflineContent(sourceIds)
-        addContentRail("Recently added movies", recentlyAdded(sourceIds, Kind.MOVIE).take(14))
-        addContentRail("Recently added series", recentlyAdded(sourceIds, Kind.SERIES).take(14))
+        recentSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        fillRecentSlots()
         renderYouMayLike(sourceIds)   // personal picks first
         renderTmdbRails(sourceIds)
         renderFavorites(sourceIds)
@@ -233,7 +260,7 @@ class MobileHomeActivity : AppCompatActivity() {
             recentlyAddedStamp = loaded.first
             recentlyAddedCache[movieKey] = loaded.second
             recentlyAddedCache[seriesKey] = loaded.third
-            if (changed && !isFinishing && !isDestroyed && activeSearch.isBlank()) render()
+            if (changed && !isFinishing && !isDestroyed && activeSearch.isBlank()) fillRecentSlots()
         }
     }
 
@@ -281,7 +308,7 @@ class MobileHomeActivity : AppCompatActivity() {
         hero.addView(caption, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
         // On a TV the phone proportions would fill the whole screen and hide the search box.
         val heroHeight = if (TvFocus.isTvContextPublic(this)) (resources.displayMetrics.heightPixels * 0.40f).toInt() else (width * 0.56f).toInt()
-        body.addView(hero, LinearLayout.LayoutParams(-1, heroHeight).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
+        (railTarget ?: body).addView(hero, LinearLayout.LayoutParams(-1, heroHeight).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
     }
 
     private val voiceSearch = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
@@ -346,37 +373,69 @@ class MobileHomeActivity : AppCompatActivity() {
     private val tmdbRailsRequested = HashSet<String>()
 
     /** Trending / new releases / top rated from TMDB, limited to titles in your sources. */
+    private var tmdbSlot: LinearLayout? = null
+    private var tmdbMemo: Pair<String, List<TmdbHomeRails.Rail>>? = null
+
+    /** Draws rails into a slot of Home without rebuilding the rest of it. */
+    private fun fillSlot(slot: LinearLayout?, rails: List<Pair<String, List<MediaEntry>>>) {
+        if (slot == null || slot.parent == null) return
+        val hadFocus = slot.hasFocus()
+        slot.removeAllViews()
+        railTarget = slot
+        try { rails.forEach { addContentRail(it.first, it.second) } } finally { railTarget = null }
+        if (hadFocus) slot.getChildAt(1)?.requestFocus()
+    }
+
     private fun renderTmdbRails(sourceIds: List<Long>) {
-        val cached = runCatching { TmdbHomeRails.cached(this, db, sourceIds) }.getOrNull()
-        cached?.forEach { addContentRail(it.title, it.entries) }
+        val setKey = sourceIds.sorted().joinToString(",")
+        val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(slot, LinearLayout.LayoutParams(-1, -2))
+        tmdbSlot = slot
+        // Last rows drawn straight away; the saved rows are read from the database off the main thread.
+        tmdbMemo?.takeIf { it.first == setKey }?.let { memo -> fillSlot(slot, memo.second.map { it.title to it.entries }) }
+        fun reload() {
+            lifecycleScope.launch {
+                val rails = withContext(Dispatchers.IO) { runCatching { TmdbHomeRails.cached(this@MobileHomeActivity, db, sourceIds) }.getOrNull() }.orEmpty()
+                if (isFinishing || isDestroyed) return@launch
+                val before = tmdbMemo?.takeIf { it.first == setKey }?.second
+                tmdbMemo = setKey to rails
+                if (before?.map { it.title to it.entries.map { e -> e.uid } } != rails.map { it.title to it.entries.map { e -> e.uid } } && activeSearch.isBlank())
+                    fillSlot(tmdbSlot, rails.map { it.title to it.entries })
+            }
+        }
+        reload()
         if (TmdbHomeRails.isFresh(this, sourceIds)) return
         // One rebuild per set of enabled sources (switching one back on rebuilds).
-        val setKey = sourceIds.sorted().joinToString(",")
         if (setKey in tmdbRailsRequested || !TmdbSettings.enabled(this)) return
         tmdbRailsRequested += setKey
         lifecycleScope.launch {
-            val rails = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 runCatching {
                     TmdbHomeRails.build(this@MobileHomeActivity, db, sourceIds) {
                         // Show each row as it's ready.
-                        withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed && activeSearch.isBlank()) render() }
+                        withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) reload() }
                     }
-                }.getOrDefault(emptyList())
+                }
             }
-            if (rails.isNotEmpty() && !isFinishing && !isDestroyed && activeSearch.isBlank()) render()
+            if (!isFinishing && !isDestroyed) reload()
         }
     }
 
     private val youMayLikeRequested = HashSet<String>()
+    private var youMayLikeSlot: LinearLayout? = null
 
     private fun renderYouMayLike(sourceIds: List<Long>) {
-        YouMayLike.cachedFor(this, sourceIds)?.let { rails -> rails.forEach { addContentRail(it.title, it.entries) }; return }
+        val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(slot, LinearLayout.LayoutParams(-1, -2))
+        youMayLikeSlot = slot
+        YouMayLike.cachedFor(this, sourceIds)?.let { rails -> fillSlot(slot, rails.map { it.title to it.entries }); return }
         val setKey = sourceIds.sorted().joinToString(",")
         if (setKey in youMayLikeRequested || !TmdbSettings.enabled(this)) return
         youMayLikeRequested += setKey
         lifecycleScope.launch {
             val picks = withContext(Dispatchers.IO) { runCatching { YouMayLike.compute(this@MobileHomeActivity, db, sourceIds) }.getOrDefault(emptyList()) }
-            if (picks.isNotEmpty() && !isFinishing && !isDestroyed && activeSearch.isBlank()) render()
+            if (picks.isNotEmpty() && !isFinishing && !isDestroyed && activeSearch.isBlank())
+                fillSlot(youMayLikeSlot, picks.map { it.title to it.entries })
         }
     }
 
@@ -814,9 +873,9 @@ class MobileHomeActivity : AppCompatActivity() {
             val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             heading.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(0, -2, 1f))
             heading.addView(MobileUi.button(this, "Clear all") { ContentActions.clearRecentHistory(this) { render() } })
-            body.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
+            (railTarget ?: body).addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
         } else {
-            body.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
+            (railTarget ?: body).addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
         }
         val rail = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -848,7 +907,7 @@ class MobileHomeActivity : AppCompatActivity() {
         }
         addPage()
         rail.addView(row)
-        body.addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
+        (railTarget ?: body).addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
         rail.post { rail.scrollTo(homeRailScrollPositions[title] ?: 0, 0) }
     }
 
