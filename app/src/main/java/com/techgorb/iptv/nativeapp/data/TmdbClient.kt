@@ -499,7 +499,19 @@ object TmdbClient {
     private fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).take(12).joinToString("") { "%02x".format(it.toInt() and 255) }
 
-    private fun readCache(context: Context, key: String): Metadata? = runCatching {
+    // Posters on Home and in lists read their saved match many times a screen: keep the
+    // parsed results in memory for a few minutes instead of re-reading and parsing each time.
+    private class Memo(val at: Long, val value: Metadata?)
+    private val memo = android.util.LruCache<String, Memo>(800)
+    private const val MEMO_MS = 5 * 60_000L
+
+    private fun readCache(context: Context, key: String): Metadata? {
+        val now = android.os.SystemClock.elapsedRealtime()
+        memo.get(key)?.takeIf { now - it.at < MEMO_MS }?.let { return it.value }
+        return readCacheFromDisk(context, key).also { memo.put(key, Memo(now, it)) }
+    }
+
+    private fun readCacheFromDisk(context: Context, key: String): Metadata? = runCatching {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val json = JSONObject(prefs.getString(key, "") ?: return null)
         if (System.currentTimeMillis() - json.optLong("cachedAt", 0L) > TTL_MS) return null
@@ -512,6 +524,7 @@ object TmdbClient {
     }.getOrNull()
 
     private fun writeCache(context: Context, key: String, value: Metadata) {
+        memo.remove(key)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val keys = prefs.all.keys.filter { it.startsWith("v2_item_") }.sortedBy { prefs.getLong("time_$it", 0L) }
         val edit = prefs.edit().putString(key, JSONObject()

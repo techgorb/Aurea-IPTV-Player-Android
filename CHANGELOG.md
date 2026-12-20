@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.24.7
+
+- TV: **recent search chips are selected whole.** The selection used to show as a blob on the word. OK searches again; hold OK removes the chip.
+- TV: the focus highlight follows the round ends of chips and short buttons.
+- Faster lists: saved TMDB details (artwork, titles) are kept in memory for a few minutes, instead of being read and parsed again for every poster.
+
 ## 0.24.6
 
 - TV: **Movies and Series laid out like TiviMate.**

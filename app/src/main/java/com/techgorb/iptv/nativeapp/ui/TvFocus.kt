@@ -197,7 +197,8 @@ object TvFocus {
         val d = view.resources.displayMetrics.density
         val fill = GradientDrawable().apply {
             setColor(if (isPicture(view)) 0x1AFFFFFF else 0x38FFFFFF)
-            cornerRadius = 12 * d
+            // Chips and short buttons are pills: the highlight follows their round ends.
+            cornerRadius = if (view.height in 1..(44 * d).toInt()) view.height / 2f else 12 * d
         }
         if (!isPicture(view)) return fill
         val bar = GradientDrawable().apply { setColor(MobileUi.ACCENT_STRONG); cornerRadius = 2 * d }

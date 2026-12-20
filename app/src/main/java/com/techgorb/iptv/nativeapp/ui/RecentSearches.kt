@@ -102,6 +102,21 @@ object RecentSearches {
                         shownTerms = null; refresh()
                     }
                 }, LinearLayout.LayoutParams(MobileUi.dp(ctx, 32), MobileUi.dp(ctx, 34)))
+                // TV: the whole chip is one item for the remote (OK searches, hold OK removes),
+                // so the selection covers the chip instead of a blob on its word.
+                if (TvFocus.isTvContextPublic(ctx)) {
+                    for (i in 0 until chip.childCount) chip.getChildAt(i).apply { isFocusable = false; isClickable = false }
+                    chip.isFocusable = true; chip.isClickable = true
+                    chip.contentDescription = "Search $term. Hold OK to remove."
+                    chip.onFocusChangeListener = chipFocus
+                    chip.setOnClickListener { field.requestFocus(); field.setText(term); field.setSelection(term.length) }
+                    chip.setOnLongClickListener {
+                        remove(ctx, key, term)
+                        if (list(ctx, key).isEmpty()) field.requestFocus()
+                        shownTerms = null; refresh(); true
+                    }
+                    chip.setPadding(MobileUi.dp(ctx, 14), 0, MobileUi.dp(ctx, 6), 0)
+                }
                 chips.addView(chip, LinearLayout.LayoutParams(-2, MobileUi.dp(ctx, 34)).apply { marginEnd = MobileUi.dp(ctx, 7) })
             }
         }
