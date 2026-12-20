@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.24.3
+
+- TV menu:
+  - It now sits inside the TV's safe area, so the TV no longer crops its right edge. Icons and labels are centred.
+  - It **hides while you move up or down through rows, lists and categories**, so results get the full width.
+  - Back, or Right at the screen's right edge, brings it back. Moving to the top of a screen shows it again.
+
 ## 0.24.2
 
 - **Faster start, smoother first minute.** Home was drawn twice when the app opened, then redrawn whole each time a row finished loading (Recently added, TMDB rows, You may like). The remote's focus jumped and moving around lagged until it all settled. Now Home is drawn once and late rows slot in without rebuilding the screen. Saved TMDB rows are read off the main thread, and background jobs are scheduled off it too.

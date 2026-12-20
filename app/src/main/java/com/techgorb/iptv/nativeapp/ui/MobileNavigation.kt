@@ -324,6 +324,7 @@ object MobileNavigation {
                 tag = TvFocus.RAIL_TAG
             }
             var lastContent: java.lang.ref.WeakReference<View>? = null
+            var selectedTab: View? = null
             destinations.forEach { destination ->
                 val active = destination.label == selected
                 val tint = if (active) MobileUi.ACCENT else MobileUi.SUBTLE
@@ -349,22 +350,62 @@ object MobileNavigation {
                 }
                 tab.addView(ImageView(activity).apply {
                     setImageResource(destination.icon); setColorFilter(tint); scaleType = ImageView.ScaleType.FIT_CENTER
-                }, LinearLayout.LayoutParams(MobileUi.dp(activity, 22), MobileUi.dp(activity, 22)))
+                }, LinearLayout.LayoutParams(MobileUi.dp(activity, 22), MobileUi.dp(activity, 22)).apply { gravity = Gravity.CENTER_HORIZONTAL })
                 tab.addView(TextView(activity).apply {
                     text = destination.label; textSize = 10f; gravity = Gravity.CENTER; setTextColor(tint); maxLines = 1
                     setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
-                }, LinearLayout.LayoutParams(-1, -2))
-                rail.addView(tab, LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 58)).apply { topMargin = MobileUi.dp(activity, 4) })
-            }
-            // Remember the last item selected in the screen itself, for Left from the menu.
-            activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, new ->
-                if (new != null && !isInside(new, rail)) lastContent = java.lang.ref.WeakReference(new)
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(activity, 3) })
+                rail.addView(tab, LinearLayout.LayoutParams(MobileUi.dp(activity, 64), MobileUi.dp(activity, 58)).apply {
+                    topMargin = MobileUi.dp(activity, 4); gravity = Gravity.CENTER_HORIZONTAL
+                })
+                if (active) selectedTab = tab
             }
             content.removeView(screen)
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setTag(R.id.tv_focus_room, "rail") }
             row.addView(screen, LinearLayout.LayoutParams(0, -1, 1f))
-            row.addView(rail, LinearLayout.LayoutParams(MobileUi.dp(activity, 76), -1))
+            // TVs crop the picture's edges (overscan): the menu stays inside the safe area.
+            row.addView(rail, LinearLayout.LayoutParams(MobileUi.dp(activity, 76), -1).apply {
+                marginEnd = MobileUi.dp(activity, 18)
+            })
             content.addView(row, FrameLayout.LayoutParams(-1, -1))
+            fun showRail() { if (rail.visibility != View.VISIBLE) rail.visibility = View.VISIBLE }
+            // Remember the last item selected in the screen itself, for Left from the menu.
+            // Moving up or down through lists hides the menu, so the content gets the full width.
+            val at = IntArray(2)
+            activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+                if (new == null || isInside(new, rail)) return@addOnGlobalFocusChangeListener
+                lastContent = java.lang.ref.WeakReference(new)
+                if (old == null || isInside(old, rail) || !isInside(new, screen) || !isInside(old, screen)) return@addOnGlobalFocusChangeListener
+                old.getLocationOnScreen(at); val oldY = at[1]
+                new.getLocationOnScreen(at); val newY = at[1]
+                val rowTop = IntArray(2).also { row.getLocationOnScreen(it) }[1]
+                val nearTop = newY - rowTop < row.height / 5
+                if (nearTop) showRail()
+                else if (kotlin.math.abs(newY - oldY) > MobileUi.dp(activity, 12) && rail.visibility == View.VISIBLE) rail.visibility = View.GONE
+            }
+            // Back, or Right at the screen's right edge, brings the menu back first.
+            val original = activity.window.callback
+            activity.window.callback = object : android.view.Window.Callback by original {
+                override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+                    if (rail.visibility != View.VISIBLE && row.isAttachedToWindow) {
+                        val focus = activity.currentFocus
+                        val inScreen = focus != null && isInside(focus, screen)
+                        when (event.keyCode) {
+                            android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> if (inScreen) {
+                                if (event.action == android.view.KeyEvent.ACTION_UP) showRail()
+                                return true
+                            }
+                            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (inScreen && event.action == android.view.KeyEvent.ACTION_DOWN &&
+                                focus!!.focusSearch(View.FOCUS_RIGHT).let { it == null || !isInside(it, screen) }) {
+                                showRail()
+                                rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
+                                return true
+                            }
+                        }
+                    }
+                    return original.dispatchKeyEvent(event)
+                }
+            }
         }
         return placeholder
     }
