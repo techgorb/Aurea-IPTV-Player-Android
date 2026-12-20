@@ -2,6 +2,16 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.24.6
+
+- TV: **Movies and Series laid out like TiviMate.**
+  - Categories run down the left. Resting on one shows its titles straight away; locked ones wait for OK.
+  - The selected title's details sit at the top over its backdrop: year, length, rating, genres, cast and story.
+  - One row of posters runs along the bottom, with a "12 / 80" counter.
+  - Back steps from the posters to the categories, then leaves.
+- Stalker: a category shows the titles already saved straight away, then adds more from the portal (it used to wait for the portal first).
+- Library posters bind faster: source names are no longer read from the database for every poster.
+
 ## 0.24.5
 
 - TV: **TiviMate-style focus.** The selected item is shown with a lighter filled background instead of a coloured border, on every screen and in dialogs. Posters get a light wash and an accent bar under them, so the picture stays clear.
