@@ -615,8 +615,14 @@ class MobileHomeActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@launch
                 val before = tmdbMemo?.takeIf { it.first == setKey }?.second
                 tmdbMemo = setKey to rails
-                if (before?.map { it.title to it.entries.map { e -> e.uid } } != rails.map { it.title to it.entries.map { e -> e.uid } } && activeSearch.isBlank())
-                    fillSlot(tmdbSlot, rails.map { it.title to it.entries })
+                if (before?.map { it.title to it.entries.map { e -> e.uid } } == rails.map { it.title to it.entries.map { e -> e.uid } } || activeSearch.isNotBlank()) return@launch
+                // Rows already on screen are never redrawn under the viewer: the new rows wait in
+                // tmdbMemo and appear the next time Home is drawn (back from a title, reopened).
+                // Off screen, or nothing shown yet, they're drawn now.
+                val slot = tmdbSlot
+                val shown = !before.isNullOrEmpty() && slot != null && slot.childCount > 0 &&
+                    slot.getGlobalVisibleRect(android.graphics.Rect())
+                if (!shown) fillSlot(slot, rails.map { it.title to it.entries })
             }
         }
         reload()

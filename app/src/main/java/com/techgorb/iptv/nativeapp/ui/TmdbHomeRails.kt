@@ -21,9 +21,11 @@ object TmdbHomeRails {
     data class Rail(val title: String, val entries: List<MediaEntry>)
 
     private const val PREFS = "aurea_tmdb_home_rails"
-    private const val TTL_MS = 12 * 60 * 60 * 1000L
+    private const val TTL_MS = 24 * 60 * 60 * 1000L
+    /** How often a row's order is refreshed from TMDB (newest first); in between, rows only grow at the end. */
+    private const val ORDER_MS = 24 * 60 * 60 * 1000L
 
-    /** True while the saved rows are less than 12 hours old (and for these sources). */
+    /** True while the saved rows are less than 24 hours old (and for these sources). */
     fun isFresh(context: Context, sourceIds: List<Long>): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Built for these sources or more (one was only switched off): still fresh.
@@ -83,6 +85,12 @@ object TmdbHomeRails {
             Triple("Top rated series", Kind.SERIES) { TmdbClient.list(context, "tv/top_rated", "tv", pages = 2) }
         )
         val sources = db.sources().filter { it.id in sourceIds }
+        // Once a day the rows take TMDB's current order (new titles first). Any other rebuild
+        // (a catalogue refresh, a retry) keeps every row's order and only adds titles at the end,
+        // so posters never swap places on screen.
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val previous = savedOrder(prefs)
+        val reorder = previous.isEmpty() || System.currentTimeMillis() - prefs.getLong("order_at", 0L) >= ORDER_MS
         // Stalker sources are checked with portal searches: at most ~90 per rebuild.
         val budget = com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.Budget(90, label = "home_rows")
         // Each row appears as soon as it's ready (titles already in your library are
@@ -93,16 +101,49 @@ object TmdbHomeRails {
             val at = java.util.TreeMap<Int, MediaEntry>()
             com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.findEach(context, db, sources,
                 list.map { Triple(kind, it.title, it.year) }, budget, 15) { i, hit -> at[i] = hit }
-            val rail = Rail(title, HiddenContentStore.visible(context, at.values.toList())).takeIf { it.entries.size >= 3 } ?: continue
+            val found = HiddenContentStore.visible(context, at.values.toList())
+            val ordered = if (reorder) found else keepOrder(previous[title].orEmpty(), found)
+            val rail = Rail(title, ordered).takeIf { it.entries.size >= 3 } ?: continue
             rails += rail
-            savePartial(context, sourceIds, rail)
-            runCatching { onRail() }
+            // Rows appear one by one only the first time; a daily reorder is saved in one go at the end.
+            if (!reorder || previous[title] == null) { savePartial(context, sourceIds, rail); runCatching { onRail() } }
         }
         budget.report(context)
         // Stalker searches had to wait (mobile data / playing): try again in 30 minutes, not 12 hours.
-        save(context, sourceIds, rails, retrySoon = budget.skipped.isNotBlank())
-        return rails
+        // A stable rebuild keeps rows it couldn't rebuild this time (and their place).
+        val finalRails = if (reorder) rails else {
+            val byTitle = rails.associateBy { it.title }
+            val kept = previous.keys.mapNotNull { t -> byTitle[t] ?: cachedRail(context, db, sourceIds, t) }
+            kept + rails.filter { it.title !in previous.keys }
+        }
+        save(context, sourceIds, finalRails, retrySoon = budget.skipped.isNotBlank())
+        if (reorder) prefs.edit().putLong("order_at", System.currentTimeMillis()).apply()
+        return finalRails
     }
+
+    /** Titles already in the row stay where they are; newly found ones are added at the end. */
+    private fun keepOrder(old: List<String>, found: List<MediaEntry>): List<MediaEntry> {
+        val byKey = found.associateBy { "${it.sourceId}:${it.uid}" }
+        val first = old.mapNotNull { byKey[it] }
+        val placed = first.map { "${it.sourceId}:${it.uid}" }.toSet()
+        return first + found.filter { "${it.sourceId}:${it.uid}" !in placed }
+    }
+
+    /** Saved order of each row: title → "source:uid" keys. */
+    private fun savedOrder(prefs: android.content.SharedPreferences): LinkedHashMap<String, List<String>> {
+        val out = LinkedHashMap<String, List<String>>()
+        runCatching {
+            val arr = JSONArray(prefs.getString("rails", "[]"))
+            for (i in 0 until arr.length()) {
+                val r = arr.getJSONObject(i); val items = r.getJSONArray("items")
+                out[r.getString("t")] = (0 until items.length()).map { j -> items.getJSONObject(j).let { "${it.getLong("s")}:${it.getString("u")}" } }
+            }
+        }
+        return out
+    }
+
+    private fun cachedRail(context: Context, db: CatalogDatabase, sourceIds: List<Long>, title: String): Rail? =
+        cached(context, db, sourceIds)?.firstOrNull { it.title == title }
 
     private fun save(context: Context, sourceIds: List<Long>, rails: List<Rail>, retrySoon: Boolean = false) {
         val arr = JSONArray()
