@@ -295,8 +295,8 @@ object TvFocus {
             if (current != null && !onMenu && current.isShown && (highlightable(current) || current is GuideGridView || current is EditText)) {
                 mark(current); return@postDelayed
             }
-            if (onMenu && decor.getTag(R.id.tv_focus_first) == true) { mark(current!!); return@postDelayed }
-            decor.setTag(R.id.tv_focus_first, true)
+            if (onMenu && decor.getTag(R.id.tv_screen_opened) == true) { mark(current!!); return@postDelayed }
+            decor.setTag(R.id.tv_screen_opened, true)
             (firstVisibleFocusable(content) ?: current)?.requestFocus()
         }, 120)
     }
