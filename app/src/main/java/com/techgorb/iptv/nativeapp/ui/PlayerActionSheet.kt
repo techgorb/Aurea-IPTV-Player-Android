@@ -23,6 +23,8 @@ class PlayerActionSheet(
         val trailingDescription: String = "",
         /** Called when the remote selects this row (e.g. to show its details beside the panel). */
         val onFocus: (() -> Unit)? = null,
+        /** Remote keys on this row (key down); true when handled, e.g. Right into a side box. */
+        val onKey: ((keyCode: Int) -> Boolean)? = null,
         val action: () -> Unit
     )
 
@@ -50,7 +52,7 @@ class PlayerActionSheet(
     var atStart = false
     private fun removeSide() { side?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }; side = null }
 
-    fun showSidePane(view: View) {
+    fun showSidePane(view: View, seeThrough: Boolean = false) {
         removeSide()
         if (panel == null) return
         val density = context.resources.displayMetrics.density
@@ -62,7 +64,8 @@ class PlayerActionSheet(
         val card = android.widget.FrameLayout(context).apply {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = GradientDrawable().apply {
-                setColor(MobileUi.PANEL_OVERLAY); cornerRadius = dp(18).toFloat(); setStroke(dp(1), MobileUi.STROKE.toInt())
+                // See-through (the channel's schedule over the picture, like a TV guide).
+                setColor(if (seeThrough) 0xB30B0F13.toInt() else MobileUi.PANEL_OVERLAY); cornerRadius = dp(18).toFloat(); setStroke(dp(1), MobileUi.STROKE.toInt())
             }
             elevation = dp(22).toFloat()
             (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -250,6 +253,9 @@ class PlayerActionSheet(
                 isClickable = true
                 isFocusable = true
                 if (item.onFocus != null) setOnFocusChangeListener { _, has -> if (has) item.onFocus.invoke() }
+                if (item.onKey != null) setOnKeyListener { _, code, event ->
+                    event.action == android.view.KeyEvent.ACTION_DOWN && item.onKey.invoke(code)
+                }
                 setOnClickListener {
                     // An option that opens another panel keeps this one underneath (Back returns
                     // here); any other option closes the panels.

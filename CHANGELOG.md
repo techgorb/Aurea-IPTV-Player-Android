@@ -5,7 +5,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 ## 0.26.6
 
 - Live TV guide (TV): Right on a channel goes into its programmes again; a later programme's details offer Remind me.
-- Full-screen Live: the channel list opens on the left, with the channel's schedule beside it. Right goes into the schedule, Left comes back; OK on the programme on now plays it, OK on a later one sets a reminder.
+- Full-screen Live: the channel list opens on the left, with a see-through schedule beside it (past, now and later). Right goes into the schedule, Up/Down moves through any programme, Left comes back. OK plays the programme on now, plays a past one from the provider's catch-up archive, or sets a reminder for a later one; hold OK for record, start over, catch-up and reminders.
 - Full-screen Live on TV: Left (with the controls hidden) opens the channel list; with the controls showing, a Channels button sits next to the others. Series get an Episodes button.
 - Series in the TV player: Down from the buttons shows the season's episodes as a row of pictures.
 - Search history under the search box: Clear all comes first, and each term's × can be reached with the remote.

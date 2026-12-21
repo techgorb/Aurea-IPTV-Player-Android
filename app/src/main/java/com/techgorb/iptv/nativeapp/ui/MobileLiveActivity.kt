@@ -1872,29 +1872,13 @@ class MobileLiveActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 38)).apply { topMargin = MobileUi.dp(this@MobileLiveActivity, 6) })
     }
 
-    private data class GuideRow(val title: String, val description: String, val startMs: Long, val endMs: Long,
-                                val startLocal: String, val archive: Boolean)
-
     /** Full channel guide: past programmes (catch-up), now, and upcoming (remind / record). */
     private fun showProgrammeGuide(channel: MediaEntry) {
         val src = availableSources.firstOrNull { it.id == channel.sourceId } ?: db.source(channel.sourceId) ?: return
         Toast.makeText(this, "Loading guide…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             val now = System.currentTimeMillis()
-            val archiveRows = if (src.type == SourceType.XTREAM) withContext(Dispatchers.IO) {
-                runCatching { XtreamProvider(src).catchupPrograms(channel.id) }.getOrDefault(emptyList())
-            }.map { GuideRow(it.title, it.description, it.startMs, it.endMs, it.startLocal, it.archive()) } else emptyList()
-            // M3U playlists that declare catch-up: past guide rows inside the archive window.
-            val m3uCatchup = src.type == SourceType.M3U && com.techgorb.iptv.nativeapp.provider.M3uCatchup.info(channel) != null
-            val guideRows = if (m3uCatchup) withContext(Dispatchers.IO) {
-                listOf(channel.epgId, channel.id).filter { it.isNotBlank() }.firstNotNullOfOrNull { id ->
-                    runCatching { db.epgRange(channel.sourceId, id, now - 7L * 86_400_000L) }.getOrNull()?.takeIf { it.isNotEmpty() }
-                }.orEmpty()
-            } else selectedPrograms
-            val rows = archiveRows.ifEmpty {
-                guideRows.map { GuideRow(it.title, it.description, it.startMs, it.endMs, "",
-                    m3uCatchup && it.endMs <= now && com.techgorb.iptv.nativeapp.provider.M3uCatchup.available(channel, it.startMs, now)) }
-            }.filter { it.endMs > now - 7L * 24 * 3600_000L }
+            val rows = withContext(Dispatchers.IO) { ProgrammeActions.rows(db, src, channel, pastHours = 7 * 24) }
             if (isFinishing) return@launch
             if (rows.isEmpty()) {
                 Toast.makeText(this@MobileLiveActivity, "No programme guide is available for this channel", Toast.LENGTH_LONG).show()
@@ -1904,7 +1888,7 @@ class MobileLiveActivity : AppCompatActivity() {
             val labels = rows.map { r ->
                 val tag = when {
                     r.startMs <= now && r.endMs > now -> "●  NOW  "
-                    r.endMs <= now && r.archive -> "▶\uFE0E  "
+                    r.endMs <= now && ProgrammeActions.canWatchPast(src, r) -> "▶\uFE0E  "
                     r.startMs > now -> "◷  "
                     else -> "     "
                 }
@@ -1912,80 +1896,15 @@ class MobileLiveActivity : AppCompatActivity() {
             }
             val nowIndex = rows.indexOfFirst { it.endMs > now }.coerceAtLeast(0)
             val dialog = androidx.appcompat.app.AlertDialog.Builder(this@MobileLiveActivity)
-                .setTitle(channel.name + if (archiveRows.any { it.archive }) " · ▶\uFE0E = catch-up available" else "")
-                .setItems(labels.toTypedArray()) { _, which -> programmeActions(src, channel, rows[which]) }
+                .setTitle(channel.name + if (rows.any { ProgrammeActions.canWatchPast(src, it) }) " · ▶\uFE0E = catch-up available" else "")
+                .setItems(labels.toTypedArray()) { _, which ->
+                    ProgrammeActions.showMenu(this@MobileLiveActivity, src, channel, rows[which],
+                        watchLive = { selectChannel(channel) }, beforePlayback = { releasePreviewPlayer(stopBackground = true) })
+                }
                 .setNegativeButton("Close", null)
                 .show()
             dialog.listView?.setSelection((nowIndex - 2).coerceAtLeast(0))
         }
-    }
-
-    private fun XtreamProvider.CatchupProgram.archive() = hasArchive
-
-    private fun programmeActions(src: Source, channel: MediaEntry, row: GuideRow) {
-        val now = System.currentTimeMillis()
-        val options = ArrayList<Pair<String, () -> Unit>>()
-        val canCatchup = src.type == SourceType.XTREAM && row.archive && row.startLocal.isNotBlank()
-        when {
-            row.endMs <= now -> {
-                if (canCatchup) options += "▶\uFE0E  Watch (catch-up)" to { playCatchup(src, channel, row, row.endMs) }
-            }
-            row.startMs <= now -> {
-                options += "▶\uFE0E  Watch live" to { selectChannel(channel) }
-                if (canCatchup) options += "⟲  Start over from the beginning" to { playCatchup(src, channel, row, now) }
-                options += "●  Record until it ends" to {
-                    LiveTvScheduler.scheduleRecording(this, src.id, channel, row.title, now, row.endMs)
-                    Toast.makeText(this, "Recording started. Find it in Downloads › Recordings.", Toast.LENGTH_LONG).show()
-                }
-            }
-            else -> {
-                options += "◷  Remind me 2 minutes before" to {
-                    LiveTvScheduler.scheduleReminder(this, src.id, channel, row.title, row.startMs)
-                    Toast.makeText(this, "Reminder set for ${clock.format(Date(row.startMs))}", Toast.LENGTH_SHORT).show()
-                }
-                options += "●  Record this programme" to {
-                    LiveTvScheduler.scheduleRecording(this, src.id, channel, row.title, row.startMs, row.endMs)
-                    Toast.makeText(this, "Recording scheduled. Keep the phone online; it starts automatically.", Toast.LENGTH_LONG).show()
-                }
-                options += "✕  Cancel reminder / recording" to {
-                    LiveTvScheduler.cancel(this, src.id, channel.uid, row.startMs)
-                    Toast.makeText(this, "Cancelled", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        if (options.isEmpty()) {
-            Toast.makeText(this, "This programme is not in the provider's catch-up archive", Toast.LENGTH_LONG).show()
-            return
-        }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            // A message would hide the action list, so the description goes in the title.
-            .setTitle(row.title + row.description.take(160).let { if (it.isBlank()) "" else "\n\n$it" })
-            .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
-            .setNegativeButton("Back", null)
-            .show()
-    }
-
-    private fun playCatchup(src: Source, channel: MediaEntry, row: GuideRow, untilMs: Long) {
-        val minutes = (((untilMs.coerceAtLeast(row.endMs)) - row.startMs + 59_999L) / 60_000L).toInt()
-        val url = runCatching {
-            if (src.type == SourceType.M3U) com.techgorb.iptv.nativeapp.provider.M3uCatchup.url(channel, row.startMs, untilMs.coerceAtLeast(row.endMs))
-                ?: error("This channel has no catch-up")
-            else XtreamProvider(src).catchupUrl(channel.id, row.startLocal, minutes)
-        }.getOrElse {
-            Toast.makeText(this, it.message ?: "Catch-up is not available", Toast.LENGTH_LONG).show(); return
-        }
-        releasePreviewPlayer(stopBackground = true)
-        startActivity(Intent(this, VlcFallbackActivity::class.java)
-            .putExtra(VlcFallbackActivity.EXTRA_URL, url)
-            .putExtra(VlcFallbackActivity.EXTRA_TITLE, "${channel.name} · ${row.title}")
-            .putExtra(VlcFallbackActivity.EXTRA_SOURCE_ID, src.id)
-            .putExtra(VlcFallbackActivity.EXTRA_SOURCE_TYPE, src.type.name)
-            .putExtra(VlcFallbackActivity.EXTRA_KIND, Kind.MOVIE.name)
-            .putExtra(VlcFallbackActivity.EXTRA_ITEM_UID, "catchup:${channel.uid}:${row.startMs}")
-            .putExtra(VlcFallbackActivity.EXTRA_ITEM_ID, "catchup:${channel.id}:${row.startMs}")
-            .putExtra(VlcFallbackActivity.EXTRA_CATEGORY_ID, channel.categoryId)
-            .putExtra(VlcFallbackActivity.EXTRA_ALLOW_HTTP, true)
-            .putExtra(VlcFallbackActivity.EXTRA_PRIMARY_ATTEMPT, false))
     }
 
     private fun guidePrefs() = getSharedPreferences("native_tv_epg", MODE_PRIVATE)

@@ -48,7 +48,7 @@ object LiveChannelPanel {
             val categoryName = categories.firstOrNull { it.id == categoryId }?.name ?: if (categoryId == null) "All channels" else "This category"
             sheet.atStart = true
             open("Channels", "${channels.size} channels · Right for the schedule")
-            val schedule = SchedulePane(activity, source) { channel -> onPick(channel, categoryId) }
+            val schedule = SchedulePane(activity, source, onClose = { sheet.dismiss() }) { channel -> onPick(channel, categoryId) }
             var scheduleJob: Job? = null
             var shownUid: String? = null
             fun showSchedule(channel: MediaEntry, number: Int) {
@@ -57,14 +57,13 @@ object LiveChannelPanel {
                 if (shownUid == channel.uid && (schedule.view.parent as? View)?.isAttachedToWindow == true) return
                 shownUid = channel.uid
                 schedule.setChannel(number, channel)
-                if ((schedule.view.parent as? View)?.isAttachedToWindow != true) sheet.showSidePane(schedule.view)
+                if ((schedule.view.parent as? View)?.isAttachedToWindow != true) sheet.showSidePane(schedule.view, seeThrough = true)
                 scheduleJob?.cancel()
                 scheduleJob = activity.lifecycleScope.launch {
                     delay(250)   // scrolling quickly: only the name changes
                     val programmes = withContext(Dispatchers.IO) {
-                        try {
-                            if (source.type == SourceType.STALKER) EpgRepository(db).schedule(source, channel) else db.epg(source.id, channel.id)
-                        } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { emptyList() }
+                        try { ProgrammeActions.rows(db, source, channel) }
+                        catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { emptyList() }
                     }
                     if (shownUid == channel.uid) schedule.setProgrammes(programmes)
                 }
@@ -85,7 +84,10 @@ object LiveChannelPanel {
             channels.forEachIndexed { index, channel ->
                 val number = index + 1
                 items += PlayerActionSheet.Item("$number   ${channel.name}", selected = channel.uid == currentUid,
-                    onFocus = { showSchedule(channel, number) }, action = { onPick(channel, categoryId) })
+                    onFocus = { showSchedule(channel, number) },
+                    // Right: into this channel's programmes, on the one on now.
+                    onKey = { code -> code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && schedule.focusNow() },
+                    action = { onPick(channel, categoryId) })
             }
             sheet.addItems(items)
             (channels.firstOrNull { it.uid == currentUid } ?: channels.firstOrNull())?.let { ch ->
@@ -94,14 +96,20 @@ object LiveChannelPanel {
         }
     }
 
-    /** The schedule box: the channel's programmes from the one on now, each a stop for the remote. */
+    /**
+     * The schedule box: the channel's programmes, past (catch-up when the provider keeps them),
+     * now and later, each a stop for the remote. OK: on now plays the channel, a past one plays
+     * from the archive, a later one sets a reminder. Hold OK: every option (record, remind,
+     * start over, watch). Left goes back to the channel.
+     */
     private class SchedulePane(private val activity: AppCompatActivity, private val source: Source,
-                               private val playChannel: (MediaEntry) -> Unit) {
+                               private val onClose: () -> Unit, private val playChannel: (MediaEntry) -> Unit) {
         private val clock = DateFormat.getTimeInstance(DateFormat.SHORT)
         private val day = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault())
         /** The channel row to go back to with Left. */
         var returnTo: View? = null
         private var channel: MediaEntry? = null
+        private var nowRow: View? = null
         val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         private val name = MobileUi.text(activity, "", 13f, true).apply { setTextColor(MobileUi.ACCENT); maxLines = 1 }
         private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -115,6 +123,7 @@ object LiveChannelPanel {
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x33FFFFFF); visibility = View.GONE
         }
         private val detailDesc = MobileUi.text(activity, "", 12.5f).apply { setTextColor(0xFFC4CED8.toInt()); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val hint = MobileUi.text(activity, "OK: watch / remind  ·  Hold OK: record, catch-up, more", 10.5f).apply { setTextColor(MobileUi.MUTED) }
         private fun dp(v: Int) = MobileUi.dp(activity, v)
         init {
             view.addView(name)
@@ -123,24 +132,35 @@ object LiveChannelPanel {
             view.addView(progress, LinearLayout.LayoutParams(dp(180), dp(4)).apply { topMargin = dp(6) })
             view.addView(detailDesc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             view.addView(MobileUi.label(activity, "SCHEDULE"), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-            view.addView(scroll, LinearLayout.LayoutParams(-1, dp(240)).apply { topMargin = dp(6) })
+            view.addView(scroll, LinearLayout.LayoutParams(-1, dp(230)).apply { topMargin = dp(6) })
+            view.addView(hint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        }
+
+        /** Right from the channel: select the programme on now (or the first one). */
+        fun focusNow(): Boolean {
+            val target = nowRow?.takeIf { it.isAttachedToWindow } ?: (if (rows.childCount > 0) rows.getChildAt(0) else null)
+            if (target == null || !target.isFocusable) return false
+            target.requestFocus(); return true
         }
 
         fun setChannel(number: Int, entry: MediaEntry) {
             channel = entry
             name.text = "$number   ${entry.name}"
-            rows.removeAllViews()
+            rows.removeAllViews(); nowRow = null
             showDetail(null)
             detailTitle.text = "…"
         }
 
-        private fun showDetail(p: EpgProgram?) {
+        private fun showDetail(p: ProgrammeActions.Row?) {
             val t = System.currentTimeMillis()
             detailTitle.text = p?.title?.ifBlank { null } ?: "No programme information"
             detailTime.text = p?.let {
-                val when_ = if (it.startMs <= t && it.endMs > t) "Now · ${((it.endMs - t) / 60_000L).coerceAtLeast(0)} min left"
-                    else day.format(Date(it.startMs))
-                "${clock.format(Date(it.startMs))} – ${clock.format(Date(it.endMs))}  ·  $when_"
+                val whenText = when {
+                    it.startMs <= t && it.endMs > t -> "Now · ${((it.endMs - t) / 60_000L).coerceAtLeast(0)} min left"
+                    it.endMs <= t -> if (ProgrammeActions.canWatchPast(source, it)) "${day.format(Date(it.startMs))} · catch-up available" else day.format(Date(it.startMs))
+                    else -> day.format(Date(it.startMs))
+                }
+                "${clock.format(Date(it.startMs))} – ${clock.format(Date(it.endMs))}  ·  $whenText"
             }.orEmpty()
             if (p != null && p.startMs <= t && p.endMs > t && p.endMs > p.startMs) {
                 progress.visibility = View.VISIBLE
@@ -150,26 +170,30 @@ object LiveChannelPanel {
             detailDesc.visibility = if (detailDesc.text.isNullOrBlank()) View.GONE else View.VISIBLE
         }
 
-        fun setProgrammes(all: List<EpgProgram>) {
+        fun setProgrammes(list: List<ProgrammeActions.Row>) {
             val t = System.currentTimeMillis()
-            val list = all.sortedBy { it.startMs }.filter { it.endMs > t }.take(24)
-            rows.removeAllViews()
-            showDetail(list.firstOrNull { it.startMs <= t })
+            rows.removeAllViews(); nowRow = null
+            val current = list.firstOrNull { it.startMs <= t && it.endMs > t }
+            showDetail(current ?: list.firstOrNull { it.startMs > t })
             if (list.isEmpty()) {
                 rows.addView(MobileUi.text(activity, "No schedule for this channel", 12.5f).apply { setTextColor(MobileUi.MUTED) })
                 return
             }
             list.forEach { p ->
-                val now = p.startMs <= t
+                val now = p.startMs <= t && p.endMs > t
+                val past = p.endMs <= t
+                val catchup = past && ProgrammeActions.canWatchPast(source, p)
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER_VERTICAL
                     setPadding(dp(10), dp(8), dp(10), dp(8))
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(if (now) 0x33253747 else MobileUi.PANEL_ALT); cornerRadius = dp(10).toFloat()
+                        setColor(if (now) 0x44253747 else 0x22FFFFFF); cornerRadius = dp(10).toFloat()
                     }
-                    isFocusable = true; isClickable = true
-                    contentDescription = "${clock.format(Date(p.startMs))} ${p.title}" + if (now) ", on now" else ""
+                    alpha = if (past && !catchup) 0.55f else 1f
+                    isFocusable = true; isClickable = true; isLongClickable = true
+                    contentDescription = "${clock.format(Date(p.startMs))} ${p.title}" + when {
+                        now -> ", on now"; catchup -> ", catch-up available"; else -> "" }
                     setOnFocusChangeListener { _, has -> if (has) showDetail(p) }
                     setOnKeyListener { _, code, event ->
                         if (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT && event.action == android.view.KeyEvent.ACTION_DOWN) {
@@ -179,21 +203,31 @@ object LiveChannelPanel {
                     }
                     setOnClickListener {
                         val ch = channel ?: return@setOnClickListener
-                        if (now || p.startMs <= System.currentTimeMillis()) playChannel(ch)
-                        else {
-                            LiveTvScheduler.scheduleReminder(activity, source.id, ch, p.title, p.startMs)
-                            Toast.makeText(activity, "Reminder set for ${p.title.ifBlank { ch.name }} at ${clock.format(Date(p.startMs))}", Toast.LENGTH_SHORT).show()
+                        val tNow = System.currentTimeMillis()
+                        when {
+                            p.startMs <= tNow && p.endMs > tNow -> playChannel(ch)
+                            p.endMs <= tNow -> if (ProgrammeActions.canWatchPast(source, p)) { onClose(); ProgrammeActions.playCatchup(activity, source, ch, p, p.endMs) }
+                                else Toast.makeText(activity, "This programme is not in the provider's catch-up archive", Toast.LENGTH_SHORT).show()
+                            else -> ProgrammeActions.remind(activity, source, ch, p)
                         }
                     }
+                    setOnLongClickListener {
+                        val ch = channel ?: return@setOnLongClickListener true
+                        ProgrammeActions.showMenu(activity, source, ch, p, watchLive = { playChannel(ch) }, beforePlayback = onClose)
+                        true
+                    }
                 }
-                row.addView(MobileUi.text(activity, if (now) "NOW" else clock.format(Date(p.startMs)), 12f, true).apply {
+                row.addView(MobileUi.text(activity, when { now -> "NOW"; else -> clock.format(Date(p.startMs)) }, 12f, true).apply {
                     setTextColor(if (now) MobileUi.ACCENT else MobileUi.MUTED); maxLines = 1
                 }, LinearLayout.LayoutParams(dp(58), -2))
-                row.addView(MobileUi.text(activity, p.title.ifBlank { "Programme" }, 13f, now).apply {
+                row.addView(MobileUi.text(activity, (if (catchup) "▶\uFE0E " else "") + p.title.ifBlank { "Programme" }, 13f, now).apply {
                     maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+                if (now || (nowRow == null && p.startMs > t)) { if (nowRow == null || now) nowRow = row }
             }
+            // Show the programme on now near the top, with a little of what came before.
+            nowRow?.let { target -> scroll.post { scroll.scrollTo(0, (target.top - dp(48)).coerceAtLeast(0)) } }
         }
     }
 }
