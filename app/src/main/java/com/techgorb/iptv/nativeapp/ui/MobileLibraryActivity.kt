@@ -393,9 +393,10 @@ class MobileLibraryActivity : AppCompatActivity() {
                 (source.type == SourceType.STALKER || hasVerifiedXtreamApi) && kind != Kind.LIVE
             if (selectedCategory != "__recent__" && kind != Kind.LIVE && source.type == SourceType.STALKER && query.isBlank() && rows.size < pageSize) {
                 // Stalker catalogue browsing remains progressive and category-scoped.
+                val category = selectedCategory   // read once: the selection can change while this loads
                 val result = withContext(Dispatchers.IO) {
-                    if (selectedCategory != null) {
-                        repository.loadMoreStalkerCategory(source, kind, selectedCategory!!,
+                    if (category != null) {
+                        repository.loadMoreStalkerCategory(source, kind, category,
                             targetCount = offset + pageSize, maxPages = if (reset) 2 else 4)
                     } else {
                         repository.expandStalkerCategories(source, kind, 4)
@@ -411,8 +412,8 @@ class MobileLibraryActivity : AppCompatActivity() {
                 // does not strand a user at an empty list.
                 if (rows.isEmpty() && remoteHasMore) {
                     val retry = withContext(Dispatchers.IO) {
-                        if (selectedCategory != null) repository.loadMoreStalkerCategory(source, kind,
-                            selectedCategory!!, targetCount = offset + 1, maxPages = 4)
+                        if (category != null) repository.loadMoreStalkerCategory(source, kind,
+                            category, targetCount = offset + 1, maxPages = 4)
                         else repository.expandStalkerCategories(source, kind, 4)
                     }
                     remoteHasMore = retry.hasMore
