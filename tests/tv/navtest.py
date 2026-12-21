@@ -21,7 +21,21 @@ PLAYLIST = os.environ.get("PLAYLIST_URL", "")
 os.makedirs(OUT, exist_ok=True)
 KEYS = {"RIGHT": 22, "LEFT": 21, "DOWN": 20, "UP": 19}
 report, problems = [], []
-steps = open(os.path.join(OUT, "steps.jsonl"), "w")
+steps = open(os.path.join(OUT, "steps.jsonl"), "w", buffering=1)
+START = time.time()
+BUDGET = float(os.environ.get("TEST_BUDGET_MIN", "80")) * 60   # stop exploring in time to write the report
+
+
+def out_of_time():
+    return time.time() - START > BUDGET
+
+
+def write_report():
+    with open(os.path.join(OUT, "report.md"), "w") as f:
+        f.write("# TV navigation test\n\n")
+        f.write(f"Ran {int((time.time() - START) / 60)} min.\n\n")
+        f.write("## Problems\n\n" + ("\n".join(f"- {p}" for p in problems) if problems else "None found.") + "\n\n")
+        f.write("## Selection order per screen\n" + "\n".join(report) + "\n")
 
 
 def adb(*args, timeout=60):
@@ -254,7 +268,10 @@ def crash_log():
 
 
 def explore(screen):
+    write_report()   # a run cut short still leaves everything found so far
     report.append(f"\n### {screen}")
+    if out_of_time():
+        report.append("- skipped: out of time"); return
     top = top_activity()
     report.append(f"- on screen: {top}")
     if PKG not in top:
@@ -321,6 +338,9 @@ def navigate_to(text, max_rows=25, order=("DOWN", "UP")):
                     cur = focus_label()
                     if matches(cur, text):
                         return True
+                    if horizontal == "LEFT" and tab_of(cur) and not tab_of(last):
+                        key(KEYS["RIGHT"], 0.45)   # into the side menu: that's the screen's left edge
+                        break
                     if cur == last:
                         break
                     last = cur
@@ -343,13 +363,11 @@ def tab_of(lbl):
 
 
 def go_tab(name):
-    """TV side menu on the left: Left until the menu is selected (Back also opens it), then Up/Down to the tab."""
-    for i in range(16):
+    """TV side menu on the left: Left until the menu is selected , then Up/Down to the tab."""
+    for i in range(14):
         if tab_of(focus_label()):
             break
         key(KEYS["LEFT"], 0.45)
-        if i in (6, 11) and not tab_of(focus_label()):
-            key(4, 0.8)   # Back: brings the menu out from inside a screen
     if not tab_of(focus_label()):
         return navigate_to(name)   # older layout: bottom bar
     for _ in range(6):
@@ -408,7 +426,7 @@ def main():
     if navigate_to("Add your first source") or navigate_to("Add source"):
         press_ok()
         explore("Source type")
-        if navigate_to("M3U"):
+        if navigate_to("M3U playlist"):
             press_ok()
             explore("Add source form")
             if navigate_to("e.g. My IPTV"):
@@ -429,6 +447,8 @@ def main():
     explore("Home")
 
     for tab in ("Live", "Movies", "Series", "Settings"):
+        if out_of_time():
+            note(tab, "not tested: the run was out of time"); continue
         home()
         # Bottom menu bar: down until a tab is selected, then across to this tab.
         if go_tab(tab):
@@ -456,10 +476,7 @@ def main():
         else:
             note(tab, "could not reach this tab in the menu bar with the remote")
     home_search_back()
-    with open(os.path.join(OUT, "report.md"), "w") as f:
-        f.write("# TV navigation test\n\n")
-        f.write("## Problems\n\n" + ("\n".join(f"- {p}" for p in problems) if problems else "None found.") + "\n\n")
-        f.write("## Selection order per screen\n" + "\n".join(report) + "\n")
+    write_report()
     print(open(os.path.join(OUT, "report.md")).read())
 
 
