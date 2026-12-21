@@ -31,8 +31,8 @@ object AppLogViewer {
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
         // Titles of what you watch are hidden by default; turn on only when sending a log for help.
         val titlesToggle = TextView(activity).apply {
-            fun label() = if (AppLog.includeTitles(activity)) "Titles in log: ON · tap to hide what you watch"
-                else "Titles in log: OFF · tap to include them (helps fix TMDB / playback issues)"
+            fun label() = if (AppLog.includeTitles(activity)) "Titles in log: ON · select to hide what you watch"
+                else "Titles in log: OFF · select to include them (helps fix TMDB / playback issues)"
             this.text = label(); textSize = 12f; setTextColor(MobileUi.ACCENT)
             val p = MobileUi.dp(activity, 14); setPadding(p, p / 2, p, p / 2)
             setOnClickListener { AppLog.setIncludeTitles(activity, !AppLog.includeTitles(activity)); this.text = label() }

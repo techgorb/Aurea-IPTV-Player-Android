@@ -199,7 +199,7 @@ class MobileSourceActivity : AppCompatActivity() {
     }
 
     private fun launchLocalM3uPicker() {
-        filePicker.launch(arrayOf(
+        Pickers.launch(this, filePicker, arrayOf(
             "application/vnd.apple.mpegurl", "application/x-mpegURL", "audio/x-mpegurl",
             "audio/mpegurl", "text/plain", "application/octet-stream", "*/*"
         ))

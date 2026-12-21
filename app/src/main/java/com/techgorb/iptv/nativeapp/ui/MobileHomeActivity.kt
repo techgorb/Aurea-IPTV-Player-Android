@@ -493,7 +493,7 @@ class MobileHomeActivity : AppCompatActivity() {
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say a title, actor, or what you feel like watching")
         runCatching { voiceSearch.launch(intent) }
-            .onFailure { Toast.makeText(this, "Voice search isn't available on this phone", Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(this, "Voice search isn't available on this device", Toast.LENGTH_SHORT).show() }
     }
 
     /** Three quick choices become one sentence; AI search answers it (or smart search without AI). */

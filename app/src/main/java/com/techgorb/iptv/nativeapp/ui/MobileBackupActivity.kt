@@ -91,14 +91,14 @@ class MobileBackupActivity : AppCompatActivity() {
         section(root, "BACK UP NOW")
         val now = group(root)
         now.addView(MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_lock, "Portable backup",
-            "Password protected · restore on any phone") { promptPortablePassword() })
-        now.addView(MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_shield, "This-phone backup",
-            "No password · restores only on this phone") { startExportPicker(FullBackupManager.Mode.DEVICE_ONLY, null) })
+            "Password protected · restore on any device") { promptPortablePassword() })
+        now.addView(MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_shield, "This-device backup",
+            "No password · restores only on this device") { startExportPicker(FullBackupManager.Mode.DEVICE_ONLY, null) })
 
         section(root, "RESTORE")
         group(root).addView(MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_restart, "Restore a backup",
             "Merges with what’s already here") {
-            chooseBackup.launch(arrayOf("application/octet-stream", "application/zip", "application/x-zip-compressed", "*/*"))
+            Pickers.launch(this, chooseBackup, arrayOf("application/octet-stream", "application/zip", "application/x-zip-compressed", "*/*"))
         })
 
         section(root, "AUTOMATIC BACKUP")
@@ -128,7 +128,7 @@ class MobileBackupActivity : AppCompatActivity() {
             }
             refreshScheduleSummary()
         }
-        folderRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_storage, "Folder", "Not chosen") { chooseBackupFolder.launch(null) }
+        folderRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_storage, "Folder", "Not chosen") { Pickers.launch(this, chooseBackupFolder, null) }
         auto.addView(folderRow)
         val freqRow = MobileUi.settingsRow(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_refresh, "How often", "…") { }
         frequencyButton = valueView(freqRow)
@@ -275,7 +275,7 @@ class MobileBackupActivity : AppCompatActivity() {
         pendingPassword = password
         val timestamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
         val prefix = if (mode == FullBackupManager.Mode.PORTABLE) "iptv-player-portable" else "iptv-player-device"
-        createBackup.launch("$prefix-$timestamp.iptvbackup")
+        Pickers.launch(this, createBackup, "$prefix-$timestamp.iptvbackup")
     }
 
     private fun exportTo(uri: Uri, mode: FullBackupManager.Mode, password: CharArray?) {

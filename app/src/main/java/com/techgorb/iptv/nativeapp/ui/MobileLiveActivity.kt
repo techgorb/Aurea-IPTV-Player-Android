@@ -1508,7 +1508,7 @@ class MobileLiveActivity : AppCompatActivity() {
             if (error is CancellationException) throw error
             empty.visibility = View.VISIBLE
             skeleton.hide()
-            empty.text = "Could not load channels. Tap to retry."
+            empty.text = "Could not load channels. Select to retry."
         } finally {
             if (myRevision == revision) loading = false
         }
@@ -2296,7 +2296,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 holder.programmeInfo.text = when {
                     !horizontalGuide -> ""
                     TvFocus.isTv(this@MobileLiveActivity) -> ""
-                    else -> "Tap channel to load schedule"
+                    else -> "Select channel to load schedule"
                 }
                 holder.guide.removeAllViews()
             }
@@ -2322,7 +2322,7 @@ class MobileLiveActivity : AppCompatActivity() {
                     if (guideCursorMs != null) renderGuideStrip(holder.guide, item, allowPick = has)
                 }
             }
-            holder.root.contentDescription = if (selected) "$providerName · ${item.name}, selected and playing. Programme schedule below." else "$providerName · ${item.name}. " + if (TvFocus.isTv(this@MobileLiveActivity)) "Press OK to watch." else "Tap to tune and view the programme schedule."
+            holder.root.contentDescription = if (selected) "$providerName · ${item.name}, selected and playing. Programme schedule below." else "$providerName · ${item.name}. " + if (TvFocus.isTv(this@MobileLiveActivity)) "Press OK to watch." else "Select to tune and view the programme schedule."
         }
 
         override fun getItemCount() = rows.size

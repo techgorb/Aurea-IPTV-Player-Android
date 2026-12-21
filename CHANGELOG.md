@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.5
+
+- Picture size: 16:9, 4:3 and 21:9 now resize the picture to the screen in that shape instead of shrinking it into a small box. In the fallback player, Fill screen and Stretch were swapped; fixed.
+- TV: phone-only options are gone: Lock screen and Screenshot in the player menu, fingerprint unlock, Download on Wi-Fi only, and the rotate-your-phone hint.
+- Wording works for remote and touch ("Select" instead of "Tap", "this device" instead of "this phone").
+- Choosing a file (playlist, subtitle, backup) on a TV without a file browser now explains why instead of failing.
+
 ## 0.26.4
 
 - Series page on TV and landscape: the cast and "More like this" rows no longer run under the episode list.

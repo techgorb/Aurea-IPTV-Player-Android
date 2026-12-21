@@ -152,7 +152,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         addCategoryRow("⇩", "Downloads & storage", "Offline queue · data limits · storage", storage.first)
         addCategoryRow("▧", "Library & artwork", "Metadata lookups · TMDB key", library.first)
         addCategoryRow("CC", "Subtitles", "Auto subtitles · language · look · OpenSubtitles", subtitles.first)
-        addCategoryRow("▶\uFE0E", "Playback", "Background play · automatic playback", playback.first)
+        addCategoryRow("▶\uFE0E", "Playback", if (TvFocus.isTvContextPublic(this)) "Series · channels · player · decoder" else "Background play · automatic playback", playback.first)
         addCategoryRow("◈", "Security & privacy", "App lock · hidden content", privacy.first)
 
         // Opened from the Settings hub: jump straight into the requested page.
@@ -188,7 +188,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         addFeatureSwitch(page, "Pause downloads while watching",
             "Pause downloads while watching (most accounts allow one stream).",
             { FeaturePreferences.pauseDownloadsWhileWatching(it) }, { c, v -> FeaturePreferences.setPauseDownloadsWhileWatching(c, v) })
-        addFeatureSwitch(page, "Download on Wi-Fi only",
+        if (!tvUi) addFeatureSwitch(page, "Download on Wi-Fi only",
             "New downloads wait for an unmetered network.",
             { FeaturePreferences.downloadWifiOnly(it) }, { c, v -> FeaturePreferences.setDownloadWifiOnly(c, v) })
         if (!tvUi) addFeatureSwitch(page, "Download only while charging",
@@ -272,7 +272,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         addFeatureSwitch(page, "Auto subtitles",
             "Turns on the stream’s own subtitles; if it has none, downloads one (needs OpenSubtitles key).",
             { FeaturePreferences.autoSubtitles(it) }, { c, v -> FeaturePreferences.setAutoSubtitles(c, v) })
-        val subtitleLanguages = listOf("" to "Phone language", "en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French",
+        val subtitleLanguages = listOf("" to "Device language", "en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French",
             "ar" to "Arabic", "pt" to "Portuguese", "de" to "German", "it" to "Italian", "ta" to "Tamil", "te" to "Telugu",
             "ur" to "Urdu", "bn" to "Bengali", "pa" to "Punjabi", "tr" to "Turkish", "ru" to "Russian", "zh" to "Chinese")
         fun languageLabel() = subtitleLanguages.firstOrNull { it.first == PlaybackPreferences.subtitleLanguage(this) }?.second
@@ -537,7 +537,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                 else -> "Hardware · default"
             }
             decoderSummary.text = when (mode) {
-                PlayerDecoderPreference.SOFTWARE -> "Software uses more battery."
+                PlayerDecoderPreference.SOFTWARE -> "Software decoding works the processor harder; use it only if a stream won't play."
                 PlayerDecoderPreference.AUTO -> "The device selects the decoder automatically."
                 else -> "Hardware decoding is the default for supported formats."
             }
@@ -641,9 +641,9 @@ class MobileSettingsActivity : AppCompatActivity() {
             runCatching { loading.dismiss() }
             val rows = listOf(
                 "Downloads · ${mb(u.downloads)}",
-                "Artwork cache · ${mb(u.artwork)}  — tap to clear",
-                "TV guide · ${"%,d".format(u.guidePrograms)} programmes  — tap to clear",
-                "Other temporary files · ${mb(u.cache)}  — tap to clear",
+                "Artwork cache · ${mb(u.artwork)}  — select to clear",
+                "TV guide · ${"%,d".format(u.guidePrograms)} programmes  — select to clear",
+                "Other temporary files · ${mb(u.cache)}  — select to clear",
                 "Catalogue & guide database · ${mb(u.catalogue)}"
             )
             AlertDialog.Builder(this@MobileSettingsActivity).setTitle("Storage used")
@@ -939,7 +939,7 @@ class MobileSettingsActivity : AppCompatActivity() {
             val chosen = options.firstOrNull { it.second == current() } ?: options.first()
             dot.background = swatch(chosen.second, 18).first.background
             name.text = chosen.first
-            row.contentDescription = "$what: ${chosen.first}. Tap to change"
+            row.contentDescription = "$what: ${chosen.first}. Select to change"
         }
         row.setOnClickListener {
             val popup = android.widget.ListPopupWindow(this)

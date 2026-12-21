@@ -1164,7 +1164,7 @@ class MobileSeriesActivity : AppCompatActivity() {
             holder.number.text="E$episodeNumber"
             holder.title.text=item?.name?.takeIf {it.isNotBlank()} ?: "Episode $fallbackNumber"
             holder.subtitle.text=item?.subtitle?.takeIf {it.isNotBlank()}
-                ?: if(item==null)"Episode details loading" else "Tap to play"
+                ?: if(item==null)"Episode details loading" else "Select to play"
             holder.row.alpha=if(item==null)0.92f else 1f
             val isWatched=item!=null && "${item.sourceId}:${item.uid}" in watchedKeys
             val resume=item?.let {resumeByUid[it.uid]}?.takeIf {!isWatched && it.duration>0L && it.position>0L}

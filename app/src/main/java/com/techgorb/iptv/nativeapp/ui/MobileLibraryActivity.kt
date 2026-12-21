@@ -255,7 +255,7 @@ class MobileLibraryActivity : AppCompatActivity() {
             else -> selected?.name ?: "All"
         }
         categoryButton.text = "Category · $label  ▾"
-        categoryButton.contentDescription = "Category filter: $label. Tap to change."
+        categoryButton.contentDescription = "Category filter: $label. Select to change."
     }
 
     private fun showCategoryMenu() {
@@ -481,7 +481,7 @@ class MobileLibraryActivity : AppCompatActivity() {
             if (error is kotlinx.coroutines.CancellationException) throw error
             empty.visibility = View.VISIBLE
             skeleton.hide()
-            empty.text = "Could not load this section. Tap to retry."
+            empty.text = "Could not load this section. Select to retry."
             empty.isClickable = true
             empty.setOnClickListener { reload() }
             more.visibility = View.GONE

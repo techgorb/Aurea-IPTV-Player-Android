@@ -87,7 +87,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         list.removeAllViews()
         val sources = runCatching { db.sources() }.getOrDefault(emptyList())
         if (sources.isEmpty()) {
-            list.addView(MobileUi.text(this, "No sources yet. Tap Add source to start.", 13f).apply {
+            list.addView(MobileUi.text(this, "No sources yet. Select Add source to start.", 13f).apply {
                 setTextColor(MobileUi.MUTED); setPadding(d(44), d(4), 0, d(8)) })
             return
         }

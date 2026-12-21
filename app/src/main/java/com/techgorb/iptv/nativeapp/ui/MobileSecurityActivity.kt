@@ -92,7 +92,7 @@ class MobileSecurityActivity : AppCompatActivity() {
     }
 
     private fun confirmDisable() {
-        AlertDialog.Builder(this).setTitle("Turn off app lock?").setMessage("Anyone with access to this phone will be able to open the IPTV app.")
+        AlertDialog.Builder(this).setTitle("Turn off app lock?").setMessage("Anyone with access to this device will be able to open the IPTV app.")
             .setNegativeButton("Cancel", null).setPositiveButton("Turn off") { _, _ -> SecurityPrefs.clearPin(this); render() }.show()
     }
     private fun timeoutLabel(ms: Long) = when (ms) { 0L -> "Immediately"; 30_000L -> "30 seconds"; 60_000L -> "1 minute"; 300_000L -> "5 minutes"; 900_000L -> "15 minutes"; 1_800_000L -> "30 minutes"; else -> "5 minutes" }

@@ -47,11 +47,11 @@ class AppLockActivity : AppCompatActivity() {
         root.addView(MobileUi.primaryButton(this, "Unlock") { verify() }, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 48)).apply { topMargin = MobileUi.dp(this@AppLockActivity, 14) })
         status = MobileUi.text(this, "", 13f).apply { setTextColor(MobileUi.MUTED) }
         root.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@AppLockActivity, 12) })
-        if (SecurityPrefs.biometricEnabled(this)) {
+        if (SecurityPrefs.biometricEnabled(this) && !TvFocus.isTvContextPublic(this)) {
             root.addView(MobileUi.button(this, "Use fingerprint / face") { authenticateBiometric() }, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 48)).apply { topMargin = MobileUi.dp(this@AppLockActivity, 10) })
         }
         setContentView(root)
-        if (SecurityPrefs.biometricEnabled(this)) pin.postDelayed({ authenticateBiometric() }, 350)
+        if (SecurityPrefs.biometricEnabled(this) && !TvFocus.isTvContextPublic(this)) pin.postDelayed({ authenticateBiometric() }, 350)
     }
 
     private fun verify() {

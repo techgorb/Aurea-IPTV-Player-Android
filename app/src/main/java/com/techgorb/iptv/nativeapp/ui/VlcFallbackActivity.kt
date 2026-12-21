@@ -237,7 +237,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                     text = "NOW PLAYING  ·  VIDEO"; textSize = 10f; setTextColor(MobileUi.MUTED); letterSpacing = 0.12f
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
                 addView(TextView(this@VlcFallbackActivity).apply {
-                    text = "Rotate your phone for full-screen playback. Use the lock button to keep the current orientation."
+                    text = if (TvFocus.isTvContextPublic(this@VlcFallbackActivity)) "" else "Rotate your phone for full-screen playback. Use the lock button to keep the current orientation."
                     textSize = 12f; setTextColor(MobileUi.MUTED)
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
             }
@@ -319,7 +319,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                     castOwnsPlayback = false; hideCastPanel()
                     AureaOfflineCastServer.stop()
                     awaitingPhoneResumeAfterCast = true
-                    setStatus("Casting ended · tap ▶\uFE0E to continue on this phone")
+                    setStatus("Casting ended · tap ▶\uFE0E to continue on this device")
                     updatePlayButton(); showControls()
                 }, 8_000L)
             }
@@ -1200,7 +1200,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         showPlayerSheet("Subtitles on the TV", "Downloaded or phone subtitles")
         val items = mutableListOf<PlayerActionSheet.Item>()
         items += PlayerActionSheet.Item("OpenSubtitles", "Search online subtitles", action = { showSubtitleSearch() })
-        items += PlayerActionSheet.Item("Choose subtitle file", action = { subtitleFilePicker.launch(arrayOf("*/*")) })
+        items += PlayerActionSheet.Item("Choose subtitle file", action = { Pickers.launch(this, subtitleFilePicker, arrayOf("*/*")) })
         items += PlayerActionSheet.Item("Subtitles off", selected = !castSubtitleWanted) {
             castSubtitleWanted = false
             mainHandler.removeCallbacks(castSubtitleSender)
@@ -1209,7 +1209,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (saved != null) {
             items += PlayerActionSheet.Item(
                 "Downloaded · ${saved.language.uppercase(java.util.Locale.ROOT)}",
-                "Saved on this device · tap to show on the TV",
+                "Saved on this device · select to show on the TV",
                 selected = castSubtitleWanted,
                 trailingAction = { removeSavedSubtitle() },
                 trailingDescription = "Delete downloaded subtitle",
@@ -1267,7 +1267,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
                 setStatus(failure.message ?: "Could not restore phone playback")
-                Toast.makeText(this@VlcFallbackActivity, "Could not resume playback on this phone", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@VlcFallbackActivity, "Could not resume playback on this device", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -1529,7 +1529,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         // even when a stream exposes many subtitle tracks.
         items += PlayerActionSheet.Item("OpenSubtitles", "Search online subtitles", action = { showSubtitleSearch() })
         items += PlayerActionSheet.Item("Choose subtitle file", action = {
-            subtitleFilePicker.launch(arrayOf("*/*"))
+            Pickers.launch(this, subtitleFilePicker, arrayOf("*/*"))
         })
         items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
         items += PlayerActionSheet.Item("Subtitles off", selected = selectedId == -1) {
@@ -1551,7 +1551,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             val savedPath = intent.getStringExtra(EXTRA_SUBTITLE_PATH).orEmpty()
             items += PlayerActionSheet.Item(
                 "Downloaded · ${saved.language.uppercase(java.util.Locale.ROOT)}",
-                "Saved on this device · tap to enable",
+                "Saved on this device · select to enable",
                 selected = savedPath == saved.file.absolutePath,
                 trailingAction = { removeSavedSubtitle() },
                 trailingDescription = "Delete downloaded subtitle",
@@ -1913,13 +1913,14 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         items += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
         items += PlayerActionSheet.Item("Audio delay", audioDelayLabel(), action = { showAudioDelayChoices() })
         items += PlayerActionSheet.Item("Sleep timer", SleepTimer.label(), action = { showSleepTimerChoices() })
-        items += PlayerActionSheet.Item("Screenshot", "Save this frame to Pictures/AUREA", action = {
+        val tvPlayer = TvFocus.isTvContextPublic(this)   // TV: no touch lock, no screenshots to a gallery
+        if (!tvPlayer) items += PlayerActionSheet.Item("Screenshot", "Save this frame to Pictures/AUREA", action = {
             runCatching { playerActionSheet.dismiss() }
             FrameGrab.capture(this, FrameGrab.findSurface(videoLayout)) { ok ->
                 PlayerOsd.show(playerRoot, if (ok) "Screenshot saved" else "Screenshot not available for this stream")
             }
         })
-        items += PlayerActionSheet.Item("Lock screen", "Ignore touches (pocket / kids)", action = {
+        if (!tvPlayer) items += PlayerActionSheet.Item("Lock screen", "Ignore touches (pocket / kids)", action = {
             runCatching { playerActionSheet.dismiss() }
             playerChrome.setControlsVisible(false)
             touchLock.lock()
@@ -1997,8 +1998,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         val mode = aspectModes[aspectModeIndex]
         val applied = runCatching {
             when (mode) {
-                "Fill screen" -> { player.setAspectRatio(null); player.setVideoScale(MediaPlayer.ScaleType.SURFACE_FILL) }
-                "Stretch" -> { player.setAspectRatio(null); player.setVideoScale(MediaPlayer.ScaleType.SURFACE_FIT_SCREEN) }
+                "Fill screen" -> { player.setAspectRatio(null); player.setVideoScale(MediaPlayer.ScaleType.SURFACE_FIT_SCREEN) }   // crop to fill
+                "Stretch" -> { player.setAspectRatio(null); player.setVideoScale(MediaPlayer.ScaleType.SURFACE_FILL) }   // stretch to fill
                 "Best fit" -> { player.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT); player.setAspectRatio(null) }
                 else -> { player.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT); player.setAspectRatio(mode) }
             }
@@ -2069,7 +2070,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (castOwnsPlayback) {
             val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
             if (saved == null) {
-                Toast.makeText(this, "Timing works on downloaded subtitles. Tap Subtitles → OpenSubtitles.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Timing works on downloaded subtitles. Select Subtitles → OpenSubtitles.", Toast.LENGTH_LONG).show()
                 return null
             }
             val nextMs = if (deltaMs == Long.MIN_VALUE) 0L else (saved.offsetMs + deltaMs).coerceIn(-300_000L, 300_000L)
@@ -2573,7 +2574,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             AureaOfflineCastServer.stop()
             castOwnsPlayback = false; hideCastPanel()
             awaitingPhoneResumeAfterCast = true
-            setStatus("Casting ended · tap ▶\uFE0E to continue on this phone")
+            setStatus("Casting ended · tap ▶\uFE0E to continue on this device")
         } else if (!castOwnsPlayback && resumeWhenForeground && !isFinishing) {
             resumeWhenForeground = false
             mainHandler.post {

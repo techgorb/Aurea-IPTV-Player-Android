@@ -228,7 +228,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
             loadingChannels = false
             updateStatus()
             if (rows.isEmpty() && exhausted) {
-                status.text = if (favouritesOnly) "No favourite channels yet. Tap ♡ on a channel in Live TV." else "No channels. Refresh the source."
+                status.text = if (favouritesOnly) "No favourite channels yet. Select ♡ on a channel in Live TV." else "No channels. Refresh the source."
             }
         }
     }

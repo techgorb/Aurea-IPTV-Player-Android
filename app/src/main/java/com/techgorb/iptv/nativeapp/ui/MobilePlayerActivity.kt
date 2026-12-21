@@ -269,6 +269,9 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             SubtitleAppearanceSettings.applyTo(subtitleView, SubtitleAppearanceSettings.load(this@MobilePlayerActivity))
         }
         videoHost.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        playerView.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
+            if (r - l != or_ - ol || b - t != ob - ot) playerView.post { applyAspectRatio() }
+        }
         PlaybackDiagnostics.record(
             this, "PHONE_PLAYER_SURFACE_SELECTED", intent.getStringExtra("sourceType").orEmpty(),
             intent.getStringExtra("kind").orEmpty(), 0L, 0L, 0, null,
@@ -358,7 +361,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                     castOwnsPlayback = false; hideCastPanel()
                     AureaOfflineCastServer.stop()
                     awaitingPhoneResumeAfterCast = true
-                    message.text = "Casting ended · tap ▶\uFE0E to continue on this phone"; message.visibility = View.VISIBLE
+                    message.text = "Casting ended · tap ▶\uFE0E to continue on this device"; message.visibility = View.VISIBLE
                     updateTransportState(); showPlayerControls()
                 }, 8_000L)
             }
@@ -842,13 +845,14 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (hasSavedSubtitle) choices += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSyncFloater() })
         choices += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
         choices += PlayerActionSheet.Item("Sleep timer", SleepTimer.label(), action = { showSleepTimerChoices() })
-        choices += PlayerActionSheet.Item("Screenshot", "Save this frame to Pictures/AUREA", action = {
+        val tvPlayer = TvFocus.isTvContextPublic(this)   // TV: no touch lock, no screenshots to a gallery
+        if (!tvPlayer) choices += PlayerActionSheet.Item("Screenshot", "Save this frame to Pictures/AUREA", action = {
             runCatching { playerActionSheet.dismiss() }
             FrameGrab.capture(this, playerView.videoSurfaceView ?: FrameGrab.findSurface(playerView)) { ok ->
                 PlayerOsd.show(playerRoot, if (ok) "Screenshot saved" else "Screenshot not available for this stream")
             }
         })
-        choices += PlayerActionSheet.Item("Lock screen", "Ignore touches (pocket / kids)", action = {
+        if (!tvPlayer) choices += PlayerActionSheet.Item("Lock screen", "Ignore touches (pocket / kids)", action = {
             runCatching { playerActionSheet.dismiss() }
             playerChrome.setControlsVisible(false)
             touchLock.lock()
@@ -1144,15 +1148,20 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         }
         surface.scaleX = 1f
         surface.scaleY = 1f
-        if (mode in setOf("16:9", "4:3", "21:9")) {
-            val target = when (mode) {
-                "16:9" -> 16f / 9f
-                "4:3" -> 4f / 3f
-                "21:9" -> 21f / 9f
-                else -> videoRatio
+        val target = when (mode) { "16:9" -> 16f / 9f; "4:3" -> 4f / 3f; "21:9" -> 21f / 9f; else -> null }
+        if (target != null) {
+            // Forced shape: the frame is sized to the video's own shape (Best fit), so scale the
+            // picture from that box to the largest box of the chosen shape that fits the screen.
+            // (Scaling relative to the frame alone shrank e.g. a 4:3 channel set to 16:9 into a
+            // small letterboxed box instead of widening it.)
+            val w = playerView.width.toFloat(); val h = playerView.height.toFloat()
+            if (w > 0f && h > 0f) {
+                val screen = w / h
+                val (fw, fh) = if (videoRatio > screen) w to w / videoRatio else h * videoRatio to h
+                val (bw, bh) = if (target > screen) w to w / target else h * target to h
+                surface.scaleX = (bw / fw).coerceIn(0.25f, 4f)
+                surface.scaleY = (bh / fh).coerceIn(0.25f, 4f)
             }
-            val factor = (target / videoRatio).coerceIn(0.35f, 2.8f)
-            if (factor < 1f) surface.scaleX = factor else surface.scaleY = 1f / factor
         }
         playerChrome.setAspectLabel(mode)
     }
@@ -1439,7 +1448,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (castOwnsPlayback && castController?.hasSession() != true) {
             castOwnsPlayback = false; hideCastPanel()
             awaitingPhoneResumeAfterCast = true
-            message.text = "Casting ended · tap ▶\uFE0E to continue on this phone"; message.visibility = View.VISIBLE
+            message.text = "Casting ended · tap ▶\uFE0E to continue on this device"; message.visibility = View.VISIBLE
         }
     }
 
@@ -2486,7 +2495,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 Toast.makeText(this, "No active title is available for subtitles.", Toast.LENGTH_SHORT).show()
             } else {
                 pendingLocalSubtitleTarget = currentSource.id to currentItem.uid
-                subtitleFilePicker.launch(arrayOf("*/*"))
+                Pickers.launch(this, subtitleFilePicker, arrayOf("*/*"))
             }
         }
         choices += PlayerPanelChoice("Subtitle settings", "Sync, font size and text colour") { showSubtitlePlayerSettings() }
@@ -2504,7 +2513,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (saved != null) {
             choices += PlayerPanelChoice(
                 title = "Downloaded · ${saved.language.uppercase(java.util.Locale.ROOT)}",
-                detail = if (castOwnsPlayback) "Saved on this device · tap to show on the TV" else "Saved on this device · tap to enable",
+                detail = if (castOwnsPlayback) "Saved on this device · select to show on the TV" else "Saved on this device · select to enable",
                 selected = downloadedShowing,
                 action = { enableDownloadedSubtitle(saved.file) },
                 trailingAction = { removeDownloadedSubtitle() },
@@ -2652,7 +2661,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             }).also { syncPill = it }
         val src = playingSource; val it = playingEntry
         if (src == null || it == null || SubtitleMemory.get(this, src.id, it.uid) == null) {
-            Toast.makeText(this, "Timing works on downloaded subtitles. Tap Subtitles → Search online.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Timing works on downloaded subtitles. Select Subtitles → Search online.", Toast.LENGTH_LONG).show()
             return
         }
         pill.show()

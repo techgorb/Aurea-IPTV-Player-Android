@@ -579,7 +579,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             else -> selected?.let { if (selectedSourceId == null) "${it.first.name} · ${it.second.name}" else it.second.name } ?: "All"
         }
         categoryButton.text = "Category · $label  ▾"
-        categoryButton.contentDescription = "Category filter: $label. Tap to change."
+        categoryButton.contentDescription = "Category filter: $label. Select to change."
         if (tv) renderTvCategories()
     }
 
@@ -853,7 +853,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 empty.visibility = if (adapter.itemCount > 0) View.GONE else View.VISIBLE
                 empty.text = when {
                     adapter.itemCount > 0 -> "${adapter.itemCount} matching titles"
-                    providerCanLoadMore -> "More provider categories are available. Tap here to continue loading."
+                    providerCanLoadMore -> "More provider categories are available. Select here to continue loading."
                     searchTerm.isBlank() -> "No ${kind.name.lowercase()} yet. Refresh the source."
                     stalkerSources.isNotEmpty() -> "No matches. Try a shorter title."
                     else -> "No matches. Try a shorter title."
@@ -907,7 +907,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 if (token == generation) {
                     empty.visibility = View.VISIBLE
                     skeleton.hide()
-                    empty.text = "Could not load the library. Tap to retry."
+                    empty.text = "Could not load the library. Select to retry."
                     empty.setOnClickListener { reload() }
                 }
             } finally {

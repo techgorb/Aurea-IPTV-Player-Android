@@ -179,7 +179,7 @@ class DownloadsActivity : AppCompatActivity() {
         val rows = queueRows()
         section("IN PROGRESS · ${rows.size}")
         if (rows.isEmpty()) {
-            emptyCard("Nothing in your download queue", "Tap Download on any movie or episode.")
+            emptyCard("Nothing in your download queue", "Select Download on any movie or episode.")
         } else rows.forEach(::renderQueueRow)
 
         val completed = runCatching { OfflineContentStore.records(this) }.getOrDefault(emptyList())
@@ -221,7 +221,7 @@ class DownloadsActivity : AppCompatActivity() {
         if (unavailable.isNotEmpty()) {
             section("NEEDS ATTENTION · ${unavailable.size}")
             content.addView(MobileUi.text(this,
-                "Files missing. Tap a title to remove it.", 11.5f
+                "Files missing. Select a title to remove it.", 11.5f
             ).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = MobileUi.dp(this@DownloadsActivity, 5)
             })
@@ -240,7 +240,7 @@ class DownloadsActivity : AppCompatActivity() {
                 }
                 card.addView(MobileUi.text(this, record.title, 13.5f, true).apply { maxLines = 2 })
                 card.addView(MobileUi.text(this,
-                    "${record.kind.name.lowercase().replaceFirstChar { it.uppercase() }} · $stateLabel · tap to remove",
+                    "${record.kind.name.lowercase().replaceFirstChar { it.uppercase() }} · $stateLabel · select to remove",
                     11f
                 ).apply { setTextColor(MobileUi.DANGER) }, LinearLayout.LayoutParams(-1, -2).apply {
                     topMargin = MobileUi.dp(this@DownloadsActivity, 4)
@@ -468,7 +468,7 @@ class DownloadsActivity : AppCompatActivity() {
             values.bytes > 0L -> "${formatBytes(values.bytes)} downloaded · ${values.format.ifBlank { "media" }} · total size not reported by provider"
             item.status == "Queued" || item.status == "Waiting" -> "Waiting for a download slot or network connection"
             item.status == "Paused" -> "Paused"
-            item.status == "Interrupted" -> "Interrupted · tap Resume"
+            item.status == "Interrupted" -> "Interrupted · select Resume"
             item.status == "Failed" -> item.work.outputData.getString(OfflineDownloadWorker.KEY_ERROR).orEmpty().ifBlank { "Download failed · retry available" }
             else -> "Connecting…"
         }

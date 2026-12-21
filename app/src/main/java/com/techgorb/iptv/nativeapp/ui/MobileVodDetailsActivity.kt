@@ -252,7 +252,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         fun showWatched(watched: Boolean) {
             watchedButton.text = "✓"
             watchedButton.setTextColor(if (watched) MobileUi.ACCENT else 0x99FFFFFF.toInt())
-            watchedButton.contentDescription = if (watched) "Watched. Tap to mark as not watched" else "Mark as watched"
+            watchedButton.contentDescription = if (watched) "Watched. Select to mark as not watched" else "Mark as watched"
         }
         showWatched(WatchedTitles.isWatched(this, item))
         watchedButton.setOnClickListener {
