@@ -3,6 +3,8 @@ package com.techgorb.iptv.nativeapp.ui
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 
+import coil.dispose
+import coil.load
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -2174,7 +2176,8 @@ class MobileLiveActivity : AppCompatActivity() {
             val meta: TextView,
             val favorite: TextView,
             val programmeInfo: TextView,
-            val guide: LinearLayout
+            val guide: LinearLayout,
+            val logo: android.widget.ImageView? = null
         ) : RecyclerView.ViewHolder(root)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -2196,6 +2199,13 @@ class MobileLiveActivity : AppCompatActivity() {
             // TV: Up/Down select the channel, not this small button (favourites are in the OK-hold menu).
             if (TvFocus.isTvContextPublic(this@MobileLiveActivity)) favorite.isFocusable = false
             favorite.setPadding(MobileUi.dp(this@MobileLiveActivity, 5), MobileUi.dp(this@MobileLiveActivity, 3), MobileUi.dp(this@MobileLiveActivity, 5), MobileUi.dp(this@MobileLiveActivity, 3))
+            // TV: the channel's logo before its name, as on TV guides.
+            val logo = if (TvFocus.isTvContextPublic(this@MobileLiveActivity)) android.widget.ImageView(this@MobileLiveActivity).apply {
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                titleRow.addView(this, LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, 38), MobileUi.dp(this@MobileLiveActivity, 26)).apply {
+                    marginEnd = MobileUi.dp(this@MobileLiveActivity, 8)
+                })
+            } else null
             titleRow.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
             titleRow.addView(favorite, LinearLayout.LayoutParams(MobileUi.dp(this@MobileLiveActivity, 32), MobileUi.dp(this@MobileLiveActivity, 32)))
             namePanel.addView(titleRow)
@@ -2227,7 +2237,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 card.addView(programmeInfo, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileLiveActivity, 4) })
                 card.addView(guide, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileLiveActivity, 5) })
             }
-            return Holder(card, name, meta, favorite, programmeInfo, guide)
+            return Holder(card, name, meta, favorite, programmeInfo, guide, logo)
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -2236,6 +2246,16 @@ class MobileLiveActivity : AppCompatActivity() {
             val providerName = availableSources.firstOrNull { it.id == item.sourceId }?.name
                 ?: db.source(item.sourceId)?.name ?: "Source"
             val channelNumber = position + 1
+            holder.logo?.let { logo ->
+                logo.dispose()
+                val url = item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                if (url == null) logo.setImageDrawable(null)
+                else logo.load(url) {
+                    size(MobileUi.dp(this@MobileLiveActivity, 76), MobileUi.dp(this@MobileLiveActivity, 52))
+                    crossfade(0)
+                    error(android.graphics.drawable.ColorDrawable(0))
+                }
+            }
             holder.name.text = android.text.SpannableString("$channelNumber   ${item.name}").apply {
                 setSpan(android.text.style.ForegroundColorSpan(MobileUi.ACCENT), 0, channelNumber.toString().length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }

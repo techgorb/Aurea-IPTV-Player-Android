@@ -199,9 +199,22 @@ object OfflineContentStore {
     fun unavailableRecords(context: Context): List<OfflineRecord> = indexedRecords(context)
         .filter { storageState(context, it) != StorageState.AVAILABLE }
 
+    /**
+     * Saved titles that are really on the device. Checking them reads the index and every
+     * saved file, so the answer is reused for a few seconds while the index is unchanged
+     * (an episode list asks once per row; it was re-checking every download each time).
+     */
+    @Volatile private var recordsMemo: Triple<String?, Long, List<OfflineRecord>>? = null
+
     @Synchronized
-    fun records(context: Context): List<OfflineRecord> = indexedRecords(context)
-        .filter { storageState(context, it) == StorageState.AVAILABLE }
+    fun records(context: Context): List<OfflineRecord> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        val now = android.os.SystemClock.elapsedRealtime()
+        recordsMemo?.let { (index, at, list) -> if (index == raw && now - at in 0..3_000L) return list }
+        val list = indexedRecords(context).filter { storageState(context, it) == StorageState.AVAILABLE }
+        recordsMemo = Triple(raw, now, list)
+        return list
+    }
 
     @Synchronized
     fun find(context: Context, sourceId: Long, kind: Kind, uid: String): OfflineRecord? =

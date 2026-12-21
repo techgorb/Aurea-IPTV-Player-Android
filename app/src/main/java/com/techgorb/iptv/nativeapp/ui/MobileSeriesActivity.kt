@@ -94,6 +94,49 @@ class MobileSeriesActivity : AppCompatActivity() {
         watchedKeys = WatchedMarks.all(this)
         resumeByUid = WatchHistory.list(this).filter { it.sourceId == source.id && it.kind == Kind.SERIES.name }.associateBy { it.id }
         if (::adapter.isInitialized) adapter.refreshAll()
+        updatePlayButton()
+    }
+
+    // ---- Play / Resume, like a streaming app: the one button that does what you most likely want ----
+    private var playButton: TextView? = null
+    private var playTarget: MediaEntry? = null
+    private var playJob: kotlinx.coroutines.Job? = null
+
+    /** "Resume S2 · Ep 5" while an episode is part-watched, "Play next episode" after it finished, else "Play". */
+    private fun updatePlayButton() {
+        val button = playButton ?: return
+        if (!::source.isInitialized || !::series.isInitialized) return
+        playJob?.cancel()
+        val src = source
+        val show = series
+        val firstLoaded = fullEpisodes.firstOrNull()
+        playJob = lifecycleScope.launch {
+            val (target, label) = withContext(Dispatchers.IO) {
+                runCatching {
+                    val last = resumeByUid.values.filter { it.parentId.isNotBlank() && (it.parentId == show.id || it.parentId == show.uid) }
+                        .maxByOrNull { it.watchedAt }
+                    val episode = last?.let { db.mediaById(src.id, Kind.SERIES, it.id) }
+                    when {
+                        last != null && episode != null && (last.duration <= 0L || last.position < last.duration * 92 / 100) ->
+                            episode to "▶  Resume  ·  ${episode.name.take(34)}"
+                        last != null && episode != null ->
+                            (AutoNextEpisodeResolver.findNext(db, src, episode)?.let { it to "▶  Next  ·  ${it.name.take(34)}" }
+                                ?: (episode to "▶  Watch again  ·  ${episode.name.take(30)}"))
+                        firstLoaded != null -> firstLoaded to "▶  Play  ·  ${firstLoaded.name.take(34)}"
+                        else -> null to "▶  Play"
+                    }
+                }.getOrDefault(firstLoaded to "▶  Play")
+            }
+            if (isFinishing || isDestroyed) return@launch
+            playTarget = target
+            button.text = label
+        }
+    }
+
+    private fun playFromButton() {
+        val target = playTarget ?: fullEpisodes.firstOrNull()
+        if (target == null) { Toast.makeText(this, "Episodes are still loading…", Toast.LENGTH_SHORT).show(); return }
+        play(target)
     }
 
     override fun onResume() {
@@ -195,6 +238,12 @@ class MobileSeriesActivity : AppCompatActivity() {
             }
             watchedButton = pill(watchedLabel()) { toggleSeriesWatched() }
             followButton = pill(followLabel()) { toggleFollow() }
+            playButton = pill("▶  Play") { playFromButton() }.apply {
+                setTextColor(Color.BLACK); setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = GradientDrawable().apply { setColor(0xFFF4F0DF.toInt()); cornerRadius = MobileUi.dp(this@MobileSeriesActivity, 20).toFloat() }
+                setTag(com.techgorb.iptv.nativeapp.R.id.tv_initial_focus, true)   // the remote starts here
+            }
+            pills.addView(playButton, pillLp())
             pills.addView(laterPill, pillLp())
             pills.addView(watchedButton, pillLp())
             pills.addView(followButton, pillLp())
@@ -203,6 +252,8 @@ class MobileSeriesActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 8) })
         }
         if (!offlineOnly && !tv) {
+            playButton = MobileUi.primaryButton(this, "▶  Play") { playFromButton() }
+            episodeBox.addView(playButton, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 46)).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 8) })
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(MobileUi.button(this, "Download season…") { chooseSeasonDownload() },
                 LinearLayout.LayoutParams(0, MobileUi.dp(this, 42), 1f))
@@ -678,6 +729,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                     if(requestGeneration!=generation || isFinishing)return@launch
                     fullEpisodes=all
                     adapter.setFull(all,newestFirst)
+                    updatePlayButton()
                     status.text=if(all.isEmpty())"No episodes returned for this series"
                         else "${all.size} episodes · ${season.title}"
                     retryButton.visibility=if(all.isEmpty())View.VISIBLE else View.GONE
