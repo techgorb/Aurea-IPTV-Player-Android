@@ -37,7 +37,7 @@ class PinchZoom(context: Context, private val onZoomIn: () -> Unit, private val 
 
 /** Netflix/VLC-style sleep timer shared by both players. */
 object SleepTimer {
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var endsAt = 0L
     private var task: Runnable? = null
     val options = listOf(0, 15, 30, 45, 60, 90)
@@ -48,12 +48,12 @@ object SleepTimer {
     }
 
     fun set(minutes: Int, onFire: () -> Unit) {
-        task?.let(handler::removeCallbacks); task = null; endsAt = 0L
+        task?.let(mainHandler::removeCallbacks); task = null; endsAt = 0L
         if (minutes <= 0) return
         endsAt = System.currentTimeMillis() + minutes * 60_000L
         val r = Runnable { task = null; endsAt = 0L; onFire() }
         task = r
-        handler.postDelayed(r, minutes * 60_000L)
+        mainHandler.postDelayed(r, minutes * 60_000L)
     }
 
     fun cancel() = set(0) {}
@@ -62,7 +62,7 @@ object SleepTimer {
 /** VLC-style touch lock: the screen ignores touches until the lock icon is tapped. */
 class TouchLock(private val host: FrameLayout, private val onUnlocked: () -> Unit) {
     private val ctx = host.context
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val icon = TextView(ctx).apply {
         text = "Tap to unlock"
         setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -76,7 +76,7 @@ class TouchLock(private val host: FrameLayout, private val onUnlocked: () -> Uni
     private val hideIcon = Runnable { icon.visibility = View.INVISIBLE }
     private val shield = FrameLayout(ctx).apply {
         isClickable = true
-        setOnClickListener { icon.visibility = View.VISIBLE; handler.removeCallbacks(hideIcon); handler.postDelayed(hideIcon, 2_500L) }
+        setOnClickListener { icon.visibility = View.VISIBLE; mainHandler.removeCallbacks(hideIcon); mainHandler.postDelayed(hideIcon, 2_500L) }
         addView(icon, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(36) })
     }
     var locked = false; private set
@@ -84,7 +84,7 @@ class TouchLock(private val host: FrameLayout, private val onUnlocked: () -> Uni
     fun lock() {
         if (shield.parent == null) host.addView(shield, FrameLayout.LayoutParams(-1, -1))
         shield.visibility = View.VISIBLE; shield.bringToFront(); locked = true
-        icon.visibility = View.VISIBLE; handler.postDelayed(hideIcon, 2_500L)
+        icon.visibility = View.VISIBLE; mainHandler.postDelayed(hideIcon, 2_500L)
     }
 
     fun unlock() { shield.visibility = View.GONE; locked = false; onUnlocked() }
@@ -127,16 +127,16 @@ object FrameGrab {
     fun capture(activity: android.app.Activity, surface: android.view.View?, onDone: (Boolean) -> Unit) {
         if (android.os.Build.VERSION.SDK_INT < 24 || surface == null || surface.width <= 0 || surface.height <= 0) { onDone(false); return }
         val bitmap = android.graphics.Bitmap.createBitmap(surface.width, surface.height, android.graphics.Bitmap.Config.ARGB_8888)
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val finish: (Int) -> Unit = { result ->
             if (result != android.view.PixelCopy.SUCCESS) onDone(false) else Thread {
                 val ok = runCatching { save(activity, bitmap) }.getOrDefault(false)
-                handler.post { onDone(ok) }
+                mainHandler.post { onDone(ok) }
             }.start()
         }
         runCatching {
             when (surface) {
-                is android.view.SurfaceView -> android.view.PixelCopy.request(surface, bitmap, { finish(it) }, handler)
+                is android.view.SurfaceView -> android.view.PixelCopy.request(surface, bitmap, { finish(it) }, mainHandler)
                 is android.view.TextureView -> { val b = surface.getBitmap(bitmap); finish(if (b != null) android.view.PixelCopy.SUCCESS else -1) }
                 else -> onDone(false)
             }

@@ -60,7 +60,7 @@ class MobileLibraryActivity : AppCompatActivity() {
     private var query = ""
     private var revision = 0
     private var loadJob: Job? = null
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val searchTask = Runnable { query = search.text.toString().trim().takeIf { it.isNotBlank() }.orEmpty(); reload() }
 
     private var lastCatalogRevision = -1L
@@ -68,7 +68,7 @@ class MobileLibraryActivity : AppCompatActivity() {
         override fun run() {
             if (isFinishing || isDestroyed) return
             if (::source.isInitialized && !SourceSelection.isEnabled(this@MobileLibraryActivity, source.id)) {
-                handler.removeCallbacks(this)
+                mainHandler.removeCallbacks(this)
                 Toast.makeText(this@MobileLibraryActivity, "This source was disabled. Its online catalogue is hidden; offline downloads remain available.", Toast.LENGTH_LONG).show()
                 finish()
                 return
@@ -78,7 +78,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 lastCatalogRevision = revision
                 reload()
             }
-            handler.postDelayed(this, 5_000L)
+            mainHandler.postDelayed(this, 5_000L)
         }
     }
 
@@ -108,12 +108,12 @@ class MobileLibraryActivity : AppCompatActivity() {
             finish()
             return
         }
-        handler.removeCallbacks(revisionPoll)
-        handler.postDelayed(revisionPoll, 2_000L)
+        mainHandler.removeCallbacks(revisionPoll)
+        mainHandler.postDelayed(revisionPoll, 2_000L)
     }
 
     override fun onPause() {
-        handler.removeCallbacks(revisionPoll)
+        mainHandler.removeCallbacks(revisionPoll)
         super.onPause()
     }
 
@@ -187,7 +187,7 @@ class MobileLibraryActivity : AppCompatActivity() {
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                handler.removeCallbacks(searchTask); handler.postDelayed(searchTask, if (TvFocus.isTv(this@MobileLibraryActivity)) 450L else 350L)
+                mainHandler.removeCallbacks(searchTask); mainHandler.postDelayed(searchTask, if (TvFocus.isTv(this@MobileLibraryActivity)) 450L else 350L)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -501,7 +501,7 @@ class MobileLibraryActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
+        mainHandler.removeCallbacksAndMessages(null)
         loadJob?.cancel()
         super.onDestroy()
     }

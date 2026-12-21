@@ -157,6 +157,7 @@ class MobileSourceActivity : AppCompatActivity() {
                 }
                 isClickable = true
                 isFocusable = true
+                contentDescription = option.title   // read out (and found) by its name, not its badge
                 setOnClickListener {
                     // One tap opens the matching form (no separate Continue step).
                     selectedTypeIndex = option.typeIndex

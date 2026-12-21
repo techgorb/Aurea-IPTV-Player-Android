@@ -49,7 +49,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     private lateinit var empty: TextView
     private lateinit var skeleton: PlaceholderRows
     private lateinit var adapter: Adapter
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var query = ""
     private var selectedSourceId: Long? = null
     private var offset = 0
@@ -80,7 +80,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 val sourcesSame = previouslySelected == selectedSourceId
                 if (!(tv && sourcesSame && list.hasFocus())) reload()
             }
-            handler.postDelayed(this, 5_000L)
+            mainHandler.postDelayed(this, 5_000L)
         }
     }
     private val debounce = Runnable { query = search.text.toString().trim(); reload() }
@@ -100,14 +100,14 @@ class MobileAllLibraryActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        handler.removeCallbacks(revisionPoll)
+        mainHandler.removeCallbacks(revisionPoll)
         // Reconcile immediately on return from Manage Sources; do not leave a
         // disabled provider visible for another polling interval.
         revisionPoll.run()
     }
 
     override fun onPause() {
-        handler.removeCallbacks(revisionPoll)
+        mainHandler.removeCallbacks(revisionPoll)
         super.onPause()
     }
 
@@ -171,8 +171,8 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                handler.removeCallbacks(debounce)
-                handler.postDelayed(debounce, if (TvFocus.isTv(this@MobileAllLibraryActivity)) 450L else 220L)
+                mainHandler.removeCallbacks(debounce)
+                mainHandler.postDelayed(debounce, if (TvFocus.isTv(this@MobileAllLibraryActivity)) 450L else 220L)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -290,7 +290,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                handler.removeCallbacks(debounce); handler.postDelayed(debounce, 450L)
+                mainHandler.removeCallbacks(debounce); mainHandler.postDelayed(debounce, 450L)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -364,12 +364,12 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 setPadding(dp(12), 0, dp(10), 0)
                 background = if (selected) GradientDrawable().apply { setColor(0x22FFFFFF); cornerRadius = dp(8).toFloat() } else null
                 isFocusable = true; isClickable = true
-                setOnClickListener { handler.removeCallbacks(tvCategoryPick); if (!isSelected(e)) applyCategory(e); focusPostersWhenLoaded() }
+                setOnClickListener { mainHandler.removeCallbacks(tvCategoryPick); if (!isSelected(e)) applyCategory(e); focusPostersWhenLoaded() }
                 // Resting on a category opens it (like TiviMate); locked ones wait for OK.
                 setOnFocusChangeListener { _, has ->
-                    handler.removeCallbacks(tvCategoryPick)
+                    mainHandler.removeCallbacks(tvCategoryPick)
                     if (has && !isSelected(e) && !(real && ParentalControls.needsUnlock(this@MobileAllLibraryActivity, e.first!!, kind, e.second!!))) {
-                        pendingCategory = e; handler.postDelayed(tvCategoryPick, 200L)
+                        pendingCategory = e; mainHandler.postDelayed(tvCategoryPick, 200L)
                     }
                 }
                 if (real) setOnLongClickListener {
@@ -382,7 +382,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 setOnKeyListener { _, keyCode, event ->
                     // Right goes to the posters of the category.
                     if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && event.action == android.view.KeyEvent.ACTION_DOWN) {
-                        handler.removeCallbacks(tvCategoryPick)
+                        mainHandler.removeCallbacks(tvCategoryPick)
                         if (!isSelected(e)) { applyCategory(e); focusPostersWhenLoaded() }
                         else ((list.layoutManager?.findViewByPosition(lastPosterPosition) ?: list.getChildAt(0))?.requestFocus() ?: focusPostersWhenLoaded())
                         true
@@ -400,14 +400,14 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         override fun run() {
             if (isFinishing || isDestroyed) return
             val first = if (loading && adapter.itemCount == 0) null else list.getChildAt(0)
-            if (first != null) first.requestFocus() else if (--posterFocusTries > 0) handler.postDelayed(this, 120L)
+            if (first != null) first.requestFocus() else if (--posterFocusTries > 0) mainHandler.postDelayed(this, 120L)
         }
     }
     /** OK or Right on a category: into its titles as soon as they're shown. */
     private fun focusPostersWhenLoaded() {
-        handler.removeCallbacks(posterFocusRetry)
+        mainHandler.removeCallbacks(posterFocusRetry)
         posterFocusTries = 30
-        handler.postDelayed(posterFocusRetry, 60L)
+        mainHandler.postDelayed(posterFocusRetry, 60L)
     }
 
     private fun focusSelectedCategory() {
@@ -935,7 +935,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
-    override fun onDestroy() { handler.removeCallbacksAndMessages(null); loadJob?.cancel(); super.onDestroy() }
+    override fun onDestroy() { mainHandler.removeCallbacksAndMessages(null); loadJob?.cancel(); super.onDestroy() }
 
     private val sourceNames = HashMap<Long, String>()
 

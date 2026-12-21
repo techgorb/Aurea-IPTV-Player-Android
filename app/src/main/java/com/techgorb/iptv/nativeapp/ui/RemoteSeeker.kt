@@ -15,7 +15,7 @@ class RemoteSeeker(
     private val seekTo: (Long) -> Unit,
     private val preview: (deltaMs: Long, targetMs: Long, durationMs: Long) -> Unit
 ) {
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var target: Long? = null
     private var startedFrom = 0L
     private val commit = Runnable { commitNow() }
@@ -34,15 +34,15 @@ class RemoteSeeker(
         val next = (base + if (forward) stepMs else -stepMs).coerceIn(0L, maxOf(0L, total - 1_000L))
         target = next
         preview(next - startedFrom, next, total)
-        handler.removeCallbacks(commit)
+        mainHandler.removeCallbacks(commit)
         // A single press seeks quickly; while held, wait until the button is let go.
-        handler.postDelayed(commit, if (repeatCount == 0) 450L else 700L)
+        mainHandler.postDelayed(commit, if (repeatCount == 0) 450L else 700L)
         return true
     }
 
     /** The button was let go: seek now. */
     fun release() {
-        if (target != null) { handler.removeCallbacks(commit); commitNow() }
+        if (target != null) { mainHandler.removeCallbacks(commit); commitNow() }
     }
 
     val active: Boolean get() = target != null
@@ -53,5 +53,5 @@ class RemoteSeeker(
         seekTo(t)
     }
 
-    fun cancel() { handler.removeCallbacks(commit); target = null }
+    fun cancel() { mainHandler.removeCallbacks(commit); target = null }
 }

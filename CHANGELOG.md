@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.2
+
+- TV: fixed Movies and Series closing as soon as they opened.
+- TV: Back works step by step again: from posters or channels to their category, then the menu, then out. On a title, a settings page or Add source, Back simply goes back.
+- TV: pages open on their first option instead of the Back arrow.
+- Fixed a rare crash when changing category while a Stalker page was still loading.
+
 ## 0.26.1
 
 - Series pages have a Play button that picks up where you are: Resume the episode you were watching, Next once it's finished, or Play from the first episode.

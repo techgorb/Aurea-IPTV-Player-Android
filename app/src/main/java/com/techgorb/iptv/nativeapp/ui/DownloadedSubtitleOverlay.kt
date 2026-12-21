@@ -23,7 +23,7 @@ class DownloadedSubtitleOverlay(
     private val playerProvider: () -> Player?
 ) {
     private val appContext = context
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var cues: List<DownloadedSubtitleParser.Cue> = emptyList()
     private var active = false
     private var tickerRunning = false
@@ -73,7 +73,7 @@ class DownloadedSubtitleOverlay(
                 label.visibility = if (nextText.isBlank()) View.GONE else View.VISIBLE
                 if (nextText.isNotBlank()) label.bringToFront()
             }
-            handler.postDelayed(this, if (snapshot.second) 100L else 180L)
+            mainHandler.postDelayed(this, if (snapshot.second) 100L else 180L)
         }
     }
 
@@ -117,7 +117,7 @@ class DownloadedSubtitleOverlay(
     /** Stops UI work while the owning Activity is backgrounded, without discarding cues. */
     fun pause() {
         tickerRunning = false
-        handler.removeCallbacks(ticker)
+        mainHandler.removeCallbacks(ticker)
         label.visibility = View.GONE
         lastRenderedText = "\u0000"
     }
@@ -130,13 +130,13 @@ class DownloadedSubtitleOverlay(
     private fun startTicker() {
         if (!active || tickerRunning) return
         tickerRunning = true
-        handler.post(ticker)
+        mainHandler.post(ticker)
     }
 
     fun hide() {
         active = false
         tickerRunning = false
-        handler.removeCallbacks(ticker)
+        mainHandler.removeCallbacks(ticker)
         cues = emptyList()
         lastRenderedText = ""
         label.text = ""

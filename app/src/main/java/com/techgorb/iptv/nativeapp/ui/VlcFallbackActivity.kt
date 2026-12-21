@@ -148,7 +148,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     private var alternateUrlIndex = 0
     private var requestedTracksApplied = false
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val hideControls = Runnable { setControlsVisible(false) }
     private val primaryStartupTimeout = Runnable {
         if (isPrimaryAttempt && !primaryPlaybackStarted && !isFinishing && !isDestroyed) {
@@ -162,7 +162,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     private val timelineTask = object : Runnable {
         override fun run() {
             updateTimeline()
-            if (!isFinishing && !isDestroyed) handler.postDelayed(this, 500L)
+            if (!isFinishing && !isDestroyed) mainHandler.postDelayed(this, 500L)
         }
     }
 
@@ -283,7 +283,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         )
         playerChrome.setEpisodeMode(!isLive && kindName == Kind.SERIES.name && parentId.isNotBlank())
         playerChrome.setChannelListMode(isLive)
-        if (isLive) handler.post(liveInfoTask)
+        if (isLive) mainHandler.post(liveInfoTask)
         castController = AureaCastController(this, playerChrome.castButton, object : AureaCastController.Listener {
             override fun onCastSessionConnected(restored: Boolean) {
                 if (restored && castController?.isPlayingTitle(title) == true) {
@@ -308,7 +308,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 castEndGraceToken++
                 val token = castEndGraceToken
                 setStatus("TV connection lost · reconnecting…")
-                handler.postDelayed({
+                mainHandler.postDelayed({
                     if (token != castEndGraceToken || isFinishing || isDestroyed) return@postDelayed
                     if (castController?.hasSession() == true) {
                         setStatus("")
@@ -440,7 +440,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             player.attachViews(videoLayout, null, true, false)
             player.setEventListener(object : MediaPlayer.EventListener {
                 override fun onEvent(event: MediaPlayer.Event) {
-                    handler.post {
+                    mainHandler.post {
                         when (event.type) {
                             MediaPlayer.Event.Opening -> setStatus("Connecting…")
                             MediaPlayer.Event.Buffering -> {
@@ -451,16 +451,16 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                                 applySubtitleScale(player)
                                 if (!requestedTracksApplied) {
                                     requestedTracksApplied = true
-                                    handler.postDelayed({ restoreRequestedTracks(player) }, 550L)
+                                    mainHandler.postDelayed({ restoreRequestedTracks(player) }, 550L)
                                 }
                                 primaryPlaybackStarted = true
-                                handler.removeCallbacks(primaryStartupTimeout)
+                                mainHandler.removeCallbacks(primaryStartupTimeout)
                                 setStatus("")
                                 updatePlayButton()
                                 if (startPositionMs > 0L) {
                                     val resumeAt = startPositionMs
                                     startPositionMs = 0L
-                                    handler.postDelayed({
+                                    mainHandler.postDelayed({
                                         if (!isFinishing && mediaPlayer === player && resumeAt > 0L) {
                                             runCatching { player.setTime(resumeAt) }
                                             lastKnownPositionMs = resumeAt
@@ -553,8 +553,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             val speed = intent.getFloatExtra(EXTRA_PLAYBACK_SPEED, 1.0f).coerceIn(0.5f, 2.0f)
             if (speed != 1.0f) player.setRate(speed)
             if (::speedButton.isInitialized) speedButton.text = if (speed == 1.0f) "1×" else "${speed}×"
-            handler.removeCallbacks(timelineTask)
-            handler.post(timelineTask)
+            mainHandler.removeCallbacks(timelineTask)
+            mainHandler.post(timelineTask)
         } catch (failure: Throwable) {
             PlaybackDiagnostics.record(
                 this, "VLC_FALLBACK_INIT_FAILED", sourceType, kindName, safeTime(), 0L, 1, null,
@@ -669,7 +669,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         endedPlayer.setMedia(media)
         media.release()
         endedPlayer.play()
-        handler.postDelayed({
+        mainHandler.postDelayed({
             if (!isFinishing && mediaPlayer === endedPlayer) runCatching { endedPlayer.setRate(speed) }
         }, 450L)
         updatePlayButton()
@@ -988,14 +988,14 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun schedulePrimaryStartupTimeout() {
         if (!isPrimaryAttempt || primaryPlaybackStarted || isFinishing || isDestroyed) return
-        handler.removeCallbacks(primaryStartupTimeout)
-        handler.postDelayed(primaryStartupTimeout, 35_000L)
+        mainHandler.removeCallbacks(primaryStartupTimeout)
+        mainHandler.postDelayed(primaryStartupTimeout, 35_000L)
     }
 
     private fun returnToMedia3(reason: String) {
         if (!isPrimaryAttempt || primaryFallbackIssued || isFinishing || isDestroyed) return
         primaryFallbackIssued = true
-        handler.removeCallbacks(primaryStartupTimeout)
+        mainHandler.removeCallbacks(primaryStartupTimeout)
         // Preserve the incoming resume point when LibVLC fails before reporting
         // a valid timeline; never overwrite the user's saved position with zero.
         val position = safeTime().takeIf { it > 0L }
@@ -1175,7 +1175,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     private fun sendSubtitleToCast() {
-        handler.removeCallbacks(castSubtitleSender)
+        mainHandler.removeCallbacks(castSubtitleSender)
         val controller = castController ?: return
         if (!castOwnsPlayback) return
         val uidAtStart = itemUid
@@ -1203,7 +1203,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         items += PlayerActionSheet.Item("Choose subtitle file", action = { subtitleFilePicker.launch(arrayOf("*/*")) })
         items += PlayerActionSheet.Item("Subtitles off", selected = !castSubtitleWanted) {
             castSubtitleWanted = false
-            handler.removeCallbacks(castSubtitleSender)
+            mainHandler.removeCallbacks(castSubtitleSender)
             castController?.applySubtitle(null)
         }
         if (saved != null) {
@@ -1225,7 +1225,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         castLoadPending = false
         castOwnsPlayback = false; hideCastPanel()
         castSubtitleWanted = false
-        handler.removeCallbacks(castSubtitleSender)
+        mainHandler.removeCallbacks(castSubtitleSender)
         castController?.subtitle = null
         if (positionMs > 0L) lastKnownPositionMs = positionMs
         if (!activityStarted || isFinishing || isDestroyed) {
@@ -1253,7 +1253,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 active.play()
                 val target = if (isLive) 0L else lastKnownPositionMs
                 val shouldResume = castPreviousLocalPlaying
-                handler.postDelayed({
+                mainHandler.postDelayed({
                     if (activityStarted && !isFinishing && !isDestroyed && mediaPlayer === active) {
                         if (target > 0L) runCatching { active.setTime(target) }
                         if (!shouldResume) runCatching { active.pause() }
@@ -1485,9 +1485,9 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     private fun scheduleHide() {
-        handler.removeCallbacks(hideControls)
+        mainHandler.removeCallbacks(hideControls)
         if (::playerActionSheet.isInitialized && playerActionSheet.isShowing) return
-        if (mediaPlayer?.isPlaying() == true && !seeking) handler.postDelayed(hideControls, 4_500L)
+        if (mediaPlayer?.isPlaying() == true && !seeking) mainHandler.postDelayed(hideControls, 4_500L)
     }
 
     private fun setControlsVisible(visible: Boolean) {
@@ -1622,7 +1622,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                     if (gestureMode == 0 && (kotlin.math.abs(dx) > dp(18) || kotlin.math.abs(dy) > dp(18))) {
                         gestureMode = if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) 1
                             else if (gestureDownX < surface.width / 2f) 2 else 3
-                        handler.removeCallbacks(hideControls)
+                        mainHandler.removeCallbacks(hideControls)
                     }
                     when (gestureMode) {
                         1 -> {
@@ -1662,7 +1662,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                             else seekToGestureTarget()
                         2, 3 -> showControls()
                     }
-                    if (completed != 0) handler.postDelayed(hideControls, 4_500L)
+                    if (completed != 0) mainHandler.postDelayed(hideControls, 4_500L)
                     gestureMode = 0
                     true
                 }
@@ -1688,8 +1688,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (!::gestureHint.isInitialized) return
         gestureHint.text = message
         gestureHint.visibility = View.VISIBLE
-        handler.removeCallbacks(gestureHintHide)
-        handler.postDelayed(gestureHintHide, 1_100L)
+        mainHandler.removeCallbacks(gestureHintHide)
+        mainHandler.postDelayed(gestureHintHide, 1_100L)
     }
 
     /** Live channel zap reuses the same indexed source/category neighbour as Media3. */
@@ -1858,7 +1858,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     private val liveInfoTask = object : Runnable {
-        override fun run() { refreshLiveInfo(); handler.postDelayed(this, 60_000L) }
+        override fun run() { refreshLiveInfo(); mainHandler.postDelayed(this, 60_000L) }
     }
 
     /** Live: the guide's now / next programme under the channel name. */
@@ -2075,8 +2075,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             val nextMs = if (deltaMs == Long.MIN_VALUE) 0L else (saved.offsetMs + deltaMs).coerceIn(-300_000L, 300_000L)
             runCatching { SubtitleMemory.setOffset(this, sourceId, itemUid, nextMs) }
             // Each change reloads the TV's stream, so send once the taps have stopped.
-            handler.removeCallbacks(castSubtitleSender)
-            handler.postDelayed(castSubtitleSender, 1500L)
+            mainHandler.removeCallbacks(castSubtitleSender)
+            mainHandler.postDelayed(castSubtitleSender, 1500L)
             return nextMs
         }
         val player = mediaPlayer ?: return null
@@ -2296,7 +2296,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             active.setMedia(media)
             media.release()
             active.play()
-            handler.postDelayed({
+            mainHandler.postDelayed({
                 if (!isFinishing && mediaPlayer === active) runCatching { active.setRate(speed) }
             }, 450L)
             showControls()
@@ -2354,10 +2354,10 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun showPlayerSheet(title: String, subtitle: String = ""): LinearLayout {
         if (!::playerActionSheet.isInitialized) throw IllegalStateException("Player controls are not ready")
-        handler.removeCallbacks(hideControls)
+        mainHandler.removeCallbacks(hideControls)
         val body = playerActionSheet.show(title, subtitle)
         installPlayerSheetImeInsets()
-        handler.removeCallbacks(hideControls)
+        mainHandler.removeCallbacks(hideControls)
         setControlsVisible(true)
         return body
     }
@@ -2532,7 +2532,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 if (!controlsVisible) tvSeekOsd.showSeek(delta, target, total)
                 else {
                     seeking = true
-                    handler.removeCallbacks(hideControls)
+                    mainHandler.removeCallbacks(hideControls)
                     if (::seekBar.isInitialized && total > 0L) seekBar.progress = ((target * 1000L) / total).toInt().coerceIn(0, 1000)
                     if (::elapsedLabel.isInitialized) elapsedLabel.text = formatTime(target)
                 }
@@ -2576,7 +2576,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             setStatus("Casting ended · tap ▶\uFE0E to continue on this phone")
         } else if (!castOwnsPlayback && resumeWhenForeground && !isFinishing) {
             resumeWhenForeground = false
-            handler.post {
+            mainHandler.post {
                 if (!isFinishing && !isDestroyed && !castOwnsPlayback) {
                     runCatching { mediaPlayer?.play() }
                     updatePlayButton()
@@ -2610,7 +2610,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     override fun onStop() {
         activityStarted = false
         castController?.detach()
-        handler.removeCallbacks(primaryStartupTimeout)
+        mainHandler.removeCallbacks(primaryStartupTimeout)
         saveHistory()
         // The Cast receiver owns its own network session. Never resume or keep
         // local playback running behind it when this Activity leaves the screen.
@@ -2640,11 +2640,11 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     override fun onDestroy() {
         audioFocusRequest?.let { req -> runCatching { getSystemService(android.media.AudioManager::class.java)?.abandonAudioFocusRequest(req) } }
         audioFocusRequest = null
-        handler.removeCallbacks(timelineTask)
-        handler.removeCallbacks(hideControls)
-        handler.removeCallbacks(liveInfoTask)
-        handler.removeCallbacks(primaryStartupTimeout)
-        handler.removeCallbacks(gestureHintHide)
+        mainHandler.removeCallbacks(timelineTask)
+        mainHandler.removeCallbacks(hideControls)
+        mainHandler.removeCallbacks(liveInfoTask)
+        mainHandler.removeCallbacks(primaryStartupTimeout)
+        mainHandler.removeCallbacks(gestureHintHide)
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.detachViews() }
         runCatching { mediaPlayer?.release() }

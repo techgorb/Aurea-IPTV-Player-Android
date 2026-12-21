@@ -109,7 +109,7 @@ class MobileLiveActivity : AppCompatActivity() {
     private var horizontalGuide = false
     private var suppressSearchWatcher = false
     private var stalkerCategoryRecoveryJob: Job? = null
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val searchTask = Runnable {
         query = search.text.toString().trim()
@@ -121,7 +121,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 adapter.refreshSelectedSchedule(selectedPrograms)
             }
             if (!isFinishing) refreshTvGuide()
-            handler.postDelayed(this, 60_000L)
+            mainHandler.postDelayed(this, 60_000L)
         }
     }
 
@@ -130,7 +130,7 @@ class MobileLiveActivity : AppCompatActivity() {
     /** Remote keys on the Live screen (TV): Back from the list goes to the top controls first. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!TvFocus.isTv(this) || !::channels.isInitialized) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_DOWN) { handler.removeCallbacks(autoFullTask); autoFullScreen = false }
+        if (event.action == KeyEvent.ACTION_DOWN) { mainHandler.removeCallbacks(autoFullTask); autoFullScreen = false }
         val inList = currentFocus?.let { channels.findContainingItemView(it) } != null
         // Guide: Right goes into the channel's programmes, Left/Right steps through them,
         // OK on a later programme shows its details, Back leaves the programmes.
@@ -526,8 +526,8 @@ class MobileLiveActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (suppressSearchWatcher) return
-                handler.removeCallbacks(searchTask)
-                handler.postDelayed(searchTask, if (TvFocus.isTv(this@MobileLiveActivity)) 450L else 300L)
+                mainHandler.removeCallbacks(searchTask)
+                mainHandler.postDelayed(searchTask, if (TvFocus.isTv(this@MobileLiveActivity)) 450L else 300L)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -993,8 +993,8 @@ class MobileLiveActivity : AppCompatActivity() {
     }
     private fun scheduleAutoFull() {
         if (!TvFocus.isTv(this)) return
-        handler.removeCallbacks(autoFullTask)
-        handler.postDelayed(autoFullTask, 5_000L)
+        mainHandler.removeCallbacks(autoFullTask)
+        mainHandler.postDelayed(autoFullTask, 5_000L)
     }
 
     private fun renderCategoryPane() {
@@ -1028,14 +1028,14 @@ class MobileLiveActivity : AppCompatActivity() {
     private val channelFocusRetry = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed) return
-            if (!focusChannelList() && --channelFocusTries > 0) handler.postDelayed(this, 120L)
+            if (!focusChannelList() && --channelFocusTries > 0) mainHandler.postDelayed(this, 120L)
         }
     }
     private fun focusChannelsWhenLoaded() {
         if (!TvFocus.isTv(this)) return
-        handler.removeCallbacks(channelFocusRetry)
+        mainHandler.removeCallbacks(channelFocusRetry)
         channelFocusTries = 30
-        handler.postDelayed(channelFocusRetry, 80L)
+        mainHandler.postDelayed(channelFocusRetry, 80L)
     }
 
     /** TV: into the channel list, on the playing channel if it is on screen, else the first one shown. */
@@ -1173,7 +1173,7 @@ class MobileLiveActivity : AppCompatActivity() {
         if (!horizontalGuide) window.decorView.post { androidx.core.view.ViewCompat.requestApplyInsets(window.decorView) }
         val refreshed = SourceSelection.enabled(this, db.sources())
         if (refreshed.isEmpty()) {
-            handler.removeCallbacks(guideRefresh)
+            mainHandler.removeCallbacks(guideRefresh)
             Toast.makeText(this, "All IPTV sources are disabled. Enable a source in Manage Sources to browse Live TV.", Toast.LENGTH_LONG).show()
             finish()
             return
@@ -1244,8 +1244,8 @@ class MobileLiveActivity : AppCompatActivity() {
         // of whether the same session was retained for background playback.
         handingOffToFullPlayer = false
         loadCategories()
-        handler.removeCallbacks(guideRefresh)
-        handler.postDelayed(guideRefresh, 60_000L)
+        mainHandler.removeCallbacks(guideRefresh)
+        mainHandler.postDelayed(guideRefresh, 60_000L)
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -1285,7 +1285,7 @@ class MobileLiveActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        handler.removeCallbacks(guideRefresh)
+        mainHandler.removeCallbacks(guideRefresh)
         super.onPause()
     }
 
@@ -1544,7 +1544,7 @@ class MobileLiveActivity : AppCompatActivity() {
         // The full player owns playback now: this screen must not react to its buffering, errors
         // or READY (a backup-channel switch or a second full-screen open would take the player away).
         autoFullScreen = false
-        handler.removeCallbacks(autoFullTask)
+        mainHandler.removeCallbacks(autoFullTask)
         startActivity(Intent(this, MobilePlayerActivity::class.java)
             .putExtra("sourceId", activeSource.id)
             .putExtra("itemId", channel.uid)
@@ -2128,7 +2128,7 @@ class MobileLiveActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
+        mainHandler.removeCallbacksAndMessages(null)
         loadJob?.cancel()
         epgJob?.cancel()
         PlayerBackgroundRuntime.setPlayerUiVisible(false)

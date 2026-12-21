@@ -23,7 +23,7 @@ class SubtitleSyncPill(
     private val adjust: (deltaMs: Long) -> Long? // returns new offset, null = unsupported
 ) {
     private val ctx = host.context
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val hide = Runnable { view.animate().alpha(0f).setDuration(180).withEndAction { view.visibility = View.GONE }.start() }
     private val value = label("", 14f).apply { minWidth = dp(150); gravity = Gravity.CENTER }
     private val view: LinearLayout = LinearLayout(ctx).apply {
@@ -66,7 +66,7 @@ class SubtitleSyncPill(
         }
     }
 
-    private fun bump() { handler.removeCallbacks(hide); handler.postDelayed(hide, 5_000L) }
+    private fun bump() { mainHandler.removeCallbacks(hide); mainHandler.postDelayed(hide, 5_000L) }
 
     private fun step(text: String, small: Long, big: Long) = label(text, 24f).apply {
         typeface = Typeface.DEFAULT_BOLD

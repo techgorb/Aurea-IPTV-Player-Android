@@ -40,7 +40,7 @@ class CastRemotePanel(
     private val canStep: () -> Boolean = { onStep != null },
     private val onStop: () -> Unit
 ) : FrameLayout(context) {
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val title = TextView(context).apply {
         textSize = 13f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
         maxLines = 1; ellipsize = TextUtils.TruncateAt.END
@@ -48,7 +48,7 @@ class CastRemotePanel(
     private val subtitlesButton = pill(R.drawable.ic_ui_subtitles, "Subtitles", "Subtitles on the TV") { onSubtitles?.invoke() }
     private val syncButton = pill(R.drawable.ic_ui_timer, "Sync", "Subtitle timing") { onSync?.invoke() }
     private val playPause = roundIcon(R.drawable.ic_ui_pause, 56, 30, MobileUi.ACCENT, "Pause") {
-        controller()?.togglePlayback(); handler.postDelayed({ tick() }, 300L)
+        controller()?.togglePlayback(); mainHandler.postDelayed({ tick() }, 300L)
     }
     private val back = roundIcon(R.drawable.ic_ui_rewind10, 46, 26, 0x26FFFFFF, "Back 10 seconds") { seekBy(-10_000L) }
     private val forward = roundIcon(R.drawable.ic_ui_forward10, 46, 26, 0x26FFFFFF, "Forward 10 seconds") { seekBy(10_000L) }
@@ -71,7 +71,7 @@ class CastRemotePanel(
     private val seekRow: LinearLayout
     private var dragging = false
     private val ticker = object : Runnable {
-        override fun run() { tick(); handler.postDelayed(this, 1000L) }
+        override fun run() { tick(); mainHandler.postDelayed(this, 1000L) }
     }
 
     init {
@@ -133,12 +133,12 @@ class CastRemotePanel(
 
     fun show() {
         if (visibility != View.VISIBLE) { visibility = View.VISIBLE; bringToFront() }
-        handler.removeCallbacks(ticker); handler.post(ticker)
+        mainHandler.removeCallbacks(ticker); mainHandler.post(ticker)
     }
 
-    fun hide() { visibility = View.GONE; handler.removeCallbacks(ticker) }
+    fun hide() { visibility = View.GONE; mainHandler.removeCallbacks(ticker) }
 
-    override fun onDetachedFromWindow() { handler.removeCallbacks(ticker); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { mainHandler.removeCallbacks(ticker); super.onDetachedFromWindow() }
 
     private fun total(): Long = controller()?.durationMs()?.coerceAtLeast(0L) ?: 0L
 
@@ -152,7 +152,7 @@ class CastRemotePanel(
 
     private fun changeVolume(step: Double) {
         controller()?.adjustVolume(step)
-        handler.postDelayed({ tick() }, 250L)
+        mainHandler.postDelayed({ tick() }, 250L)
     }
 
     private fun tick() {

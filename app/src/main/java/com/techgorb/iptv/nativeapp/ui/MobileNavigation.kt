@@ -382,15 +382,32 @@ object MobileNavigation {
                 // Once hidden it stays hidden while browsing; Back (or Left at the edge) brings it back.
                 if (kotlin.math.abs(newY - oldY) > MobileUi.dp(activity, 12) && rail.visibility == View.VISIBLE) rail.visibility = View.GONE
             }
-            // Back, or Left at the screen's left edge, brings the menu back first.
+            // Back: the screen's own steps first (posters → categories, channels → categories), then,
+            // on a main tab, the menu, then out. On a page opened from a tab (a title, a settings
+            // page, Add source) Back simply goes back. Left at the screen's left edge brings the menu.
+            val mainTab = activity is MobileHomeActivity || activity is MobileLiveActivity ||
+                activity is MobileAllLibraryActivity || activity is MobileSourceManagerActivity
+            var backStepped = false
             val original = activity.window.callback
             activity.window.callback = object : android.view.Window.Callback by original {
                 override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+                    val isBack = event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE
+                    if (isBack && backStepped) {
+                        // The release goes to the screen that took the step (Live TV finishes it there).
+                        if (event.action == android.view.KeyEvent.ACTION_UP) { backStepped = false; original.dispatchKeyEvent(event) }
+                        return true
+                    }
                     if (rail.visibility != View.VISIBLE && row.isAttachedToWindow) {
                         val focus = activity.currentFocus
                         val inScreen = focus != null && isInside(focus, screen)
                         when (event.keyCode) {
-                            android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> if (inScreen) {
+                            android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> if (inScreen && mainTab &&
+                                (activity as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher?.hasEnabledCallbacks() != true) {
+                                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                                    // The screen takes a step back itself (it moves the selection): that's all.
+                                    original.dispatchKeyEvent(event)
+                                    if (activity.currentFocus !== focus) { backStepped = true; return true }
+                                }
                                 if (event.action == android.view.KeyEvent.ACTION_UP) {
                                     showRail()
                                     rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }

@@ -310,10 +310,15 @@ object TvFocus {
         }
         // A screen can name the item it opens on (the players: Play / Pause, never Back).
         // The side menu is never the first choice: the screen's own items come first.
+        // Nor is a page's Back arrow (OK there would just leave): its first option is.
         val content = visible.filterNot { inRail(it) }.ifEmpty { visible }
+        val options = content.filterNot { isBackArrow(it) }.ifEmpty { content }
         return content.firstOrNull { it.getTag(R.id.tv_initial_focus) == true }
-            ?: content.firstOrNull { it !is EditText } ?: content.firstOrNull()
+            ?: options.firstOrNull { it !is EditText } ?: options.firstOrNull()
     }
+
+    private fun isBackArrow(view: View): Boolean =
+        view.contentDescription?.toString()?.trim()?.equals("Back", ignoreCase = true) == true
 
     /** Inside the TV side menu. */
     private fun inRail(view: View): Boolean {
