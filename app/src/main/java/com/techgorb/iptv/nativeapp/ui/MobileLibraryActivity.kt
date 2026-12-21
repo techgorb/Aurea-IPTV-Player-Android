@@ -168,6 +168,12 @@ class MobileLibraryActivity : AppCompatActivity() {
                 }
             })
         }
+        // The next rows' posters load while the current ones are on screen.
+        ImagePrefetch.attach(list, size = {
+            val w = list.width / ((list.layoutManager as? GridLayoutManager)?.spanCount ?: 1)
+            list.findViewHolderForLayoutPosition((list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition())
+                ?.let { (it as? EntryAdapter.Holder)?.poster }?.let { it.width to it.height }?.takeIf { it.first > 0 } ?: (w to w * 3 / 2)
+        }) { adapter.artworkAt(it) }
         root.addView(empty, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 90)))
         skeleton = PlaceholderRows.after(empty, true, (list.layoutManager as GridLayoutManager).spanCount)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -510,6 +516,10 @@ class MobileLibraryActivity : AppCompatActivity() {
         private val rows = ArrayList<MediaEntry>()
         private val favoriteIds = db.favoriteIds(source.id, kind).toMutableSet()
         inner class Holder(val root: LinearLayout, val poster: ImageView, val title: TextView, val sub: TextView, val favorite: TextView) : RecyclerView.ViewHolder(root)
+        fun artworkAt(position: Int): String? = rows.getOrNull(position)?.let { item ->
+            item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                ?: TmdbClient.cachedArtwork(this@MobileLibraryActivity, item).takeIf { it.isNotBlank() }
+        }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val card = LinearLayout(this@MobileLibraryActivity).apply {
                 orientation = LinearLayout.VERTICAL

@@ -285,6 +285,9 @@ class MobileHomeActivity : AppCompatActivity() {
                 addContentRail("Recently added movies", recentlyAdded(slotSources, Kind.MOVIE).take(14))
                 addContentRail("Recently added series", recentlyAdded(slotSources, Kind.SERIES).take(14))
             } finally { railTarget = null }
+            // TV, first load: hold the rows' place until they arrive.
+            if (recent.childCount == 0 && spotlightTitle != null && recentlyAddedJob?.isActive == true &&
+                !recentlyAddedCache.containsKey(recentlyAddedKey(slotSources, Kind.MOVIE))) recent.addView(skeletonRail())
         }
     }
 
@@ -571,6 +574,23 @@ class MobileHomeActivity : AppCompatActivity() {
     private var tmdbMemo: Pair<String, List<TmdbHomeRails.Rail>>? = null
 
     /** Draws rails into a slot of Home without rebuilding the rest of it. */
+    /**
+     * TV: a grey row the size of a real one, shown where a row is still loading, so the rows
+     * below don't jump when it arrives. Replaced (or removed) when the row is drawn.
+     */
+    private fun skeletonRail(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; alpha = 0.6f; isFocusable = false }
+        fun block(w: Int, h: Int, r: Int) = View(this).apply {
+            background = GradientDrawable().apply { setColor(MobileUi.PANEL_ALT); cornerRadius = MobileUi.dp(this@MobileHomeActivity, r).toFloat() }
+        }.also { it.layoutParams = LinearLayout.LayoutParams(MobileUi.dp(this, w), MobileUi.dp(this, h)) }
+        box.addView(block(150, 16, 6), LinearLayout.LayoutParams(MobileUi.dp(this, 150), MobileUi.dp(this, 16)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 26) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val count = (resources.displayMetrics.widthPixels / MobileUi.dp(this, 121)).coerceIn(3, 12)
+        repeat(count) { row.addView(block(112, 200, 13), LinearLayout.LayoutParams(MobileUi.dp(this, 112), MobileUi.dp(this, 200)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) }) }
+        box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 12) })
+        return box
+    }
+
     private fun fillSlot(slot: LinearLayout?, rails: List<Pair<String, List<MediaEntry>>>) {
         if (slot == null || slot.parent == null) return
         // Rebuilt in place: the remote stays on the same row and poster.
@@ -588,6 +608,7 @@ class MobileHomeActivity : AppCompatActivity() {
         tmdbSlot = slot
         // Last rows drawn straight away; the saved rows are read from the database off the main thread.
         tmdbMemo?.takeIf { it.first == setKey }?.let { memo -> fillSlot(slot, memo.second.map { it.title to it.entries }) }
+            ?: run { if (spotlightTitle != null && TmdbSettings.enabled(this)) slot.addView(skeletonRail()) }
         fun reload() {
             lifecycleScope.launch {
                 val rails = withContext(Dispatchers.IO) { runCatching { TmdbHomeRails.cached(this@MobileHomeActivity, db, sourceIds) }.getOrNull() }.orEmpty()
@@ -627,10 +648,13 @@ class MobileHomeActivity : AppCompatActivity() {
         val setKey = sourceIds.sorted().joinToString(",")
         if (setKey in youMayLikeRequested || !TmdbSettings.enabled(this)) return
         youMayLikeRequested += setKey
+        if (spotlightTitle != null) slot.addView(skeletonRail())
         lifecycleScope.launch {
             val picks = withContext(Dispatchers.IO) { runCatching { YouMayLike.compute(this@MobileHomeActivity, db, sourceIds) }.getOrDefault(emptyList()) }
-            if (picks.isNotEmpty() && !isFinishing && !isDestroyed && activeSearch.isBlank())
+            if (isFinishing || isDestroyed) return@launch
+            if (picks.isNotEmpty() && activeSearch.isBlank())
                 fillSlot(youMayLikeSlot, picks.map { it.title to it.entries })
+            else if (picks.isEmpty()) youMayLikeSlot?.removeAllViews()
         }
     }
 

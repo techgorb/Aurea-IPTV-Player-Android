@@ -157,6 +157,10 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 }
             })
         }
+        // The next rows' posters load while the current ones are on screen (same size as shown).
+        ImagePrefetch.attach(list, size = {
+            MobileUi.dp(this, if (tv) 118 else 180) to MobileUi.dp(this, if (tv) 168 else 256)
+        }) { adapter.artworkAt(it) }
         root.addView(empty, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 76)))
         skeleton = PlaceholderRows.after(empty, true, spanCount())
         list.clipToPadding = false
@@ -946,6 +950,10 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         private val favoriteIds = mutableMapOf<Long, MutableSet<String>>()
         private fun favoritesFor(sourceId: Long): MutableSet<String> = favoriteIds.getOrPut(sourceId) { db.favoriteIds(sourceId, kind).toMutableSet() }
         inner class Holder(val card: LinearLayout, val poster: ImageView, val title: TextView, val source: TextView, val favorite: TextView) : RecyclerView.ViewHolder(card)
+        fun artworkAt(position: Int): String? = rows.getOrNull(position)?.let { item ->
+            item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                ?: TmdbClient.cachedArtwork(this@MobileAllLibraryActivity, item).takeIf { it.isNotBlank() }
+        }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val card = LinearLayout(this@MobileAllLibraryActivity).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileAllLibraryActivity, 14); clipToOutline = true; isClickable = true; isFocusable = true; layoutParams = RecyclerView.LayoutParams(-1, -2).apply { setMargins(MobileUi.dp(this@MobileAllLibraryActivity, 4), MobileUi.dp(this@MobileAllLibraryActivity, 4), MobileUi.dp(this@MobileAllLibraryActivity, 4), MobileUi.dp(this@MobileAllLibraryActivity, 8)) } }
             val posterFrame = FrameLayout(this@MobileAllLibraryActivity).apply { clipToOutline = true; background = MobileUi.card(this@MobileAllLibraryActivity, 14) }

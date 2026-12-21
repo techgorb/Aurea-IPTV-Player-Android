@@ -35,6 +35,9 @@ import kotlinx.coroutines.withContext
  * warmed concurrently in the background. Reserved request lanes and priority
  * promotion keep a held scroll or direct selection responsive during warm-up.
  */
+/** TV: height of the sideways episode row (picture, title and one line). */
+private const val EPISODE_ROW_DP = 236
+
 class MobileSeriesActivity : AppCompatActivity() {
     private lateinit var db:CatalogDatabase
     private lateinit var repository:CatalogRepository
@@ -179,15 +182,18 @@ class MobileSeriesActivity : AppCompatActivity() {
     private fun buildScreen() {
         val tv = TvFocus.isTv(this)
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        // TV: one column like the movie page (title and buttons, then the episodes as a row of
+        // pictures, then cast and "More like this"). Phones in landscape keep two columns.
+        val sideBySide = landscape && !tv
         val root=MobileUi.vertical(this,16).apply {
             setPadding(paddingLeft,paddingTop,paddingRight,0)
-            if (landscape) orientation = LinearLayout.HORIZONTAL
+            if (sideBySide) orientation = LinearLayout.HORIZONTAL
         }
         // Header (title, backdrop, TMDB) and the episode area. In landscape they sit side
         // by side; in portrait the header stays compact so the episode list keeps its space.
         val headerBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val episodeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tmdbCompact = !landscape
+        tmdbCompact = !sideBySide
         val top=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         top.addView(MobileUi.button(this,"‹  Back"){finish()},LinearLayout.LayoutParams(-2,MobileUi.dp(this,44)))
         top.addView(MobileUi.text(this,"Series",20f,true),LinearLayout.LayoutParams(0,-2,1f).apply {
@@ -220,7 +226,7 @@ class MobileSeriesActivity : AppCompatActivity() {
             setPadding(MobileUi.dp(this@MobileSeriesActivity,14),0,MobileUi.dp(this@MobileSeriesActivity,14),0)
             background=MobileUi.card(this@MobileSeriesActivity,12)
         }
-        episodeBox.addView(seasonButton,LinearLayout.LayoutParams(-1,MobileUi.dp(this,46)).apply {
+        episodeBox.addView(seasonButton,LinearLayout.LayoutParams(if (tv) -2 else -1,MobileUi.dp(this,46)).apply {
             topMargin=MobileUi.dp(this@MobileSeriesActivity,10)
         })
         if (!offlineOnly && tv) {
@@ -258,7 +264,8 @@ class MobileSeriesActivity : AppCompatActivity() {
             headerBox.addView(pills, at, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 18) })
             headerBox.addView(caption, at + 1)
             // The title block sits low on the first screen, over the backdrop.
-            headerBox.setPadding(MobileUi.dp(this, 32), (resources.displayMetrics.heightPixels * 0.16f).toInt(), 0, 0)
+            headerBox.setPadding(MobileUi.dp(this, 32), (resources.displayMetrics.heightPixels * 0.1f).toInt(), 0, 0)
+            episodeBox.setPadding(MobileUi.dp(this, 32), MobileUi.dp(this, 8), 0, 0)
         }
         if (!offlineOnly && !tv) {
             playButton = MobileUi.primaryButton(this, "▶  Play") { playFromButton() }
@@ -321,15 +328,17 @@ class MobileSeriesActivity : AppCompatActivity() {
         })
         adapter=EpisodeAdapter()
         list=RecyclerView(this).apply {
-            if (TvFocus.isTv(this@MobileSeriesActivity)) TvFocus.holdFocusAtEnds(this, centre = true)
-            layoutManager=LinearLayoutManager(this@MobileSeriesActivity)
+            // TV: a sideways row of episode pictures (Left / Right moves along it, Up goes to the
+            // season and buttons, Down to cast and "More like this").
+            layoutManager=LinearLayoutManager(this@MobileSeriesActivity, if (tv) RecyclerView.HORIZONTAL else RecyclerView.VERTICAL, false)
             adapter=this@MobileSeriesActivity.adapter
             overScrollMode=View.OVER_SCROLL_NEVER
             setHasFixedSize(true)
             itemAnimator=null
             clipToPadding=false
             // Landscape: leave room for the bottom tab bar. Portrait: the list is a box inside the page.
-            setPadding(0,MobileUi.dp(this@MobileSeriesActivity,8),0,MobileUi.dp(this@MobileSeriesActivity,if (landscape) 76 else 8))
+            if (tv) setPadding(MobileUi.dp(this@MobileSeriesActivity,8),MobileUi.dp(this@MobileSeriesActivity,10),MobileUi.dp(this@MobileSeriesActivity,48),MobileUi.dp(this@MobileSeriesActivity,10))
+            else setPadding(0,MobileUi.dp(this@MobileSeriesActivity,8),0,MobileUi.dp(this@MobileSeriesActivity,if (landscape) 76 else 8))
             isNestedScrollingEnabled = true
             addOnScrollListener(object:RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView:RecyclerView,dx:Int,dy:Int) {
@@ -344,14 +353,16 @@ class MobileSeriesActivity : AppCompatActivity() {
         // scrolls the page down to cast, trailer and "More like this".
         val listFrame = FrameLayout(this).apply { background = MobileUi.card(this@MobileSeriesActivity, 14); clipToOutline = true }
         listFrame.addView(list, FrameLayout.LayoutParams(-1, -1))
-        if (landscape) episodeBox.addView(listFrame,LinearLayout.LayoutParams(-1,0,1f).apply {
+        if (tv) episodeBox.addView(listFrame, LinearLayout.LayoutParams(-1, MobileUi.dp(this, EPISODE_ROW_DP)).apply {
+            topMargin = MobileUi.dp(this@MobileSeriesActivity, 6)
+        }) else if (sideBySide) episodeBox.addView(listFrame,LinearLayout.LayoutParams(-1,0,1f).apply {
             topMargin=MobileUi.dp(this@MobileSeriesActivity,8)
         }) else {
             val boxHeight = (resources.displayMetrics.heightPixels * 0.6f).toInt().coerceAtLeast(MobileUi.dp(this, 320))
             episodeBox.addView(listFrame, LinearLayout.LayoutParams(-1, boxHeight).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 8) })
         }
         episodeListFrame = listFrame
-        if (landscape) {
+        if (sideBySide) {
             val headerScroll = android.widget.ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
                 setPadding(0, 0, 0, MobileUi.dp(this@MobileSeriesActivity, 76))
@@ -379,9 +390,9 @@ class MobileSeriesActivity : AppCompatActivity() {
             shell.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000B0D10)) },
                 FrameLayout.LayoutParams(-1, (h * 0.45f).toInt(), Gravity.BOTTOM))
             root.setBackgroundColor(Color.TRANSPARENT)
-            episodeListFrame?.background = GradientDrawable().apply { setColor(0x99101418.toInt()); cornerRadius = MobileUi.dp(this@MobileSeriesActivity, 14).toFloat() }
+            episodeListFrame?.background = null; episodeListFrame?.clipToOutline = false
         }
-        if (landscape) shell.addView(root, FrameLayout.LayoutParams(-1, -1))
+        if (sideBySide) shell.addView(root, FrameLayout.LayoutParams(-1, -1))
         else shell.addView(androidx.core.widget.NestedScrollView(this).apply {
             setFillViewport(true); isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
             addView(root, FrameLayout.LayoutParams(-1, -2))
@@ -424,7 +435,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         })
         jumpHost.addView(jumpBottomButton, FrameLayout.LayoutParams(MobileUi.dp(this, 40), MobileUi.dp(this, 40), Gravity.END or Gravity.BOTTOM).apply {
             marginEnd = MobileUi.dp(this@MobileSeriesActivity, 8)
-            bottomMargin = MobileUi.dp(this@MobileSeriesActivity, if (landscape) 76 else 8)
+            bottomMargin = MobileUi.dp(this@MobileSeriesActivity, if (sideBySide) 76 else 8)
         })
         setContentView(shell)
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
@@ -434,7 +445,7 @@ class MobileSeriesActivity : AppCompatActivity() {
     private fun updateJumpButtonVisibility() {
         if (!::list.isInitialized || !::adapter.isInitialized) return
         val count = adapter.itemCount
-        if (count <= 1) {
+        if (count <= 1 || TvFocus.isTv(this)) {   // TV: the row is moved along with the remote
             jumpTopButton?.visibility = View.GONE
             jumpBottomButton?.visibility = View.GONE
             return
@@ -1042,8 +1053,9 @@ class MobileSeriesActivity : AppCompatActivity() {
 
     private inner class EpisodeAdapter:RecyclerView.Adapter<EpisodeAdapter.Holder>() {
         // TV: bigger stills, readable from the sofa (same 16:9 shape).
-        private val thumbWDp=if (TvFocus.isTv(this@MobileSeriesActivity)) 150 else 104
-        private val thumbHDp=if (TvFocus.isTv(this@MobileSeriesActivity)) 84 else 62
+        private val cards=TvFocus.isTv(this@MobileSeriesActivity)   // TV: picture cards in a row
+        private val thumbWDp=if (cards) 240 else 104
+        private val thumbHDp=if (cards) 135 else 62
         // RecyclerView.Adapter is not an Android Context. Keep the Activity receiver
         // explicit so adapter methods cannot accidentally pass `this` to Context APIs.
         private val activityContext:android.content.Context
@@ -1154,6 +1166,23 @@ class MobileSeriesActivity : AppCompatActivity() {
                 play.visibility=View.GONE
                 external.visibility=View.GONE
                 download.isFocusable=false
+            }
+            if (cards) {
+                // A picture card: the still on top, the title and one line under it. The card
+                // itself is the list item, so Left / Right steps card to card.
+                download.visibility=View.GONE
+                row.orientation=LinearLayout.VERTICAL
+                row.gravity=Gravity.START
+                row.setPadding(0,0,0,MobileUi.dp(activityContext,4))
+                thumb.layoutParams=LinearLayout.LayoutParams(MobileUi.dp(activityContext,thumbWDp),MobileUi.dp(activityContext,thumbHDp))
+                textColumn.setPadding(MobileUi.dp(activityContext,2),MobileUi.dp(activityContext,8),MobileUi.dp(activityContext,2),0)
+                textColumn.layoutParams=LinearLayout.LayoutParams(-1,-2)
+                title.textSize=TvType.LABEL
+                number.textSize=12f
+                row.layoutParams=RecyclerView.LayoutParams(MobileUi.dp(activityContext,thumbWDp),-2).apply {
+                    marginEnd=MobileUi.dp(activityContext,16)
+                }
+                return Holder(row,row,artwork,number,title,subtitle,play,external,download,progress,watched)
             }
             root.addView(row,LinearLayout.LayoutParams(-1,-2))
             root.addView(View(this@MobileSeriesActivity).apply {setBackgroundColor(0x2228313A)},LinearLayout.LayoutParams(-1,MobileUi.dp(activityContext,1)).apply {

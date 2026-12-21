@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.10
+
+TV:
+- Series pages are one column like the movie page: title and buttons, then the season and its episodes as a sideways row of large pictures (Left / Right moves along, OK plays, hold OK for more), then cast and "More like this".
+- Movies and series lists load the next rows' posters while you're still on the current ones.
+- Home holds a grey placeholder where a row is still loading (picks for you, recently added, TMDB rows), so the rows below don't jump when it arrives.
+
 ## 0.26.9
 
 TV look and feel:
