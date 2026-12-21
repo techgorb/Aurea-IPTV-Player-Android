@@ -26,12 +26,18 @@ object AppLogViewer {
             typeface = Typeface.MONOSPACE
             textSize = 10.5f
             setTextColor(MobileUi.TEXT)
-            setTextIsSelectable(true)
+            // TV: selectable text would take Up / Down as a text cursor and trap the remote;
+            // there the whole log scrolls instead (Down at its end goes on to the buttons).
+            val tv = TvFocus.isTvContextPublic(activity)
+            setTextIsSelectable(!tv)
             val p = MobileUi.dp(activity, 14)
             setPadding(p, p / 2, p, p)
         }
-        val horizontal = HorizontalScrollView(activity).apply { addView(body) }
-        val scroll = ScrollView(activity).apply { addView(horizontal) }
+        val horizontal = HorizontalScrollView(activity).apply { addView(body); isFocusable = false }
+        val scroll = ScrollView(activity).apply {
+            addView(horizontal)
+            if (TvFocus.isTvContextPublic(activity)) isFocusable = true
+        }
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
         // Titles of what you watch are hidden by default; turn on only when sending a log for help.
         val titlesToggle = TextView(activity).apply {

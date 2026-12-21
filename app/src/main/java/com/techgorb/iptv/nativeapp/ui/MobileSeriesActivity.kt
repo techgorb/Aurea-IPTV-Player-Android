@@ -83,6 +83,61 @@ class MobileSeriesActivity : AppCompatActivity() {
     private val maxBackgroundEpisodePages=6
     private var pendingPlayPosition:Int?=null
     private var generation=0
+
+    // TMDB episode names / summaries / stills for providers that only send "Episode 1".
+    // Never holds up the list: fetched in the background, shown when (and if) it arrives.
+    // uid → (TMDB name to show, summary to show); prepared in the background, read while scrolling.
+    private val episodeText=HashMap<String,Pair<String,String>>()
+    private val episodeStill=HashMap<String,String>()
+    private var episodeInfoJob:Job?=null
+    private val tmdbEpisodesOn by lazy { TmdbEpisodes.available(this) }
+    private var episodeSummary:TextView?=null
+    private var summaryUid:String?=null
+    private val episodeInfoRequest=Runnable { loadEpisodeInfo() }
+
+    private fun requestEpisodeInfo() {
+        if (!tmdbEpisodesOn || offlineOnly || !::list.isInitialized) return
+        list.removeCallbacks(episodeInfoRequest)
+        list.postDelayed(episodeInfoRequest, 400)
+    }
+
+    private fun loadEpisodeInfo() {
+        val entries=if(virtualStalkerList)providerEntries.values.toList() else fullEpisodes
+        if (entries.isEmpty()) return
+        val requestGeneration=generation
+        val count=if(virtualStalkerList)providerTotal else fullEpisodes.size
+        val hint=selectedSeason?.number?.takeIf { it in 1..999 } ?: if (seasons.size <= 1) 1 else null
+        val show=series
+        episodeInfoJob?.cancel()
+        episodeInfoJob=lifecycleScope.launch {
+            val prepared=withContext(Dispatchers.IO) {
+                val found=runCatching { TmdbEpisodes.match(this@MobileSeriesActivity, show, hint, count, entries) }.getOrDefault(emptyMap())
+                entries.mapNotNull { e ->
+                    val info=found[e.uid] ?: return@mapNotNull null
+                    val name=info.name.takeIf { it.isNotBlank() && TmdbEpisodes.isGenericName(e.name, show.name) }.orEmpty()
+                    val own=runCatching { VodMetadata.parse(e.stalkerMeta).description.trim() }.getOrDefault("")
+                    Triple(e.uid, name to own.ifBlank { info.overview }, info.still)
+                }
+            }
+            if (requestGeneration!=generation || isFinishing || isDestroyed) return@launch
+            val added=prepared.filter { (uid,text,_) -> episodeText[uid]!=text }
+            if (added.isEmpty()) return@launch
+            added.forEach { (uid,text,still) -> episodeText[uid]=text; if (still.isNotBlank()) episodeStill[uid]=still }
+            // Same items, new text: rows keep their size and place (room was kept for these lines).
+            adapter.notifyItemRangeChanged(0, adapter.itemCount)
+            summaryUid?.let { uid -> entries.firstOrNull { it.uid==uid }?.let { showEpisodeSummary(it) } }
+        }
+    }
+
+    private fun episodeNameFor(item:MediaEntry):String = episodeText[item.uid]?.first.orEmpty()
+    private fun episodeOverviewFor(item:MediaEntry):String = episodeText[item.uid]?.second.orEmpty()
+
+    /** TV: the selected card's summary, under the row (blank when there's none). */
+    private fun showEpisodeSummary(item:MediaEntry?) {
+        val view=episodeSummary ?: return
+        summaryUid=item?.uid
+        view.text=item?.let { episodeOverviewFor(it) }.orEmpty()
+    }
     private var fullEpisodes:List<MediaEntry> = emptyList()
     private val offlineOnly by lazy { intent.getBooleanExtra("offlineOnly", false) }
     private val offlineGroupKey by lazy { intent.getStringExtra("offlineGroupKey").orEmpty() }
@@ -353,9 +408,19 @@ class MobileSeriesActivity : AppCompatActivity() {
         // scrolls the page down to cast, trailer and "More like this".
         val listFrame = FrameLayout(this).apply { background = MobileUi.card(this@MobileSeriesActivity, 14); clipToOutline = true }
         listFrame.addView(list, FrameLayout.LayoutParams(-1, -1))
-        if (tv) episodeBox.addView(listFrame, LinearLayout.LayoutParams(-1, MobileUi.dp(this, EPISODE_ROW_DP)).apply {
-            topMargin = MobileUi.dp(this@MobileSeriesActivity, 6)
-        }) else if (sideBySide) episodeBox.addView(listFrame,LinearLayout.LayoutParams(-1,0,1f).apply {
+        if (tv) {
+            episodeBox.addView(listFrame, LinearLayout.LayoutParams(-1, MobileUi.dp(this, EPISODE_ROW_DP + if (tmdbEpisodesOn) 22 else 0)).apply {
+                topMargin = MobileUi.dp(this@MobileSeriesActivity, 6)
+            })
+            // The selected episode's summary; its three lines are kept so nothing moves.
+            episodeSummary = MobileUi.text(this, "", TvType.BODY - 1f).apply {
+                setTextColor(0xFFD5DDE4.toInt()); setLines(3); ellipsize = android.text.TextUtils.TruncateAt.END
+                maxWidth = (resources.displayMetrics.widthPixels * 0.62f).toInt()
+            }
+            episodeBox.addView(episodeSummary, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = MobileUi.dp(this@MobileSeriesActivity, 4); marginStart = MobileUi.dp(this@MobileSeriesActivity, 8)
+            })
+        } else if (sideBySide) episodeBox.addView(listFrame,LinearLayout.LayoutParams(-1,0,1f).apply {
             topMargin=MobileUi.dp(this@MobileSeriesActivity,8)
         }) else {
             val boxHeight = (resources.displayMetrics.heightPixels * 0.6f).toInt().coerceAtLeast(MobileUi.dp(this, 320))
@@ -662,6 +727,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         episodePageStopAt=Int.MAX_VALUE;episodeTailReached=false
         virtualStalkerList=false;providerNewestFirst=true
         pendingPlayPosition=null;fullEpisodes=emptyList()
+        episodeText.clear();episodeStill.clear();episodeInfoJob?.cancel();summaryUid=null;episodeSummary?.text=""
         adapter.clear()
         retryButton.visibility=View.GONE
     }
@@ -1075,7 +1141,9 @@ class MobileSeriesActivity : AppCompatActivity() {
             val external:TextView,
             val download:TextView,
             val progress:View,
-            val watched:TextView
+            val watched:TextView,
+            val tmdbName:TextView,
+            val tmdbOverview:TextView
         ):RecyclerView.ViewHolder(root)
 
         override fun onCreateViewHolder(parent:ViewGroup,viewType:Int):Holder {
@@ -1135,7 +1203,19 @@ class MobileSeriesActivity : AppCompatActivity() {
             val subtitle=MobileUi.text(this@MobileSeriesActivity,"",11f).apply {
                 setTextColor(MobileUi.MUTED);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
             }
+            // TMDB lines: kept (blank) from the start so rows don't grow when the text arrives.
+            val tmdbName=MobileUi.text(this@MobileSeriesActivity,"",13f,true).apply {
+                setTextColor(0xFFDDE5EB.toInt());setLines(1);ellipsize=android.text.TextUtils.TruncateAt.END
+                visibility=if(tmdbEpisodesOn)View.VISIBLE else View.GONE
+            }
+            val tmdbOverview=MobileUi.text(this@MobileSeriesActivity,"",11.5f).apply {
+                setTextColor(MobileUi.MUTED);setLines(2);ellipsize=android.text.TextUtils.TruncateAt.END
+                // TV cards: the summary of the selected card is shown under the row instead.
+                visibility=if(tmdbEpisodesOn && !cards)View.VISIBLE else View.GONE
+            }
             textColumn.addView(title)
+            textColumn.addView(tmdbName,LinearLayout.LayoutParams(-1,-2).apply {topMargin=MobileUi.dp(this@MobileSeriesActivity,2)})
+            textColumn.addView(tmdbOverview,LinearLayout.LayoutParams(-1,-2).apply {topMargin=MobileUi.dp(this@MobileSeriesActivity,2)})
             textColumn.addView(subtitle,LinearLayout.LayoutParams(-1,-2).apply {topMargin=MobileUi.dp(this@MobileSeriesActivity,4)})
             row.addView(textColumn,LinearLayout.LayoutParams(0,-1,1f))
             val play=MobileUi.text(this@MobileSeriesActivity,"▶\uFE0E",15f,true).apply {
@@ -1182,13 +1262,13 @@ class MobileSeriesActivity : AppCompatActivity() {
                 row.layoutParams=RecyclerView.LayoutParams(MobileUi.dp(activityContext,thumbWDp),-2).apply {
                     marginEnd=MobileUi.dp(activityContext,16)
                 }
-                return Holder(row,row,artwork,number,title,subtitle,play,external,download,progress,watched)
+                return Holder(row,row,artwork,number,title,subtitle,play,external,download,progress,watched,tmdbName,tmdbOverview)
             }
             root.addView(row,LinearLayout.LayoutParams(-1,-2))
             root.addView(View(this@MobileSeriesActivity).apply {setBackgroundColor(0x2228313A)},LinearLayout.LayoutParams(-1,MobileUi.dp(activityContext,1)).apply {
                 topMargin=MobileUi.dp(this@MobileSeriesActivity,6)
             })
-            return Holder(root,row,artwork,number,title,subtitle,play,external,download,progress,watched)
+            return Holder(root,row,artwork,number,title,subtitle,play,external,download,progress,watched,tmdbName,tmdbOverview)
         }
 
         override fun getItemId(position:Int):Long = stableId(if(virtualStalkerList)"slot:$position" else fullItems.getOrNull(position)?.uid ?: "slot:$position")
@@ -1218,6 +1298,9 @@ class MobileSeriesActivity : AppCompatActivity() {
                 holder.subtitle.text="$leftMin min left"
             } else holder.progress.visibility=View.GONE
             if(isWatched) holder.subtitle.text="Watched"
+            holder.tmdbName.text=item?.let { episodeNameFor(it) }.orEmpty()
+            holder.tmdbOverview.text=if(item!=null && holder.tmdbOverview.visibility==View.VISIBLE) episodeOverviewFor(item) else ""
+            if(cards) holder.row.setOnFocusChangeListener { _, has -> if(has) showEpisodeSummary(item) }
             holder.row.setOnLongClickListener {
                 val episode=item ?: return@setOnLongClickListener false
                 val nowWatched="${episode.sourceId}:${episode.uid}" in watchedKeys
@@ -1250,7 +1333,8 @@ class MobileSeriesActivity : AppCompatActivity() {
                     error(android.graphics.drawable.ColorDrawable(MobileUi.PANEL_ALT))
                 }
             } else {
-                holder.artwork.setImageDrawable(null)
+                val still=item?.let { episodeStill[it.uid] }.orEmpty()
+                if(still.isNotBlank()) holder.artwork.load(still) { crossfade(false) } else holder.artwork.setImageDrawable(null)
             }
             holder.row.contentDescription=if(item!=null)"Play episode ${item.name}" else "Load episode $fallbackNumber"
             holder.row.setOnClickListener {
@@ -1329,6 +1413,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         }
         fun refreshAll() {notifyDataSetChanged()}
         fun refreshProviderPage(page:Int) {
+            requestEpisodeInfo()
             if(providerPageSize<=0)return
             val base=(page-1)*providerPageSize
             val end=(base+providerPageSize).coerceAtMost(providerTotal)
@@ -1343,6 +1428,7 @@ class MobileSeriesActivity : AppCompatActivity() {
             fullItems.addAll(MobileEpisodeSortPolicy.sort(entries,descending))
             count=0
             notifyDataSetChanged()
+            requestEpisodeInfo()
         }
         private fun stableId(value:String):Long {
             var hash=-3750763034362895579L

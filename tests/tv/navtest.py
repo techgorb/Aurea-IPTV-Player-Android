@@ -516,7 +516,8 @@ def player_panels_tour():
         if not any(label(n) in ("Pause", "Play") for n in focusables(dump())):
             key(23, 1.2)
         if not navigate_to(name, 10, ("RIGHT", "LEFT")):
-            note("Player", f"could not reach '{name}' with the remote"); continue
+            seen = [label(n) for n in focusables(dump())]
+            note("Player", f"could not reach '{name}' with the remote (selectable: {seen[:14]}; selected: {focus_label()})"); continue
         press_ok(); time.sleep(1.5)
         root = dump(); f = focused(root)
         lbl = label(f) if f is not None else "NOTHING"

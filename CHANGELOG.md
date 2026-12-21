@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.11
+
+- Home stays still: the TMDB rows (Trending, New releases, Top rated) take TMDB's newest order once a day. In between, posters never swap places; newly found titles are only added at the end of a row, and rows you're looking at aren't redrawn (changes appear the next time Home is drawn).
+- Series: when a provider only says "Episode 1", the episode's name and summary come from TMDB (and its picture, if the provider has none). Episodes load as before and TMDB fills in afterwards, in the background; space for the lines is kept so nothing moves, and nothing is shown if TMDB has no answer. Works with season/episode numbers, and with one long list numbered straight through (Episode 45 → Season 5, Episode 5) when the provider's episode count matches TMDB's. On TV, the selected episode's summary is shown under the row.
+- TV: App log no longer traps the remote in the log text; "Start with the TV" opens as a side panel.
+
 ## 0.26.10
 
 TV:

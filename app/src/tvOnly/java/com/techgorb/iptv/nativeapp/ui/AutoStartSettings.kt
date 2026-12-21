@@ -22,7 +22,7 @@ object AutoStartSettings {
             "Open when the TV wakes up: ${onOff(AutoStart.onWake(activity))}",
             "Open on: ${AutoStart.openOnLabel(activity)}"
         )
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Start with the TV")
             .setItems(items) { _, which ->
                 when (which) {
@@ -40,14 +40,14 @@ object AutoStartSettings {
         if (AutoStart.canOpenFromBackground(activity)) { set(true); done(); return }
         val settings = AutoStart.permissionIntent(activity)
         if (settings == null) {
-            AlertDialog.Builder(activity)
+            TvAlertBuilder(activity)
                 .setTitle("This TV doesn't allow it")
                 .setMessage("Android needs \"Display over other apps\" for an app to open itself, and this TV doesn't offer that setting. " +
                     "The switch stays off so it doesn't look on while doing nothing.")
                 .setPositiveButton("OK", null).show()
             return
         }
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("One permission needed")
             .setMessage("To open by itself, Aurea needs \"Display over other apps\". On the next screen, find Aurea IPTV Player and turn it on, then come back.")
             .setPositiveButton("Open settings") { _, _ ->
@@ -62,7 +62,7 @@ object AutoStartSettings {
     private fun chooseOpenOn(activity: Activity, done: () -> Unit) {
         val values = listOf(AutoStart.OPEN_LIVE_FULL, AutoStart.OPEN_LIVE, AutoStart.OPEN_HOME)
         val labels = arrayOf("Last channel, full screen", "Live TV, last channel", "Home")
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Open on")
             .setSingleChoiceItems(labels, values.indexOf(AutoStart.openOn(activity)).coerceAtLeast(0)) { d, which ->
                 AutoStart.setOpenOn(activity, values[which]); d.dismiss(); done()
