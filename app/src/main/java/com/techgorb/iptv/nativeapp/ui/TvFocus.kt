@@ -198,7 +198,6 @@ object TvFocus {
             container.isFocusable = wasFocusable
         }
     }
-    }
 
     /** The list row (direct child of a RecyclerView) holding this view, if any. */
     private fun rowOf(view: View): View? {
