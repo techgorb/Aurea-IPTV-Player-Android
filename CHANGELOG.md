@@ -2,6 +2,14 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.1
+
+- Series pages have a Play button that picks up where you are: Resume the episode you were watching, Next once it's finished, or Play from the first episode.
+- TV: channel logos in the Live TV list.
+- TV: screens open on their content, not on the side menu.
+- TV: Home no longer shows an empty black band when there is nothing to feature.
+- Downloads list is read once and reused, so Home and Settings open faster.
+
 ## 0.26.0
 
 - Speed: the published APKs are now optimised release builds (earlier ones were debug builds, which Android runs with its optimisations switched off). Same signing key, so it installs over the previous version. Ready-made performance profiles for the libraries are installed on first launch.

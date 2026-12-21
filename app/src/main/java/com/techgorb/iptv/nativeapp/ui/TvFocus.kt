@@ -289,10 +289,15 @@ object TvFocus {
                 if (preferred != null) { decor.setTag(R.id.tv_initial_focus, true); preferred.requestFocus(); return@postDelayed }
             }
             val current = activity.currentFocus
-            if (current != null && current.isShown && (highlightable(current) || current is GuideGridView || current is EditText)) {
+            // Android gives the first focus to the first item on screen, which is the side menu
+            // (it sits on the left): a screen opens on its own content instead.
+            val onMenu = current != null && inRail(current)
+            if (current != null && !onMenu && current.isShown && (highlightable(current) || current is GuideGridView || current is EditText)) {
                 mark(current); return@postDelayed
             }
-            firstVisibleFocusable(content)?.requestFocus()
+            if (onMenu && decor.getTag(R.id.tv_focus_first) == true) { mark(current!!); return@postDelayed }
+            decor.setTag(R.id.tv_focus_first, true)
+            (firstVisibleFocusable(content) ?: current)?.requestFocus()
         }, 120)
     }
 
@@ -304,8 +309,17 @@ object TvFocus {
                 (highlightable(v) || v is GuideGridView)
         }
         // A screen can name the item it opens on (the players: Play / Pause, never Back).
-        return visible.firstOrNull { it.getTag(R.id.tv_initial_focus) == true }
-            ?: visible.firstOrNull { it !is EditText } ?: visible.firstOrNull()
+        // The side menu is never the first choice: the screen's own items come first.
+        val content = visible.filterNot { inRail(it) }.ifEmpty { visible }
+        return content.firstOrNull { it.getTag(R.id.tv_initial_focus) == true }
+            ?: content.firstOrNull { it !is EditText } ?: content.firstOrNull()
+    }
+
+    /** Inside the TV side menu. */
+    private fun inRail(view: View): Boolean {
+        var v: View? = view
+        while (v != null) { if (v.tag == RAIL_TAG) return true; v = v.parent as? View }
+        return false
     }
 
     private fun highlightable(view: View): Boolean {

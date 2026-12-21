@@ -204,9 +204,12 @@ class MobileHomeActivity : AppCompatActivity() {
     private var spotlightShown: MediaEntry? = null
     private var spotlightDefault: MediaEntry? = null
     private var spotlightJob: Job? = null
+    private var spotlightFrame: View? = null
 
     private fun buildSpotlight(): View {
-        val frame = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
+        // Hidden until there is a title to show: no empty black band over an empty Home.
+        val frame = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG); visibility = View.GONE }
+        spotlightFrame = frame
         val w = (resources.displayMetrics.widthPixels * 0.66f).toInt()
         spotlightBackdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.7f }
         frame.addView(spotlightBackdrop, FrameLayout.LayoutParams(w, -1, Gravity.END))
@@ -230,6 +233,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (spotlightShown?.let { it.sourceId == item.sourceId && it.uid == item.uid } == true) return
         spotlightShown = item
         spotlightTitle?.text = item.name
+        spotlightFrame?.visibility = View.VISIBLE
         spotlightJob?.cancel()
         spotlightJob = lifecycleScope.launch {
             kotlinx.coroutines.delay(120)   // moving quickly along a row: only the title changes

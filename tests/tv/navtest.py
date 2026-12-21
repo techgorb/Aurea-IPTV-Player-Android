@@ -343,11 +343,13 @@ def tab_of(lbl):
 
 
 def go_tab(name):
-    """TV side menu on the right: Right until the menu is selected, then Up/Down to the tab."""
-    for _ in range(14):
+    """TV side menu on the left: Left until the menu is selected (Back also opens it), then Up/Down to the tab."""
+    for i in range(16):
         if tab_of(focus_label()):
             break
-        key(KEYS["RIGHT"], 0.45)
+        key(KEYS["LEFT"], 0.45)
+        if i in (6, 11) and not tab_of(focus_label()):
+            key(4, 0.8)   # Back: brings the menu out from inside a screen
     if not tab_of(focus_label()):
         return navigate_to(name)   # older layout: bottom bar
     for _ in range(6):
