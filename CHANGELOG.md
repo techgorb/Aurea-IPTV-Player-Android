@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.8
+
+- Followed and watched series: only episodes after the latest one already known count as new. When a provider adds older seasons or episodes later, they're added quietly: no "new episodes" notice, no automatic download, nothing on Home.
+
 ## 0.26.7
 
 - Settings › App log › Send to developer (GitHub): sends the newest part of the log, with an optional note, as an issue in your own private GitHub repository. Set the repository and a token (limited to that repository's issues) once per device; they're stored encrypted on the device. Before sending, passwords, tokens and MAC addresses are removed, providers appear by their source name, and other server addresses and IPs are hidden.

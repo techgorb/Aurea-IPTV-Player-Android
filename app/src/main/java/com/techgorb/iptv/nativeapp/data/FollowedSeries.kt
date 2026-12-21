@@ -23,8 +23,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * "Follow" a series: every ~12 hours the app checks the provider for episodes that
- * were not there when you followed it (or at the last check), notifies you and,
- * when "Auto-download new episodes" is on, queues them as offline downloads.
+ * were not there when you followed it (or at the last check) and come after the latest one
+ * known, notifies you and, when "Auto-download new episodes" is on, queues them as offline
+ * downloads. Older episodes a provider adds later are recorded quietly ([trulyNew]).
  * Marking a series as watched follows it automatically ([Item.auto]); what is new
  * stays listed on Home ("New episodes") until the series is opened.
  */
@@ -196,6 +197,33 @@ object FollowedSeries {
         return out.distinctBy { it.first.uid }
     }
 
+    /**
+     * Of the episodes not seen before, only those that come after the latest one already known
+     * count as new. Providers often add older seasons later (Season 3 first, Seasons 1-2 a few
+     * days on); those fill in quietly: no notification, no download, not on Home.
+     * Episodes without season/episode numbers count as new only while nothing known has
+     * numbers either, and then not as a large batch (the provider renumbered its catalogue).
+     */
+    private fun trulyNew(withSeasons: List<Pair<MediaEntry, Int>>, known: Set<String>, unseen: List<MediaEntry>): List<MediaEntry> {
+        if (unseen.isEmpty()) return unseen
+        val order = com.techgorb.iptv.nativeapp.ui.SeasonEpisodeOrder
+        val season = withSeasons.associate { it.first.uid to it.second }
+        fun position(e: MediaEntry): Pair<Int, Int>? {
+            val s = season[e.uid]?.takeIf { it != Int.MAX_VALUE } ?: return null
+            val n = order.episodeNumberFromMetadata(e.name, e.subtitle, e.stalkerMeta).takeIf { it != Int.MAX_VALUE } ?: 0
+            return s to n
+        }
+        val latestKnown = withSeasons.map { it.first }.filter { it.uid in known }.mapNotNull(::position)
+            .maxWithOrNull(compareBy<Pair<Int, Int>>({ it.first }, { it.second }))
+            // Nothing known has numbers: can't tell older from newer. A big batch at once is the
+            // provider renumbering or back-filling its catalogue, not new episodes.
+            ?: return if (unseen.size > maxOf(20, known.size / 2)) emptyList() else unseen
+        return unseen.filter { e ->
+            val p = position(e) ?: return@filter false   // no numbers: don't guess, don't download
+            order.isAfter(latestKnown.first, latestKnown.second, p.first, p.second)
+        }
+    }
+
     class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             val items = list(applicationContext)
@@ -213,7 +241,10 @@ object FollowedSeries {
                             val episodes = withSeasons.map { it.first }
                             if (episodes.isEmpty()) return@runCatching
                             val baseline = item.knownEpisodeUids.isEmpty()
-                            val fresh = if (baseline) emptyList() else episodes.filter { it.uid !in item.knownEpisodeUids }
+                            val unseen = if (baseline) emptyList() else episodes.filter { it.uid !in item.knownEpisodeUids }
+                            val fresh = trulyNew(withSeasons, item.knownEpisodeUids, unseen)
+                            if (unseen.size != fresh.size) AppLog.record(applicationContext, "FOLLOW", "OLDER_EPISODES_ADDED",
+                                "added=${unseen.size - fresh.size} new=${fresh.size}")
                             // A new season: the new episodes go past the highest season already known.
                             val knownSeason = withSeasons.filter { it.first.uid in item.knownEpisodeUids }
                                 .map { it.second }.filter { it != Int.MAX_VALUE }.maxOrNull() ?: 0
