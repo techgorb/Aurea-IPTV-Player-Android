@@ -597,6 +597,23 @@ object TvFocus {
                 if (android.os.SystemClock.uptimeMillis() - pendingSince < 250 && rv.isAttachedToWindow) return true
                 pendingList = null
             }
+            // Rows of titles (Home): Right on the last one stays there, Left on the first goes
+            // on to the menu as usual. And Left / Right never drop diagonally into a row below.
+            if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
+                val root = activity.window?.decorView as? ViewGroup
+                val row = ancestorRow(current)
+                val finder = android.view.FocusFinder.getInstance()
+                if (row != null) {
+                    if (direction == View.FOCUS_RIGHT && finder.findNextFocus(row, current, direction) == null) return true
+                } else if (root != null) {
+                    val next = finder.findNextFocus(root, current, direction)
+                    if (next != null && ancestorRow(next) != null) {
+                        val a = android.graphics.Rect(); val b = android.graphics.Rect()
+                        current.getGlobalVisibleRect(a); next.getGlobalVisibleRect(b)
+                        if (b.top >= a.bottom || b.bottom <= a.top) return true
+                    }
+                }
+            }
             var child: View = current
             var parent = current.parent
             while (parent is View) {
@@ -608,6 +625,12 @@ object TvFocus {
                 child = parent
                 parent = parent.parent
             }
+            return null
+        }
+
+        private fun ancestorRow(view: View): android.widget.HorizontalScrollView? {
+            var p = view.parent
+            while (p is View) { if (p is android.widget.HorizontalScrollView) return p; p = p.parent }
             return null
         }
 
