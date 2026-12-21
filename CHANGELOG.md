@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.25.1
+
+- TV: **OK or Right on a category goes straight into its content** (channels in Live TV, titles in Movies/Series), as soon as they're loaded. The selection no longer jumps to the top of the category list.
+
 ## 0.25.0
 
 - TV launcher shows the **new green Aurea banner** (the old blue one was still used on TV).

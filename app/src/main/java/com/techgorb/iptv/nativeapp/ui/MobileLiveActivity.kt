@@ -995,7 +995,8 @@ class MobileLiveActivity : AppCompatActivity() {
     private fun renderCategoryPane() {
         val list = categoryPaneList ?: return
         list.removeAllViews()
-        fillCategoryList(list, compact = true) { renderCategoryPane() }
+        // OK on a category: open it and go straight into its channels (once they're loaded).
+        fillCategoryList(list, compact = true) { renderCategoryPane(); focusChannelsWhenLoaded() }
         // TV: the categories go round: Up on the first goes to the last, Down on the last to the first.
         // Left reaches the header (TV guide, settings). Right goes straight into the channel list.
         val rows = (0 until list.childCount).map { list.getChildAt(it) }.filter { it.isFocusable }
@@ -1013,6 +1014,20 @@ class MobileLiveActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private var channelFocusTries = 0
+    private val channelFocusRetry = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            if (!focusChannelList() && --channelFocusTries > 0) handler.postDelayed(this, 120L)
+        }
+    }
+    private fun focusChannelsWhenLoaded() {
+        if (!TvFocus.isTv(this)) return
+        handler.removeCallbacks(channelFocusRetry)
+        channelFocusTries = 30
+        handler.postDelayed(channelFocusRetry, 80L)
     }
 
     /** TV: into the channel list, on the playing channel if it is on screen, else the first one shown. */

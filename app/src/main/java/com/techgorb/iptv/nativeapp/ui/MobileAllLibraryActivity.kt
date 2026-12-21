@@ -345,7 +345,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 setPadding(dp(12), 0, dp(10), 0)
                 background = if (selected) GradientDrawable().apply { setColor(0x22FFFFFF); cornerRadius = dp(8).toFloat() } else null
                 isFocusable = true; isClickable = true
-                setOnClickListener { handler.removeCallbacks(tvCategoryPick); applyCategory(e); list.post { list.getChildAt(0)?.requestFocus() } }
+                setOnClickListener { handler.removeCallbacks(tvCategoryPick); if (!isSelected(e)) applyCategory(e); focusPostersWhenLoaded() }
                 // Resting on a category opens it (like TiviMate); locked ones wait for OK.
                 setOnFocusChangeListener { _, has ->
                     handler.removeCallbacks(tvCategoryPick)
@@ -362,10 +362,10 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 }
                 setOnKeyListener { _, keyCode, event ->
                     // Right goes to the posters of the category.
-                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && event.action == android.view.KeyEvent.ACTION_DOWN && list.childCount > 0) {
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && event.action == android.view.KeyEvent.ACTION_DOWN) {
                         handler.removeCallbacks(tvCategoryPick)
-                        if (!isSelected(e)) { applyCategory(e); list.post { list.getChildAt(0)?.requestFocus() } }
-                        else (list.layoutManager?.findViewByPosition(lastPosterPosition) ?: list.getChildAt(0))?.requestFocus()
+                        if (!isSelected(e)) { applyCategory(e); focusPostersWhenLoaded() }
+                        else ((list.layoutManager?.findViewByPosition(lastPosterPosition) ?: list.getChildAt(0))?.requestFocus() ?: focusPostersWhenLoaded())
                         true
                     } else false
                 }
@@ -378,6 +378,20 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     }
 
     private var lastPosterPosition = 0
+    private var posterFocusTries = 0
+    private val posterFocusRetry = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            val first = if (loading && adapter.itemCount == 0) null else list.getChildAt(0)
+            if (first != null) first.requestFocus() else if (--posterFocusTries > 0) handler.postDelayed(this, 120L)
+        }
+    }
+    /** OK or Right on a category: into its titles as soon as they're shown. */
+    private fun focusPostersWhenLoaded() {
+        handler.removeCallbacks(posterFocusRetry)
+        posterFocusTries = 30
+        handler.postDelayed(posterFocusRetry, 60L)
+    }
 
     private fun focusSelectedCategory() {
         val entries = tvCategoryEntries()
@@ -399,8 +413,22 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         lastPosterPosition = 0
         selectedSort = loadSortForScope()
         updateSortButton()
-        renderTvCategories()
+        restyleTvCategories()
         reload()
+    }
+
+    /** Marks the chosen category without rebuilding the list, so the remote's place stays put. */
+    private fun restyleTvCategories() {
+        val entries = tvCategoryEntries()
+        if (entries.size != tvCategories.childCount) { renderTvCategories(); return }
+        entries.forEachIndexed { i, e ->
+            val row = tvCategories.getChildAt(i) as? TextView ?: return@forEachIndexed
+            val selected = isSelected(e)
+            row.setTextColor(if (selected) MobileUi.ACCENT else 0xFFD5DDE4.toInt())
+            row.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            row.background = if (selected) GradientDrawable().apply { setColor(0x22FFFFFF); cornerRadius = dp(8).toFloat() } else null
+        }
+        tvRowLabel.text = entries.firstOrNull { isSelected(it) }?.third.orEmpty()
     }
 
     /** Details for the title in focus: from the saved TMDB match, or looked up after a short pause. */
