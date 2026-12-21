@@ -211,12 +211,21 @@ object TmdbExtrasView {
         addView(row)
     }
 
-    /** Rails use negative side margins; let the page containers draw them past their padding. */
+    /**
+     * Rails use negative side margins; let the page containers draw them past their padding,
+     * up to the nearest scrolling container. That one keeps clipping: a scroll view is the
+     * column's edge, and without it the rails (whose rows are far wider than the screen) draw
+     * over whatever sits beside the column, e.g. the episode list on a landscape series page.
+     */
     private fun letRailsReachEdges(container: LinearLayout) {
         var v: android.view.ViewParent? = container
         repeat(4) {
-            (v as? android.view.ViewGroup)?.apply { clipChildren = false; clipToPadding = false }
-            v = v?.parent
+            val group = v as? android.view.ViewGroup ?: return
+            if (group is android.widget.ScrollView || group is androidx.core.widget.NestedScrollView) {
+                group.clipChildren = true; return
+            }
+            group.clipChildren = false; group.clipToPadding = false
+            v = group.parent
         }
     }
 

@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.4
+
+- Series page on TV and landscape: the cast and "More like this" rows no longer run under the episode list.
+
 ## 0.26.3
 
 - TV: on Home, Right at the end of a row stays on the last title instead of jumping to the buttons at the top, and Right from a top button no longer drops into a row.
