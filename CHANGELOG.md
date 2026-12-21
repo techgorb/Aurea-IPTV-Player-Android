@@ -2,6 +2,16 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.6
+
+- Live TV guide (TV): Right on a channel goes into its programmes again; a later programme's details offer Remind me.
+- Full-screen Live: the channel list opens on the left, with the channel's schedule beside it. Right goes into the schedule, Left comes back; OK on the programme on now plays it, OK on a later one sets a reminder.
+- Full-screen Live on TV: Left (with the controls hidden) opens the channel list; with the controls showing, a Channels button sits next to the others. Series get an Episodes button.
+- Series in the TV player: Down from the buttons shows the season's episodes as a row of pictures.
+- Search history under the search box: Clear all comes first, and each term's × can be reached with the remote.
+- Smart search understands nicknames (SRK, Big B, Akki…) and, when a year has no films yet ("shahrukh khan movies 2025"), shows the latest instead of nothing.
+- Removed automatic backup channels: a channel that fails no longer jumps to another channel.
+
 ## 0.26.5
 
 - Picture size: 16:9, 4:3 and 21:9 now resize the picture to the screen in that shape instead of shrinking it into a small box. In the fallback player, Fill screen and Stretch were swapped; fixed.

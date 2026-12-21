@@ -96,6 +96,26 @@ object SmartSearch {
     private val movieWords = setOf("movie", "movies", "film", "films", "cinema", "picture", "pictures")
     private val filler = setOf("of", "in", "from", "the", "by", "with", "starring", "all", "list", "some", "good", "and", "a", "an", "s", "era", "year", "years", "to", "watch", "me", "show", "for")
 
+    /** Nicknames people type for actors and directors; TMDB's person search doesn't know them. */
+    private val nicknames = mapOf(
+        "srk" to "shah rukh khan", "shahrukh" to "shah rukh khan", "king khan" to "shah rukh khan",
+        "salman" to "salman khan", "bhai" to "salman khan", "bhaijaan" to "salman khan", "sallu" to "salman khan",
+        "aamir" to "aamir khan", "big b" to "amitabh bachchan", "amitabh" to "amitabh bachchan", "bachchan" to "amitabh bachchan",
+        "akki" to "akshay kumar", "akshay" to "akshay kumar", "hrithik" to "hrithik roshan", "ranbir" to "ranbir kapoor",
+        "ranveer" to "ranveer singh", "ajay" to "ajay devgn", "ajay devgan" to "ajay devgn", "tiger" to "tiger shroff",
+        "kareena" to "kareena kapoor khan", "bebo" to "kareena kapoor khan", "deepika" to "deepika padukone",
+        "priyanka" to "priyanka chopra jonas", "pc" to "priyanka chopra jonas", "alia" to "alia bhatt", "katrina" to "katrina kaif",
+        "kartik" to "kartik aaryan", "vicky" to "vicky kaushal", "rajkummar" to "rajkummar rao", "nawaz" to "nawazuddin siddiqui",
+        "rajini" to "rajinikanth", "thalaiva" to "rajinikanth", "thalapathy" to "vijay", "kamal" to "kamal haasan",
+        "prabhas" to "prabhas", "ntr" to "n.t. rama rao jr.", "jr ntr" to "n.t. rama rao jr.", "ram charan" to "ram charan",
+        "allu arjun" to "allu arjun", "bunny" to "allu arjun", "mahesh babu" to "mahesh babu", "dq" to "dulquer salmaan",
+        "mammootty" to "mammootty", "mohanlal" to "mohanlal", "yash" to "yash", "rajamouli" to "s. s. rajamouli",
+        "ss rajamouli" to "s. s. rajamouli", "nolan" to "christopher nolan", "spielberg" to "steven spielberg",
+        "tarantino" to "quentin tarantino", "scorsese" to "martin scorsese", "the rock" to "dwayne johnson",
+        "rdj" to "robert downey jr.", "leo" to "leonardo dicaprio", "dicaprio" to "leonardo dicaprio",
+        "tom cruise" to "tom cruise", "jackie" to "jackie chan", "arnold" to "arnold schwarzenegger", "sly" to "sylvester stallone"
+    )
+
     /** Quick check (no network): is this worth treating as a smart search? */
     fun looksSmart(text: String): Boolean {
         val words = tokens(text)
@@ -140,8 +160,8 @@ object SmartSearch {
             if (wantsSequence) findCollection(context, phrase)?.let { (id, name) -> return base.copy(collectionId = id, collectionName = name) }
             // 2) A known studio (Marvel, Pixar, YRF…)
             studios[phrase]?.let { studio -> findCompany(context, studio)?.let { (id, name) -> return base.copy(companyId = id, companyName = name) } }
-            // 3) An actor or director
-            findPerson(context, phrase)?.let { (id, name, dir) -> return base.copy(personId = id, personName = name, personIsDirector = dir) }
+            // 3) An actor or director (nicknames such as "SRK" mean the full name)
+            findPerson(context, nicknames[phrase] ?: phrase)?.let { (id, name, dir) -> return base.copy(personId = id, personName = name, personIsDirector = dir) }
             // 4) A franchise even without "in order" (e.g. "harry potter movies")
             findCollection(context, phrase)?.let { (id, name) -> return base.copy(collectionId = id, collectionName = name) }
             // 5) A topic (time travel, zombie, heist, based on a true story…)
@@ -233,6 +253,20 @@ object SmartSearch {
             if (squash(row.optString("name")) == wanted) return row.optLong("id") to row.optString("name")
         }
         return null // only exact topic names; anything looser is better as a title search
+    }
+
+    /**
+     * Titles plus the row's label. When a year makes the list empty ("shahrukh khan movies
+     * 2025" before any 2025 film is out), drop the year and show the latest instead of nothing.
+     */
+    fun resolve(context: Context, plan: Plan): Pair<String, List<TmdbClient.ListItem>> {
+        val found = titles(context, plan)
+        if (found.isNotEmpty() || plan.yearFrom == null) return plan.describe() to found
+        val wider = plan.copy(yearFrom = null, yearTo = null, order = Order.LATEST)
+        val latest = titles(context, wider)
+        if (latest.isEmpty()) return plan.describe() to found
+        val years = if (plan.yearTo != null && plan.yearTo != plan.yearFrom) "${plan.yearFrom}–${plan.yearTo}" else "${plan.yearFrom}"
+        return "Nothing from $years yet · ${wider.describe()}" to latest
     }
 
     /** TMDB titles for the plan, best first (up to ~60). Network: call from Dispatchers.IO. */

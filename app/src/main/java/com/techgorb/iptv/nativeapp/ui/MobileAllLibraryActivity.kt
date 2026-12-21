@@ -701,8 +701,9 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                     val wanted: List<Triple<Kind, String, String>>
                     val label: String
                     if (plan != null) {
-                        wanted = SmartSearch.titles(this@MobileAllLibraryActivity, plan).map { Triple(kind, it.title, it.year) }
-                        label = "✦ " + plan.describe()
+                        val (planLabel, planTitles) = SmartSearch.resolve(this@MobileAllLibraryActivity, plan)
+                        wanted = planTitles.map { Triple(kind, it.title, it.year) }
+                        label = "✦ $planLabel"
                     } else {
                         if (!aiPossible) return@runCatching null
                         val answer = GeminiAi.search(this@MobileAllLibraryActivity, term) ?: return@runCatching null

@@ -650,8 +650,9 @@ class MobileHomeActivity : AppCompatActivity() {
                         // doesn't name this person is a different film.
                         val person = plan?.personName.orEmpty()
                         if (plan != null) {
-                            wanted = SmartSearch.titles(this@MobileHomeActivity, plan).map { Triple(it.title, it.year, it.mediaType) }
-                            label = plan.describe(); ordered = plan.ordered
+                            val (planLabel, planTitles) = SmartSearch.resolve(this@MobileHomeActivity, plan)
+                            wanted = planTitles.map { Triple(it.title, it.year, it.mediaType) }
+                            label = planLabel; ordered = plan.ordered
                         } else {
                             if (!aiPossible) return@runCatching null
                             // Only the typed words go to Gemini.

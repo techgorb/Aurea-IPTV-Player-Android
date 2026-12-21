@@ -42,6 +42,12 @@ class PlayerActionSheet(
     /** An optional second box to the left of the panel (e.g. the selected channel's programmes). */
     private var side: View? = null
     private var panelWidth = 0
+
+    /**
+     * The next panels open on the left edge (with their side box to the right of them), e.g.
+     * the Live channel list, like a TV guide. Back to the right edge when the panels close.
+     */
+    var atStart = false
     private fun removeSide() { side?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }; side = null }
 
     fun showSidePane(view: View) {
@@ -64,7 +70,9 @@ class PlayerActionSheet(
         }
         side = card
         host.addView(card, FrameLayout.LayoutParams(width, minOf(dp(610), availableHeight - dp(24)),
-            Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = panelWidth + dp(20) })
+            (if (atStart) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL).apply {
+                if (atStart) leftMargin = panelWidth + dp(20) else rightMargin = panelWidth + dp(20)
+            })
     }
 
     fun dismiss() {
@@ -80,6 +88,7 @@ class PlayerActionSheet(
         selectedRow = null
         firstRow = null
         currentTitle = ""
+        atStart = false
         if (wasShowing) onDismissed?.invoke()
     }
 
@@ -118,7 +127,9 @@ class PlayerActionSheet(
             (current.parent as? android.view.ViewGroup)?.removeView(current)
             panel = null; body = null; selectedRow = null; firstRow = null
         } else {
+            val start = atStart   // set by the caller for this panel; dismiss() clears it
             dismiss()
+            atStart = start
         }
         currentTitle = title
         removeSide()
@@ -156,7 +167,9 @@ class PlayerActionSheet(
         panelWidth = width
         val height = minOf(dp(610), (availableHeight - dp(24)).coerceAtLeast(dp(1)))
         host.addView(card, FrameLayout.LayoutParams(width, height,
-            Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(10) })
+            (if (atStart) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL).apply {
+                if (atStart) leftMargin = dp(10) else rightMargin = dp(10)
+            })
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -209,12 +222,12 @@ class PlayerActionSheet(
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
         if (bottomInsetPx > 0) {
-            params.gravity = Gravity.END or Gravity.BOTTOM
+            params.gravity = (if (atStart) Gravity.START else Gravity.END) or Gravity.BOTTOM
             params.bottomMargin = bottomInsetPx + dp(10)
             val available = (host.height - bottomInsetPx - dp(20)).coerceAtLeast(dp(160))
             params.height = minOf(dp(610), available)
         } else {
-            params.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            params.gravity = (if (atStart) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
             params.bottomMargin = 0
             val available = (host.height - dp(24)).coerceAtLeast(dp(160))
             params.height = minOf(dp(610), available)

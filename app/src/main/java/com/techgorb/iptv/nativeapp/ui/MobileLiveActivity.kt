@@ -667,6 +667,10 @@ class MobileLiveActivity : AppCompatActivity() {
             .setMessage("${channel.name}\n${day.format(Date(programme.startMs))}  ${clock.format(Date(programme.startMs))} – ${clock.format(Date(programme.endMs))}" +
                 if (programme.description.isNotBlank()) "\n\n${programme.description}" else "")
             .setPositiveButton("Watch ${channel.name} now") { _, _ -> leaveProgrammes(); selectChannel(channel) }
+            .setNeutralButton("Remind me") { _, _ ->
+                com.techgorb.iptv.nativeapp.data.LiveTvScheduler.scheduleReminder(this, channel.sourceId, channel, programme.title, programme.startMs)
+                Toast.makeText(this, "Reminder set for ${clock.format(Date(programme.startMs))}", Toast.LENGTH_SHORT).show()
+            }
             .setNegativeButton("Close", null)
             .show()
     }
@@ -1676,11 +1680,6 @@ class MobileLiveActivity : AppCompatActivity() {
                 when (state) {
                     Player.STATE_BUFFERING -> {
                         previewStatus.text = "Buffering ${channel.name}…"; previewStatus.visibility = View.VISIBLE
-                        // Still buffering after 20 s: treat it as a failed channel.
-                        previewStatus.postDelayed({
-                            if (token == previewToken && !isDestroyed && !handingOffToFullPlayer && previewPlayer?.playbackState == Player.STATE_BUFFERING &&
-                                selectedChannel?.uid == channel.uid) tryBackupChannel(channel)
-                        }, 20_000L)
                     }
                     Player.STATE_READY -> {
                         previewStatus.visibility = View.GONE
@@ -1694,52 +1693,10 @@ class MobileLiveActivity : AppCompatActivity() {
                 if (token != previewToken || isDestroyed || handingOffToFullPlayer) return
                 previewStatus.text = "Can’t play ${channel.name}."
                 previewStatus.visibility = View.VISIBLE
-                tryBackupChannel(channel)
             }
         }
         previewUiListener = listener
         active.addListener(listener)
-    }
-
-    /** Channels already tried in the current failure chain (avoids ping-pong). */
-    private val backupTried = mutableSetOf<String>()
-    private var backupChainStart = 0L
-
-    /**
-     * When a channel fails, look for the same channel on the user's other sources.
-     * Strong evidence (same guide id / same programme on now / linked before) switches
-     * automatically; a name+country match only offers it.
-     */
-    private fun tryBackupChannel(failed: MediaEntry) {
-        if (!com.techgorb.iptv.nativeapp.data.FeaturePreferences.backupChannels(this)) return
-        if (System.currentTimeMillis() - backupChainStart > 60_000L) { backupTried.clear(); backupChainStart = System.currentTimeMillis() }
-        backupTried += com.techgorb.iptv.nativeapp.data.ChannelMatcher.linkKey(failed)
-        // Other copies in the same playlist count too (HD / FHD / backup feeds).
-        val otherIds = availableSources.map { it.id }
-        lifecycleScope.launch {
-            val matches = withContext(Dispatchers.IO) {
-                runCatching { com.techgorb.iptv.nativeapp.data.ChannelMatcher.findBackups(this@MobileLiveActivity, db, failed, otherIds) }.getOrDefault(emptyList())
-            }.filterNot { com.techgorb.iptv.nativeapp.data.ChannelMatcher.linkKey(it.channel) in backupTried }
-            if (isDestroyed || handingOffToFullPlayer || selectedChannel?.uid != failed.uid) return@launch
-            val best = matches.firstOrNull() ?: return@launch
-            val sourceName = availableSources.firstOrNull { it.id == best.channel.sourceId }?.name ?: "your other source"
-            com.techgorb.iptv.nativeapp.data.AppLog.record(this@MobileLiveActivity, "PLAYBACK", "BACKUP_CHANNEL_FOUND",
-                "strength=${best.strength} reason=\"${best.reason}\"")
-            if (best.strength == com.techgorb.iptv.nativeapp.data.ChannelMatcher.Strength.STRONG) {
-                Toast.makeText(this@MobileLiveActivity, "${failed.name} failed · playing it from $sourceName", Toast.LENGTH_LONG).show()
-                selectChannel(best.channel)
-            } else {
-                androidx.appcompat.app.AlertDialog.Builder(this@MobileLiveActivity)
-                    .setTitle("${failed.name} isn’t working")
-                    .setMessage("Try “${best.channel.name}” from $sourceName?")
-                    .setPositiveButton("Play") { _, _ ->
-                        com.techgorb.iptv.nativeapp.data.ChannelMatcher.remember(this@MobileLiveActivity, failed, best.channel)
-                        selectChannel(best.channel)
-                    }
-                    .setNegativeButton("No", null)
-                    .show()
-            }
-        }
     }
 
     private fun tunePreview(channel: MediaEntry) {

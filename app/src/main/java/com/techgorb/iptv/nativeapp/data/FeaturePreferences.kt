@@ -83,10 +83,8 @@ object FeaturePreferences {
     // ---- Player ---------------------------------------------------------------
     fun autoSubtitles(c: Context) = flag(c, "auto_subtitles", true)
     fun pictureInPicture(c: Context) = flag(c, "picture_in_picture", true)
-    fun backupChannels(c: Context) = flag(c, "backup_channels", true)
     fun deleteWatchedDownloads(c: Context) = flag(c, "delete_watched_downloads", false)
     fun setDeleteWatchedDownloads(c: Context, v: Boolean) = setFlag(c, "delete_watched_downloads", v)
-    fun setBackupChannels(c: Context, v: Boolean) = setFlag(c, "backup_channels", v)
     fun setPictureInPicture(c: Context, v: Boolean) = setFlag(c, "picture_in_picture", v)
     fun setAutoSubtitles(c: Context, v: Boolean) = setFlag(c, "auto_subtitles", v)
     fun skipIntro(c: Context) = flag(c, "skip_intro", true)

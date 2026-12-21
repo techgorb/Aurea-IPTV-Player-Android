@@ -484,9 +484,6 @@ class MobileSettingsActivity : AppCompatActivity() {
         page.addView(autoNextCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = MobileUi.dp(this@MobileSettingsActivity, 7)
         })
-        addFeatureSwitch(page, "Backup channels",
-            "If a channel fails or freezes for 20 seconds, switch to another copy of it: HD/FHD/backup feeds in the same playlist, or your other sources.",
-            { com.techgorb.iptv.nativeapp.data.FeaturePreferences.backupChannels(it) }, { c, v -> com.techgorb.iptv.nativeapp.data.FeaturePreferences.setBackupChannels(c, v) })
         section(page, "CHANNEL MANAGEMENT")
         addFeatureSwitch(page, "Tidy channel names",
             "Hide country prefixes such as \"UK:\", \"|EN|\" or \"[US]\" and decorative symbols in Live TV and the guide. Quality tags like HD stay.",

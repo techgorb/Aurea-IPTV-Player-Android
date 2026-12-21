@@ -605,7 +605,9 @@ object TvFocus {
                 val finder = android.view.FocusFinder.getInstance()
                 if (row != null) {
                     if (direction == View.FOCUS_RIGHT && finder.findNextFocus(row, current, direction) == null) return true
-                } else if (root != null) {
+                } else if (root != null && !inRecycler(current)) {
+                    // (Not for list rows: their screens use Left / Right themselves, e.g. the
+                    // Live guide steps through a channel's programmes with Right.)
                     val next = finder.findNextFocus(root, current, direction)
                     if (next != null && ancestorRow(next) != null) {
                         val a = android.graphics.Rect(); val b = android.graphics.Rect()
@@ -626,6 +628,12 @@ object TvFocus {
                 parent = parent.parent
             }
             return null
+        }
+
+        private fun inRecycler(view: View): Boolean {
+            var p = view.parent
+            while (p is View) { if (p is RecyclerView) return true; p = p.parent }
+            return false
         }
 
         private fun ancestorRow(view: View): android.widget.HorizontalScrollView? {

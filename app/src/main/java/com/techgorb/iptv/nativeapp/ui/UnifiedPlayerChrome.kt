@@ -73,6 +73,9 @@ class UnifiedPlayerChrome(
     val nextEpisodeButton: TextView
     /** Series only: opens the season and episode list. */
     val episodesButton: TextView
+    /** The row of buttons under the timeline (Down from here opens the episode row). */
+    lateinit var actionsRow: LinearLayout
+    val episodeRailHost = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     /** Live: the guide's now / next line under the title. */
     val infoView: TextView
     private val playPauseParams: LinearLayout.LayoutParams
@@ -224,7 +227,15 @@ class UnifiedPlayerChrome(
         aspectButton = icon(R.drawable.ic_ui_aspect, "Picture size", 10, callbacks.onAspectRatio)
         fullscreenButton = icon(R.drawable.ic_ui_fullscreen, "Full screen", 9) { callbacks.onToggleFullscreen() }
         moreButton = icon(R.drawable.ic_ui_more, "More options", 9, callbacks.onMore)
-        episodesButton = icon(R.drawable.ic_ui_guide, "Episodes", 10, callbacks.onEpisodes).apply { visibility = View.GONE }
+        // TV: a labelled button ("Episodes" / "Channels"), easy to spot next to Subtitles and Audio.
+        episodesButton = (if (tv) MobileUi.text(context, "☰  Episodes", 13f, true).apply {
+            setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            contentDescription = "Episodes"
+            setPadding(dp(14), 0, dp(14), 0)
+            background = GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = dp(22).toFloat() }
+            isClickable = true; isFocusable = true
+            setOnClickListener { callbacks.onEpisodes(it) }
+        } else icon(R.drawable.ic_ui_guide, "Episodes", 10, callbacks.onEpisodes)).apply { visibility = View.GONE }
         if (tv) {
             // Transport on the left, options on the right, one row; phone-only buttons hidden.
             fullscreenButton.visibility = View.GONE
@@ -234,9 +245,14 @@ class UnifiedPlayerChrome(
             actions.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         }
         listOf<View>(episodesButton, subtitlesButton, audioButton, speedButton, aspectButton, fullscreenButton, moreButton).forEach {
-            actions.addView(it, LinearLayout.LayoutParams(dp(44), dp(44)))
+            actions.addView(it, LinearLayout.LayoutParams(if (tv && it === episodesButton) -2 else dp(44), dp(44)).apply {
+                if (tv && it === episodesButton) marginEnd = dp(8)
+            })
         }
         bottomShade.addView(actions, LinearLayout.LayoutParams(-1, if (tv) -2 else dp(46)))
+        actionsRow = actions
+        // TV, series: Down from the controls shows the season's episodes here (EpisodeRail).
+        bottomShade.addView(episodeRailHost, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         bottomControls.addView(bottomShade, LinearLayout.LayoutParams(-1, -2))
         overlay.addView(bottomControls, LinearLayout.LayoutParams(-1, -2))
         host.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -262,6 +278,7 @@ class UnifiedPlayerChrome(
         subtitlesButton.visibility = View.GONE
         episodesButton.visibility = View.VISIBLE
         episodesButton.contentDescription = "Channel list"
+        if (TvFocus.isTvContextPublic(episodesButton.context)) episodesButton.text = "☰  Channels"
     }
 
     /** Live guide line ("Now: … / Next: …"); blank hides it. */

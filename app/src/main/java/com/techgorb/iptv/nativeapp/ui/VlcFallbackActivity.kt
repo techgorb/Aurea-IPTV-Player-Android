@@ -741,6 +741,16 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         }
     }
 
+    /** TV: is the selection on the row of buttons under the timeline? */
+    private fun focusOnControlRow(): Boolean {
+        if (!::playerChrome.isInitialized) return false
+        var v: android.view.ViewParent? = currentFocus?.parent
+        while (v != null) { if (v === playerChrome.actionsRow) return true; v = v.parent }
+        return false
+    }
+    private var episodeRailMade = false
+    private val episodeRail by lazy { episodeRailMade = true; EpisodeRail(this, playerChrome) }
+
     private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null) {
         if (kindName != Kind.SERIES.name || parentId.isBlank()) return
         showPlayerSheet("Episodes", "Loading…")
@@ -1423,6 +1433,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     /** Back, one step at a time: the open panel (to the one it came from), then (TV) the controls, then leave. */
     private fun stepBack(): Boolean {
         if (::playerActionSheet.isInitialized && playerActionSheet.back()) return true
+        if (episodeRailMade && episodeRail.isShown) { episodeRail.hide(); return true }
         if (TvFocus.isTv(this) && controlsVisible) { setControlsVisible(false); return true }
         return false
     }
@@ -1494,6 +1505,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         controlsVisible = visible
         if (visible && TvFocus.isTv(this)) { zapBanner.dismiss(); tvSeekOsd.dismiss() }
         if (::playerChrome.isInitialized) playerChrome.setControlsVisible(visible)
+        if (!visible && episodeRailMade) episodeRail.hide()
         if (!visible && ::playerActionSheet.isInitialized) playerActionSheet.dismiss()
     }
 
@@ -1900,9 +1912,9 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         val hasSavedSubtitle = sourceId > 0L && itemUid.isNotBlank() && SubtitleMemory.get(this, sourceId, itemUid) != null
         val hasVideoTracks = runCatching { mediaPlayer?.getVideoTracks()?.any { it.id != -1 } == true }.getOrDefault(false)
         val items = mutableListOf<PlayerActionSheet.Item>()
-        if (isLive) items += PlayerActionSheet.Item("Channel list", "Channels in this category", action = { showChannelList() })
+        if (isLive && !TvFocus.isTv(this)) items += PlayerActionSheet.Item("Channel list", "Channels in this category", action = { showChannelList() })
         if (isLive) items += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
-        if (!isLive && kindName == Kind.SERIES.name && parentId.isNotBlank())
+        if (!isLive && !TvFocus.isTv(this) && kindName == Kind.SERIES.name && parentId.isNotBlank())
             items += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
         items += PlayerActionSheet.Item("Audio", action = { showAudioTracks(audioButton) })
         if (!isLive) items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks(subtitleButton) })
@@ -2509,7 +2521,9 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             KeyEvent.KEYCODE_DPAD_UP -> if (isLive) { switchLiveChannel(1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN -> if (isLive) { switchLiveChannel(-1); return true }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (!isLive) remoteSeek(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, event) else announceCurrentChannel()
+                if (!isLive) remoteSeek(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, event)
+                else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) showChannelList()   // Live: Left opens the channel list
+                else announceCurrentChannel()
                 return true
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showControls(); return true }
@@ -2551,7 +2565,20 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         // TV remote number keys change channel (OK confirms, Back cancels while digits show).
         if (event.action == KeyEvent.ACTION_DOWN && isLive && TvFocus.isTv(this) && currentFocus !is android.widget.EditText &&
             (channelDigits.digitOf(event.keyCode) != null || channelDigits.active) && channelDigits.onKey(event.keyCode)) return true
-        if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && TvFocus.isTv(this) && event.keyCode in TV_DPAD_KEYS &&
+        // TV, series: Down from the buttons opens the row of episodes.
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && TvFocus.isTv(this) &&
+            controlsVisible && !isLive && kindName == Kind.SERIES.name && parentId.isNotBlank() && focusOnControlRow() &&
+            !(::playerActionSheet.isInitialized && playerActionSheet.isShowing)) {
+            val fromUid = itemUid
+            lifecycleScope.launch {
+                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+                val current = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.SERIES, fromUid) } ?: return@launch
+                if (isFinishing || isDestroyed || !controlsVisible) return@launch
+                episodeRail.show(db, source, current) { target -> setControlsVisible(false); playEpisode(target) }
+            }
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && handlesRemoteKeysItself() && event.keyCode in TV_DPAD_KEYS &&   // not while a panel is open
             onKeyDown(event.keyCode, event)) return true
         return super.dispatchKeyEvent(event)
     }

@@ -660,6 +660,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     /** Back, one step at a time: the open panel (to the one it came from), then (TV) the controls, then leave. */
     private fun stepBack(): Boolean {
         if (::playerActionSheet.isInitialized && playerActionSheet.back()) return true
+        if (episodeRailMade && episodeRail.isShown) { episodeRail.hide(); return true }
         if (optionsPanel != null) { closePlaybackOptionsPanel(); return true }
         if (TvFocus.isTv(this) && controlsVisible) { setControlsVisible(false); return true }
         return false
@@ -816,10 +817,11 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         showSharedPlayerSheet("Player options", "Playback settings")
         val choices = mutableListOf<PlayerActionSheet.Item>()
         if (isLivePlayback) {
-            choices += PlayerActionSheet.Item("Channel list", "Channels in this category", action = { showChannelList() })
+            // TV: the Channels button in the controls (or Left) opens the list; not repeated here.
+            if (!TvFocus.isTv(this)) choices += PlayerActionSheet.Item("Channel list", "Channels in this category", action = { showChannelList() })
             choices += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
         }
-        playingEntry?.takeIf { !isLivePlayback && it.kind == Kind.SERIES && it.parentId.isNotBlank() }?.let {
+        playingEntry?.takeIf { !TvFocus.isTv(this) && !isLivePlayback && it.kind == Kind.SERIES && it.parentId.isNotBlank() }?.let {
             choices += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
         }
         choices += PlayerActionSheet.Item("Audio", trackSummary(C.TRACK_TYPE_AUDIO), action = {
@@ -954,6 +956,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         controlsVisible = visible
         if (visible && TvFocus.isTv(this)) { zapBanner.dismiss(); tvSeekOsd.dismiss() }
         if (::playerChrome.isInitialized) playerChrome.setControlsVisible(visible)
+        if (!visible && episodeRailMade) episodeRail.hide()
         if (!visible) {
             closePlaybackOptionsPanel()
             closeSubtitleSearchPanel()
@@ -2042,7 +2045,6 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             }
         }
         active.addListener(playbackUiListener!!)
-        liveStall.start()
         videoSizeUiListener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 playerView.post { applyAspectRatio() }
@@ -3249,6 +3251,16 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         }
     }
 
+    /** TV: is the selection on the row of buttons under the timeline? */
+    private fun focusOnControlRow(): Boolean {
+        if (!::playerChrome.isInitialized) return false
+        var v: android.view.ViewParent? = currentFocus?.parent
+        while (v != null) { if (v === playerChrome.actionsRow) return true; v = v.parent }
+        return false
+    }
+    private var episodeRailMade = false
+    private val episodeRail by lazy { episodeRailMade = true; EpisodeRail(this, playerChrome) }
+
     /** Season and episode list inside the player. */
     private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null) {
         val source = playingSource ?: return
@@ -3487,80 +3499,10 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         titleView.text = nextItem.name
         refreshLiveInfo()
         intent.putExtra("itemId", nextItem.uid)
-        liveStall.reset()
-    }
-
-    /**
-     * Live channels only: when the picture has been stuck (error, endless buffering or
-     * a frozen stream) for 20 seconds while it should be playing, move to another copy
-     * of the same channel, from this playlist or another source. Settings › Live TV ›
-     * Backup channels turns it off.
-     */
-    private inner class LiveStallWatch : Runnable {
-        private var stuckMs = 0L
-        private var lastPosition = -1L
-        private var sawProgress = false
-        fun reset() { stuckMs = 0L; lastPosition = -1L; sawProgress = false }
-        fun start() { controlsHandler.removeCallbacks(this); reset(); controlsHandler.postDelayed(this, TICK_MS) }
-        fun stop() { controlsHandler.removeCallbacks(this) }
-        override fun run() {
-            val active = player
-            if (isLivePlayback && active != null && !castOwnsPlayback && !switchingLiveChannel && active.playWhenReady) {
-                val position = runCatching { active.currentPosition }.getOrDefault(0L)
-                val moved = lastPosition >= 0L && position != lastPosition
-                if (moved) sawProgress = true
-                lastPosition = position
-                // A stream whose clock never moves is judged on its state alone, so
-                // channels that report no position aren't mistaken for frozen ones.
-                val healthy = active.playbackState == Player.STATE_READY && active.isPlaying && (!sawProgress || moved)
-                stuckMs = if (healthy) 0L else stuckMs + TICK_MS
-                if (stuckMs >= STALL_LIMIT_MS) { reset(); switchToBackupChannel() }
-            } else stuckMs = 0L
-            controlsHandler.postDelayed(this, TICK_MS)
-        }
-    }
-    private val liveStall = LiveStallWatch()
-    private val backupTried = HashSet<String>()
-    private var backupChainStart = 0L
-
-    private fun switchToBackupChannel() {
-        if (!FeaturePreferences.backupChannels(this) || switchingLiveChannel) return
-        val current = playingEntry ?: return
-        val now = System.currentTimeMillis()
-        if (now - backupChainStart > 5 * 60_000L) { backupTried.clear(); backupChainStart = now }
-        backupTried += ChannelMatcher.linkKey(current)
-        if (backupTried.size > 4) return // several copies failed in a row: stop hopping
-        switchingLiveChannel = true
-        lifecycleScope.launch {
-            try {
-                val sourceIds = withContext(Dispatchers.IO) { SourceSelection.enabled(this@MobilePlayerActivity, db.sources()).map { it.id } }
-                val matches = withContext(Dispatchers.IO) {
-                    runCatching { ChannelMatcher.findBackups(this@MobilePlayerActivity, db, current, sourceIds) }.getOrDefault(emptyList())
-                }.filterNot { ChannelMatcher.linkKey(it.channel) in backupTried }
-                val best = matches.firstOrNull { it.strength == ChannelMatcher.Strength.STRONG } ?: matches.firstOrNull()
-                if (best == null) {
-                    message.text = "${current.name} isn't playing, and no other copy of it was found"
-                    message.visibility = View.VISIBLE
-                    return@launch
-                }
-                val backupSource = withContext(Dispatchers.IO) { db.source(best.channel.sourceId) } ?: return@launch
-                AppLog.record(this@MobilePlayerActivity, "PLAYBACK", "BACKUP_CHANNEL_AUTO",
-                    "strength=${best.strength} reason=\"${best.reason}\" sameSource=${backupSource.id == current.sourceId}")
-                Toast.makeText(this@MobilePlayerActivity, "${current.name} stopped · playing ${best.channel.name}" +
-                    if (backupSource.id != current.sourceId) " from ${backupSource.name}" else "", Toast.LENGTH_LONG).show()
-                tuneLive(backupSource, best.channel)
-            } catch (error: Exception) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                AppLog.recordError(this@MobilePlayerActivity, "PLAYBACK", "BACKUP_CHANNEL_FAILED", error)
-            } finally {
-                switchingLiveChannel = false
-            }
-        }
     }
 
     override fun onDestroy() {
         controlsHandler.removeCallbacks(liveInfoTask)
-        liveStall.stop()
         super.onDestroy()
     }
 
@@ -3604,7 +3546,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val back = keyCode == KeyEvent.KEYCODE_DPAD_LEFT
                 if (!isLivePlayback) remoteSeek(!back, event)
-                else { val s = playingSource; val e = playingEntry; if (s != null && e != null) announceChannel(s, e) }   // Live: what's on
+                else if (back) showChannelList()   // Live: Left opens the channel list
+                else { val s = playingSource; val e = playingEntry; if (s != null && e != null) announceChannel(s, e) }   // Right: what's on
                 return true
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showPlayerControls(); return true }
@@ -3647,7 +3590,16 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         // TV remote number keys change channel (OK confirms, Back cancels while digits show).
         if (event.action == KeyEvent.ACTION_DOWN && isLivePlayback && TvFocus.isTv(this) && currentFocus !is android.widget.EditText &&
             (channelDigits.digitOf(event.keyCode) != null || channelDigits.active) && channelDigits.onKey(event.keyCode)) return true
-        if (event.action == KeyEvent.ACTION_DOWN && !controlsVisible && TvFocus.isTv(this) && event.keyCode in PLAYER_DPAD_KEYS &&
+        // TV, series: Down from the buttons opens the row of episodes.
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && TvFocus.isTv(this) &&
+            controlsVisible && !isLivePlayback && focusOnControlRow() && !(::playerActionSheet.isInitialized && playerActionSheet.isShowing)) {
+            val s = playingSource; val e = playingEntry
+            if (s != null && e != null && e.kind == Kind.SERIES && e.parentId.isNotBlank()) {
+                episodeRail.show(db, s, e) { target -> setControlsVisible(false); playEpisode(target) }
+                return true
+            }
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && handlesRemoteKeysItself() && event.keyCode in PLAYER_DPAD_KEYS &&   // not while a panel is open
             onKeyDown(event.keyCode, event)) return true
         return super.dispatchKeyEvent(event)
     }
@@ -3768,7 +3720,5 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     }
 }
 
-private const val TICK_MS = 2_000L
-private const val STALL_LIMIT_MS = 20_000L
 private val PLAYER_DPAD_KEYS = setOf(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
     android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)

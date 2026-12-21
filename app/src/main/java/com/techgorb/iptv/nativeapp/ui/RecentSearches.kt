@@ -15,7 +15,7 @@ import android.widget.TextView
 
 /**
  * Recent search terms per screen, shown as chips under the search box while it is
- * focused and empty. Tap a chip to search again, tap × to remove it. Terms are saved
+ * focused and empty. Clear all comes first; select a term to search again, or its × to remove it. Terms are saved
  * once typing pauses, so each keystroke is not stored. Kept only on this device.
  */
 object RecentSearches {
@@ -71,20 +71,46 @@ object RecentSearches {
             if (terms == shownTerms) return   // already drawn: don't rebuild under the selection
             shownTerms = terms
             chips.removeAllViews()
-            terms.forEach { term ->
+            val tv = TvFocus.isTvContextPublic(ctx)
+            fun afterRemove(index: Int = -1) {
+                // Nothing left: the selection goes back to the box. Otherwise it stays in the
+                // strip, on the × now in the removed term's place (or the last one).
+                if (list(ctx, key).isEmpty()) { field.requestFocus(); shownTerms = null; refresh(); return }
+                shownTerms = null; refresh()
+                if (index >= 0) {
+                    val chip = chips.getChildAt((index + 1).coerceAtMost(chips.childCount - 1)) as? ViewGroup
+                    (chip?.getChildAt(chip.childCount - 1) ?: chips.getChildAt(0))?.requestFocus()
+                }
+            }
+            // First: Clear all, then the terms (newest first).
+            chips.addView(MobileUi.text(ctx, "Clear all", 12.5f, true).apply {
+                setTextColor(MobileUi.MUTED)
+                gravity = Gravity.CENTER
+                background = MobileUi.card(ctx, 16)
+                setPadding(MobileUi.dp(ctx, 14), 0, MobileUi.dp(ctx, 14), 0)
+                isClickable = true; isFocusable = true
+                contentDescription = "Clear all recent searches"
+                onFocusChangeListener = chipFocus
+                setOnClickListener { save(ctx, key, emptyList()); afterRemove() }
+            }, LinearLayout.LayoutParams(-2, MobileUi.dp(ctx, 34)).apply { marginEnd = MobileUi.dp(ctx, 10) })
+            terms.forEachIndexed { index, term ->
                 val chip = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = MobileUi.card(ctx, 16)
-                    setPadding(MobileUi.dp(ctx, 12), 0, MobileUi.dp(ctx, 2), 0)
+                    // TV: the word and its × are separate stops, each with its own pill, so the
+                    // remote can go Right from a term onto its × (and the selection fits each one).
+                    if (!tv) { background = MobileUi.card(ctx, 16); setPadding(MobileUi.dp(ctx, 12), 0, MobileUi.dp(ctx, 2), 0) }
                 }
                 chip.addView(MobileUi.text(ctx, term, 12.5f).apply {
                     maxLines = 1
                     isClickable = true
                     isFocusable = true
                     gravity = Gravity.CENTER_VERTICAL
+                    contentDescription = "Search $term"
+                    if (tv) { background = MobileUi.card(ctx, 16); setPadding(MobileUi.dp(ctx, 14), 0, MobileUi.dp(ctx, 14), 0) }
                     onFocusChangeListener = chipFocus
                     setOnClickListener { field.requestFocus(); field.setText(term); field.setSelection(term.length) }
+                    if (tv) setOnLongClickListener { remove(ctx, key, term); afterRemove(); true }
                 }, LinearLayout.LayoutParams(-2, -1))
                 chip.addView(TextView(ctx).apply {
                     text = "×"
@@ -94,30 +120,13 @@ object RecentSearches {
                     contentDescription = "Remove $term"
                     isClickable = true
                     isFocusable = true
+                    if (tv) background = MobileUi.card(ctx, 17)
                     onFocusChangeListener = chipFocus
-                    setOnClickListener {
-                        remove(ctx, key, term)
-                        // Removing the selected chip: the selection goes back to the box.
-                        if (list(ctx, key).isEmpty()) field.requestFocus()
-                        shownTerms = null; refresh()
-                    }
-                }, LinearLayout.LayoutParams(MobileUi.dp(ctx, 32), MobileUi.dp(ctx, 34)))
-                // TV: the whole chip is one item for the remote (OK searches, hold OK removes),
-                // so the selection covers the chip instead of a blob on its word.
-                if (TvFocus.isTvContextPublic(ctx)) {
-                    for (i in 0 until chip.childCount) chip.getChildAt(i).apply { isFocusable = false; isClickable = false }
-                    chip.isFocusable = true; chip.isClickable = true
-                    chip.contentDescription = "Search $term. Hold OK to remove."
-                    chip.onFocusChangeListener = chipFocus
-                    chip.setOnClickListener { field.requestFocus(); field.setText(term); field.setSelection(term.length) }
-                    chip.setOnLongClickListener {
-                        remove(ctx, key, term)
-                        if (list(ctx, key).isEmpty()) field.requestFocus()
-                        shownTerms = null; refresh(); true
-                    }
-                    chip.setPadding(MobileUi.dp(ctx, 14), 0, MobileUi.dp(ctx, 6), 0)
-                }
-                chips.addView(chip, LinearLayout.LayoutParams(-2, MobileUi.dp(ctx, 34)).apply { marginEnd = MobileUi.dp(ctx, 7) })
+                    setOnClickListener { remove(ctx, key, term); afterRemove(index) }
+                }, LinearLayout.LayoutParams(MobileUi.dp(ctx, if (tv) 34 else 32), MobileUi.dp(ctx, 34)).apply {
+                    if (tv) marginStart = MobileUi.dp(ctx, 4)
+                })
+                chips.addView(chip, LinearLayout.LayoutParams(-2, MobileUi.dp(ctx, 34)).apply { marginEnd = MobileUi.dp(ctx, if (tv) 12 else 7) })
             }
         }
 
