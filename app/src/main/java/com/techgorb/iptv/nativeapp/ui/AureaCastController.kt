@@ -119,7 +119,12 @@ class AureaCastController(
     }
 
     init {
-        try {
+        if (com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) {
+            // The TV is the screen: no casting from it. Google Cast is never started, which saves
+            // its start-up and the device discovery on the network every time a player opens.
+            routeButton.visibility = android.view.View.GONE
+            routeButton.isEnabled = false
+        } else try {
             castContext = CastContext.getSharedInstance(activity)
             CastButtonFactory.setUpMediaRouteButton(activity.applicationContext, routeButton)
             routeButton.isEnabled = true

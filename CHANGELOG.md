@@ -2,6 +2,15 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.0
+
+- Speed: the published APKs are now optimised release builds (earlier ones were debug builds, which Android runs with its optimisations switched off). Same signing key, so it installs over the previous version. Ready-made performance profiles for the libraries are installed on first launch.
+- Home reads everything it shows (history, favourites, watch later, downloads, new episodes) on a background thread and only draws on screen, so opening Home and coming back to it no longer stutters.
+- TV: Google Cast is no longer started on the TV (no network device discovery each time a player opens), the Cast button on title pages is gone, and phone-only settings (mobile data, charging, picture-in-picture) are hidden.
+- Lists: no change animations on the channel list, spare rows kept ready, and the TV poster row prepares the next posters in advance.
+- Live: the total channel count is read off the main thread.
+- Removed unused code and resources.
+
 ## 0.25.4
 
 - TV focus overhaul. Pressing or holding the remote now moves strictly through the list you are in: the next item is always the next one, even when it hasn't been drawn yet, so the selection no longer flies to the sort button, the search box or another pane. A held button stops at the end of a list; a fresh press there moves on as usual.

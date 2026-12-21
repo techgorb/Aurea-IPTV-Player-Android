@@ -263,6 +263,11 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             clipToPadding = false
             setPadding(0, 0, dp(60), 0)
             itemAnimator = null
+            // A fixed-height row: no re-measuring as posters arrive; keep a few extra cards ready
+            // so holding Right never waits for new cards to be built.
+            setHasFixedSize(true)
+            setItemViewCacheSize(12)
+            (layoutManager as androidx.recyclerview.widget.LinearLayoutManager).initialPrefetchItemCount = 6
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     val lm = recyclerView.layoutManager as androidx.recyclerview.widget.LinearLayoutManager

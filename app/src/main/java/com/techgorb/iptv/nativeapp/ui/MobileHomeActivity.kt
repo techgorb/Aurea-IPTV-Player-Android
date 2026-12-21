@@ -101,10 +101,99 @@ class MobileHomeActivity : AppCompatActivity() {
 
     private var firstResume = true
 
-    /** Redraws Home (e.g. back from a title) with the remote on the same row and poster as before. */
+    /**
+     * Redraws Home (e.g. back from a title) with the remote on the same row and poster as before.
+     * Everything Home shows is read on a background thread first (history, favourites, downloads,
+     * the catalogue); the main thread only draws, so opening Home and coming back to it never stutters.
+     */
+    private var renderJob: Job? = null
     private fun render() {
-        if (::homeScroll.isInitialized && ::body.isInitialized) TvFocus.rebuildKeepingPlace(body, homeScroll) { renderContent() }
-        else renderContent()
+        renderJob?.cancel()
+        renderJob = lifecycleScope.launch {
+            val data = withContext(Dispatchers.IO) { runCatching { loadHomeData() }.getOrNull() } ?: return@launch
+            if (isFinishing || isDestroyed || activeSearch.isNotBlank()) return@launch
+            TvFocus.rebuildKeepingPlace(body, homeScroll) { renderContent(data) }
+        }
+    }
+
+    /** What Home shows, read together off the main thread. */
+    private class HomeData(
+        val watchedKeys: Set<String>,
+        val allSources: List<com.techgorb.iptv.nativeapp.data.Source>,
+        val sources: List<com.techgorb.iptv.nativeapp.data.Source>,
+        val kids: Boolean,
+        val newEpisodes: List<MediaEntry>,
+        val newBadges: Map<String, String>,
+        val continueWatching: List<Pair<WatchHistory.Entry, MediaEntry>>,
+        val watchLater: List<MediaEntry>,
+        val offlineAttention: Int,
+        val offline: List<MediaEntry>,
+        val favourites: List<MediaEntry>,
+        val recentlyPlayed: List<MediaEntry>,
+        val favouriteIds: Map<String, Set<String>>
+    )
+
+    private fun loadHomeData(): HomeData {
+        val c = this
+        val allSources = runCatching { db.sources() }.getOrElse { emptyList() }
+        // Disabled sources must disappear from every user-facing rail and search,
+        // but remain in source management so the user can enable them again.
+        val sources = SourceSelection.enabled(c, allSources)
+        val ids = sources.map { it.id }
+        val idSet = ids.toSet()
+        // New episodes of watched / followed series.
+        val badges = HashMap<String, String>()
+        val newEpisodes = runCatching { com.techgorb.iptv.nativeapp.data.FollowedSeries.updates(c) }.getOrDefault(emptyList())
+            .filter { it.sourceId in idSet }.take(12).map { u ->
+                val series = db.mediaById(u.sourceId, Kind.SERIES, u.seriesId)
+                    ?: MediaEntry(u.sourceId, u.seriesId, Kind.SERIES, u.categoryId, "Series", u.name, artwork = u.artwork, uid = u.seriesUid)
+                val count = u.newEpisodeUids.size
+                badges["${series.sourceId}:${series.uid}"] = when {
+                    u.newSeason > 0 -> "Season ${u.newSeason} is here"
+                    count == 1 -> "New episode"
+                    else -> "$count new episodes"
+                }
+                series
+            }
+        val history = runCatching { WatchHistory.list(c) }.getOrDefault(emptyList())
+        val continueWatching = WatchHistory.latestPerTitle(history.filter { it.sourceId in idSet && it.kind != Kind.LIVE.name })
+            .take(12).mapNotNull { h ->
+                val kind = runCatching { Kind.valueOf(h.kind) }.getOrNull() ?: return@mapNotNull null
+                val item = runCatching { db.mediaById(h.sourceId, kind, h.id) }.getOrNull() ?: return@mapNotNull null
+                h to item
+            }
+        val recentlyPlayed = HiddenContentStore.visible(c, WatchHistory.latestPerTitle(history.filter { it.sourceId in idSet })
+            .mapNotNull { h -> runCatching { WatchHistory.resolveTitle(db, h) }.getOrNull() }
+            .distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }.take(12))
+        // Downloads stay visible even when their source is off.
+        val attention = runCatching { OfflineContentStore.unavailableRecords(c).size }.getOrDefault(0)
+        val offline = runCatching {
+            val records = OfflineContentStore.records(c)
+            val entries = OfflineContentStore.libraryEntries(c, Kind.MOVIE) + OfflineContentStore.libraryEntries(c, Kind.SERIES)
+            val completedAt = records.associateBy { OfflineContentStore.keyFor(it.sourceId, it.kind, it.uid) }
+            HiddenContentStore.visible(c, entries.distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" })
+                .sortedByDescending { entry ->
+                    completedAt[OfflineContentStore.keyFor(entry.sourceId, entry.kind, entry.uid)]?.completedAt
+                        ?: records.filter { it.sourceId == entry.sourceId && (it.parentSeriesTitle == entry.name || it.title == entry.name) }.maxOfOrNull { it.completedAt } ?: 0L
+                }.take(14)
+        }.getOrDefault(emptyList())
+        val favourites = HiddenContentStore.visible(c, runCatching { db.favoritesFromSources(ids, 40) }.getOrDefault(emptyList())).take(12)
+        val watchLater = runCatching { WatchLater.entries(c, db, ids) }.getOrDefault(emptyList())
+        // Favourite marks for every poster, one read per source and type.
+        val favouriteIds = HashMap<String, Set<String>>()
+        for (id in ids) for (kind in listOf(Kind.MOVIE, Kind.SERIES, Kind.LIVE))
+            favouriteIds["$id:${kind.name}"] = runCatching { db.favoriteIds(id, kind) }.getOrDefault(emptySet())
+        // Warm the artwork look-ups the posters will make while being drawn.
+        (newEpisodes + continueWatching.map { it.second } + watchLater + offline + favourites + recentlyPlayed)
+            .forEach { runCatching { TmdbClient.cachedArtwork(c, it) } }
+        return HomeData(
+            watchedKeys = runCatching { WatchedMarks.all(c) }.getOrDefault(emptySet()),
+            allSources = allSources, sources = sources, kids = ProfileStore.isKids(c),
+            newEpisodes = HiddenContentStore.visible(c, newEpisodes), newBadges = badges,
+            continueWatching = continueWatching, watchLater = watchLater,
+            offlineAttention = attention, offline = offline, favourites = favourites,
+            recentlyPlayed = recentlyPlayed, favouriteIds = favouriteIds
+        )
     }
 
     // ---- TV spotlight: the selected title's backdrop and details above the rows ----
@@ -202,18 +291,17 @@ class MobileHomeActivity : AppCompatActivity() {
             runCatching { db.favoriteIds(item.sourceId, item.kind) }.getOrDefault(emptySet())
         }
 
-    private fun renderContent() {
+    private fun renderContent(data: HomeData) {
         favouriteCache.clear()
+        favouriteCache.putAll(data.favouriteIds)
         val previousScroll = if (::homeScroll.isInitialized) homeScroll.scrollY else 0
         searchJob?.cancel()
         searchHandler.removeCallbacks(searchDebounce)
         activeSearch = ""
         body.removeAllViews()
-        watchedKeysCache = runCatching { WatchedMarks.all(this) }.getOrDefault(emptySet())
-        val allSources = runCatching { db.sources() }.getOrElse { emptyList() }
-        // Disabled sources must disappear from every user-facing rail and search,
-        // but remain in source management so the user can enable them again.
-        val sources = SourceSelection.enabled(this, allSources)
+        watchedKeysCache = data.watchedKeys
+        val allSources = data.allSources
+        val sources = data.sources
         val sourceIds = sources.map { it.id }
 
         // OTT-first landing page: source administration is deliberately secondary.
@@ -268,7 +356,7 @@ class MobileHomeActivity : AppCompatActivity() {
             // TV: the remote starts on the one thing to do here.
             if (TvFocus.isTvContextPublic(this)) { addFirst.isFocusable = true; addFirst.post { addFirst.requestFocus() } }
             body.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 25) })
-            renderOfflineContent(emptyList())
+            renderOfflineContent(data)
             homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
             return
         }
@@ -276,7 +364,7 @@ class MobileHomeActivity : AppCompatActivity() {
             homeSearch.visibility = View.GONE
             body.addView(MobileUi.text(this, "All sources are turned off. Turn one on in Settings.", 14f).apply { setTextColor(MobileUi.MUTED) },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 22) })
-            renderOfflineContent(emptyList())
+            renderOfflineContent(data)
             homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
             return
         }
@@ -284,22 +372,22 @@ class MobileHomeActivity : AppCompatActivity() {
         // Primary destinations are kept in the persistent bottom navigation.
         // Avoid duplicating Home/Live/Movies/Series as a second row on the landing page.
 
-        if (ProfileStore.isKids(this)) { renderKidsHome(sourceIds); homeScroll.post { homeScroll.scrollTo(0, previousScroll) }; return }
+        if (data.kids) { renderKidsHome(sourceIds, data); homeScroll.post { homeScroll.scrollTo(0, previousScroll) }; return }
 
         slotSources = sourceIds
         heroSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         ensureRecentlyAdded(sourceIds)
-        newBadges = emptyMap()
-        renderNewEpisodes(sourceIds)
-        renderContinueWatching(sourceIds)
-        addContentRail("Watch later", runCatching { WatchLater.entries(this, db, sourceIds) }.getOrDefault(emptyList()))
-        renderOfflineContent(sourceIds)
+        newBadges = data.newBadges
+        if (data.newEpisodes.isNotEmpty()) addContentRail("New episodes for you", data.newEpisodes)
+        renderContinueWatching(data.continueWatching)
+        addContentRail("Watch later", data.watchLater)
+        renderOfflineContent(data)
         recentSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         fillRecentSlots()
         renderYouMayLike(sourceIds)   // personal picks first
         renderTmdbRails(sourceIds)
-        renderFavorites(sourceIds)
-        renderRecentlyPlayed(sourceIds)
+        if (data.favourites.isNotEmpty()) addContentRail("Favourites", data.favourites)
+        if (data.recentlyPlayed.isNotEmpty()) addContentRail("Recently played", data.recentlyPlayed)
         homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
     }
 
@@ -426,15 +514,15 @@ class MobileHomeActivity : AppCompatActivity() {
     private val kidsTmdbRequested = HashSet<String>()
 
     /** Kids profile: only children's rows (provider kids categories, plus TMDB family rows when set up). */
-    private fun renderKidsHome(sourceIds: List<Long>) {
+    private fun renderKidsHome(sourceIds: List<Long>, data: HomeData) {
         body.addView(MobileUi.text(this, "Kids", 13f, true).apply { setTextColor(MobileUi.ACCENT) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })
-        renderContinueWatching(sourceIds)
+        renderContinueWatching(data.continueWatching)
         val tmdb = if (KidsHome.tmdbAvailable(this)) KidsHome.cachedTmdb(this, db, sourceIds) else emptyList()
         tmdb.forEach { addContentRail(it.title, it.entries) }
         val provider = runCatching { KidsHome.providerRails(this, db, sourceIds) }.getOrDefault(emptyList())
         provider.forEach { addContentRail(it.title, it.entries) }
-        renderFavorites(sourceIds)
+        if (data.favourites.isNotEmpty()) addContentRail("Favourites", data.favourites)
         if (tmdb.isEmpty() && provider.isEmpty()) {
             body.addView(MobileUi.text(this, "No kids categories found in your sources yet. Use search, or ask a parent to add a TMDB key in Settings for family picks.", 14f).apply {
                 setTextColor(MobileUi.MUTED)
@@ -995,41 +1083,11 @@ class MobileHomeActivity : AppCompatActivity() {
     /** Poster badges for the "New episodes for you" row ("Season 3 is here", "2 new episodes"). */
     private var newBadges: Map<String, String> = emptyMap()
 
-    /** Series you marked as watched or follow that have a new season or episodes since you last opened them. */
-    private fun renderNewEpisodes(sourceIds: List<Long>) {
-        val updates = runCatching { com.techgorb.iptv.nativeapp.data.FollowedSeries.updates(this) }.getOrDefault(emptyList())
-            .filter { it.sourceId in sourceIds }.take(12)
-        if (updates.isEmpty()) return
-        val badges = HashMap<String, String>()
-        val entries = updates.map { u ->
-            val series = db.mediaById(u.sourceId, Kind.SERIES, u.seriesId)
-                ?: MediaEntry(u.sourceId, u.seriesId, Kind.SERIES, u.categoryId, "Series", u.name, artwork = u.artwork, uid = u.seriesUid)
-            val count = u.newEpisodeUids.size
-            badges["${series.sourceId}:${series.uid}"] = when {
-                u.newSeason > 0 -> "Season ${u.newSeason} is here"
-                count == 1 -> "New episode"
-                else -> "$count new episodes"
-            }
-            series
-        }
-        newBadges = newBadges + badges
-        addContentRail("New episodes for you", entries)
-    }
-
-    private fun renderRecentlyPlayed(sourceIds: List<Long>) {
-        if (sourceIds.isEmpty()) return
-        // A series shows once, however many of its episodes were played.
-        val rows = WatchHistory.latestPerTitle(WatchHistory.list(this).filter { it.sourceId in sourceIds })
-        val entries = rows.mapNotNull { history -> WatchHistory.resolveTitle(db, history) }
-            .distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" }.take(12)
-        addContentRail("Recently played", HiddenContentStore.visible(this, entries))
-    }
-
-    private fun renderOfflineContent(sourceIds: List<Long>) {
+    private fun renderOfflineContent(data: HomeData) {
         // Offline media is device-owned and remains available even when its original source is disabled.
         // Do not let an unreadable/missing cache make previously saved titles vanish silently.
-        val needsAttention = runCatching { OfflineContentStore.unavailableRecords(this) }.getOrDefault(emptyList())
-        if (needsAttention.isNotEmpty()) {
+        val attention = data.offlineAttention
+        if (attention > 0) {
             val notice = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1040,7 +1098,7 @@ class MobileHomeActivity : AppCompatActivity() {
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             copy.addView(MobileUi.text(this, "Offline downloads need attention", 12.5f, true))
             copy.addView(MobileUi.text(this,
-                "${needsAttention.size} saved ${if (needsAttention.size == 1) "title has" else "titles have"} storage that could not be verified.", 10.5f
+                "$attention saved ${if (attention == 1) "title has" else "titles have"} storage that could not be verified.", 10.5f
             ).apply { setTextColor(MobileUi.MUTED) })
             notice.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
             notice.addView(MobileUi.button(this, "View") {
@@ -1050,29 +1108,12 @@ class MobileHomeActivity : AppCompatActivity() {
                 topMargin = MobileUi.dp(this@MobileHomeActivity, 14)
             })
         }
-        val records = OfflineContentStore.records(this)
-        val entries = OfflineContentStore.libraryEntries(this, Kind.MOVIE) +
-            OfflineContentStore.libraryEntries(this, Kind.SERIES)
-        val completedAt = records.associateBy { OfflineContentStore.keyFor(it.sourceId, it.kind, it.uid) }
-        addContentRail("Offline content", HiddenContentStore.visible(this, entries.distinctBy { "${it.sourceId}:${it.kind}:${it.uid}" })
-            .sortedByDescending { entry ->
-                completedAt[OfflineContentStore.keyFor(entry.sourceId, entry.kind, entry.uid)]?.completedAt
-                    ?: records.filter { it.sourceId == entry.sourceId && (it.parentSeriesTitle == entry.name || it.title == entry.name) }.maxOfOrNull { it.completedAt } ?: 0L
-            }.take(14))
+        addContentRail("Offline content", data.offline)
     }
 
     private val cwWidth: Int get() = if (TvFocus.isTvContextPublic(this)) 128 else 136
 
-    private fun renderContinueWatching(sourceIds: List<Long>) {
-        val rows = WatchHistory.list(this)
-            .filter { it.sourceId in sourceIds && it.kind != Kind.LIVE.name }
-            .let { WatchHistory.latestPerTitle(it) } // latest episode per series
-            .take(12)
-        val resolved = rows.mapNotNull { history ->
-            val kind = runCatching { Kind.valueOf(history.kind) }.getOrNull() ?: return@mapNotNull null
-            val item = db.mediaById(history.sourceId, kind, history.id) ?: return@mapNotNull null
-            history to item
-        }
+    private fun renderContinueWatching(resolved: List<Pair<WatchHistory.Entry, MediaEntry>>) {
         if (resolved.isEmpty()) return
         val railTitle = "Continue watching"
         body.addView(MobileUi.label(this, railTitle), LinearLayout.LayoutParams(-1, -2).apply {
@@ -1144,13 +1185,6 @@ class MobileHomeActivity : AppCompatActivity() {
             topMargin = MobileUi.dp(this@MobileHomeActivity, 10)
         })
         rail.post { rail.scrollTo(homeRailScrollPositions[railTitle] ?: 0, 0) }
-    }
-
-    private fun renderFavorites(sourceIds: List<Long>) {
-        val favorites = HiddenContentStore.visible(this,
-            runCatching { db.favoritesFromSources(sourceIds, 40) }.getOrDefault(emptyList())).take(12)
-        if (favorites.isEmpty()) return
-        addContentRail("Favourites", favorites)
     }
 
     private fun openMedia(item: MediaEntry) {

@@ -61,7 +61,7 @@ jobs:
           keytool -list -v -keystore "$KS" -storepass android -alias androiddebugkey | grep 'SHA256:'
 
       - name: Build APKs (phone and TV)
-        run: bash ./gradlew --no-daemon --console=plain --stacktrace clean :app:assembleDebug :tv:assembleDebug
+        run: bash ./gradlew --no-daemon --console=plain --stacktrace clean :app:assembleRelease :tv:assembleRelease
 
       - name: Check the APK is signed with the saved key
         run: |
@@ -69,7 +69,7 @@ jobs:
           APKSIGNER=$(ls -d "$SDK"/build-tools/*/apksigner | sort -V | tail -1)
           want=$(keytool -list -v -keystore "$AUREA_KEYSTORE" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: *//p' | tr -d ':' | tr 'A-F' 'a-f')
           echo "saved key: $want"
-          for apk in app/build/outputs/apk/debug/app-debug.apk tv/build/outputs/apk/debug/tv-debug.apk; do
+          for apk in app/build/outputs/apk/release/app-release.apk tv/build/outputs/apk/release/tv-release.apk; do
             got=$("$APKSIGNER" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -1)
             echo "$apk: $got"
             if [ -z "$got" ] || [ "$want" != "$got" ]; then
@@ -83,10 +83,10 @@ jobs:
         run: |
           VERSION=$(sed -n 's/.*versionName *= *"\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
           NAME="AUREA-IPTV-${VERSION}-build${GITHUB_RUN_NUMBER}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          cp app/build/outputs/apk/release/app-release.apk "$NAME"
           # The TV app's name sorts after the phone's: older phone versions take the first APK.
           TV_NAME="AUREA-TV-${VERSION}-build${GITHUB_RUN_NUMBER}.apk"
-          cp tv/build/outputs/apk/debug/tv-debug.apk "$TV_NAME"
+          cp tv/build/outputs/apk/release/tv-release.apk "$TV_NAME"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "tv_name=$TV_NAME" >> "$GITHUB_OUTPUT"

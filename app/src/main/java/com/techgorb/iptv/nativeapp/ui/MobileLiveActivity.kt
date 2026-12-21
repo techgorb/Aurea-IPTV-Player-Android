@@ -381,6 +381,9 @@ class MobileLiveActivity : AppCompatActivity() {
             layoutManager = LinearLayoutManager(this@MobileLiveActivity)
             adapter = this@MobileLiveActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
+            // No change animations (a row re-marked as playing cross-faded) and a few spare rows ready.
+            itemAnimator = null
+            setItemViewCacheSize(10)
             clipToPadding = false
             setPadding(0, MobileUi.dp(this@MobileLiveActivity, 5), 0, MobileUi.dp(this@MobileLiveActivity, if (horizontalGuide) 12 else 70))
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -1497,7 +1500,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 query.isNotBlank() -> "No matching channels. Try another channel name or category."
                 else -> "No channels yet. Refresh the source."
             }
-            val total = if (page.indexed > 0L) page.indexed else visibleSources.sumOf { db.count(it.id, Kind.LIVE).toLong() }
+            val total = if (page.indexed > 0L) page.indexed else withContext(Dispatchers.IO) { visibleSources.sumOf { runCatching { db.count(it.id, Kind.LIVE).toLong() }.getOrDefault(0L) } }
             status.text = "${visibleSources.size} ${if (visibleSources.size == 1) "source" else "sources"} · $total channels indexed · ${adapter.itemCount} shown"
         } catch (error: Exception) {
             if (error is CancellationException) throw error

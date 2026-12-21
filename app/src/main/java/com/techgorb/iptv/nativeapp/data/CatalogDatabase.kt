@@ -36,7 +36,6 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             sourceListCache = null
         }
         /** Call after anything writes the sources table outside this class (restore, repair). */
-        fun forgetCachedSources()=synchronized(sourceCacheLock) { decodedSourceCache.clear(); sourceListCache = null }
     }
     private fun sourceRow(c:Cursor):Source = synchronized(sourceCacheLock) {
         val id=c.getLong(0)
@@ -1216,9 +1215,6 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
     }
 
     /** Favourite uids per (source, kind), for screens that check many titles at once. */
-    fun favoriteKeys(sourceIds: Collection<Long>, kind: Kind): Set<String> =
-        sourceIds.flatMapTo(HashSet()) { id -> favoriteIds(id, kind).map { "$id:$it" } }
-
     fun favorite(m: MediaEntry): Boolean = readableDatabase.rawQuery("SELECT 1 FROM favorites WHERE source_id=? AND id=? AND kind=?",arrayOf(m.sourceId.toString(),m.uid,m.kind.name)).use { it.moveToFirst() }
     fun toggleFavorite(m: MediaEntry): Boolean {
         if (favorite(m)) { writableDatabase.delete("favorites","source_id=? AND id=? AND kind=?",arrayOf(m.sourceId.toString(),m.uid,m.kind.name));return false }

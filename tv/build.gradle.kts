@@ -51,9 +51,18 @@ android {
     }
     buildTypes {
         debug { signingConfig = signingConfigs.getByName(if (aureaKeystore != null) "aurea" else "debug") }
-        release { isMinifyEnabled = false }
+        // Published APKs are release builds: not debuggable, so Android runs them at full speed
+        // (a debuggable app runs with optimisations off, which made weak TV boxes stutter).
+        // Same signing key as before, so each one still installs over the previous version.
+        release {
+            isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName(if (aureaKeystore != null) "aurea" else "debug")
+        }
     }
     buildFeatures { buildConfig = true }
+    // The release build's lint pass is not a publishing gate here (CI time; checks run separately).
+    lint { checkReleaseBuilds = false; abortOnError = false }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 kotlin {
@@ -68,6 +77,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
+    // Installs the libraries' ready-made performance profiles on first launch (faster start and scrolling).
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("androidx.documentfile:documentfile:1.0.1")

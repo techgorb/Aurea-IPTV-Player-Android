@@ -175,7 +175,9 @@ class MobileSettingsActivity : AppCompatActivity() {
                 "and pauses background portal look-ups that fill TMDB home rows and recommendations. " +
                 "Searches you start still run.",
             { FeaturePreferences.lowDataMode(it) }, { c, v -> FeaturePreferences.setLowDataMode(c, v) })
-        addFeatureSwitch(page, "Only on mobile data",
+        // TV: phone-only choices (mobile data, charging, picture-in-picture) are not offered.
+        val tvUi = TvFocus.isTvContextPublic(this)
+        if (!tvUi) addFeatureSwitch(page, "Only on mobile data",
             "When on, low data mode switches itself off on Wi-Fi.",
             { FeaturePreferences.lowDataOnlyOnMobile(it) }, { c, v -> FeaturePreferences.setLowDataOnlyOnMobile(c, v) })
 
@@ -189,7 +191,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         addFeatureSwitch(page, "Download on Wi-Fi only",
             "New downloads wait for an unmetered network.",
             { FeaturePreferences.downloadWifiOnly(it) }, { c, v -> FeaturePreferences.setDownloadWifiOnly(c, v) })
-        addFeatureSwitch(page, "Download only while charging",
+        if (!tvUi) addFeatureSwitch(page, "Download only while charging",
             "New downloads wait until the phone is plugged in.",
             { FeaturePreferences.downloadChargingOnly(it) }, { c, v -> FeaturePreferences.setDownloadChargingOnly(c, v) })
         addFeatureSwitch(page, "Download only in a time slot",
@@ -509,7 +511,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         }
         page.addView(channelsRow)
         section(page, "PLAYER")
-        addFeatureSwitch(page, "Picture-in-picture",
+        if (!tvUi) addFeatureSwitch(page, "Picture-in-picture",
             "Keep watching in a small window when you press Home.",
             { com.techgorb.iptv.nativeapp.data.FeaturePreferences.pictureInPicture(it) }, { c, v -> com.techgorb.iptv.nativeapp.data.FeaturePreferences.setPictureInPicture(c, v) })
         addFeatureSwitch(page, "Skip intro button",

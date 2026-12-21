@@ -313,7 +313,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             }
         }
         actions.addView(downloadButton, chipParams())
-        actions.addView(MobileUi.actionChip(this, R.drawable.ic_ui_cast, "Cast") {
+        if (!tv) actions.addView(MobileUi.actionChip(this, R.drawable.ic_ui_cast, "Cast") {   // the TV is the screen
             pendingDetailsCast = true
             if (castController?.hasSession() == true) startDetailsCastLoad() else routeButton.performClick()
         }, chipParams())
