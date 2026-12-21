@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.25.2
+
+- Full-screen Live: the channel list now has a category drop-down at the top, and the channel the remote rests on shows its programme details (now, time left, description, next) in a second box beside the list. Zapping follows the category you pick.
+- Movies and Series: no more stretched or wrong posters flashing while scrolling through categories. Recycled cards are cleared before the new poster loads, and on TV posters appear without a crossfade (smoother on low-power boxes).
+
 ## 0.25.1
 
 - TV: **OK or Right on a category goes straight into its content** (channels in Live TV, titles in Movies/Series), as soon as they're loaded. The selection no longer jumps to the top of the category list.

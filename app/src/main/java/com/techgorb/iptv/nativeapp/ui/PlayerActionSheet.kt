@@ -21,6 +21,8 @@ class PlayerActionSheet(
         val destructive: Boolean = false,
         val trailingAction: (() -> Unit)? = null,
         val trailingDescription: String = "",
+        /** Called when the remote selects this row (e.g. to show its details beside the panel). */
+        val onFocus: (() -> Unit)? = null,
         val action: () -> Unit
     )
 
@@ -37,7 +39,36 @@ class PlayerActionSheet(
                         val selectedRow: View?, val firstRow: View?, val focused: View?)
     private val parents = ArrayList<Level>()
 
+    /** An optional second box to the left of the panel (e.g. the selected channel's programmes). */
+    private var side: View? = null
+    private var panelWidth = 0
+    private fun removeSide() { side?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }; side = null }
+
+    fun showSidePane(view: View) {
+        removeSide()
+        if (panel == null) return
+        val density = context.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+        val availableWidth = host.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
+        val availableHeight = host.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels
+        val width = minOf(dp(400), availableWidth - panelWidth - dp(40))
+        if (width < dp(200)) return
+        val card = android.widget.FrameLayout(context).apply {
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(MobileUi.PANEL_OVERLAY); cornerRadius = dp(18).toFloat(); setStroke(dp(1), MobileUi.STROKE.toInt())
+            }
+            elevation = dp(22).toFloat()
+            (view.parent as? android.view.ViewGroup)?.removeView(view)
+            addView(view, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }
+        side = card
+        host.addView(card, FrameLayout.LayoutParams(width, minOf(dp(610), availableHeight - dp(24)),
+            Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = panelWidth + dp(20) })
+    }
+
     fun dismiss() {
+        removeSide()
         val wasShowing = panel != null || scrim != null
         scrim?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         panel?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
@@ -58,6 +89,7 @@ class PlayerActionSheet(
      */
     fun back(): Boolean {
         if (panel == null) return false
+        removeSide()
         val parent = parents.removeLastOrNull() ?: run { dismiss(); return true }
         panel?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         panel = parent.panel
@@ -89,6 +121,7 @@ class PlayerActionSheet(
             dismiss()
         }
         currentTitle = title
+        removeSide()
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
         if (scrim == null) {
@@ -120,6 +153,7 @@ class PlayerActionSheet(
         val availableWidth = host.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
         val availableHeight = host.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels
         val width = minOf(dp(360), (availableWidth - dp(20)).coerceAtLeast(dp(1)))
+        panelWidth = width
         val height = minOf(dp(610), (availableHeight - dp(24)).coerceAtLeast(dp(1)))
         host.addView(card, FrameLayout.LayoutParams(width, height,
             Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(10) })
@@ -202,6 +236,7 @@ class PlayerActionSheet(
                 }
                 isClickable = true
                 isFocusable = true
+                if (item.onFocus != null) setOnFocusChangeListener { _, has -> if (has) item.onFocus.invoke() }
                 setOnClickListener {
                     // An option that opens another panel keeps this one underneath (Back returns
                     // here); any other option closes the panels.

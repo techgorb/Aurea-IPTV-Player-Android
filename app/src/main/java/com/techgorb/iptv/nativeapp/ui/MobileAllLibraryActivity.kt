@@ -27,6 +27,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
 import coil.load
 import com.techgorb.iptv.nativeapp.data.*
 
@@ -956,7 +957,16 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             holder.source.text = sourceNames.getOrPut(item.sourceId) { db.source(item.sourceId)?.name ?: "Connected source" }
             val posterUrl = item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
                 ?: TmdbClient.cachedArtwork(this@MobileAllLibraryActivity, item).takeIf { it.isNotBlank() }
-            if (posterUrl != null) holder.poster.load(posterUrl) { crossfade(true); placeholder(android.graphics.drawable.ColorDrawable(MobileUi.PANEL_ALT)); error(android.graphics.drawable.ColorDrawable(MobileUi.PANEL_ALT)) }
+            // A recycled card must never show the previous title's poster (or have a late
+            // request for it land here), so cancel and blank it before loading the new one.
+            holder.poster.dispose()
+            holder.poster.setImageDrawable(null)
+            if (posterUrl != null) holder.poster.load(posterUrl) {
+                crossfade(if (tv) 0 else 150)   // crossfades stretch the outgoing bitmap and cost GPU on TVs
+                size(MobileUi.dp(this@MobileAllLibraryActivity, if (tv) 118 else 180), MobileUi.dp(this@MobileAllLibraryActivity, if (tv) 168 else 256))
+                scale(coil.size.Scale.FILL)
+                error(android.graphics.drawable.ColorDrawable(MobileUi.PANEL_ALT))
+            }
             else holder.poster.setImageDrawable(android.graphics.drawable.GradientDrawable().apply { colors = intArrayOf(MobileUi.PANEL_ALT, MobileUi.PANEL); orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR })
             val isFavorite = item.uid in favoritesFor(item.sourceId)
             holder.favorite.text = if (isFavorite) "♥\uFE0E" else "♡"
@@ -984,6 +994,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 true
             }
         }
+        override fun onViewRecycled(holder: Holder) { holder.poster.dispose(); holder.poster.setImageDrawable(null) }
         override fun getItemCount() = rows.size
         private fun key(item: MediaEntry) = "${item.sourceId}:${item.kind}:${item.uid}"
         fun replace(items: List<MediaEntry>) {

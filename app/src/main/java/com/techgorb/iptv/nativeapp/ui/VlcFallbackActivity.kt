@@ -734,23 +734,10 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     /** Live: the channels of this category (with numbers); choosing one tunes it here. */
     private fun showChannelList() {
         if (!isLive || sourceId <= 0L) return
-        val category = categoryId.takeIf { it.isNotBlank() }
-        val fromUid = itemUid
-        showPlayerSheet("Channels", "Loading…")
-        lifecycleScope.launch {
-            val channels = withContext(Dispatchers.IO) {
-                runCatching {
-                    ChannelCustomizations.apply(this@VlcFallbackActivity,
-                        HiddenContentStore.visible(this@VlcFallbackActivity, db.media(sourceId, Kind.LIVE, category, null, limit = 400)))
-                }.getOrDefault(emptyList())
-            }
-            if (isFinishing || isDestroyed || !playerActionSheet.isShowing || itemUid != fromUid) return@launch
-            showPlayerSheet("Channels", if (category == null) "All channels" else channels.firstOrNull()?.categoryName ?: "This category")
-            if (channels.isEmpty()) { playerActionSheet.addItems(listOf(PlayerActionSheet.Item("No channels found") { })); return@launch }
-            playerActionSheet.addItems(channels.mapIndexed { index, channel ->
-                val number = index + 1
-                PlayerActionSheet.Item("$number   ${channel.name}", selected = channel.uid == itemUid) { switchLiveChannel(0, channel) }
-            })
+        val source = db.source(sourceId) ?: return
+        LiveChannelPanel.show(this, playerActionSheet, { t, d -> showPlayerSheet(t, d) }, db, source, itemUid, categoryId.takeIf { it.isNotBlank() }) { channel, chosenCategory ->
+            categoryId = chosenCategory.orEmpty()   // zapping follows the category chosen here
+            switchLiveChannel(0, channel)
         }
     }
 

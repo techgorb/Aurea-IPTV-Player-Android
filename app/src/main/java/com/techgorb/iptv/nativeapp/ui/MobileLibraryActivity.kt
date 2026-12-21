@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.GridLayoutManager
 import android.widget.ImageView
+import coil.dispose
 import coil.load
 import androidx.recyclerview.widget.RecyclerView
 import com.techgorb.iptv.nativeapp.data.*
@@ -561,8 +562,10 @@ class MobileLibraryActivity : AppCompatActivity() {
             holder.sub.text = item.categoryName + if (item.subtitle.isNotBlank()) " · ${item.subtitle}" else ""
             val posterUrl = item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
                 ?: TmdbClient.cachedArtwork(this@MobileLibraryActivity, item).takeIf { it.isNotBlank() }
+            holder.poster.dispose()   // never keep a recycled card's old poster
+            holder.poster.setImageDrawable(null)
             if (posterUrl != null) holder.poster.load(posterUrl) {
-                crossfade(true)
+                crossfade(if (TvFocus.isTvContextPublic(this@MobileLibraryActivity)) 0 else 150)
                 placeholder(android.graphics.drawable.ColorDrawable(MobileUi.PANEL_ALT))
                 error(android.graphics.drawable.ColorDrawable(MobileUi.PANEL_ALT))
             } else {

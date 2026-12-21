@@ -3279,37 +3279,24 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     /** Live: the channels of this category (with numbers); choosing one tunes it here. */
-    private fun showChannelList() {
+    private fun showChannelList(categoryOverride: String? = null) {
         val source = playingSource ?: return
         val current = playingEntry ?: return
         val categoryId = if (intent.hasExtra("categoryId")) intent.getStringExtra("categoryId")?.takeIf { it.isNotBlank() }
             else current.categoryId.takeIf { it.isNotBlank() }
-        showSharedPlayerSheet("Channels", "Loading…")
-        lifecycleScope.launch {
-            val channels = withContext(Dispatchers.IO) {
-                runCatching {
-                    ChannelCustomizations.apply(this@MobilePlayerActivity,
-                        HiddenContentStore.visible(this@MobilePlayerActivity, db.media(source.id, Kind.LIVE, categoryId, null, limit = 400)))
-                }.getOrDefault(emptyList())
-            }
-            if (isFinishing || isDestroyed || !playerActionSheet.isShowing || playingEntry?.uid != current.uid) return@launch
-            showSharedPlayerSheet("Channels", if (categoryId == null) "All channels" else current.categoryName.ifBlank { "This category" })
-            if (channels.isEmpty()) { playerActionSheet.addItems(listOf(PlayerActionSheet.Item("No channels found") { })); return@launch }
-            playerActionSheet.addItems(channels.mapIndexed { index, channel ->
-                val number = index + 1
-                PlayerActionSheet.Item("$number   ${channel.name}", selected = channel.uid == current.uid) {
-                    if (channel.uid != playingEntry?.uid && !switchingLiveChannel) {
-                    switchingLiveChannel = true
-                    lifecycleScope.launch {
-                        try { tuneLive(source, channel); announceChannel(source, channel) }
-                        catch (error: Exception) {
-                            if (error is kotlinx.coroutines.CancellationException) throw error
-                            Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
-                        } finally { switchingLiveChannel = false }
-                    }
-                    }
+        LiveChannelPanel.show(this, playerActionSheet, { t, d -> showSharedPlayerSheet(t, d) }, db, source, current.uid, categoryId) { channel, chosenCategory ->
+            // Zapping (Up/Down) now follows the category chosen here.
+            intent.putExtra("categoryId", chosenCategory.orEmpty())
+            if (channel.uid != playingEntry?.uid && !switchingLiveChannel) {
+                switchingLiveChannel = true
+                lifecycleScope.launch {
+                    try { tuneLive(source, channel); announceChannel(source, channel) }
+                    catch (error: Exception) {
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
+                    } finally { switchingLiveChannel = false }
                 }
-            })
+            }
         }
     }
 

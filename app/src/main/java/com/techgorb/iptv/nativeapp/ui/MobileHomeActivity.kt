@@ -840,7 +840,7 @@ class MobileHomeActivity : AppCompatActivity() {
         val poster = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(MobileUi.PANEL_ALT); contentDescription = item.name }
         val posterUrl = item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
             ?: TmdbClient.cachedArtwork(this@MobileHomeActivity, item).takeIf { it.isNotBlank() }
-        if (posterUrl != null) poster.load(posterUrl) { crossfade(true) }
+        if (posterUrl != null) poster.load(posterUrl) { crossfade(if (TvFocus.isTvContextPublic(poster.context)) 0 else 150) }
         posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))
         // Franchise order ("1", "2", "3"…) and a watched tick.
         if (number != null) posterFrame.addView(TextView(this).apply {
@@ -1094,7 +1094,7 @@ class MobileHomeActivity : AppCompatActivity() {
             }
             val posterUrl = item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
                 ?: TmdbClient.cachedArtwork(this@MobileHomeActivity, item).takeIf { it.isNotBlank() }
-            if (posterUrl != null) poster.load(posterUrl) { crossfade(true) }
+            if (posterUrl != null) poster.load(posterUrl) { crossfade(if (TvFocus.isTvContextPublic(poster.context)) 0 else 150) }
             posterFrame.addView(poster, android.widget.FrameLayout.LayoutParams(-1, -1))
             val watched = if (history.duration > 0L)
                 ((history.position.coerceAtLeast(0L) * 100L) / history.duration).toInt().coerceIn(0, 99) else 0
