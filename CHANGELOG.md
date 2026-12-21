@@ -2,6 +2,15 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.9
+
+TV look and feel:
+- Menus, pickers and forms open as a full-height panel on the right instead of a small box in the middle. Short yes/no questions stay as centred boxes.
+- One focus style everywhere: a brighter fill with a clear light outline that follows the item's shape; posters get a white ring and grow slightly (3%). The focus motion is a short 160 ms everywhere.
+- Movie and series pages share one layout: the backdrop fills the screen, the title sits low on the first screen with a two-line summary, one large Play / Resume, and the other actions as small round icons named under the row when selected. Episode pictures are larger.
+- Home: Continue watching comes first, then your own rows (new episodes, Watch later, picks for you), then what's new. The top area shows whatever is selected, Continue watching included, across the full width. Voice and Downloads buttons are gone from the top (use the remote's mic; Downloads is in Settings).
+- Section headings are plain white words at a readable size; the accent colour is kept for the selection and main buttons. A bit more space around Home.
+
 ## 0.26.8
 
 - Followed and watched series: only episodes after the latest one already known count as new. When a provider adds older seasons or episodes later, they're added quietly: no "new episodes" notice, no automatic download, nothing on Home.

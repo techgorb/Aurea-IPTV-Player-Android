@@ -91,5 +91,10 @@ object MobileChoiceDialog {
             WindowManager.LayoutParams.WRAP_CONTENT
         )
         dialog.window?.setGravity(Gravity.CENTER)
+        if (TvFocus.isTvContextPublic(context)) {
+            // TV: a full-height panel on the right, not a box in the middle.
+            card.background = null; card.elevation = 0f
+            TvPanels.dock(dialog)
+        }
     }
 }

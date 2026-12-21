@@ -28,7 +28,7 @@ object ContentActions {
             val number = custom.number(context, item)
             actions += if (number == null) "Set channel number" else "Change channel number ($number)"
         }
-        AlertDialog.Builder(context)
+        TvAlertBuilder(context)
             .setTitle(item.name)
             .setItems(actions.toTypedArray()) { _, which ->
                 when (actions[which]) {
@@ -82,7 +82,7 @@ object ContentActions {
     }
 
     fun clearRecentHistory(context: Context, onChanged: () -> Unit) {
-        AlertDialog.Builder(context)
+        TvAlertBuilder(context)
             .setTitle("Clear Recently Played?")
             .setMessage("This removes playback history and resume positions. It does not delete downloads, favourites or provider content.")
             .setNegativeButton("Cancel", null)

@@ -13,7 +13,7 @@ object NextEpisodeCountdown {
         var done = false
         val handler = Handler(Looper.getMainLooper())
         fun body() = "$nextTitle\n\nStarting in $left s"
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(activity)
+        val dialog = TvAlertBuilder(activity)
             .setTitle("Next episode")
             .setMessage(body())
             .setPositiveButton("Play now", null)

@@ -35,7 +35,7 @@ object ProfileStartup {
     private fun ask(activity: Activity, profiles: List<ProfileStore.Profile>, onChanged: () -> Unit, onReady: () -> Unit) {
         val active = ProfileStore.activeId(activity)
         val labels = profiles.map { (if (it.id == active) "✓  " else "     ") + it.name + if (it.kids) "  · Kids" else "" }
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Who's watching?")
             .setItems(labels.toTypedArray()) { _, which -> switchTo(activity, profiles[which], onChanged, onReady) }
             .setCancelable(false)
@@ -66,7 +66,7 @@ object ProfileStartup {
             ProfileStore.START_FIXED -> 2 + profiles.indexOfFirst { it.id == ProfileStore.startProfileId(activity) }.coerceAtLeast(0)
             else -> 1
         }
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("When the app starts")
             .setSingleChoiceItems(options.toTypedArray(), current) { dialog, which ->
                 val apply = {

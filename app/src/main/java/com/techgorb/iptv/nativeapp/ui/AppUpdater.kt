@@ -56,13 +56,13 @@ object AppUpdater {
         prefs(activity).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
         fetch(activity) { release ->
             when {
-                release == null -> AlertDialog.Builder(activity)
+                release == null -> TvAlertBuilder(activity)
                     .setTitle("Couldn't check for updates")
                     .setMessage("GitHub couldn't be reached. Check your connection, or open the releases page.")
                     .setPositiveButton("Open releases page") { _, _ -> openPage(activity, RELEASES_PAGE) }
                     .setNegativeButton("Close", null).show()
                 isNewer(release.version, currentVersion(activity)) -> offer(activity, release, allowSkip = false)
-                else -> AlertDialog.Builder(activity)
+                else -> TvAlertBuilder(activity)
                     .setTitle("You're up to date")
                     .setMessage("Aurea IPTV Player ${currentVersion(activity)} is the latest version.")
                     .setPositiveButton("OK", null).show()
@@ -124,7 +124,7 @@ object AppUpdater {
         val message = "Version ${release.version} is available. You have ${currentVersion(activity)}.\n" +
             "It installs over this app and keeps your sources, settings and downloads.$sizeText" +
             if (notes.isNotBlank()) "\n\nWhat's new:\n$notes" else ""
-        val builder = AlertDialog.Builder(activity)
+        val builder = TvAlertBuilder(activity)
             .setTitle("Update available")
             .setMessage(message)
             .setPositiveButton("Download") { _, _ ->

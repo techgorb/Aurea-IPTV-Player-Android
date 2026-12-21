@@ -27,7 +27,7 @@ object ChannelEdit {
 
     fun rename(context: Context, item: MediaEntry, onChanged: () -> Unit) {
         val (frame, edit) = field(context, ChannelCustomizations.displayName(context, item), false)
-        val builder = AlertDialog.Builder(context)
+        val builder = TvAlertBuilder(context)
             .setTitle("Rename channel")
             .setView(frame)
             .setPositiveButton("Save") { _, _ ->
@@ -46,7 +46,7 @@ object ChannelEdit {
     fun number(context: Context, item: MediaEntry, onChanged: () -> Unit) {
         val current = ChannelCustomizations.number(context, item)
         val (frame, edit) = field(context, current?.toString().orEmpty(), true)
-        val builder = AlertDialog.Builder(context)
+        val builder = TvAlertBuilder(context)
             .setTitle("Channel number for ${item.name}")
             .setMessage("Numbered channels are listed first, in number order, in Live TV and the TV guide.")
             .setView(frame)

@@ -231,8 +231,12 @@ object MobileUi {
             setOnClickListener { toggle.isChecked = !toggle.isChecked }
         }
 
-    fun label(context: Context, value: String): TextView = text(context, value.uppercase(), 11f, true).apply {
-        setTextColor(ACCENT)
-        letterSpacing = 0.08f
-    }
+    fun label(context: Context, value: String): TextView =
+        // TV: section headings are plain white words at a readable size; the accent colour is
+        // kept for the selection and the main buttons.
+        if (TvFocus.isTvContextPublic(context)) text(context, value, 16f, true).apply { setTextColor(TEXT); letterSpacing = 0.01f }
+        else text(context, value.uppercase(), 11f, true).apply {
+            setTextColor(ACCENT)
+            letterSpacing = 0.08f
+        }
 }

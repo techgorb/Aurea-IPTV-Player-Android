@@ -86,7 +86,7 @@ object TmdbExtrasView {
             val p = MobileUi.dp(activity, 18); setPadding(p, p / 2, p, p)
         }
         val scroll = android.widget.ScrollView(activity).apply { addView(body) }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(activity).setView(scroll).setNegativeButton("Close", null).create()
+        val dialog = TvAlertBuilder(activity).setView(scroll).setNegativeButton("Close", null).create()
         renderFull(activity, body, metadata, item, sectionLabel, bleedDp = 18) { dialog.dismiss(); onRefix() }
         dialog.show()
     }

@@ -491,12 +491,12 @@ class MobileSettingsActivity : AppCompatActivity() {
         val channelsRow = MobileUi.settingsRow(this, R.drawable.ic_ui_tune, "Renamed & numbered channels",
             com.techgorb.iptv.nativeapp.data.ChannelCustomizations.summary(this)) { }
         channelsRow.setOnClickListener {
-            androidx.appcompat.app.AlertDialog.Builder(this)
+            TvAlertBuilder(this)
                 .setTitle("Channel management")
                 .setMessage("In Live TV, touch and hold a channel to rename it or give it a channel number. Numbered channels come first. Touch and hold a category in the category list to move it to the top.\n\nNow: ${com.techgorb.iptv.nativeapp.data.ChannelCustomizations.summary(this)}")
                 .setPositiveButton("OK", null)
                 .setNeutralButton("Reset all") { _, _ ->
-                    androidx.appcompat.app.AlertDialog.Builder(this)
+                    TvAlertBuilder(this)
                         .setTitle("Reset channel management?")
                         .setMessage("Channel names, numbers and category order go back to the provider's.")
                         .setNegativeButton("Cancel", null)
@@ -568,7 +568,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         if (profiles.size > 1) labels += "–  Remove a profile"
         val startIndex = labels.size
         if (profiles.size > 1) labels += "When the app starts: " + ProfileStore.startLabel(this)
-        AlertDialog.Builder(this).setTitle("Profiles")
+        TvAlertBuilder(this).setTitle("Profiles")
             .setItems(labels.toTypedArray()) { _, which ->
                 when {
                     profiles.size > 1 && which == startIndex -> ProfileStartup.chooseStartMode(this) { showProfiles() }
@@ -596,7 +596,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         val name = MobileUi.input(this, "Profile name")
         val kids = android.widget.CheckBox(this).apply { text = "Kids profile (always hides adult 18+ content)"; setTextColor(MobileUi.TEXT) }
         box.addView(name); box.addView(kids)
-        AlertDialog.Builder(this).setTitle("New profile").setView(box)
+        TvAlertBuilder(this).setTitle("New profile").setView(box)
             .setPositiveButton("Add") { _, _ ->
                 val p = ProfileStore.add(this, name.text.toString(), kids.isChecked)
                 if (p == null) Toast.makeText(this, "You can have up to ${ProfileStore.MAX_PROFILES} profiles", Toast.LENGTH_SHORT).show()
@@ -609,7 +609,7 @@ class MobileSettingsActivity : AppCompatActivity() {
 
     private fun removeProfile() {
         val removable = ProfileStore.list(this).filter { it.id != 0 }
-        AlertDialog.Builder(this).setTitle("Remove profile")
+        TvAlertBuilder(this).setTitle("Remove profile")
             .setItems(removable.map { it.name }.toTypedArray()) { _, which ->
                 val doRemove = { ProfileStore.remove(this, removable[which].id); profilesButton?.text = profilesLabel() }
                 if (ParentalControls.configured(this)) ParentalControls.askPin(this, "Remove profile") { doRemove() } else doRemove()
@@ -619,7 +619,7 @@ class MobileSettingsActivity : AppCompatActivity() {
 
     /** What AUREA keeps on the phone, with a clear option for the parts that rebuild themselves. */
     private fun showStorageUsage() {
-        val loading = AlertDialog.Builder(this).setTitle("Storage used").setMessage("Measuring…").setNegativeButton("Close", null).show()
+        val loading = TvAlertBuilder(this).setTitle("Storage used").setMessage("Measuring…").setNegativeButton("Close", null).show()
         lifecycleScope.launch {
             data class Usage(val downloads: Long, val artwork: Long, val catalogue: Long, val guidePrograms: Long, val cache: Long)
             val u = withContext(Dispatchers.IO) {
@@ -643,11 +643,11 @@ class MobileSettingsActivity : AppCompatActivity() {
                 "Other temporary files · ${mb(u.cache)}  — select to clear",
                 "Catalogue & guide database · ${mb(u.catalogue)}"
             )
-            AlertDialog.Builder(this@MobileSettingsActivity).setTitle("Storage used")
+            TvAlertBuilder(this@MobileSettingsActivity).setTitle("Storage used")
                 .setItems(rows.toTypedArray()) { _, which ->
                     when (which) {
                         0 -> startActivity(Intent(this@MobileSettingsActivity, DownloadsActivity::class.java))
-                        1, 2, 3 -> AlertDialog.Builder(this@MobileSettingsActivity)
+                        1, 2, 3 -> TvAlertBuilder(this@MobileSettingsActivity)
                             .setTitle(listOf("", "Clear artwork cache?", "Clear TV guide?", "Clear temporary files?")[which])
                             .setMessage(listOf("", "Posters and logos download again when needed.",
                                 "The guide downloads again on the next refresh.", "Safe to remove; nothing you saved is affected.")[which])
@@ -701,7 +701,7 @@ class MobileSettingsActivity : AppCompatActivity() {
 
     private fun showOpenSubtitlesKeyDialog(row: LinearLayout) {
         val input = MobileUi.input(this, "OpenSubtitles API key", secret = true).apply { setText(OpenSubtitlesClient.apiKey(this@MobileSettingsActivity)) }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("OpenSubtitles API key")
             .setView(dialogBox(MobileUi.withShowButton(this, input)))
             .setPositiveButton("Save") { _, _ ->
@@ -729,7 +729,7 @@ class MobileSettingsActivity : AppCompatActivity() {
     private fun showOpenSubtitlesAccountDialog(row: LinearLayout) {
         val user = MobileUi.input(this, "Username").apply { setText(OpenSubtitlesClient.accountUsername(this@MobileSettingsActivity)); setSingleLine(true) }
         val pass = MobileUi.input(this, if (OpenSubtitlesClient.hasAccountCredentials(this)) "Password saved · type to replace" else "Password", secret = true).apply { setSingleLine(true) }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("OpenSubtitles account")
             .setView(dialogBox(user, pass))
             .setPositiveButton("Save & test") { _, _ ->
@@ -807,7 +807,7 @@ class MobileSettingsActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(ai.apiKey(this@MobileSettingsActivity))
         }
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Gemini API key")
             .setMessage("Paste only the API key from Google AI Studio (aistudio.google.com → Get API key). The project name and number aren't needed. The key stays encrypted on this device.")
             .setView(dialogBox(MobileUi.withShowButton(this, field)))
@@ -847,7 +847,7 @@ class MobileSettingsActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(TmdbSettings.apiKey(this@MobileSettingsActivity))
         }
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("TMDB API key")
             .setMessage("Paste the API key from your TMDB account settings.")
             .setView(dialogBox(MobileUi.withShowButton(this, field)))

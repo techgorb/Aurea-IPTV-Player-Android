@@ -119,7 +119,7 @@ class MobileUsageActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             if (current > 0L) setText(String.format(Locale.US, "%.2f", current / 1_073_741_824.0).trimEnd('0').trimEnd('.'))
         }
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("${period.label} limit")
             .setView(padded(input))
             .setPositiveButton("Save") { _, _ ->
@@ -142,7 +142,7 @@ class MobileUsageActivity : AppCompatActivity() {
         val input = MobileUi.input(this, "e.g. 80, 100").apply {
             setText(ledger.thresholds(sourceId, activity).joinToString(", "))
         }
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Warn me at (%)")
             .setView(padded(input))
             .setPositiveButton("Save") { _, _ ->

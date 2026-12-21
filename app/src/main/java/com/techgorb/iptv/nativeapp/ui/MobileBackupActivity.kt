@@ -252,7 +252,7 @@ class MobileBackupActivity : AppCompatActivity() {
             addView(password, LinearLayout.LayoutParams(-1, MobileUi.dp(this@MobileBackupActivity, 48)))
             addView(confirm, LinearLayout.LayoutParams(-1, MobileUi.dp(this@MobileBackupActivity, 48)).apply { topMargin = MobileUi.dp(this@MobileBackupActivity, 10) })
         }
-        val dialog = AlertDialog.Builder(this).setTitle("Protect portable backup").setView(box)
+        val dialog = TvAlertBuilder(this).setTitle("Protect portable backup").setView(box)
             .setNegativeButton("Cancel", null).setPositiveButton("Choose backup location", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -307,7 +307,7 @@ class MobileBackupActivity : AppCompatActivity() {
 
     private fun promptRestorePassword(uri: Uri) {
         val password = MobileUi.input(this, "Portable backup password", true)
-        val dialog = AlertDialog.Builder(this).setTitle("Unlock portable backup").setView(password)
+        val dialog = TvAlertBuilder(this).setTitle("Unlock portable backup").setView(password)
             .setNegativeButton("Cancel", null).setPositiveButton("Continue", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -325,7 +325,7 @@ class MobileBackupActivity : AppCompatActivity() {
     }
 
     private fun confirmRestore(uri: Uri, password: CharArray?) {
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Merge backup into this app?")
             .setMessage("Your current data is kept; missing items are added. The file is checked before anything changes.")
             .setNegativeButton("Cancel") { _, _ -> password?.fill('\u0000') }

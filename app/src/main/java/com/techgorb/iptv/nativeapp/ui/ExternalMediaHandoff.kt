@@ -28,7 +28,7 @@ object ExternalMediaHandoff {
             Toast.makeText(activity, "External downloads are available for movies and episodes, not live channels.", Toast.LENGTH_LONG).show()
             return
         }
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Open with another app?")
             .setMessage(
                 "AUREA will share the provider's playback link with the app you choose. " +

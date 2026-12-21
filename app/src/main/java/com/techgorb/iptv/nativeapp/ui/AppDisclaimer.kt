@@ -28,7 +28,7 @@ object AppDisclaimer {
     fun showOnce(activity: Activity) {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY, false)) return
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle(TITLE)
             .setMessage(TEXT)
             .setCancelable(false)
@@ -37,7 +37,7 @@ object AppDisclaimer {
     }
 
     fun show(activity: Activity) {
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("About Aurea IPTV Player " + versionName(activity))
             .setMessage(TEXT + "\n\nOpen source: github.com/techgorb/Aurea-IPTV-Player-Android\n" +
                 "Video playback uses LibVLC (LGPL-2.1) and AndroidX Media3.")

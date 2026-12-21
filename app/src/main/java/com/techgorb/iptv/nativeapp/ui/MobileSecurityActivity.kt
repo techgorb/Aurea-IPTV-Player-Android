@@ -69,7 +69,7 @@ class MobileSecurityActivity : AppCompatActivity() {
             addView(first, LinearLayout.LayoutParams(-1, MobileUi.dp(this@MobileSecurityActivity, 50)))
             addView(second, LinearLayout.LayoutParams(-1, MobileUi.dp(this@MobileSecurityActivity, 50)).apply { topMargin = MobileUi.dp(this@MobileSecurityActivity, 10) })
         }
-        val dialog = AlertDialog.Builder(this).setTitle("Set app PIN").setMessage("Choose a 4–8 digit PIN.").setView(box).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
+        val dialog = TvAlertBuilder(this).setTitle("Set app PIN").setMessage("Choose a 4–8 digit PIN.").setView(box).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val a = first.text.toString(); val b = second.text.toString()
             if (a.length !in 4..8 || !a.all(Char::isDigit)) { first.error = "Use 4–8 digits"; return@setOnClickListener }
@@ -92,10 +92,10 @@ class MobileSecurityActivity : AppCompatActivity() {
     }
 
     private fun confirmDisable() {
-        AlertDialog.Builder(this).setTitle("Turn off app lock?").setMessage("Anyone with access to this device will be able to open the IPTV app.")
+        TvAlertBuilder(this).setTitle("Turn off app lock?").setMessage("Anyone with access to this device will be able to open the IPTV app.")
             .setNegativeButton("Cancel", null).setPositiveButton("Turn off") { _, _ -> SecurityPrefs.clearPin(this); render() }.show()
     }
     private fun timeoutLabel(ms: Long) = when (ms) { 0L -> "Immediately"; 30_000L -> "30 seconds"; 60_000L -> "1 minute"; 300_000L -> "5 minutes"; 900_000L -> "15 minutes"; 1_800_000L -> "30 minutes"; else -> "5 minutes" }
-    private fun show(message: String) = AlertDialog.Builder(this)
+    private fun show(message: String) = TvAlertBuilder(this)
         .setMessage(message).setPositiveButton("OK", null).show()
 }

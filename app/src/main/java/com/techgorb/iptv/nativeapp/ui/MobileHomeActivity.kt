@@ -55,7 +55,7 @@ class MobileHomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         db = CatalogDatabase(this)
         homeScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(MobileUi.BG) }
-        body = MobileUi.vertical(this, 20)
+        body = MobileUi.vertical(this, if (TvFocus.isTv(this)) 32 else 20)   // TV: more breathing room
         homeScroll.addView(body)
         val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.BG) }
         if (TvFocus.isTv(this)) shell.addView(buildSpotlight(), LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.40f).toInt()))
@@ -210,17 +210,17 @@ class MobileHomeActivity : AppCompatActivity() {
         // Hidden until there is a title to show: no empty black band over an empty Home.
         val frame = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG); visibility = View.GONE }
         spotlightFrame = frame
-        val w = (resources.displayMetrics.widthPixels * 0.66f).toInt()
+        val w = resources.displayMetrics.widthPixels
         spotlightBackdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.7f }
         frame.addView(spotlightBackdrop, FrameLayout.LayoutParams(w, -1, Gravity.END))
-        frame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xCC0B0D10.toInt(), 0x000B0D10)) },
+        frame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xD90B0D10.toInt(), 0x400B0D10, 0x000B0D10)) },
             FrameLayout.LayoutParams(w, -1, Gravity.END))
         frame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000B0D10)) },
             FrameLayout.LayoutParams(-1, MobileUi.dp(this, 70), Gravity.BOTTOM))
-        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(MobileUi.dp(this@MobileHomeActivity, 28), MobileUi.dp(this@MobileHomeActivity, 22), 0, 0) }
-        spotlightTitle = MobileUi.text(this, "", 28f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        spotlightMeta = MobileUi.text(this, "", 12.5f).apply { setTextColor(0xFFB8C2CC.toInt()); maxLines = 1 }
-        spotlightPlot = MobileUi.text(this, "", 13f).apply { setTextColor(0xFFD5DDE4.toInt()); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(MobileUi.dp(this@MobileHomeActivity, 32), MobileUi.dp(this@MobileHomeActivity, 36), 0, 0) }
+        spotlightTitle = MobileUi.text(this, "", TvType.DISPLAY - 6f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        spotlightMeta = MobileUi.text(this, "", TvType.CAPTION).apply { setTextColor(0xFFB8C2CC.toInt()); maxLines = 1 }
+        spotlightPlot = MobileUi.text(this, "", TvType.BODY - 1f).apply { setTextColor(0xFFD5DDE4.toInt()); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         text.addView(spotlightTitle)
         text.addView(spotlightMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 6) })
         text.addView(spotlightPlot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 8) })
@@ -317,13 +317,16 @@ class MobileHomeActivity : AppCompatActivity() {
         // ✨ What should I watch? (mood → type → language) and 🎤 voice search.
         if (!ProfileStore.isKids(this)) header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_sparkle, "What should I watch?") { askWhatToWatch() },
             LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
-        header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_mic, "Search by voice") { startVoiceSearch() },
+        val tvHome = TvFocus.isTvContextPublic(this)
+        // TV: fewer buttons up top. Voice search is on the remote's own mic button (the search
+        // box takes it), and Downloads is in Settings.
+        if (!tvHome) header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_mic, "Search by voice") { startVoiceSearch() },
             LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
         val downloadsButton = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_download, "My downloads") {
             startActivity(Intent(this, DownloadsActivity::class.java))
         }
         // Settings is in the navigation menu; no second Settings button up here.
-        header.addView(downloadsButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)))
+        if (!tvHome) header.addView(downloadsButton, LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)))
         body.addView(header)
         homeSearch = MobileUi.input(this, "Search movies, series and channels…")
         homeSearch.setSingleLine(true)
@@ -334,7 +337,9 @@ class MobileHomeActivity : AppCompatActivity() {
         if (TvFocus.isTvContextPublic(this) && homeSearch.visibility == View.VISIBLE) {
             homeSearch.id = View.generateViewId()
             for (i in 0 until header.childCount) header.getChildAt(i).nextFocusDownId = homeSearch.id
-            homeSearch.nextFocusUpId = downloadsButton.id.takeIf { it != View.NO_ID } ?: View.generateViewId().also { downloadsButton.id = it }
+            header.getChildAt(header.childCount - 1)?.takeIf { it.isFocusable }?.let { last ->
+                homeSearch.nextFocusUpId = last.id.takeIf { it != View.NO_ID } ?: View.generateViewId().also { last.id = it }
+            }
         }
         homeSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -379,9 +384,27 @@ class MobileHomeActivity : AppCompatActivity() {
         if (data.kids) { renderKidsHome(sourceIds, data); homeScroll.post { homeScroll.scrollTo(0, previousScroll) }; return }
 
         slotSources = sourceIds
+        newBadges = data.newBadges
+        if (tvHome) {
+            // TV: Continue watching first, then what's personal, then what's new. The spotlight
+            // at the top shows whatever is selected (no separate featured card).
+            renderContinueWatching(data.continueWatching)
+            heroSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+            ensureRecentlyAdded(sourceIds)
+            if (data.newEpisodes.isNotEmpty()) addContentRail("New episodes for you", data.newEpisodes)
+            addContentRail("Watch later", data.watchLater)
+            renderYouMayLike(sourceIds)
+            recentSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+            fillRecentSlots()
+            renderTmdbRails(sourceIds)
+            if (data.favourites.isNotEmpty()) addContentRail("Favourites", data.favourites)
+            if (data.recentlyPlayed.isNotEmpty()) addContentRail("Recently played", data.recentlyPlayed)
+            renderOfflineContent(data)
+            homeScroll.post { homeScroll.scrollTo(0, previousScroll) }
+            return
+        }
         heroSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         ensureRecentlyAdded(sourceIds)
-        newBadges = data.newBadges
         if (data.newEpisodes.isNotEmpty()) addContentRail("New episodes for you", data.newEpisodes)
         renderContinueWatching(data.continueWatching)
         addContentRail("Watch later", data.watchLater)
@@ -501,9 +524,9 @@ class MobileHomeActivity : AppCompatActivity() {
         val moods = listOf("Light and funny", "Thrilling and suspenseful", "Emotional drama", "Romantic", "Scary", "Mind-bending sci-fi", "Action packed", "Family friendly", "Based on a true story")
         val kinds = listOf("Movie", "Series")
         val languages = listOf("Any language", "Hindi", "English", "Tamil", "Telugu", "Malayalam", "Korean", "Spanish")
-        AlertDialog.Builder(this).setTitle("What's the mood?").setItems(moods.toTypedArray()) { _, m ->
-            AlertDialog.Builder(this).setTitle("Movie or series?").setItems(kinds.toTypedArray()) { _, k ->
-                AlertDialog.Builder(this).setTitle("Language").setItems(languages.toTypedArray()) { _, l ->
+        TvAlertBuilder(this).setTitle("What's the mood?").setItems(moods.toTypedArray()) { _, m ->
+            TvAlertBuilder(this).setTitle("Movie or series?").setItems(kinds.toTypedArray()) { _, k ->
+                TvAlertBuilder(this).setTitle("Language").setItems(languages.toTypedArray()) { _, l ->
                     val lang = if (l == 0) "" else languages[l] + " "
                     val sentence = "${moods[m].lowercase()} ${lang}${if (k == 0) "movies" else "series"} to watch tonight"
                     if (!GeminiAi.available(this)) Toast.makeText(this, "Tip: add a free Gemini key in Settings for better picks", Toast.LENGTH_SHORT).show()
@@ -1139,6 +1162,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 isFocusable = true
                 setOnClickListener { openMedia(item) }
             }
+            if (spotlightTitle != null) tile.setOnFocusChangeListener { _, has -> if (has) showSpotlight(item) }
             val posterFrame = android.widget.FrameLayout(this).apply {
                 setBackgroundColor(MobileUi.PANEL_ALT)
                 contentDescription = "Continue watching ${item.name}"

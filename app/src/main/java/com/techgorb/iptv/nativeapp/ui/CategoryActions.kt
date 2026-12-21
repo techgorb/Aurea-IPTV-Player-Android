@@ -31,7 +31,7 @@ object CategoryActions {
             if (locked) "Remove parental lock" else "Lock with parental PIN",
             if (kind == Kind.LIVE) (if (top) "Remove from the top of the list" else "Move to the top of the list") else null
         )
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle(name)
             .setItems(choices.toTypedArray()) { _, which ->
                 when (which) {
@@ -54,7 +54,7 @@ object CategoryActions {
     }
 
     private fun confirmHide(activity: Activity, sourceId: Long, kind: Kind, categoryId: String, name: String, onChanged: () -> Unit) {
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Hide $name?")
             .setMessage("Its titles won't appear in lists, search, Home or suggestions. " +
                 "You can show it again in Settings › Security & privacy › Hidden content.")

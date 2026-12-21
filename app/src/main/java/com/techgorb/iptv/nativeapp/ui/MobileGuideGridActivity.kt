@@ -320,7 +320,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
             }
         }
         val description = programme.description.take(220).let { if (it.isBlank()) "" else "\n\n$it" }
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("${programme.title}\n$when_$description")
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
             .setNegativeButton("Back", null)

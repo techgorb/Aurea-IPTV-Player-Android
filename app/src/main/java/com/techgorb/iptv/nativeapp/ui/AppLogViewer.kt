@@ -56,7 +56,7 @@ object AppLogViewer {
             addView(titlesToggle)
             addView(scroll, android.widget.LinearLayout.LayoutParams(-1, -2))
         }
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("App log")
             .setView(box)
             .setPositiveButton("Share") { _, _ -> share(activity, text) }
@@ -69,7 +69,7 @@ object AppLogViewer {
     private fun sendFlow(activity: AppCompatActivity) {
         if (!com.techgorb.iptv.nativeapp.data.LogUpload.configured(activity)) { setup(activity) { sendFlow(activity) }; return }
         val note = MobileUi.input(activity, "What happened? (optional)").apply { setSingleLine(false); maxLines = 4 }
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Send the app log")
             .setMessage("Goes to ${com.techgorb.iptv.nativeapp.data.LogUpload.repo(activity)} on GitHub. Passwords, tokens, MAC addresses and server addresses are removed first; providers appear by their source name.")
             .setView(android.widget.FrameLayout(activity).apply {
@@ -87,11 +87,11 @@ object AppLogViewer {
             val result = withContext(Dispatchers.IO) { runCatching { com.techgorb.iptv.nativeapp.data.LogUpload.send(activity, note) } }
             if (activity.isFinishing || activity.isDestroyed) return@launch
             result.onSuccess { url ->
-                AlertDialog.Builder(activity).setTitle("Log sent")
+                TvAlertBuilder(activity).setTitle("Log sent")
                     .setMessage("Saved in your GitHub repository" + (if (url.isNotBlank()) ":\n$url" else ".") + "\n\nYou can now just say “log sent”.")
                     .setPositiveButton("OK", null).show()
             }.onFailure { error ->
-                AlertDialog.Builder(activity).setTitle("Couldn't send the log")
+                TvAlertBuilder(activity).setTitle("Couldn't send the log")
                     .setMessage(error.message ?: "Check the internet connection and try again.")
                     .setPositiveButton("GitHub settings") { _, _ -> setup(activity) { sendFlow(activity) } }
                     .setNegativeButton("Close", null).show()
@@ -128,7 +128,7 @@ object AppLogViewer {
             addView(token)
             addView(show, android.widget.LinearLayout.LayoutParams(-2, MobileUi.dp(activity, 40)).apply { topMargin = MobileUi.dp(activity, 6) })
         }
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Send logs to GitHub")
             .setView(box)
             .setPositiveButton("Save") { _, _ ->
@@ -164,7 +164,7 @@ object AppLogViewer {
     }
 
     private fun confirmClear(activity: AppCompatActivity) {
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Clear the app log?")
             .setPositiveButton("Clear") { _, _ ->
                 AppLog.clear(activity)

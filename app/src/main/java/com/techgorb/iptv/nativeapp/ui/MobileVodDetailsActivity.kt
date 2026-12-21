@@ -158,10 +158,12 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val side = if (tv) 48 else 20
-            setPadding(MobileUi.dp(this@MobileVodDetailsActivity, side), MobileUi.dp(this@MobileVodDetailsActivity, 4), MobileUi.dp(this@MobileVodDetailsActivity, side), MobileUi.dp(this@MobileVodDetailsActivity, 28))
+            // TV: the title block sits low on the first screen, over the backdrop.
+            val topPad = if (tv) (resources.displayMetrics.heightPixels * 0.2f).toInt() else MobileUi.dp(this@MobileVodDetailsActivity, 4)
+            setPadding(MobileUi.dp(this@MobileVodDetailsActivity, side), topPad, MobileUi.dp(this@MobileVodDetailsActivity, side), MobileUi.dp(this@MobileVodDetailsActivity, 28))
         }
         val textWidth = (resources.displayMetrics.widthPixels * 0.55f).toInt()
-        details.addView(MobileUi.text(this, item.name, if (tv) 32f else 26f, true).apply {
+        details.addView(MobileUi.text(this, item.name, if (tv) TvType.TITLE else 26f, true).apply {
             setLineSpacing(0f, 1.02f); if (tv) { maxWidth = textWidth; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         }, LinearLayout.LayoutParams(-1, -2))
         val metadata = listOfNotNull(
@@ -173,9 +175,9 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         if (metadata.isNotBlank()) details.addView(MobileUi.text(this, metadata, 13f).apply { setTextColor(MobileUi.ACCENT) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 9) })
         if (meta.description.isNotBlank()) details.addView(MobileUi.text(this, meta.description, 14.5f).apply {
             setTextColor(if (tv) 0xFFD5DDE4.toInt() else MobileUi.MUTED); setLineSpacing(MobileUi.dp(this@MobileVodDetailsActivity, 3).toFloat(), 1f)
-            if (tv) { maxWidth = textWidth; maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }
+            if (tv) { maxWidth = textWidth; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 17) })
-        if (meta.genres.isNotBlank()) details.addView(MobileUi.text(this, "Genres  ·  ${meta.genres}", 12.5f).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 13) })
+        if (meta.genres.isNotBlank() && !tv) details.addView(MobileUi.text(this, "Genres  ·  ${meta.genres}", 12.5f).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 13) })
 
         // Part of the page itself (no boxed card); rails inside run to the screen edges.
         tmdbSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -288,7 +290,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
                             movieDownloadQueued = true
                             if (!isFinishing && !isDestroyed) {
                                 downloadButton.text = "Queued"
-                                AlertDialog.Builder(this@MobileVodDetailsActivity)
+                                TvAlertBuilder(this@MobileVodDetailsActivity)
                                     .setTitle("Added to Downloads")
                                     .setMessage("${item.name} is in your download queue. You can watch its progress, pause, resume or cancel it from Downloads.")
                                     .setNegativeButton("Keep browsing", null)
@@ -326,36 +328,24 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         content.addView(details)
         scroll.addView(content)
         if (tv) {
-            for (i in 0 until actions.childCount) (actions.getChildAt(i) as? TextView)?.let { tvPill(it, i == 0) }
-            // Backdrop across the screen, fading to the page on the left and at the bottom.
-            val stage = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
-            heroArtwork.alpha = 0.7f
-            stage.addView(heroArtwork, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.7f).toInt(), (resources.displayMetrics.heightPixels * 0.72f).toInt(), Gravity.TOP or Gravity.END))
-            stage.addView(android.view.View(this).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xCC0B0D10.toInt(), 0x000B0D10))
-            }, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.7f).toInt(), (resources.displayMetrics.heightPixels * 0.72f).toInt(), Gravity.TOP or Gravity.END))
-            stage.addView(android.view.View(this).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000B0D10))
-            }, FrameLayout.LayoutParams(-1, MobileUi.dp(this, 160), Gravity.TOP).apply { topMargin = (resources.displayMetrics.heightPixels * 0.72f).toInt() - MobileUi.dp(this@MobileVodDetailsActivity, 160) })
-            stage.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-            root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
+            // One large Play / Resume; everything else is a small round icon, named under the row
+            // when selected. Favourite and Watched join the same row.
+            hero.removeView(favoriteButton); hero.removeView(watchedButton)
+            actions.addView(favoriteButton, actions.indexOfChild(routeButton))
+            actions.addView(watchedButton, actions.indexOfChild(routeButton))
+            val caption = TvDetailsLayout.caption(this)
+            for (i in 0 until actions.childCount) {
+                val v = actions.getChildAt(i) as? TextView ?: continue
+                if (v === playChip) TvDetailsLayout.play(v) else TvDetailsLayout.icon(v, caption)
+            }
+            details.addView(caption, details.indexOfChild(actions) + 1)
+            root.addView(TvDetailsLayout.stage(this, heroArtwork, scroll), LinearLayout.LayoutParams(-1, 0, 1f))
         } else root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val bottomNavigation = MobileNavigation.create(this, "Movies")
         root.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         MobileIme.pinBottomNavigation(this, root, bottomNavigation)
         loadTmdbMetadata(meta.year)
-    }
-
-    private fun tvPill(chip: TextView, primary: Boolean) {
-        val d = resources.displayMetrics.density
-        val color = if (primary) Color.BLACK else Color.WHITE
-        chip.compoundDrawables[1]?.let { icon -> icon.setTint(color); chip.setCompoundDrawablesRelative(icon, null, null, null) }
-        chip.compoundDrawablePadding = (8 * d).toInt()
-        chip.textSize = 14f
-        chip.setTextColor(color)
-        chip.setPadding((18 * d).toInt(), 0, (20 * d).toInt(), 0)
-        chip.background = GradientDrawable().apply { setColor(if (primary) 0xFFF4F0DF.toInt() else 0x2EFFFFFF); cornerRadius = 23 * d }
     }
 
     private fun startDetailsCastLoad() {

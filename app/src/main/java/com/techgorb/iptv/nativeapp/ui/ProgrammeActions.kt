@@ -80,7 +80,7 @@ object ProgrammeActions {
             Toast.makeText(activity, "This programme is not in the provider's catch-up archive", Toast.LENGTH_LONG).show()
             return
         }
-        androidx.appcompat.app.AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             // A message would hide the action list, so the description goes in the title.
             .setTitle(row.title + row.description.take(160).let { if (it.isBlank()) "" else "\n\n$it" })
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }

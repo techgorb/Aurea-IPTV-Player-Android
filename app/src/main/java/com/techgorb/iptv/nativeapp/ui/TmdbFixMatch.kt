@@ -57,7 +57,7 @@ object TmdbFixMatch {
             setPadding(p, MobileUi.dp(activity, 8), p, 0)
             addView(input, LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 48)))
         }
-        AlertDialog.Builder(activity)
+        TvAlertBuilder(activity)
             .setTitle("Find on TMDB")
             .setView(box)
             .setPositiveButton("Search") { _, _ -> search(activity, item, input.text.toString().trim(), onFixed) }
@@ -74,7 +74,7 @@ object TmdbFixMatch {
                 Toast.makeText(activity, TmdbClient.lastError ?: "Nothing found for “$query”", Toast.LENGTH_LONG).show()
                 return@launch
             }
-            AlertDialog.Builder(activity)
+            TvAlertBuilder(activity)
                 .setTitle("Pick the right one")
                 .setItems(results.map { it.second }.toTypedArray()) { _, which ->
                     activity.lifecycleScope.launch {

@@ -210,14 +210,14 @@ class MobileSourceManagerActivity : AppCompatActivity() {
                 SourceType.M3U -> Unit
             }
         }
-        AlertDialog.Builder(this).setTitle(source.name).setMessage(lines.joinToString("\n")).setPositiveButton("Close", null).show()
+        TvAlertBuilder(this).setTitle(source.name).setMessage(lines.joinToString("\n")).setPositiveButton("Close", null).show()
     }
 
     private fun chooseRefreshInterval(source: Source) {
         val current = SourceRefreshWorker.intervalHours(this, source.id)
         val values = intArrayOf(0, 6, 12, 24)
         val labels = arrayOf("Off · manual refresh only", "Every 6 hours", "Every 12 hours", "Every 24 hours")
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Automatic refresh · ${source.name}")
             .setSingleChoiceItems(labels, values.indexOf(current).coerceAtLeast(0)) { dialog, which ->
                 val hours = values[which]
@@ -244,7 +244,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         // Ask the provider for the expiry date again too (e.g. after renewing).
         com.techgorb.iptv.nativeapp.data.AccountExpiry.markStale(this, source.id)
         lateinit var refreshJob: kotlinx.coroutines.Job
-        val dialog = AlertDialog.Builder(this)
+        val dialog = TvAlertBuilder(this)
             .setTitle("Refreshing ${source.name}")
             .setMessage("Connecting…")
             .setNegativeButton("Cancel refresh") { _, _ -> refreshJob.cancel() }
@@ -293,7 +293,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
             "Custom player user agent",
             "Toggle HTTP/HTTPS redirects when source HTTP is approved (advanced)"
         )
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Playback connection · ${source.name}")
             .setItems(options) { _, which ->
                 when (which) {
@@ -304,7 +304,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
                             setText(current)
                             inputType = android.text.InputType.TYPE_CLASS_TEXT
                         }
-                        AlertDialog.Builder(this)
+                        TvAlertBuilder(this)
                             .setTitle("Custom player user agent")
                             .setView(field)
                             .setNegativeButton("Cancel", null)
@@ -339,7 +339,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
             "Match player user agent",
             "Custom download user agent"
         )
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Download connection")
             .setItems(options) { _, which ->
                 when (which) {
@@ -350,7 +350,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
                             setText(current.takeUnless { it == "@MATCH_PLAYER" }.orEmpty())
                             inputType = android.text.InputType.TYPE_CLASS_TEXT
                         }
-                        AlertDialog.Builder(this)
+                        TvAlertBuilder(this)
                             .setTitle("Custom download user agent")
                             .setView(field)
                             .setNegativeButton("Cancel", null)
@@ -372,7 +372,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
 
     /** "Check this source": login, expiry, connections, counts and guide in one answer. */
     private fun testSource(source: Source) {
-        val dialog = AlertDialog.Builder(this)
+        val dialog = TvAlertBuilder(this)
             .setTitle("Checking ${source.name}…")
             .setMessage("Contacting the provider…")
             .setNegativeButton("Close", null)
@@ -386,7 +386,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(source: Source) {
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Delete ${source.name}?")
             .setMessage("Removes it and its channels, favourites and guide from this device.")
             .setNegativeButton("Cancel", null)

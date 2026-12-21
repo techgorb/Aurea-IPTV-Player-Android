@@ -32,6 +32,9 @@ object TvFocus {
     private const val TAG_ATTACHED = R.id.tv_focus_attached
     private const val TAG_FOREGROUND = R.id.tv_focus_foreground
     private const val TAG_CENTRED = R.id.tv_focus_centred
+    /** One focus motion for the whole TV app: short, consistent. */
+    const val FOCUS_MS = 160L
+    private const val FOCUS_SCALE = 1.03f
     private var lastMove = 0L
     /** When the remote last moved (uptime ms): automatic selections never override a viewer who is browsing. */
     @Volatile var lastUserKeyAt = 0L
@@ -336,24 +339,28 @@ object TvFocus {
     }
 
     /**
-     * TiviMate-style focus: no border. The selected item gets a lighter filled background;
-     * posters and pictures get a light wash and an accent bar along the bottom, so the
-     * picture itself stays clear.
+     * One focus style everywhere: the selected item gets a brighter fill and a clear light
+     * outline that follows its shape (round ends on pills). Posters and pictures keep the
+     * picture clear: a thin wash and a white ring, and they grow very slightly (3%) so the
+     * selection is easy to follow from the sofa.
      */
     private fun outline(view: View): Drawable {
         val d = view.resources.displayMetrics.density
-        val fill = GradientDrawable().apply {
-            setColor(if (isPicture(view)) 0x1AFFFFFF else 0x38FFFFFF)
+        val picture = isPicture(view)
+        return GradientDrawable().apply {
+            setColor(if (picture) 0x14FFFFFF else 0x33FFFFFF)
+            setStroke(((if (picture) 3f else 2f) * d).toInt(), if (picture) 0xF2FFFFFF.toInt() else 0xB3E6EEF4.toInt())
             // Chips and short buttons are pills: the highlight follows their round ends.
-            cornerRadius = if (view.height in 1..(44 * d).toInt()) view.height / 2f else 12 * d
+            cornerRadius = if (view.height in 1..(44 * d).toInt() || isRound(view)) view.height / 2f else 12 * d
         }
-        if (!isPicture(view)) return fill
-        val bar = GradientDrawable().apply { setColor(MobileUi.ACCENT_STRONG); cornerRadius = 2 * d }
-        return android.graphics.drawable.LayerDrawable(arrayOf(fill, bar)).apply {
-            setLayerGravity(1, android.view.Gravity.BOTTOM or android.view.Gravity.FILL_HORIZONTAL)
-            setLayerHeight(1, (4 * d).toInt())
-            setLayerInset(1, (10 * d).toInt(), 0, (10 * d).toInt(), (3 * d).toInt())
-        }
+    }
+
+    /** A circle or a pill: its highlight follows the same shape. */
+    private fun isRound(view: View): Boolean {
+        val bg = (view.background as? android.graphics.drawable.LayerDrawable)?.takeIf { it.numberOfLayers > 0 }?.getDrawable(0)
+            ?: view.background
+        val shape = bg as? GradientDrawable ?: return false
+        return shape.shape == GradientDrawable.OVAL || (view.height > 0 && shape.cornerRadius >= view.height / 2f - 2)
     }
 
     /** A poster, logo or still: an image fills most of the item. */
@@ -377,15 +384,19 @@ object TvFocus {
         if (!highlightable(view)) return
         if (view.getTag(TAG_FOREGROUND) == null) view.setTag(TAG_FOREGROUND, view.foreground ?: NONE)
         view.foreground = outline(view)
-        // Nothing grows: the outline is drawn inside the item's own edges, so no row, list or
-        // screen edge can ever cut it off (a grown card was clipped at the top and bottom).
+        // Pictures grow a little (3%, short and consistent); the ring is drawn inside the item's
+        // own edges so a row or screen edge can't cut it off. Text rows and buttons don't grow.
+        if (isPicture(view) && !inRail(view)) {
+            view.animate().scaleX(FOCUS_SCALE).scaleY(FOCUS_SCALE).setDuration(FOCUS_MS).start()
+            view.translationZ = 6 * view.resources.displayMetrics.density
+        }
     }
 
     private fun unmark(view: View) {
         val saved = view.getTag(TAG_FOREGROUND) ?: return
         view.foreground = if (saved === NONE) null else saved as? Drawable
         view.setTag(TAG_FOREGROUND, null)
-        view.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+        if (view.scaleX != 1f) view.animate().scaleX(1f).scaleY(1f).setDuration(FOCUS_MS).start()
         view.translationZ = 0f
     }
 

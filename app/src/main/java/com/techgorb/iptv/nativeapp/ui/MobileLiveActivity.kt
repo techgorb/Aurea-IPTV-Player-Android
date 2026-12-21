@@ -662,7 +662,7 @@ class MobileLiveActivity : AppCompatActivity() {
     private fun showProgrammeDetails(programme: EpgProgram) {
         val channel = focusedGuideChannel ?: return
         val day = SimpleDateFormat("EEE d MMM", Locale.getDefault())
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle(programme.title.ifBlank { "Programme" })
             .setMessage("${channel.name}\n${day.format(Date(programme.startMs))}  ${clock.format(Date(programme.startMs))} – ${clock.format(Date(programme.endMs))}" +
                 if (programme.description.isNotBlank()) "\n\n${programme.description}" else "")
@@ -970,7 +970,7 @@ class MobileLiveActivity : AppCompatActivity() {
         fun dp(value: Int) = (value * density).toInt()
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(8)) }
         val scroll = android.widget.ScrollView(this).apply { addView(content, android.widget.FrameLayout.LayoutParams(-1, -2)) }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(scroll).create()
+        val dialog = TvAlertBuilder(this).setView(scroll).create()
         TvFocus.centredMenu(scroll)
         fillCategoryList(content, compact = false) { dialog.dismiss() }
         dialog.setOnShowListener {
@@ -1895,7 +1895,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 "$tag${day.format(Date(r.startMs))} ${clock.format(Date(r.startMs))}  ${r.title}"
             }
             val nowIndex = rows.indexOfFirst { it.endMs > now }.coerceAtLeast(0)
-            val dialog = androidx.appcompat.app.AlertDialog.Builder(this@MobileLiveActivity)
+            val dialog = TvAlertBuilder(this@MobileLiveActivity)
                 .setTitle(channel.name + if (rows.any { ProgrammeActions.canWatchPast(src, it) }) " · ▶\uFE0E = catch-up available" else "")
                 .setItems(labels.toTypedArray()) { _, which ->
                     ProgrammeActions.showMenu(this@MobileLiveActivity, src, channel, rows[which],
@@ -1914,7 +1914,7 @@ class MobileLiveActivity : AppCompatActivity() {
 
     private fun configureEpgUrl() {
         val input = MobileUi.input(this, "https://provider.example/guide.xml").apply { setText(guideUrl()) }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("XMLTV guide URL")
             .setMessage("Optional XMLTV guide for this source.")
             .setView(input)

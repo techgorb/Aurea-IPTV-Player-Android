@@ -278,11 +278,11 @@ class DownloadsActivity : AppCompatActivity() {
             return
         }
         val labels = files.map { "${it.name.removeSuffix(".ts")}  ·  ${android.text.format.Formatter.formatShortFileSize(this, it.length())}" }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Recordings")
             .setItems(labels.toTypedArray()) { _, which ->
                 val file = files[which]
-                androidx.appcompat.app.AlertDialog.Builder(this)
+                TvAlertBuilder(this)
                     .setTitle(file.name.removeSuffix(".ts"))
                     .setItems(arrayOf("Play", "Delete")) { _, action ->
                         if (action == 0) startActivity(android.content.Intent(this, VlcFallbackActivity::class.java)
@@ -322,7 +322,7 @@ class DownloadsActivity : AppCompatActivity() {
             restore()
             return
         }
-        AlertDialog.Builder(this)
+        TvAlertBuilder(this)
             .setTitle("Delete ‘${record.title}’?")
             .setNegativeButton("Cancel") { _, _ -> restore() }
             .setOnCancelListener { restore() }
@@ -410,7 +410,7 @@ class DownloadsActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-2, MobileUi.dp(this, 36)))
         card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@DownloadsActivity, 8) })
         content.addView(SwipeToDelete.wrap(this, card, "Cancel") { restore ->
-            AlertDialog.Builder(this).setTitle("Cancel ‘${item.title}’?")
+            TvAlertBuilder(this).setTitle("Cancel ‘${item.title}’?")
                 .setPositiveButton("Cancel download") { _, _ -> cancelItem(item) }
                 .setNegativeButton("Keep") { _, _ -> restore() }
                 .setOnCancelListener { restore() }.show()

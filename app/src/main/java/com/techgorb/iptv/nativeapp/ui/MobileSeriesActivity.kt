@@ -209,7 +209,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         headerBox.addView(MobileUi.label(this,source.name),LinearLayout.LayoutParams(-1,-2).apply {
             topMargin=MobileUi.dp(this@MobileSeriesActivity,14)
         })
-        headerBox.addView(MobileUi.text(this,series.name,if (tv) 28f else if (landscape) 20f else 22f,true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        headerBox.addView(MobileUi.text(this,series.name,if (tv) TvType.TITLE else if (landscape) 20f else 22f,true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
         tmdbSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tmdbSection.addView(MobileUi.text(this, "TMDB DETAILS", 10f, true).apply { setTextColor(MobileUi.ACCENT) })
         tmdbSection.addView(MobileUi.text(this, if (TmdbSettings.enabled(this) && TmdbSettings.apiKey(this).isNotBlank()) "Loading series information…" else "Enable TMDB and add an API key in Settings for optional metadata.", 11.5f).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 5) })
@@ -247,9 +247,18 @@ class MobileSeriesActivity : AppCompatActivity() {
             pills.addView(laterPill, pillLp())
             pills.addView(watchedButton, pillLp())
             pills.addView(followButton, pillLp())
-            pills.addView(pill("Download…") { chooseSeasonDownload() }, pillLp())
-            episodeBox.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(pills) },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 8) })
+            pills.addView(pill("↓  Download season…") { chooseSeasonDownload() }, pillLp())
+            // Same as the movie page: one large Play, small round icons named under the row.
+            val caption = TvDetailsLayout.caption(this)
+            for (i in 0 until pills.childCount) {
+                val v = pills.getChildAt(i) as? TextView ?: continue
+                if (v === playButton) TvDetailsLayout.play(v) else TvDetailsLayout.icon(v, caption)
+            }
+            val at = headerBox.indexOfChild(tmdbSection).takeIf { it >= 0 } ?: headerBox.childCount
+            headerBox.addView(pills, at, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 18) })
+            headerBox.addView(caption, at + 1)
+            // The title block sits low on the first screen, over the backdrop.
+            headerBox.setPadding(MobileUi.dp(this, 32), (resources.displayMetrics.heightPixels * 0.16f).toInt(), 0, 0)
         }
         if (!offlineOnly && !tv) {
             playButton = MobileUi.primaryButton(this, "▶  Play") { playFromButton() }
@@ -361,14 +370,14 @@ class MobileSeriesActivity : AppCompatActivity() {
         }
         val shell = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
         if (tv) {
-            // TV: the backdrop sits behind the page, top right, fading into it.
-            val w = (resources.displayMetrics.widthPixels * 0.7f).toInt(); val h = (resources.displayMetrics.heightPixels * 0.7f).toInt()
-            seriesBackdrop.background = null; seriesBackdrop.clipToOutline = false; seriesBackdrop.alpha = 0.55f
-            shell.addView(seriesBackdrop, FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.END))
-            shell.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xCC0B0D10.toInt(), 0x000B0D10)) },
-                FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.END))
+            // TV: the backdrop fills the screen behind the page (same as the movie page).
+            val h = resources.displayMetrics.heightPixels
+            seriesBackdrop.background = null; seriesBackdrop.clipToOutline = false; seriesBackdrop.alpha = 0.6f
+            shell.addView(seriesBackdrop, FrameLayout.LayoutParams(-1, h, Gravity.TOP))
+            shell.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(MobileUi.BG, 0xD90B0D10.toInt(), 0x400B0D10, 0x000B0D10)) }, FrameLayout.LayoutParams(-1, h, Gravity.TOP))
             shell.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000B0D10)) },
-                FrameLayout.LayoutParams(-1, MobileUi.dp(this, 140), Gravity.TOP).apply { topMargin = h - MobileUi.dp(this@MobileSeriesActivity, 140) })
+                FrameLayout.LayoutParams(-1, (h * 0.45f).toInt(), Gravity.BOTTOM))
             root.setBackgroundColor(Color.TRANSPARENT)
             episodeListFrame?.background = GradientDrawable().apply { setColor(0x99101418.toInt()); cornerRadius = MobileUi.dp(this@MobileSeriesActivity, 14).toFloat() }
         }
@@ -492,7 +501,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                 groups.forEach { (n, eps) -> labels += (if (n > 0) "Season $n" else "Episodes") + " (${eps.size})"; choices += eps }
                 if (groups.size > 1) { labels += "All seasons (${all.size} episodes)"; choices += all }
             }
-            AlertDialog.Builder(this@MobileSeriesActivity)
+            TvAlertBuilder(this@MobileSeriesActivity)
                 .setTitle("Download for offline viewing")
                 .setItems(labels.toTypedArray()) { _, which -> queueEpisodes(choices[which]) }
                 .setNegativeButton("Cancel", null)
@@ -1032,6 +1041,9 @@ class MobileSeriesActivity : AppCompatActivity() {
     }
 
     private inner class EpisodeAdapter:RecyclerView.Adapter<EpisodeAdapter.Holder>() {
+        // TV: bigger stills, readable from the sofa (same 16:9 shape).
+        private val thumbWDp=if (TvFocus.isTv(this@MobileSeriesActivity)) 150 else 104
+        private val thumbHDp=if (TvFocus.isTv(this@MobileSeriesActivity)) 84 else 62
         // RecyclerView.Adapter is not an Android Context. Keep the Activity receiver
         // explicit so adapter methods cannot accidentally pass `this` to Context APIs.
         private val activityContext:android.content.Context
@@ -1098,7 +1110,7 @@ class MobileSeriesActivity : AppCompatActivity() {
             thumb.addView(watched,FrameLayout.LayoutParams(MobileUi.dp(this@MobileSeriesActivity,18),MobileUi.dp(this@MobileSeriesActivity,18),Gravity.TOP or Gravity.END).apply {
                 topMargin=MobileUi.dp(this@MobileSeriesActivity,4);rightMargin=MobileUi.dp(this@MobileSeriesActivity,4)
             })
-            row.addView(thumb,LinearLayout.LayoutParams(MobileUi.dp(activityContext,104),MobileUi.dp(activityContext,62)))
+            row.addView(thumb,LinearLayout.LayoutParams(MobileUi.dp(activityContext,thumbWDp),MobileUi.dp(activityContext,thumbHDp)))
 
             val textColumn=LinearLayout(this@MobileSeriesActivity).apply {
                 orientation=LinearLayout.VERTICAL
@@ -1171,7 +1183,7 @@ class MobileSeriesActivity : AppCompatActivity() {
             holder.watched.visibility=if(isWatched)View.VISIBLE else View.GONE
             if(resume!=null) {
                 val fraction=(resume.position.toFloat()/resume.duration).coerceIn(0.03f,1f)
-                holder.progress.layoutParams=(holder.progress.layoutParams as FrameLayout.LayoutParams).apply {width=(MobileUi.dp(activityContext,104)*fraction).toInt()}
+                holder.progress.layoutParams=(holder.progress.layoutParams as FrameLayout.LayoutParams).apply {width=(MobileUi.dp(activityContext,thumbWDp)*fraction).toInt()}
                 holder.progress.visibility=View.VISIBLE
                 val leftMin=((resume.duration-resume.position)/60_000L).coerceAtLeast(1L)
                 holder.subtitle.text="$leftMin min left"
@@ -1254,7 +1266,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                             withContext(Dispatchers.IO) {
                                 OfflineDownloadManager.enqueue(this@MobileSeriesActivity, episode, series.uid, series.name, series.artwork)
                             }
-                            AlertDialog.Builder(this@MobileSeriesActivity)
+                            TvAlertBuilder(this@MobileSeriesActivity)
                                 .setTitle("Episode added to Downloads")
                                 .setMessage("${episode.name} is in the queue. You can track progress, pause, resume or cancel it from Downloads.")
                                 .setNegativeButton("Keep browsing", null)
