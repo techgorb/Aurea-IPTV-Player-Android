@@ -2,6 +2,23 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.25.0
+
+- TV launcher shows the **new green Aurea banner** (the old blue one was still used on TV).
+- **TV guide:**
+  - Right goes into a channel's programmes, and Left/Right steps through them. The hours move along up to a day ahead.
+  - The details above show the selected programme. OK on a later programme shows its details, with a button to watch the channel now. Back returns to the channel names.
+  - Xtream channels now fill in their programmes straight from the provider, a few rows at a time, with no guide address needed.
+- TV **movie page:**
+  - The backdrop fills the screen behind a larger title, details and description.
+  - Buttons are pills in one row, with Play / Resume filled.
+- TV **series page:**
+  - The backdrop sits behind the page, the title is larger and there is no extra top bar.
+  - Watch later, Watched, Follow and Download are one row of pills.
+- TV **Home:** a spotlight at the top shows the selected title's backdrop, year, length, rating, genres and story as you move along the rows.
+- TV Movies/Series: changing category shows the new category's first title (details and backdrop) straight away.
+- TV menu: stays hidden while you browse. Back brings it back and puts the selection on it, and Back from the category list goes to the menu.
+
 ## 0.24.7
 
 - TV: **recent search chips are selected whole.** The selection used to show as a blob on the word. OK searches again; hold OK removes the chip.

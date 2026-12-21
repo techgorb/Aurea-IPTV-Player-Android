@@ -58,6 +58,7 @@ class MobileHomeActivity : AppCompatActivity() {
         body = MobileUi.vertical(this, 20)
         homeScroll.addView(body)
         val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.BG) }
+        if (TvFocus.isTv(this)) shell.addView(buildSpotlight(), LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.40f).toInt()))
         shell.addView(homeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val bottomNavigation = MobileNavigation.create(this, "Home")
         shell.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
@@ -101,6 +102,68 @@ class MobileHomeActivity : AppCompatActivity() {
     private var firstResume = true
 
     private fun render() = renderContent()
+
+    // ---- TV spotlight: the selected title's backdrop and details above the rows ----
+    private var spotlightBackdrop: ImageView? = null
+    private var spotlightTitle: TextView? = null
+    private var spotlightMeta: TextView? = null
+    private var spotlightPlot: TextView? = null
+    private var spotlightShown: MediaEntry? = null
+    private var spotlightDefault: MediaEntry? = null
+    private var spotlightJob: Job? = null
+
+    private fun buildSpotlight(): View {
+        val frame = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
+        val w = (resources.displayMetrics.widthPixels * 0.66f).toInt()
+        spotlightBackdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.7f }
+        frame.addView(spotlightBackdrop, FrameLayout.LayoutParams(w, -1, Gravity.END))
+        frame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xCC0B0D10.toInt(), 0x000B0D10)) },
+            FrameLayout.LayoutParams(w, -1, Gravity.END))
+        frame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000B0D10)) },
+            FrameLayout.LayoutParams(-1, MobileUi.dp(this, 70), Gravity.BOTTOM))
+        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(MobileUi.dp(this@MobileHomeActivity, 28), MobileUi.dp(this@MobileHomeActivity, 22), 0, 0) }
+        spotlightTitle = MobileUi.text(this, "", 28f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        spotlightMeta = MobileUi.text(this, "", 12.5f).apply { setTextColor(0xFFB8C2CC.toInt()); maxLines = 1 }
+        spotlightPlot = MobileUi.text(this, "", 13f).apply { setTextColor(0xFFD5DDE4.toInt()); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
+        text.addView(spotlightTitle)
+        text.addView(spotlightMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 6) })
+        text.addView(spotlightPlot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 8) })
+        frame.addView(text, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.5f).toInt(), -1))
+        return frame
+    }
+
+    /** Shows a title in the spotlight: saved details at once, looked up after a short pause if missing. */
+    private fun showSpotlight(item: MediaEntry) {
+        if (spotlightShown?.let { it.sourceId == item.sourceId && it.uid == item.uid } == true) return
+        spotlightShown = item
+        spotlightTitle?.text = item.name
+        spotlightJob?.cancel()
+        spotlightJob = lifecycleScope.launch {
+            kotlinx.coroutines.delay(120)   // moving quickly along a row: only the title changes
+            var meta = withContext(Dispatchers.IO) { runCatching { TmdbClient.cachedMatch(this@MobileHomeActivity, item) }.getOrNull() }
+            fillSpotlight(item, meta)
+            if (meta == null && item.kind != Kind.LIVE && TmdbSettings.enabled(this@MobileHomeActivity) && TmdbSettings.apiKey(this@MobileHomeActivity).isNotBlank()) {
+                kotlinx.coroutines.delay(700)
+                meta = withContext(Dispatchers.IO) { runCatching { TmdbClient.lookup(this@MobileHomeActivity, item) }.getOrNull() }
+                if (meta != null) fillSpotlight(item, meta)
+            }
+        }
+    }
+
+    private fun fillSpotlight(item: MediaEntry, meta: TmdbClient.Metadata?) {
+        spotlightTitle?.text = item.name
+        spotlightMeta?.text = listOfNotNull(
+            when (item.kind) { Kind.MOVIE -> "Movie"; Kind.SERIES -> "Series"; Kind.LIVE -> "Live" },
+            meta?.releaseDate?.take(4)?.takeIf { it.isNotBlank() },
+            meta?.runtime?.takeIf { it.isNotBlank() },
+            meta?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) },
+            meta?.genres?.takeIf { it.isNotBlank() }
+        ).joinToString("  ·  ")
+        spotlightPlot?.text = meta?.overview.orEmpty()
+        val art = meta?.backdropUrl?.takeIf { it.isNotBlank() }
+            ?: item.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        if (art != null) spotlightBackdrop?.load(art) { crossfade(180) } else spotlightBackdrop?.setImageDrawable(null)
+    }
 
     // The featured card and the "Recently added" rails load in the background. They are drawn
     // into these slots when ready, so Home isn't rebuilt (and the remote's focus doesn't jump).
@@ -271,6 +334,13 @@ class MobileHomeActivity : AppCompatActivity() {
                 HiddenContentStore.visible(this, recentlyAdded(sourceIds, Kind.SERIES).take(12))
         }.getOrDefault(emptyList())
         if (recent.isEmpty()) return
+        // TV: the spotlight at the top does the featured card's job (and follows the selection).
+        if (spotlightTitle != null) {
+            val featured = recent.firstOrNull { TmdbClient.cachedMatch(this, it)?.backdropUrl?.isNotBlank() == true } ?: recent.first()
+            spotlightDefault = featured
+            if (spotlightShown == null) showSpotlight(featured)
+            return
+        }
         val withBackdrop = recent.firstNotNullOfOrNull { item ->
             TmdbClient.cachedMatch(this, item)?.backdropUrl?.takeIf { it.isNotBlank() }?.let { item to it }
         }
@@ -761,6 +831,7 @@ class MobileHomeActivity : AppCompatActivity() {
 
     private fun posterTile(item: MediaEntry, tileWidth: Int, title: String, number: Int? = null): View {
         val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 13); clipToOutline = true; isClickable = true; isFocusable = true; setOnClickListener { openMedia(item) } }
+        if (spotlightTitle != null) tile.setOnFocusChangeListener { _, has -> if (has) showSpotlight(item) }
         tile.setOnLongClickListener {
             ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = title == "Recently played") { render() }
             true

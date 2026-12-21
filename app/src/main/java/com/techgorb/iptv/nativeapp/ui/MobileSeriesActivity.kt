@@ -134,6 +134,7 @@ class MobileSeriesActivity : AppCompatActivity() {
     }
 
     private fun buildScreen() {
+        val tv = TvFocus.isTv(this)
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val root=MobileUi.vertical(this,16).apply {
             setPadding(paddingLeft,paddingTop,paddingRight,0)
@@ -149,13 +150,14 @@ class MobileSeriesActivity : AppCompatActivity() {
         top.addView(MobileUi.text(this,"Series",20f,true),LinearLayout.LayoutParams(0,-2,1f).apply {
             leftMargin=MobileUi.dp(this@MobileSeriesActivity,12)
         })
-        headerBox.addView(top)
+        // TV: Back is on the remote; the page starts with the title over the backdrop.
+        if (!tv) headerBox.addView(top)
         seriesBackdrop = android.widget.ImageView(this).apply {
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             background = MobileUi.card(this@MobileSeriesActivity, 14); clipToOutline = true
             visibility = View.GONE
         }
-        headerBox.addView(seriesBackdrop, LinearLayout.LayoutParams(-1, MobileUi.dp(this, if (landscape) 150 else 130)).apply {
+        if (!tv) headerBox.addView(seriesBackdrop, LinearLayout.LayoutParams(-1, MobileUi.dp(this, if (landscape) 150 else 130)).apply {
             topMargin = MobileUi.dp(this@MobileSeriesActivity, 10)
         })
         series.artwork.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let { art ->
@@ -164,7 +166,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         headerBox.addView(MobileUi.label(this,source.name),LinearLayout.LayoutParams(-1,-2).apply {
             topMargin=MobileUi.dp(this@MobileSeriesActivity,14)
         })
-        headerBox.addView(MobileUi.text(this,series.name,if (landscape) 20f else 22f,true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        headerBox.addView(MobileUi.text(this,series.name,if (tv) 28f else if (landscape) 20f else 22f,true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
         tmdbSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tmdbSection.addView(MobileUi.text(this, "TMDB DETAILS", 10f, true).apply { setTextColor(MobileUi.ACCENT) })
         tmdbSection.addView(MobileUi.text(this, if (TmdbSettings.enabled(this) && TmdbSettings.apiKey(this).isNotBlank()) "Loading series information…" else "Enable TMDB and add an API key in Settings for optional metadata.", 11.5f).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 5) })
@@ -178,7 +180,29 @@ class MobileSeriesActivity : AppCompatActivity() {
         episodeBox.addView(seasonButton,LinearLayout.LayoutParams(-1,MobileUi.dp(this,46)).apply {
             topMargin=MobileUi.dp(this@MobileSeriesActivity,10)
         })
-        if (!offlineOnly) {
+        if (!offlineOnly && tv) {
+            // TV: one row of pill buttons instead of a 2 × 2 grid.
+            val pills = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            fun pill(label: String, onClick: () -> Unit) = MobileUi.button(this, label) { onClick() }.apply {
+                textSize = 12.5f
+                setPadding(MobileUi.dp(this@MobileSeriesActivity, 14), 0, MobileUi.dp(this@MobileSeriesActivity, 14), 0)
+                background = GradientDrawable().apply { setColor(0x2EFFFFFF); cornerRadius = MobileUi.dp(this@MobileSeriesActivity, 20).toFloat() }
+            }
+            val pillLp = { LinearLayout.LayoutParams(-2, MobileUi.dp(this, 40)).apply { marginEnd = MobileUi.dp(this@MobileSeriesActivity, 8) } }
+            lateinit var laterPill: TextView
+            laterPill = pill(if (WatchLater.contains(this, series)) "✓  Watch later" else "+  Watch later") {
+                laterPill.text = if (WatchLater.toggle(this, series)) "✓  Watch later" else "+  Watch later"
+            }
+            watchedButton = pill(watchedLabel()) { toggleSeriesWatched() }
+            followButton = pill(followLabel()) { toggleFollow() }
+            pills.addView(laterPill, pillLp())
+            pills.addView(watchedButton, pillLp())
+            pills.addView(followButton, pillLp())
+            pills.addView(pill("Download…") { chooseSeasonDownload() }, pillLp())
+            episodeBox.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(pills) },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSeriesActivity, 8) })
+        }
+        if (!offlineOnly && !tv) {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(MobileUi.button(this, "Download season…") { chooseSeasonDownload() },
                 LinearLayout.LayoutParams(0, MobileUi.dp(this, 42), 1f))
@@ -285,6 +309,18 @@ class MobileSeriesActivity : AppCompatActivity() {
             root.clipChildren = false
         }
         val shell = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
+        if (tv) {
+            // TV: the backdrop sits behind the page, top right, fading into it.
+            val w = (resources.displayMetrics.widthPixels * 0.7f).toInt(); val h = (resources.displayMetrics.heightPixels * 0.7f).toInt()
+            seriesBackdrop.background = null; seriesBackdrop.clipToOutline = false; seriesBackdrop.alpha = 0.55f
+            shell.addView(seriesBackdrop, FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.END))
+            shell.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xCC0B0D10.toInt(), 0x000B0D10)) },
+                FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.END))
+            shell.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000B0D10)) },
+                FrameLayout.LayoutParams(-1, MobileUi.dp(this, 140), Gravity.TOP).apply { topMargin = h - MobileUi.dp(this@MobileSeriesActivity, 140) })
+            root.setBackgroundColor(Color.TRANSPARENT)
+            episodeListFrame?.background = GradientDrawable().apply { setColor(0x99101418.toInt()); cornerRadius = MobileUi.dp(this@MobileSeriesActivity, 14).toFloat() }
+        }
         if (landscape) shell.addView(root, FrameLayout.LayoutParams(-1, -1))
         else shell.addView(androidx.core.widget.NestedScrollView(this).apply {
             setFillViewport(true); isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER

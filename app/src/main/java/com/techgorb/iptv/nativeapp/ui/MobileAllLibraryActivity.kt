@@ -290,6 +290,17 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 val focus = currentFocus
                 if (focus != null && isInside(focus, list)) { focusSelectedCategory(); return }
+                // From the categories: to the menu (on this screen's own tab), then out.
+                if (focus != null && isInside(focus, tvCategories)) {
+                    val rail = window.decorView.findViewWithTag<ViewGroup>(TvFocus.RAIL_TAG)
+                    if (rail != null) {
+                        rail.visibility = View.VISIBLE
+                        val tab = (0 until rail.childCount).map { rail.getChildAt(it) }
+                            .firstOrNull { it.contentDescription?.endsWith(", selected") == true } ?: rail.getChildAt(0)
+                        rail.post { tab?.requestFocus() }
+                        return
+                    }
+                }
                 isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true
             }
         })
@@ -952,6 +963,12 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             smartHits.forEach { if (seenIds.add(key(it))) rows.add(it) }
             items.forEach { if (seenIds.add(key(it))) rows.add(it) }
             notifyDataSetChanged()
+            // TV: a new category shows its first title's details and backdrop straight away,
+            // while the remote is still in the category list.
+            if (tv) rows.firstOrNull()?.let { first ->
+                val focus = currentFocus
+                if (focus == null || !isInside(focus, list)) showTvDetails(first, 0)
+            }
         }
         fun currentRows(): List<MediaEntry> = ArrayList(rows)
         fun append(items: List<MediaEntry>) {

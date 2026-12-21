@@ -137,11 +137,14 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             if (art != null) load(art) { crossfade(true) }
             contentDescription = "${item.name} artwork"
         }
-        hero.addView(heroArtwork, FrameLayout.LayoutParams(-1, -1))
-        hero.addView(android.view.View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x22000000, 0xE60B0D10.toInt(), MobileUi.BG))
-        }, FrameLayout.LayoutParams(-1, -1))
+        val tvLayout = TvFocus.isTv(this)
+        if (!tvLayout) {
+            hero.addView(heroArtwork, FrameLayout.LayoutParams(-1, -1))
+            hero.addView(android.view.View(this).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0x22000000, 0xE60B0D10.toInt(), MobileUi.BG))
+            }, FrameLayout.LayoutParams(-1, -1))
+        } else hero.setBackgroundColor(Color.TRANSPARENT)
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(MobileUi.dp(this@MobileVodDetailsActivity, 18), MobileUi.dp(this@MobileVodDetailsActivity, 16), MobileUi.dp(this@MobileVodDetailsActivity, 18), 0) }
         top.addView(MobileUi.iconButton(this, R.drawable.ic_ui_back, "Back", Color.WHITE, 9) { finish() }.apply {
             MobileUi.setIconBackground(this, R.drawable.ic_ui_back, Color.WHITE, 9, 0x66000000)
@@ -149,15 +152,18 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         hero.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         val tv = TvFocus.isTv(this)
         // TV: a shorter backdrop (the title and buttons are on the first screen) and TV-safe margins.
-        content.addView(hero, LinearLayout.LayoutParams(-1, if (tv) (resources.displayMetrics.heightPixels * 0.42f).toInt() else MobileUi.dp(this, 330)))
+        // TV: the backdrop fills the screen behind the page (set up below); only the top bar is here.
+        content.addView(hero, LinearLayout.LayoutParams(-1, if (tv) MobileUi.dp(this, 64) else MobileUi.dp(this, 330)))
 
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val side = if (tv) 48 else 20
             setPadding(MobileUi.dp(this@MobileVodDetailsActivity, side), MobileUi.dp(this@MobileVodDetailsActivity, 4), MobileUi.dp(this@MobileVodDetailsActivity, side), MobileUi.dp(this@MobileVodDetailsActivity, 28))
-            if (tv) setBackgroundColor(MobileUi.BG)
         }
-        details.addView(MobileUi.text(this, item.name, 26f, true).apply { setLineSpacing(0f, 1.02f) }, LinearLayout.LayoutParams(-1, -2))
+        val textWidth = (resources.displayMetrics.widthPixels * 0.55f).toInt()
+        details.addView(MobileUi.text(this, item.name, if (tv) 32f else 26f, true).apply {
+            setLineSpacing(0f, 1.02f); if (tv) { maxWidth = textWidth; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        }, LinearLayout.LayoutParams(-1, -2))
         val metadata = listOfNotNull(
             meta.year.takeIf { it.isNotBlank() },
             meta.rating.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" },
@@ -165,7 +171,10 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             item.categoryName.takeIf { it.isNotBlank() }
         ).joinToString("   ·   ")
         if (metadata.isNotBlank()) details.addView(MobileUi.text(this, metadata, 13f).apply { setTextColor(MobileUi.ACCENT) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 9) })
-        if (meta.description.isNotBlank()) details.addView(MobileUi.text(this, meta.description, 14.5f).apply { setTextColor(MobileUi.MUTED); setLineSpacing(MobileUi.dp(this@MobileVodDetailsActivity, 3).toFloat(), 1f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 17) })
+        if (meta.description.isNotBlank()) details.addView(MobileUi.text(this, meta.description, 14.5f).apply {
+            setTextColor(if (tv) 0xFFD5DDE4.toInt() else MobileUi.MUTED); setLineSpacing(MobileUi.dp(this@MobileVodDetailsActivity, 3).toFloat(), 1f)
+            if (tv) { maxWidth = textWidth; maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 17) })
         if (meta.genres.isNotBlank()) details.addView(MobileUi.text(this, "Genres  ·  ${meta.genres}", 12.5f).apply { setTextColor(MobileUi.MUTED) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 13) })
 
         // Part of the page itself (no boxed card); rails inside run to the screen edges.
@@ -177,7 +186,9 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val cursor = WatchHistory.resume(this, item.sourceId, item.uid, item.kind.name, item.id)
         val continuing = cursor >= 5_000L
-        fun chipParams() = LinearLayout.LayoutParams(0, -2, 1f)
+        // TV: buttons as pills in one row (Play filled), not stretched across the screen.
+        fun chipParams() = if (tv) LinearLayout.LayoutParams(-2, MobileUi.dp(this, 46)).apply { marginEnd = MobileUi.dp(this@MobileVodDetailsActivity, 10) }
+            else LinearLayout.LayoutParams(0, -2, 1f)
         val playChip = MobileUi.actionChip(this, R.drawable.ic_ui_play, when {
             movieOfflineSaved -> "Play offline"; continuing -> "Resume"; else -> "Play" }, MobileUi.ACCENT_STRONG) {
             launchPlayback(forceResume = continuing)
@@ -314,12 +325,37 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         details.addView(actions, if (metadata.isNotBlank()) 2 else 1, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileVodDetailsActivity, 14) })
         content.addView(details)
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (tv) {
+            for (i in 0 until actions.childCount) (actions.getChildAt(i) as? TextView)?.let { tvPill(it, i == 0) }
+            // Backdrop across the screen, fading to the page on the left and at the bottom.
+            val stage = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
+            heroArtwork.alpha = 0.7f
+            stage.addView(heroArtwork, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.7f).toInt(), (resources.displayMetrics.heightPixels * 0.72f).toInt(), Gravity.TOP or Gravity.END))
+            stage.addView(android.view.View(this).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xCC0B0D10.toInt(), 0x000B0D10))
+            }, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.7f).toInt(), (resources.displayMetrics.heightPixels * 0.72f).toInt(), Gravity.TOP or Gravity.END))
+            stage.addView(android.view.View(this).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000B0D10))
+            }, FrameLayout.LayoutParams(-1, MobileUi.dp(this, 160), Gravity.TOP).apply { topMargin = (resources.displayMetrics.heightPixels * 0.72f).toInt() - MobileUi.dp(this@MobileVodDetailsActivity, 160) })
+            stage.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+            root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
+        } else root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val bottomNavigation = MobileNavigation.create(this, "Movies")
         root.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         MobileIme.pinBottomNavigation(this, root, bottomNavigation)
         loadTmdbMetadata(meta.year)
+    }
+
+    private fun tvPill(chip: TextView, primary: Boolean) {
+        val d = resources.displayMetrics.density
+        val color = if (primary) Color.BLACK else Color.WHITE
+        chip.compoundDrawables[1]?.let { icon -> icon.setTint(color); chip.setCompoundDrawablesRelative(icon, null, null, null) }
+        chip.compoundDrawablePadding = (8 * d).toInt()
+        chip.textSize = 14f
+        chip.setTextColor(color)
+        chip.setPadding((18 * d).toInt(), 0, (20 * d).toInt(), 0)
+        chip.background = GradientDrawable().apply { setColor(if (primary) 0xFFF4F0DF.toInt() else 0x2EFFFFFF); cornerRadius = 23 * d }
     }
 
     private fun startDetailsCastLoad() {

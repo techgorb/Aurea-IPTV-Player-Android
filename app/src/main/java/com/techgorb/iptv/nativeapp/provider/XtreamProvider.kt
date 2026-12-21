@@ -136,6 +136,26 @@ class XtreamProvider(private val source: Source) {
         return out.sortedBy { it.startMs }
     }
 
+    /** Now and the next programmes for one channel (action=get_short_epg): small and quick, for guide rows. */
+    suspend fun shortEpg(streamId: String, limit: Int = 16): List<com.techgorb.iptv.nativeapp.data.EpgProgram> {
+        val response = Network.json("$api&action=get_short_epg&stream_id=${Network.encode(streamId)}&limit=${limit.coerceIn(1, 40)}",
+            headers = apiHeaders, operation = "Xtream short guide",
+            followRedirects = source.followRedirects, allowInsecureHttp = source.allowInsecureHttp)
+        val rows = response.optJSONArray("epg_listings") ?: return emptyList()
+        fun b64(value: String): String = runCatching {
+            String(android.util.Base64.decode(value, android.util.Base64.DEFAULT), Charsets.UTF_8)
+        }.getOrDefault(value).trim()
+        val out = ArrayList<com.techgorb.iptv.nativeapp.data.EpgProgram>(rows.length())
+        for (i in 0 until rows.length()) {
+            val o = rows.optJSONObject(i) ?: continue
+            val start = o.optString("start_timestamp").toLongOrNull()?.times(1000L) ?: continue
+            val end = o.optString("stop_timestamp").toLongOrNull()?.times(1000L) ?: continue
+            if (end <= start) continue
+            out += com.techgorb.iptv.nativeapp.data.EpgProgram(streamId, start, end, b64(o.optString("title")), b64(o.optString("description")))
+        }
+        return out.sortedBy { it.startMs }
+    }
+
     /** Xtream timeshift URL: /timeshift/user/pass/minutes/YYYY-MM-DD:HH-MM/streamId.ts */
     fun catchupUrl(streamId: String, startLocal: String, durationMinutes: Int): String {
         val match = Regex("(\\d{4}-\\d{2}-\\d{2})[ T](\\d{2}):(\\d{2})").find(startLocal)

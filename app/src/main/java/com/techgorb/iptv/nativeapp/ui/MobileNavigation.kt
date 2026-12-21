@@ -378,10 +378,8 @@ object MobileNavigation {
                 if (old == null || isInside(old, rail) || !isInside(new, screen) || !isInside(old, screen)) return@addOnGlobalFocusChangeListener
                 old.getLocationOnScreen(at); val oldY = at[1]
                 new.getLocationOnScreen(at); val newY = at[1]
-                val rowTop = IntArray(2).also { row.getLocationOnScreen(it) }[1]
-                val nearTop = newY - rowTop < row.height / 5
-                if (nearTop) showRail()
-                else if (kotlin.math.abs(newY - oldY) > MobileUi.dp(activity, 12) && rail.visibility == View.VISIBLE) rail.visibility = View.GONE
+                // Once hidden it stays hidden while browsing; Back (or Right at the edge) brings it back.
+                if (kotlin.math.abs(newY - oldY) > MobileUi.dp(activity, 12) && rail.visibility == View.VISIBLE) rail.visibility = View.GONE
             }
             // Back, or Right at the screen's right edge, brings the menu back first.
             val original = activity.window.callback
@@ -392,7 +390,10 @@ object MobileNavigation {
                         val inScreen = focus != null && isInside(focus, screen)
                         when (event.keyCode) {
                             android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> if (inScreen) {
-                                if (event.action == android.view.KeyEvent.ACTION_UP) showRail()
+                                if (event.action == android.view.KeyEvent.ACTION_UP) {
+                                    showRail()
+                                    rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
+                                }
                                 return true
                             }
                             android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (inScreen && event.action == android.view.KeyEvent.ACTION_DOWN &&

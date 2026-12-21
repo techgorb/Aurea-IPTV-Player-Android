@@ -130,6 +130,20 @@ class MobileLiveActivity : AppCompatActivity() {
         if (!TvFocus.isTv(this) || !::channels.isInitialized) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN) { handler.removeCallbacks(autoFullTask); autoFullScreen = false }
         val inList = currentFocus?.let { channels.findContainingItemView(it) } != null
+        // Guide: Right goes into the channel's programmes, Left/Right steps through them,
+        // OK on a later programme shows its details, Back leaves the programmes.
+        if (tvGuide && inList) {
+            val down = event.action == KeyEvent.ACTION_DOWN
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) { guideStep(+1); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (guideCursorMs != null) { if (down) guideStep(-1); return true }
+                KeyEvent.KEYCODE_BACK -> if (guideCursorMs != null) { if (down) leaveProgrammes(); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    val later = selectedProgramme()?.takeIf { it.startMs > System.currentTimeMillis() }
+                    if (later != null) { if (event.action == KeyEvent.ACTION_UP) showProgrammeDetails(later); return true }
+                }
+            }
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_DOWN && inList && categoryPaneList?.isShown == true) {
                 backToTop = true; focusSelectedCategory(); return true
@@ -567,6 +581,90 @@ class MobileLiveActivity : AppCompatActivity() {
     private val guideSpanMs = 3 * 3_600_000L
 
     private fun guideWindowStart(now: Long = System.currentTimeMillis()) = Math.floorDiv(now, 1_800_000L) * 1_800_000L
+    /** Start of the hours shown: now, or later when the remote has moved along the programmes. */
+    private fun guideViewStart() = guideWindowStart() + guideShiftMs
+    private var guideShiftMs = 0L
+    /** The time the remote is on in the programmes; null while on the channel names. */
+    private var guideCursorMs: Long? = null
+
+    private fun programmesOf(item: MediaEntry?): List<EpgProgram> =
+        item?.let { rowGuides[guideKey(it)] }.orEmpty().sortedBy { it.startMs }
+
+    private fun selectedProgramme(): EpgProgram? {
+        val at = guideCursorMs ?: return null
+        return programmesOf(focusedGuideChannel).firstOrNull { it.startMs <= at && it.endMs > at }
+    }
+
+    private fun guideStep(direction: Int) {
+        val channel = focusedGuideChannel ?: return
+        val list = programmesOf(channel)
+        val now = System.currentTimeMillis()
+        val half = 1_800_000L
+        val cursor = guideCursorMs
+        val next: Long? = if (direction > 0) {
+            if (cursor == null) now
+            else {
+                val here = list.firstOrNull { it.startMs <= cursor && it.endMs > cursor }
+                val after = here?.endMs ?: (Math.floorDiv(cursor, half) + 1) * half
+                (list.firstOrNull { it.startMs >= after }?.startMs?.takeIf { it - after < half } ?: after)
+                    .takeIf { it <= now + 24 * 3_600_000L }
+            }
+        } else {
+            if (cursor == null || cursor <= now) null
+            else {
+                val here = list.firstOrNull { it.startMs <= cursor && it.endMs > cursor }
+                val before = (here?.startMs ?: cursor) - 1
+                val prev = list.firstOrNull { it.startMs <= before && it.endMs > before }
+                maxOf(prev?.startMs ?: Math.floorDiv(before, half) * half, now)
+            }
+        }
+        if (direction < 0 && next == null) { leaveProgrammes(); return }
+        if (next == null) return
+        guideCursorMs = next
+        keepCursorInView()
+        showGuideInfo(channel)
+    }
+
+    private fun leaveProgrammes() {
+        guideCursorMs = null
+        val shifted = guideShiftMs != 0L
+        guideShiftMs = 0L
+        redrawGuideRows(shifted)
+        focusedGuideChannel?.let { showGuideInfo(it) }
+    }
+
+    /** Moves the hours shown so the selected programme is on screen. */
+    private fun keepCursorInView() {
+        val at = guideCursorMs ?: return
+        val half = 1_800_000L
+        val before = guideShiftMs
+        val start = guideViewStart()
+        if (at >= start + guideSpanMs - half) guideShiftMs = (Math.floorDiv(at, half) * half - half - guideWindowStart()).coerceAtLeast(0L)
+        else if (at < start) guideShiftMs = (Math.floorDiv(at, half) * half - guideWindowStart()).coerceAtLeast(0L)
+        redrawGuideRows(guideShiftMs != before)
+    }
+
+    /** Programme strips on screen: all of them when the hours moved, else just the selected row. */
+    private fun redrawGuideRows(all: Boolean) {
+        if (all) { renderGuideRuler(force = true); positionNowLine() }
+        for (i in 0 until channels.childCount) {
+            val holder = channels.getChildViewHolder(channels.getChildAt(i)) as? ChannelAdapter.Holder ?: continue
+            val entry = adapter.entryAt(holder.bindingAdapterPosition) ?: continue
+            if (all || entry.let(::guideKey) == focusedGuideChannel?.let(::guideKey)) renderGuideStrip(holder.guide, entry)
+        }
+    }
+
+    private fun showProgrammeDetails(programme: EpgProgram) {
+        val channel = focusedGuideChannel ?: return
+        val day = SimpleDateFormat("EEE d MMM", Locale.getDefault())
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(programme.title.ifBlank { "Programme" })
+            .setMessage("${channel.name}\n${day.format(Date(programme.startMs))}  ${clock.format(Date(programme.startMs))} – ${clock.format(Date(programme.endMs))}" +
+                if (programme.description.isNotBlank()) "\n\n${programme.description}" else "")
+            .setPositiveButton("Watch ${channel.name} now") { _, _ -> leaveProgrammes(); selectChannel(channel) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
     private fun guideKey(e: MediaEntry) = "${e.sourceId}:${e.uid}"
 
     private fun buildTvGuideScreen(shell: FrameLayout, header: LinearLayout, preview: FrameLayout, filterRow: LinearLayout) {
@@ -660,14 +758,16 @@ class MobileLiveActivity : AppCompatActivity() {
         val stripStart = MobileUi.dp(this, guideNameColumnDp + 9 + 6).toFloat()
         val stripWidth = frame.width - stripStart - MobileUi.dp(this, 9)
         if (stripWidth <= 0f) return
-        val fraction = ((System.currentTimeMillis() - guideWindowStart()).toFloat() / guideSpanMs).coerceIn(0f, 1f)
+        val raw = (System.currentTimeMillis() - guideViewStart()).toFloat() / guideSpanMs
+        line.visibility = if (raw in 0f..1f) View.VISIBLE else View.INVISIBLE
+        val fraction = raw.coerceIn(0f, 1f)
         line.translationX = stripStart + stripWidth * fraction
     }
 
     /** Times across the top of the guide rows (half-hour steps from the current half hour). */
     private fun renderGuideRuler(force: Boolean = false) {
         val ruler = tvRuler ?: return
-        val start = guideWindowStart()
+        val start = guideViewStart()
         if (!force && start == tvRulerStart) return
         tvRulerStart = start
         ruler.removeAllViews()
@@ -685,19 +785,20 @@ class MobileLiveActivity : AppCompatActivity() {
     }
 
     /** The programmes of one channel row, sized by duration across the guide window. */
-    private fun renderGuideStrip(container: LinearLayout, item: MediaEntry) {
+    private fun renderGuideStrip(container: LinearLayout, item: MediaEntry, allowPick: Boolean = true) {
         container.removeAllViews()
-        val start = guideWindowStart()
+        val start = guideViewStart()
         val now = System.currentTimeMillis()
         val programmes = rowGuides[guideKey(item)]
-        fun block(text: String, current: Boolean, known: Boolean) = MobileUi.text(this, text, 12.5f, current).apply {
-            setTextColor(if (!known) 0xFF6F7C88.toInt() else if (current) Color.WHITE else 0xFFC4CED8.toInt())
+        val selectedAt = guideCursorMs?.takeIf { allowPick && focusedGuideChannel?.let(::guideKey) == guideKey(item) }
+        fun block(text: String, current: Boolean, known: Boolean, picked: Boolean = false) = MobileUi.text(this, text, 12.5f, current || picked).apply {
+            setTextColor(if (picked) Color.WHITE else if (!known) 0xFF6F7C88.toInt() else if (current) Color.WHITE else 0xFFC4CED8.toInt())
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
             setPadding(MobileUi.dp(this@MobileLiveActivity, 8), 0, MobileUi.dp(this@MobileLiveActivity, 6), 0)
             background = GradientDrawable().apply {
                 cornerRadius = MobileUi.dp(this@MobileLiveActivity, 7).toFloat()
-                setColor(if (current) 0xFF243444.toInt() else 0xFF161C22.toInt())
+                setColor(if (picked) 0xFF4F6A82.toInt() else if (current) 0xFF243444.toInt() else 0xFF161C22.toInt())
             }
         }
         if (programmes == null) {
@@ -709,7 +810,8 @@ class MobileLiveActivity : AppCompatActivity() {
         segments.forEachIndexed { index, seg ->
             val current = seg.hasProgramme && seg.startMs <= now && seg.endMs > now
             val text = if (seg.hasProgramme) seg.title else if (programmes.isEmpty() && index == 0) "No programme information" else ""
-            container.addView(block(text, current, seg.hasProgramme), LinearLayout.LayoutParams(0, -1, (seg.durationMs / 60_000f).coerceAtLeast(1f)).apply {
+            val picked = selectedAt != null && seg.startMs <= selectedAt && seg.endMs > selectedAt
+            container.addView(block(text, current, seg.hasProgramme, picked), LinearLayout.LayoutParams(0, -1, (seg.durationMs / 60_000f).coerceAtLeast(1f)).apply {
                 if (index > 0) marginStart = MobileUi.dp(this@MobileLiveActivity, 2)
             })
         }
@@ -721,7 +823,7 @@ class MobileLiveActivity : AppCompatActivity() {
         if (rowGuides.containsKey(key) || !rowGuideRequested.add(key)) return
         val src = availableSources.firstOrNull { it.id == item.sourceId } ?: run { rowGuideRequested.remove(key); return }
         val from = guideWindowStart() - 3_600_000L
-        val to = from + 10 * 3_600_000L
+        val to = from + 26 * 3_600_000L
         lifecycleScope.launch {
             val list = try {
                 withContext(Dispatchers.IO) { rowGuideFor(src, item, from, to) }
@@ -740,7 +842,11 @@ class MobileLiveActivity : AppCompatActivity() {
             val cached = db.epgWindow(source.id, id, from, to)
             if (cached.isNotEmpty()) return cached
         }
-        if (source.type != SourceType.STALKER) return emptyList()
+        // Xtream: ask the panel for this row's guide
+        // when no imported guide covers it, a few rows at a time, as TiviMate does.
+        val xtream = if (source.type == SourceType.XTREAM) source else null
+        if (source.type != SourceType.STALKER && xtream == null) return emptyList()
+        if (xtream != null && db.epgFresh(source.id, channel.id)) return emptyList()
         return guideNetwork.withPermit {
             // Only rows still on (or near) the screen: fast scrolling must not queue the whole list.
             val near = withContext(Dispatchers.Main) {
@@ -749,6 +855,11 @@ class MobileLiveActivity : AppCompatActivity() {
                 lm != null && p >= 0 && p >= lm.findFirstVisibleItemPosition() - 8 && p <= lm.findLastVisibleItemPosition() + 8
             }
             if (!near) null
+            else if (xtream != null) {
+                val list = runCatching { XtreamProvider(xtream).shortEpg(channel.id) }.getOrDefault(emptyList())
+                db.replaceEpg(source.id, channel.id, list)
+                list.filter { it.endMs > from && it.startMs < to }
+            }
             else EpgRepository(db).schedule(source, channel).filter { it.endMs > from && it.startMs < to }
         }
     }
@@ -761,15 +872,21 @@ class MobileLiveActivity : AppCompatActivity() {
         tvInfoName?.text = (if (pos >= 0) "${pos + 1}   " else "") + item.name
         val programmes = rowGuides[guideKey(item)]
         val now = System.currentTimeMillis()
-        val current = programmes?.let { EpgTimeline.current(it, now) }
-        val next = programmes?.let { EpgTimeline.next(it, now) }
+        val picked = guideCursorMs?.let { at -> programmes?.firstOrNull { it.startMs <= at && it.endMs > at } }
+        val current = picked ?: programmes?.let { EpgTimeline.current(it, now) }
+        val next = programmes?.let { list -> EpgTimeline.next(list, maxOf(now, (current?.endMs ?: now) - 1)) }
         tvInfoTitle?.text = current?.title ?: if (programmes == null) item.name else "No programme information"
         tvInfoTime?.text = current?.let {
-            val left = ((it.endMs - now) / 60_000L).coerceAtLeast(0L)
-            "${clock.format(Date(it.startMs))} – ${clock.format(Date(it.endMs))}  ·  $left min left"
+            val span = "${clock.format(Date(it.startMs))} – ${clock.format(Date(it.endMs))}"
+            if (it.startMs > now) {
+                val mins = ((it.endMs - it.startMs) / 60_000L)
+                val dayLabel = if (Math.floorDiv(it.startMs + java.util.TimeZone.getDefault().getOffset(it.startMs), 86_400_000L) !=
+                    Math.floorDiv(now + java.util.TimeZone.getDefault().getOffset(now), 86_400_000L)) SimpleDateFormat("EEE  ", Locale.getDefault()).format(Date(it.startMs)) else ""
+                "$dayLabel$span  ·  $mins min  ·  OK for details"
+            } else "$span  ·  ${((it.endMs - now) / 60_000L).coerceAtLeast(0L)} min left"
         } ?: ""
         tvInfoProgress?.let { bar ->
-            if (current != null && current.endMs > current.startMs) {
+            if (current != null && current.endMs > current.startMs && current.startMs <= now) {
                 bar.visibility = View.VISIBLE
                 bar.progress = (((now - current.startMs) * 1000L) / (current.endMs - current.startMs)).toInt().coerceIn(0, 1000)
             } else bar.visibility = View.INVISIBLE
@@ -781,7 +898,7 @@ class MobileLiveActivity : AppCompatActivity() {
     /** Every minute: the time ruler moves on each half hour; the rows on screen and the details follow. */
     private fun refreshTvGuide() {
         if (!tvGuide || !::channels.isInitialized) return
-        val moved = guideWindowStart() != tvRulerStart
+        val moved = guideViewStart() != tvRulerStart
         renderGuideRuler()
         tvRulerClock?.text = rulerDay.format(Date())
         positionNowLine()
@@ -2156,7 +2273,11 @@ class MobileLiveActivity : AppCompatActivity() {
                 holder.meta.visibility = View.GONE
                 holder.guide.visibility = View.VISIBLE
                 renderGuideStrip(holder.guide, item)
-                holder.root.setOnFocusChangeListener { _, has -> if (has) showGuideInfo(item) }
+                holder.root.setOnFocusChangeListener { _, has ->
+                    if (has) showGuideInfo(item)
+                    // The selected programme moves with the row (same time, next channel).
+                    if (guideCursorMs != null) renderGuideStrip(holder.guide, item, allowPick = has)
+                }
             }
             holder.root.contentDescription = if (selected) "$providerName · ${item.name}, selected and playing. Programme schedule below." else "$providerName · ${item.name}. " + if (TvFocus.isTv(this@MobileLiveActivity)) "Press OK to watch." else "Tap to tune and view the programme schedule."
         }
