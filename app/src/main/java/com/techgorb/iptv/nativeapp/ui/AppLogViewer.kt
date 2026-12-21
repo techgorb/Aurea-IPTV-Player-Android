@@ -12,8 +12,12 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.techgorb.iptv.nativeapp.data.AppLog
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Settings > App log: view, share/copy and clear the single app-wide log. */
+/** Settings > App log: view, send to GitHub, share/copy and clear the single app-wide log. */
 object AppLogViewer {
     fun show(activity: AppCompatActivity) {
         val text = AppLog.read(activity)
@@ -39,8 +43,13 @@ object AppLogViewer {
         }
         // One tap copies the whole log, ready to paste into a chat or email.
         val copyButton = MobileUi.button(activity, "Copy log") { copy(activity, text) }
+        // Straight to the developer's private GitHub repository (no phone needed on a TV).
+        val sendButton = MobileUi.primaryButton(activity, "Send to developer (GitHub)") { sendFlow(activity) }
         val box = android.widget.LinearLayout(activity).apply {
             orientation = android.widget.LinearLayout.VERTICAL
+            addView(sendButton, android.widget.LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 46)).apply {
+                val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
+            })
             addView(copyButton, android.widget.LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 44)).apply {
                 val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
             })
@@ -53,6 +62,85 @@ object AppLogViewer {
             .setPositiveButton("Share") { _, _ -> share(activity, text) }
             .setNeutralButton("Clear") { _, _ -> confirmClear(activity) }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    /** Ask what happened, then send; the first time, set up the repository and token. */
+    private fun sendFlow(activity: AppCompatActivity) {
+        if (!com.techgorb.iptv.nativeapp.data.LogUpload.configured(activity)) { setup(activity) { sendFlow(activity) }; return }
+        val note = MobileUi.input(activity, "What happened? (optional)").apply { setSingleLine(false); maxLines = 4 }
+        AlertDialog.Builder(activity)
+            .setTitle("Send the app log")
+            .setMessage("Goes to ${com.techgorb.iptv.nativeapp.data.LogUpload.repo(activity)} on GitHub. Passwords, tokens, MAC addresses and server addresses are removed first; providers appear by their source name.")
+            .setView(android.widget.FrameLayout(activity).apply {
+                val p = MobileUi.dp(activity, 20); setPadding(p, 0, p, 0); addView(note)
+            })
+            .setPositiveButton("Send") { _, _ -> send(activity, note.text?.toString().orEmpty()) }
+            .setNeutralButton("GitHub settings") { _, _ -> setup(activity) { sendFlow(activity) } }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun send(activity: AppCompatActivity, note: String) {
+        Toast.makeText(activity, "Sending the log…", Toast.LENGTH_SHORT).show()
+        activity.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { com.techgorb.iptv.nativeapp.data.LogUpload.send(activity, note) } }
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+            result.onSuccess { url ->
+                AlertDialog.Builder(activity).setTitle("Log sent")
+                    .setMessage("Saved in your GitHub repository" + (if (url.isNotBlank()) ":\n$url" else ".") + "\n\nYou can now just say “log sent”.")
+                    .setPositiveButton("OK", null).show()
+            }.onFailure { error ->
+                AlertDialog.Builder(activity).setTitle("Couldn't send the log")
+                    .setMessage(error.message ?: "Check the internet connection and try again.")
+                    .setPositiveButton("GitHub settings") { _, _ -> setup(activity) { sendFlow(activity) } }
+                    .setNegativeButton("Close", null).show()
+            }
+        }
+    }
+
+    /** One-time setup: repository ("owner/name") and a token limited to that repository's issues. */
+    private fun setup(activity: AppCompatActivity, then: () -> Unit) {
+        val upload = com.techgorb.iptv.nativeapp.data.LogUpload
+        val repo = MobileUi.input(activity, "owner/aurea-logs").apply { setText(upload.repo(activity)); setSingleLine(true) }
+        val token = MobileUi.input(activity, if (upload.configured(activity)) "Token saved · type to replace" else "github_pat_…").apply {
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val show = MobileUi.button(activity, "Show token") { }
+        var tokenHidden = true
+        show.setOnClickListener {
+            val hidden = tokenHidden
+            tokenHidden = !tokenHidden
+            token.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                (if (hidden) android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            token.setSelection(token.text?.length ?: 0)
+            show.text = if (hidden) "Hide token" else "Show token"
+        }
+        val box = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val p = MobileUi.dp(activity, 20); setPadding(p, 0, p, 0)
+            addView(MobileUi.text(activity, "Private repository", 12f, true))
+            addView(repo)
+            addView(MobileUi.text(activity, "Fine-grained token: only this repository, Issues: Read and write. On a TV, the Google TV app on your phone can paste it.", 11.5f).apply {
+                setTextColor(MobileUi.MUTED)
+            }, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(activity, 12) })
+            addView(token)
+            addView(show, android.widget.LinearLayout.LayoutParams(-2, MobileUi.dp(activity, 40)).apply { topMargin = MobileUi.dp(activity, 6) })
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Send logs to GitHub")
+            .setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val r = repo.text?.toString().orEmpty()
+                if (!upload.validRepo(r)) { Toast.makeText(activity, "Enter the repository as owner/name", Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                val t = token.text?.toString().orEmpty()
+                if (t.isBlank() && !upload.configured(activity)) { Toast.makeText(activity, "Enter the token", Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                upload.save(activity, r, t)
+                then()
+            }
+            .setNeutralButton("Forget") { _, _ -> upload.forget(activity); Toast.makeText(activity, "GitHub settings removed", Toast.LENGTH_SHORT).show() }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 

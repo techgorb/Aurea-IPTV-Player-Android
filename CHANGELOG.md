@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.7
+
+- Settings › App log › Send to developer (GitHub): sends the newest part of the log, with an optional note, as an issue in your own private GitHub repository. Set the repository and a token (limited to that repository's issues) once per device; they're stored encrypted on the device. Before sending, passwords, tokens and MAC addresses are removed, providers appear by their source name, and other server addresses and IPs are hidden.
+
 ## 0.26.6
 
 - Live TV guide (TV): Right on a channel goes into its programmes again; a later programme's details offer Remind me.
