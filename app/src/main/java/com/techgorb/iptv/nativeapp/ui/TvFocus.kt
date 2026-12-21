@@ -33,6 +33,8 @@ object TvFocus {
     private const val TAG_FOREGROUND = R.id.tv_focus_foreground
     private const val TAG_CENTRED = R.id.tv_focus_centred
     private var lastMove = 0L
+    /** When the remote last moved (uptime ms): automatic selections never override a viewer who is browsing. */
+    @Volatile var lastUserKeyAt = 0L
 
     @Volatile private var tvCache: Boolean? = null
     fun isTv(activity: Activity): Boolean = tvCache ?: AutoStart.isTv(activity).also { tvCache = it }
@@ -47,13 +49,28 @@ object TvFocus {
             val original = window.callback
             if (original != null && original !is RowLockingCallback) window.callback = RowLockingCallback(original, activity)
         }
+        // Where the remote was: the list and position, or the pane and row. When that item
+        // disappears (a list refreshed, a pane rebuilt) the selection goes back to the same
+        // place instead of Android's default (the first item at the top of the screen).
+        val memory = FocusMemory()
         decor.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             old?.let { unmark(it) }
             // A text box selected with the remote doesn't open the keyboard (it would take the
             // arrow keys and trap the selection); OK opens it.
             (new as? EditText)?.showSoftInputOnFocus = false
+            // The selected item was removed and Android jumped elsewhere: put it back where it was.
+            if (old != null && new != null && !old.isAttachedToWindow && memory.canRestore(new)) {
+                val jumpedTo = new
+                val place = memory.copy()
+                decor.post { if (activity.currentFocus === jumpedTo && !activity.isFinishing) place.restore() }
+            }
+            val before = memory.copy()
+            if (new != null && new.isAttachedToWindow && highlightable(new)) memory.remember(new)
             when {
-                // A whole page or list took the selection: hand it to its first item on screen.
+                // A whole list took the selection (it refreshed): its item at the same position.
+                new is RecyclerView ->
+                    new.postOnAnimation { if (new.isFocused && !before.restoreIn(new)) firstVisibleFocusable(new)?.requestFocus() }
+                // A whole page took the selection: hand it to its first item on screen.
                 new is ViewGroup && !highlightable(new) && new !is GuideGridView ->
                     new.post { if (new.isFocused) firstVisibleFocusable(new)?.requestFocus() }
                 // A panel or pop-up box (no action of its own) took the selection: its first option instead.
@@ -66,11 +83,121 @@ object TvFocus {
                     if (row != null && row !== new && row.isFocusable && (old == null || rowListOf(old) !== row.parent)) row.requestFocus()
                     else { mark(new); keepVisible(new) }
                 }
-                // The selected item was removed (list refreshed): select something again.
-                else -> ensureInitialFocus(activity)
+                // The selected item was removed (list refreshed): select the same place again.
+                else -> decor.postDelayed({
+                    if (activity.isFinishing || activity.currentFocus != null) return@postDelayed
+                    if (!before.restore()) ensureInitialFocus(activity)
+                }, 40)
             }
         }
         ensureInitialFocus(activity)
+    }
+
+    /** The remote's last place on a screen: a list and position, or a pane and row index. */
+    private class FocusMemory {
+        private var list: java.lang.ref.WeakReference<RecyclerView>? = null
+        private var position = -1
+        private var pane: java.lang.ref.WeakReference<ViewGroup>? = null
+        private var index = -1
+
+        fun copy() = FocusMemory().also { it.list = list; it.position = position; it.pane = pane; it.index = index }
+
+        fun remember(view: View) {
+            val row = rowOf(view)
+            val rv = row?.parent as? RecyclerView
+            if (rv != null) {
+                val p = rv.getChildAdapterPosition(row)
+                if (p != RecyclerView.NO_POSITION) { list = java.lang.ref.WeakReference(rv); position = p; pane = null }
+                return
+            }
+            val parent = view.parent as? ViewGroup ?: return
+            pane = java.lang.ref.WeakReference(parent); index = parent.indexOfChild(view); list = null
+        }
+
+        /** Only when the place still exists and the jump went somewhere else. */
+        fun canRestore(jumpedTo: View): Boolean {
+            list?.get()?.let { rv -> return rv.isAttachedToWindow && rv.isShown && (rv.adapter?.itemCount ?: 0) > 0 && !isIn(jumpedTo, rv) }
+            pane?.get()?.let { g -> return g.isAttachedToWindow && g.isShown && g.childCount > 0 && !isIn(jumpedTo, g) }
+            return false
+        }
+
+        fun restoreIn(rv: RecyclerView): Boolean = list?.get() === rv && restore()
+
+        fun restore(): Boolean {
+            list?.get()?.let { rv ->
+                val count = rv.adapter?.itemCount ?: 0
+                if (!rv.isAttachedToWindow || !rv.isShown || count == 0) return false
+                val p = position.coerceIn(0, count - 1)
+                val item = rv.findViewHolderForAdapterPosition(p)?.itemView
+                if (item != null && item.isFocusable) return item.requestFocus()
+                rv.scrollToPosition(p)
+                rv.postOnAnimation { (rv.findViewHolderForAdapterPosition(p)?.itemView ?: rv.getChildAt(0))?.requestFocus() }
+                return true
+            }
+            pane?.get()?.let { g ->
+                if (!g.isAttachedToWindow || !g.isShown || g.childCount == 0) return false
+                val start = index.coerceIn(0, g.childCount - 1)
+                val near = (start downTo 0).asSequence().map { g.getChildAt(it) }.firstOrNull { it.isFocusable && it.isShown }
+                    ?: (start until g.childCount).asSequence().map { g.getChildAt(it) }.firstOrNull { it.isFocusable && it.isShown }
+                return near?.requestFocus() ?: false
+            }
+            return false
+        }
+
+        private fun isIn(view: View, ancestor: View): Boolean {
+            var v: View? = view
+            while (v != null) { if (v === ancestor) return true; v = v.parent as? View }
+            return false
+        }
+    }
+
+    /**
+     * Rebuilds a pane of rows (e.g. categories) without losing the remote's place: the same
+     * row stays selected and the pane keeps its scroll, so nothing jumps to the top.
+     */
+    fun rebuildKeepingPlace(container: ViewGroup, scroll: View?, rebuild: () -> Unit) {
+        val focused = container.findFocus()
+        var index = -1
+        var inner = -1
+        if (focused != null && focused !== container) {
+            var c: View = focused
+            while (c.parent !== container) c = c.parent as? View ?: break
+            if (c.parent === container) {
+                index = container.indexOfChild(c)
+                // Inside a row of its own (e.g. a rail of posters): which item of it.
+                if (c !== focused) inner = (c as? ViewGroup)?.getFocusables(View.FOCUS_FORWARD)?.indexOf(focused) ?: -1
+            }
+        }
+        val y = scroll?.scrollY ?: 0
+        // Park the selection on the pane itself while its rows are replaced, so Android
+        // doesn't hand it to the first item at the top of the screen.
+        val wasFocusable = container.isFocusable
+        val wasDescendants = container.descendantFocusability
+        if (index >= 0) {
+            container.isFocusable = true
+            container.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            container.requestFocus()
+        }
+        try { rebuild() } catch (error: Throwable) {
+            if (index >= 0) { container.isFocusable = wasFocusable; container.descendantFocusability = wasDescendants }
+            throw error
+        }
+        scroll?.let { s -> s.scrollTo(0, y); s.post { s.scrollTo(0, y) } }
+        if (index >= 0 && container.childCount > 0) {
+            val row = container.getChildAt(index.coerceAtMost(container.childCount - 1))
+            val target = when {
+                row.isFocusable -> row
+                row is ViewGroup -> row.getFocusables(View.FOCUS_FORWARD).let { list -> list.getOrNull(inner.coerceAtLeast(0)) ?: list.lastOrNull() }
+                else -> null
+            } ?: (0 until container.childCount).reversed().asSequence().map { container.getChildAt(it) }.firstOrNull { it.isFocusable }
+            if (target?.requestFocus() != true && container.isFocused) container.focusSearch(View.FOCUS_DOWN)?.requestFocus()
+        }
+        if (index >= 0) {
+            // Only now (the row is selected again) may the pane stop being selectable.
+            container.descendantFocusability = wasDescendants
+            container.isFocusable = wasFocusable
+        }
+    }
     }
 
     /** The list row (direct child of a RecyclerView) holding this view, if any. */
@@ -138,6 +265,8 @@ object TvFocus {
             val current = activity.currentFocus
             if (current is EditText && current.text.isNotEmpty()) return@postDelayed   // typing a search
             if (current != null && list.findContainingItemView(current) != null) return@postDelayed
+            // The viewer is already moving around (e.g. through the categories): leave them there.
+            if (current != null && current.isShown && android.os.SystemClock.uptimeMillis() - lastUserKeyAt < 3_000L) return@postDelayed
             list.getChildAt(0)?.requestFocus()
         }, 200)
     }
@@ -424,9 +553,93 @@ object TvFocus {
             return best
         }
 
+        private var pendingList: RecyclerView? = null
+        private var pendingSince = 0L
+
+        /**
+         * Moving through a list or grid with the remote, above all with a button held down:
+         * the next item is always the next one in the list. If it isn't laid out yet, the list
+         * scrolls to it and selects it, and further presses wait for it, so the selection never
+         * leaps into another pane, the search box or the sort button. A held button stops at
+         * the end of the list; a fresh press there may leave it as usual.
+         * Returns null when this isn't a move along a list.
+         */
+        private fun keepInList(event: KeyEvent): Boolean? {
+            val direction = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+                KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+                KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+                KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+                else -> return null
+            }
+            val current = activity.currentFocus ?: return null
+            if (current is EditText || current is GuideGridView || current is android.widget.SeekBar) return null
+            // A move is still arriving in a list: wait for it (at most a few frames).
+            pendingList?.let { rv ->
+                if (android.os.SystemClock.uptimeMillis() - pendingSince < 250 && rv.isAttachedToWindow) return true
+                pendingList = null
+            }
+            var child: View = current
+            var parent = current.parent
+            while (parent is View) {
+                if (parent is RecyclerView) {
+                    val rv = parent
+                    val lm = rv.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+                    if (lm != null) moveAlong(rv, lm, child, direction, event)?.let { return it }
+                }
+                child = parent
+                parent = parent.parent
+            }
+            return null
+        }
+
+        private fun moveAlong(rv: RecyclerView, lm: androidx.recyclerview.widget.LinearLayoutManager, item: View, direction: Int, event: KeyEvent): Boolean? {
+            if (!item.isFocusable) return null
+            val vertical = lm.orientation == RecyclerView.VERTICAL
+            val span = (lm as? androidx.recyclerview.widget.GridLayoutManager)?.spanCount ?: 1
+            val position = rv.getChildAdapterPosition(item)
+            if (position == RecyclerView.NO_POSITION) return if (event.repeatCount > 0) true else null
+            val count = rv.adapter?.itemCount ?: 0
+            val step = when {
+                vertical && direction == View.FOCUS_DOWN -> span
+                vertical && direction == View.FOCUS_UP -> -span
+                !vertical && direction == View.FOCUS_RIGHT -> 1
+                !vertical && direction == View.FOCUS_LEFT -> -1
+                vertical && span > 1 && direction == View.FOCUS_RIGHT -> if ((position + 1) % span == 0) return null else 1
+                vertical && span > 1 && direction == View.FOCUS_LEFT -> if (position % span == 0) return null else -1
+                else -> return null
+            }
+            var target = position + step
+            // Last row of a grid: the shorter row's last item.
+            if (step == span && span > 1 && target >= count && position / span < (count - 1) / span) target = count - 1
+            if (target !in 0 until count) return if (event.repeatCount > 0) true else false
+            val next = rv.findViewHolderForAdapterPosition(target)?.itemView
+            if (next != null && next.isAttachedToWindow && next.isFocusable) {
+                next.requestFocus(direction)
+                return true
+            }
+            if (next != null && !next.isFocusable) return null   // a header row: Android's normal behaviour
+            // Not laid out yet: bring it in, then select it.
+            pendingList = rv; pendingSince = android.os.SystemClock.uptimeMillis()
+            rv.scrollToPosition(target)
+            fun select(tries: Int) {
+                val view = rv.findViewHolderForAdapterPosition(target)?.itemView
+                if (view != null && view.isAttachedToWindow) { view.requestFocus(direction); pendingList = null }
+                else if (tries > 0) rv.postOnAnimation { select(tries - 1) } else pendingList = null
+            }
+            rv.postOnAnimation { select(6) }
+            return true
+        }
+
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             // Players handle the remote themselves while their controls are hidden (seek, channel, …).
             if ((activity as? TvRemoteKeys)?.handlesRemoteKeysItself() == true) return original.dispatchKeyEvent(event)
+            if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    lastUserKeyAt = android.os.SystemClock.uptimeMillis()
+                    keepInList(event)?.let { handled -> if (handled) return true }
+                }
+            }
             // OK on a text box opens the keyboard (selecting it doesn't).
             val field = activity.currentFocus as? EditText
             if (field != null && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||

@@ -75,7 +75,10 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 }
                 renderSourceTabs()
                 loadCategoriesForSelectedSource()
-                reload()
+                // TV: new titles from a background refresh wait while the viewer is in the list
+                // (reloading it under the remote made the selection jump); they show next time.
+                val sourcesSame = previouslySelected == selectedSourceId
+                if (!(tv && sourcesSame && list.hasFocus())) reload()
             }
             handler.postDelayed(this, 5_000L)
         }
@@ -331,10 +334,20 @@ class MobileAllLibraryActivity : AppCompatActivity() {
 
     private fun renderTvCategories() {
         if (!::tvCategories.isInitialized) return
-        val hadFocus = tvCategories.hasFocus()
+        val entries = tvCategoryEntries()
+        // Same categories as on screen (most refreshes): only mark the chosen one. Rebuilding
+        // while the remote is in the list threw the selection to the top of the screen.
+        val keys = entries.map { "${it.first}:${it.second}:${it.third}" }
+        if (keys == tvCategoryKeys && tvCategories.childCount == entries.size) { restyleTvCategories(); return }
+        tvCategoryKeys = keys
+        TvFocus.rebuildKeepingPlace(tvCategories, tvCategoryScroll) { buildTvCategoryRows(entries) }
+        if (tvCategories.childCount > 0 && !tvCategories.hasFocus() && currentFocus == null) focusSelectedCategory()
+    }
+    private var tvCategoryKeys: List<String> = emptyList()
+
+    private fun buildTvCategoryRows(entries: List<Triple<Long?, String?, String>>) {
         tvCategories.removeAllViews()
-        var selectedRow: View? = null
-        tvCategoryEntries().forEach { e ->
+        entries.forEach { e ->
             val selected = isSelected(e)
             val real = e.first != null && e.second != null
             val row = TextView(this).apply {
@@ -371,11 +384,9 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                     } else false
                 }
             }
-            if (selected) selectedRow = row
             tvCategories.addView(row, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(2) })
         }
-        if (hadFocus) selectedRow?.requestFocus()
-        tvRowLabel.text = tvCategoryEntries().firstOrNull { isSelected(it) }?.third.orEmpty()
+        tvRowLabel.text = entries.firstOrNull { isSelected(it) }?.third.orEmpty()
     }
 
     private var lastPosterPosition = 0
@@ -397,7 +408,10 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     private fun focusSelectedCategory() {
         val entries = tvCategoryEntries()
         val index = entries.indexOfFirst { isSelected(it) }.coerceAtLeast(0)
-        tvCategories.getChildAt(index)?.let { row -> row.requestFocus(); tvCategoryScroll.post { tvCategoryScroll.smoothScrollTo(0, (row.top - tvCategoryScroll.height / 2).coerceAtLeast(0)) } }
+        tvCategories.getChildAt(index)?.let { row ->
+            tvCategoryScroll.scrollTo(0, (row.top - tvCategoryScroll.height / 2).coerceAtLeast(0))
+            row.requestFocus()
+        }
     }
 
     private fun applyCategory(e: Triple<Long?, String?, String>) {
@@ -421,7 +435,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     /** Marks the chosen category without rebuilding the list, so the remote's place stays put. */
     private fun restyleTvCategories() {
         val entries = tvCategoryEntries()
-        if (entries.size != tvCategories.childCount) { renderTvCategories(); return }
+        if (entries.size != tvCategories.childCount) { tvCategoryKeys = emptyList(); renderTvCategories(); return }
         entries.forEachIndexed { i, e ->
             val row = tvCategories.getChildAt(i) as? TextView ?: return@forEachIndexed
             val selected = isSelected(e)
@@ -650,6 +664,8 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         offset = 0
         hasMore = true
         smartJob?.cancel(); smartHits = emptyList()
+        // TV: the list is about to empty; the remote goes to the chosen category, not to the top.
+        if (tv && list.hasFocus()) focusSelectedCategory()
         adapter.replace(emptyList())
         startSmartSearch(generation, query.trim())
         list.visibility = View.GONE
@@ -838,7 +854,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                     else -> "No matches. Try a shorter title."
                 }
                 empty.setOnClickListener(if (adapter.itemCount == 0 && providerCanLoadMore) View.OnClickListener { loadMore() } else null)
-                if (stalkerSources.isNotEmpty() && searchTerm.isBlank()) loadCategoriesForSelectedSource()
+                if (reset && stalkerSources.isNotEmpty() && searchTerm.isBlank()) loadCategoriesForSelectedSource()
                 // Provider search from two letters (one letter matches nearly everything and
                 // pulled hundreds of portal pages); a short search reads only a few pages.
                 if (reset && searchTerm.replace(" ", "").length >= 2 && !specialCategory) {

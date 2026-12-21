@@ -994,9 +994,12 @@ class MobileLiveActivity : AppCompatActivity() {
 
     private fun renderCategoryPane() {
         val list = categoryPaneList ?: return
-        list.removeAllViews()
-        // OK on a category: open it and go straight into its channels (once they're loaded).
-        fillCategoryList(list, compact = true) { renderCategoryPane(); focusChannelsWhenLoaded() }
+        // Rebuilt in place: the remote stays on the same row and the pane keeps its scroll.
+        TvFocus.rebuildKeepingPlace(list, categoryPaneScroll) {
+            list.removeAllViews()
+            // OK on a category: open it and go straight into its channels (once they're loaded).
+            fillCategoryList(list, compact = true) { renderCategoryPane(); focusChannelsWhenLoaded() }
+        }
         // TV: the categories go round: Up on the first goes to the last, Down on the last to the first.
         // Left reaches the header (TV guide, settings). Right goes straight into the channel list.
         val rows = (0 until list.childCount).map { list.getChildAt(it) }.filter { it.isFocusable }
@@ -1383,6 +1386,8 @@ class MobileLiveActivity : AppCompatActivity() {
         hasMore = true
         // Search, category changes and paging are list operations, not playback
         // operations. Preserve the selected channel and running preview player.
+        // TV: the list is about to empty; keep the remote on the chosen category, not the top of the screen.
+        if (TvFocus.isTv(this) && channels.hasFocus() && categoryPaneList?.isShown == true) focusSelectedCategory()
         adapter.replace(emptyList())
         channels.visibility = View.GONE
         empty.visibility = View.VISIBLE

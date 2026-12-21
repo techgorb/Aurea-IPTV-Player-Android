@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.25.4
+
+- TV focus overhaul. Pressing or holding the remote now moves strictly through the list you are in: the next item is always the next one, even when it hasn't been drawn yet, so the selection no longer flies to the sort button, the search box or another pane. A held button stops at the end of a list; a fresh press there moves on as usual.
+- When a list or pane refreshes under the remote (new titles arriving, categories updating, Home redrawing after you come back), the selection stays on the same row and the pane keeps its scroll, instead of jumping to the top of the screen.
+- Movies and Series: the category list no longer rebuilds while titles load, so it stays where you are; Back or Left from the titles returns to the current category; background refreshes wait while you're browsing titles.
+- Live: the category pane keeps its place when it updates; the channel list hands the remote to the current category while it reloads.
+
 ## 0.25.3
 
 - TV: the menu moved to the left edge. Left from the first item of a row (or Back) opens it on the current tab; Right returns to where you were. It still hides while you scroll through lists.

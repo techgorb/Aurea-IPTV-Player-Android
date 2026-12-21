@@ -101,7 +101,11 @@ class MobileHomeActivity : AppCompatActivity() {
 
     private var firstResume = true
 
-    private fun render() = renderContent()
+    /** Redraws Home (e.g. back from a title) with the remote on the same row and poster as before. */
+    private fun render() {
+        if (::homeScroll.isInitialized && ::body.isInitialized) TvFocus.rebuildKeepingPlace(body, homeScroll) { renderContent() }
+        else renderContent()
+    }
 
     // ---- TV spotlight: the selected title's backdrop and details above the rows ----
     private var spotlightBackdrop: ImageView? = null
@@ -176,14 +180,19 @@ class MobileHomeActivity : AppCompatActivity() {
         val hero = heroSlot ?: return
         val recent = recentSlot ?: return
         if (hero.parent == null || recent.parent == null) return
-        hero.removeAllViews(); recent.removeAllViews()
-        railTarget = hero
-        try { renderHero(slotSources) } finally { railTarget = null }
-        railTarget = recent
-        try {
-            addContentRail("Recently added movies", recentlyAdded(slotSources, Kind.MOVIE).take(14))
-            addContentRail("Recently added series", recentlyAdded(slotSources, Kind.SERIES).take(14))
-        } finally { railTarget = null }
+        TvFocus.rebuildKeepingPlace(hero, null) {
+            hero.removeAllViews()
+            railTarget = hero
+            try { renderHero(slotSources) } finally { railTarget = null }
+        }
+        TvFocus.rebuildKeepingPlace(recent, null) {
+            recent.removeAllViews()
+            railTarget = recent
+            try {
+                addContentRail("Recently added movies", recentlyAdded(slotSources, Kind.MOVIE).take(14))
+                addContentRail("Recently added series", recentlyAdded(slotSources, Kind.SERIES).take(14))
+            } finally { railTarget = null }
+        }
     }
 
     // One favourites read per source and kind per Home draw, instead of three queries per poster.
@@ -449,11 +458,12 @@ class MobileHomeActivity : AppCompatActivity() {
     /** Draws rails into a slot of Home without rebuilding the rest of it. */
     private fun fillSlot(slot: LinearLayout?, rails: List<Pair<String, List<MediaEntry>>>) {
         if (slot == null || slot.parent == null) return
-        val hadFocus = slot.hasFocus()
-        slot.removeAllViews()
-        railTarget = slot
-        try { rails.forEach { addContentRail(it.first, it.second) } } finally { railTarget = null }
-        if (hadFocus) slot.getChildAt(1)?.requestFocus()
+        // Rebuilt in place: the remote stays on the same row and poster.
+        TvFocus.rebuildKeepingPlace(slot, null) {
+            slot.removeAllViews()
+            railTarget = slot
+            try { rails.forEach { addContentRail(it.first, it.second) } } finally { railTarget = null }
+        }
     }
 
     private fun renderTmdbRails(sourceIds: List<Long>) {
