@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.25.3
+
+- TV: the menu moved to the left edge. Left from the first item of a row (or Back) opens it on the current tab; Right returns to where you were. It still hides while you scroll through lists.
+
 ## 0.25.2
 
 - Full-screen Live: the channel list now has a category drop-down at the top, and the channel the remote rests on shows its programme details (now, time left, description, next) in a second box beside the list. Zapping follows the category you pick.

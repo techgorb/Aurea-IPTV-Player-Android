@@ -366,7 +366,7 @@ object TvFocus {
 
     private val NONE = Any()
 
-    /** Tag of the TV side menu: Right from the last item of any row goes into it. */
+    /** Tag of the TV side menu (left edge): Left from the first item of a row goes into it. */
     const val RAIL_TAG = "aurea_tv_rail"
 
     /**
@@ -458,7 +458,7 @@ object TvFocus {
                     next?.let { it.requestFocus(direction); return true }
                 }
             }
-            // Up / down inside the screen never jump into the side menu (Right goes there).
+            // Up / down inside the screen never jump into the side menu (Left goes there).
             if (event.action == KeyEvent.ACTION_DOWN &&
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
                 val current = activity.currentFocus
@@ -492,8 +492,8 @@ object TvFocus {
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
                 val current = activity.currentFocus
                 val root = activity.window?.decorView as? ViewGroup
-                // The side menu is the right edge of the screen: Right there does nothing.
-                if (current != null && root != null && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                // The side menu is the left edge of the screen: Left there does nothing.
+                if (current != null && root != null && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
                     val rail = root.findViewWithTag<ViewGroup>(RAIL_TAG)
                     if (rail != null && isIn(current, rail)) return true
                 }
@@ -509,12 +509,15 @@ object TvFocus {
                             // Otherwise go to the nearest item at the same height on that side
                             // (e.g. from the left pane into a list on the right); never jump rows.
                             sameRowNeighbour(root, current, a, direction)?.let { it.requestFocus(); return true }
-                            // Nothing further right in this row: into the side menu (its current tab).
-                            if (direction == View.FOCUS_RIGHT) {
+                            // Nothing further left in this row: into the side menu (its current tab),
+                            // bringing it back if it was hidden while browsing.
+                            if (direction == View.FOCUS_LEFT) {
                                 val rail = root.findViewWithTag<ViewGroup>(RAIL_TAG)
-                                if (rail != null && rail.isShown && !isIn(current, rail)) {
+                                if (rail != null && !isIn(current, rail)) {
+                                    rail.visibility = View.VISIBLE
                                     val tabs = (0 until rail.childCount).map { rail.getChildAt(it) }
-                                    (tabs.firstOrNull { it.contentDescription?.endsWith(", selected") == true } ?: tabs.firstOrNull())?.requestFocus()
+                                    val tab = tabs.firstOrNull { it.contentDescription?.endsWith(", selected") == true } ?: tabs.firstOrNull()
+                                    if (tab?.isShown == true) tab.requestFocus() else rail.post { tab?.requestFocus() }
                                     return true
                                 }
                             }

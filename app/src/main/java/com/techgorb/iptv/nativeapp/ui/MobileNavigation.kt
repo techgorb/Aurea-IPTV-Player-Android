@@ -26,7 +26,7 @@ object MobileNavigation {
     private data class Destination(val label: String, val icon: Int)
 
     fun create(activity: AppCompatActivity, selected: String, liveSourceId: Long? = null): LinearLayout {
-        // TV: a slim menu down the right edge instead of a bar at the bottom, so it's one
+        // TV: a slim menu down the left edge instead of a bar at the bottom, so it's one
         // press to the right from any screen rather than a long way down past every row.
         if (TvFocus.isTv(activity)) return tvRail(activity, selected, liveSourceId)
         val root = LinearLayout(activity).apply {
@@ -338,11 +338,11 @@ object MobileNavigation {
                     }
                     contentDescription = if (active) "${destination.label}, selected" else destination.label
                     setOnClickListener { if (!active) navigate(activity, destination.label, liveSourceId, this) }
-                    // Left goes back to where you were in the screen.
+                    // Right goes back to where you were in the screen.
                     setOnKeyListener { _, keyCode, event ->
-                        // The menu is the right edge: Right does nothing (never wraps into the page).
-                        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@setOnKeyListener true
-                        if (event.action == android.view.KeyEvent.ACTION_DOWN && keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
+                        // The menu is the left edge: Left does nothing (never wraps into the page).
+                        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) return@setOnKeyListener true
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN && keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
                             val back = lastContent?.get()
                             if (back != null && back.isAttachedToWindow && back.isShown) { back.requestFocus(); true } else false
                         } else false
@@ -362,14 +362,15 @@ object MobileNavigation {
             }
             content.removeView(screen)
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setTag(R.id.tv_focus_room, "rail") }
-            row.addView(screen, LinearLayout.LayoutParams(0, -1, 1f))
-            // TVs crop the picture's edges (overscan): the menu stays inside the safe area.
+            // The menu sits on the left, like most TV apps. TVs crop the picture's edges
+            // (overscan): it stays inside the safe area.
             row.addView(rail, LinearLayout.LayoutParams(MobileUi.dp(activity, 76), -1).apply {
-                marginEnd = MobileUi.dp(activity, 18)
+                marginStart = MobileUi.dp(activity, 18)
             })
+            row.addView(screen, LinearLayout.LayoutParams(0, -1, 1f))
             content.addView(row, FrameLayout.LayoutParams(-1, -1))
             fun showRail() { if (rail.visibility != View.VISIBLE) rail.visibility = View.VISIBLE }
-            // Remember the last item selected in the screen itself, for Left from the menu.
+            // Remember the last item selected in the screen itself, for Right from the menu.
             // Moving up or down through lists hides the menu, so the content gets the full width.
             val at = IntArray(2)
             activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
@@ -378,10 +379,10 @@ object MobileNavigation {
                 if (old == null || isInside(old, rail) || !isInside(new, screen) || !isInside(old, screen)) return@addOnGlobalFocusChangeListener
                 old.getLocationOnScreen(at); val oldY = at[1]
                 new.getLocationOnScreen(at); val newY = at[1]
-                // Once hidden it stays hidden while browsing; Back (or Right at the edge) brings it back.
+                // Once hidden it stays hidden while browsing; Back (or Left at the edge) brings it back.
                 if (kotlin.math.abs(newY - oldY) > MobileUi.dp(activity, 12) && rail.visibility == View.VISIBLE) rail.visibility = View.GONE
             }
-            // Back, or Right at the screen's right edge, brings the menu back first.
+            // Back, or Left at the screen's left edge, brings the menu back first.
             val original = activity.window.callback
             activity.window.callback = object : android.view.Window.Callback by original {
                 override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -396,8 +397,11 @@ object MobileNavigation {
                                 }
                                 return true
                             }
-                            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (inScreen && event.action == android.view.KeyEvent.ACTION_DOWN &&
-                                focus!!.focusSearch(View.FOCUS_RIGHT).let { it == null || !isInside(it, screen) }) {
+                            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (inScreen && event.action == android.view.KeyEvent.ACTION_DOWN) {
+                                // The screen gets the key first (programme stepping, seek bars, its own panes).
+                                if (original.dispatchKeyEvent(event)) return true
+                                val now = activity.currentFocus ?: focus
+                                if (now !== focus || now!!.focusSearch(View.FOCUS_LEFT).let { it != null && isInside(it, screen) }) return false
                                 showRail()
                                 rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
                                 return true
