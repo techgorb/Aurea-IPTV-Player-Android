@@ -1332,3 +1332,9 @@ Includes everything in 0.10.91.
   accepts licences, writes local.properties, builds from a short virtual drive
   path, copies `AUREA-IPTV.apk` beside the script, optional USB install.
 - Old historical notes and scripts moved to docs/history.
+
+# Windows
+
+## Windows 0.1.0
+
+- First portable build: unzip, open the folder and run Aurea.exe. It shows a welcome window; the features follow in stages.

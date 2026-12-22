@@ -23,3 +23,17 @@ Before distributing AUREA, review the LGPL-2.1 requirements for the exact way th
 - Maven Central coordinates: https://central.sonatype.com/artifact/com.google.zxing/core/3.5.3
 
 The unmodified ZXing ("Zebra Crossing") core library is used to draw QR codes.
+
+# Windows app
+
+The Windows app is built with the components below, all unmodified. Licence texts are in `licenses/`.
+
+- **Kotlin** and **Compose Multiplatform for Desktop** (JetBrains) and the **Jetpack Compose** and
+  other AndroidX libraries (The Android Open Source Project): Apache License 2.0.
+  https://github.com/JetBrains/compose-multiplatform
+- **Skiko** (JetBrains): Apache License 2.0. https://github.com/JetBrains/skiko
+- **Skia** graphics library (Google), included in Skiko: BSD 3-Clause licence.
+  https://skia.org
+- **Java runtime** (Eclipse Temurin, OpenJDK): GNU General Public License, version 2, with the
+  Classpath Exception. Its licence texts are in the app's `runtime/legal` folder.
+  https://adoptium.net

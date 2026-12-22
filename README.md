@@ -105,6 +105,27 @@ Android Gradle Plugin 8.10.1, Kotlin 2.2.21, `minSdk 29`, `targetSdk 34`.
 
 Release notes for each version are in [CHANGELOG.md](CHANGELOG.md).
 
+## Aurea for Windows (in progress)
+
+A Windows version is being built on the `windows` branch. It's **portable**: unzip the folder, open it
+and double-click `Aurea.exe`. There is no installer, and it doesn't need admin rights.
+
+So far it only opens a welcome window; the features arrive in stages. Windows may show "Windows
+protected your PC" the first time, because the app isn't signed with a paid certificate. If you
+downloaded it from this repository, select **More info**, then **Run anyway**.
+
+Every push to `windows` is built and started once on a Windows machine
+([workflow](.github/workflows/windows-build.yml)). The zip is under **Artifacts** on the run's page
+(you need to be signed in to GitHub).
+
+To build it yourself on Windows with JDK 17 (no Android SDK needed):
+
+```bash
+./gradlew -PaureaWindows :desktop:createDistributable
+```
+
+The app folder is written to `desktop/build/compose/binaries/main/app/Aurea`.
+
 ## Disclaimer
 
 - Aurea IPTV Player is a **media player only**. It does not provide, include, host, sell or link to
