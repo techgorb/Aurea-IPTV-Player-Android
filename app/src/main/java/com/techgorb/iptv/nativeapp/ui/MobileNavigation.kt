@@ -377,7 +377,7 @@ object MobileNavigation {
             row.post {
                 val f = activity.currentFocus
                 if (f == null || !isInside(f, screen)) {
-                    if (screen.findFocus() == null && (screen as? ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()) {
+                    if (screen.findFocus() == null && (screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()) {
                         showRail(); rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
                     }
                 }
