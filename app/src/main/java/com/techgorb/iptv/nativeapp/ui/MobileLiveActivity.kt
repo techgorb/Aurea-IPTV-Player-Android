@@ -1771,7 +1771,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 PlaybackRecoveryManager.attach(this@MobileLiveActivity, active, activeSource, channel, url, channel.extension, offline = false)
                 if (!isDestroyed) attachPreviewUiListener(active, channel, token)
                 val mediaItem = IptvPlaybackFactory.mediaItem(active, playbackUrl, activeSource.server)
-                    .buildUpon().setMediaMetadata(CarMediaMetadata.forEntry(activeSource, channel)).build()
+                    .buildUpon().setMediaMetadata(PlaybackMediaMetadata.forEntry(activeSource, channel)).build()
                 active.setMediaItem(mediaItem)
                 active.prepare()
                 active.playWhenReady = true

@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.18
+
+- Android Auto removed completely. Its leftover code (the channel list a car screen could browse, and starting a channel from the car) is gone. The playback notification, lock screen, Bluetooth and headset buttons work as before, including next / previous channel on live TV.
+
 ## 0.26.17
 
 - TV App log: opens on "Send to developer"; the log is a box of its own, and Up from it goes straight to the options above instead of scrolling line by line to the top. The "Titles in log" switch can be selected with the remote.

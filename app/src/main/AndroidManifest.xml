@@ -16,7 +16,7 @@
         <receiver android:name="androidx.mediarouter.media.MediaTransferReceiver" android:exported="true" />
         <service android:name=".ui.PlaybackKeepAliveService" android:exported="true" android:permission="android.permission.BIND_MEDIA_BROWSER_SERVICE" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback">
             <intent-filter>
-                <!-- Background play, notification, lock screen and Bluetooth buttons only (Android Auto removed in 0.13.4). -->
+                <!-- Background play, notification, lock screen and Bluetooth buttons only (Android Auto removed). -->
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>

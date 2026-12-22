@@ -2414,7 +2414,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         val source = playingSource
         val entry = playingEntry
         return if (source != null && entry != null) base.buildUpon()
-            .setMediaMetadata(CarMediaMetadata.forEntry(source, entry))
+            .setMediaMetadata(PlaybackMediaMetadata.forEntry(source, entry))
             .build() else base
     }
 
