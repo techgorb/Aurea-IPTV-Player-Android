@@ -113,6 +113,7 @@ class UnifiedPlayerChrome(
         visibility = View.GONE
     }
     private val timeView = infoText(context)
+    private lateinit var topControlsRef: LinearLayout
     private val endsAt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
 
     init {
@@ -300,6 +301,7 @@ class UnifiedPlayerChrome(
         host.addView(timeView, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
             bottomMargin = dp(if (tv) 22 else 10); marginEnd = edge })
         this.isLive = isLive
+        topControlsRef = topControls
         applyInfoOverlays()
     }
 
@@ -342,11 +344,17 @@ class UnifiedPlayerChrome(
         clockView.textSize = (if (tv) floatArrayOf(0f, 16f, 22f, 30f) else floatArrayOf(0f, 13f, 17f, 23f))[clockSize]
             .takeIf { it > 0f } ?: 16f
         timeView.textSize = (if (tv) floatArrayOf(14f, 18f, 24f) else floatArrayOf(12f, 15f, 19f))[size - 1]
+        // TV: a long title in the top bar never runs under the clock.
+        if (tv && ::topControlsRef.isInitialized) topControlsRef.setPadding(topControlsRef.paddingLeft, topControlsRef.paddingTop,
+            if (clockSize > 0) (clockView.textSize * 5f).toInt() else 0, topControlsRef.paddingBottom)
         updateInfoVisibility()
     }
 
     private fun updateInfoVisibility() {
-        val clock = if (clockSize > 0 && !controlsShown) View.VISIBLE else View.GONE
+        // TV: the clock stays up with the controls (the top bar's right side is free there).
+        // Phone: the cast and rotation buttons use that corner, so it steps aside.
+        val tv = TvFocus.isTvContextPublic(infoContext)
+        val clock = if (clockSize > 0 && (tv || !controlsShown)) View.VISIBLE else View.GONE
         if (clockView.visibility != clock) clockView.visibility = clock
         val time = if (timeMode > 0 && !isLive && !controlsShown && !timeView.text.isNullOrEmpty()) View.VISIBLE else View.GONE
         if (timeView.visibility != time) timeView.visibility = time
