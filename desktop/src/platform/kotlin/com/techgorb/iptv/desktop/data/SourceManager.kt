@@ -71,6 +71,7 @@ class SourceManager(
     suspend fun save(source: Source): Long = withContext(Dispatchers.IO) {
         val before = library.sources().firstOrNull { it.id == source.id }
         jobs.remove(source.id)?.cancelAndJoin()
+        change(source.id) { it.copy(progress = null) }
         val saved = library.save(source)
         log.record("SOURCE", if (before == null) "SOURCE_ADDED" else "SOURCE_EDITED", "type=${saved.type.name}")
         states.update { list ->
@@ -83,7 +84,8 @@ class SourceManager(
     }
 
     fun refresh(id: Long) {
-        if (jobs[id]?.isActive == true) return
+        // Not whether the last job is still active: it may be writing its last log line.
+        if (states.value.orEmpty().any { it.source.id == id && it.progress != null }) return
         change(id) { it.copy(progress = if (queue.isLocked) "Waiting for another source…" else "Starting…", error = null) }
         jobs[id] = scope.launch(Dispatchers.IO) { queue.withLock { load(id) } }
     }
@@ -105,7 +107,6 @@ class SourceManager(
             log.record("SOURCE", "REFRESH_FINISHED", "source=\"${source.name.take(40)}\" items=${loaded.count} tookSec=${(System.currentTimeMillis() - started) / 1000}")
         } catch (cancel: CancellationException) {
             library.abortScan(session)
-            change(id) { it.copy(progress = null) }
             throw cancel
         } catch (error: Exception) {
             log.recordError("SOURCE", "REFRESH_FAILED", error, "source=\"${source.name.take(40)}\" type=${source.type.name}")

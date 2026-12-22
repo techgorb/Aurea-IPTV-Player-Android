@@ -85,6 +85,17 @@ class LibraryTest {
         }
     }
 
+    @Test fun editingWhileLoadingStartsAgain() {
+        fillServer()
+        val id = add(xtream).source.id
+        repeat(20) {
+            manager.refresh(id)
+            runBlocking { manager.save(library.sources().single().copy(name = "Name $it")) }
+            assertNotNull(manager.sources.value!!.single().let { s -> s.progress ?: s.refreshedAt.takeIf { it > 0 } })
+        }
+        done(id).let { assertEquals(listOf("Name 19", null, 2), listOf(it.source.name, it.error, it.live)) }
+    }
+
     @Test fun aFailedRefreshKeepsTheLibrary() {
         fillServer()
         val id = add(xtream).source.id
