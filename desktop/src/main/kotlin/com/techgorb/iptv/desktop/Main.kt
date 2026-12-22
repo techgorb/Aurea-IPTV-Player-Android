@@ -46,14 +46,16 @@ import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.DesktopCorePlatform
 import com.techgorb.iptv.desktop.platform.FileSettings
 import com.techgorb.iptv.desktop.platform.LastRun
+import com.techgorb.iptv.desktop.platform.LibraryProblem
 import com.techgorb.iptv.desktop.platform.SelfCheck
 import com.techgorb.iptv.desktop.platform.SingleInstance
 import com.techgorb.iptv.desktop.platform.WindowsSecretStore
 import com.techgorb.iptv.desktop.ui.AppState
 import com.techgorb.iptv.desktop.ui.AureaApp
 import com.techgorb.iptv.desktop.ui.Colors
-import com.techgorb.iptv.desktop.ui.Label
+import com.techgorb.iptv.desktop.ui.LibraryProblemScreen
 import com.techgorb.iptv.nativeapp.provider.CorePlatform
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,13 +135,20 @@ private class Start(private val folder: DataFolder, private val instance: Single
             Window(onClose, window, title = AppInfo.NAME, icon = rememberVectorPainter(AureaLogo)) {
                 var app by remember { mutableStateOf<AppState?>(null) }
                 var beforeFull by remember { mutableStateOf(window.placement) }
-                var problem by remember { mutableStateOf("") }
+                var problem by remember { mutableStateOf<LibraryProblem?>(null) }
+                var attempt by remember { mutableStateOf(0) }
+                var fresh by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     this@Window.window.minimumSize = Dimension(1024, 640)
                     this@Window.window.background = java.awt.Color(0x0A, 0x0D, 0x12)
-                    try { app = open(WindowsPc(this@Window.window)) } catch (error: Exception) {
-                        log.recordError("APP", "LIBRARY_OPEN_FAILED", error)
-                        problem = "Your library can't be opened. It may be damaged or from another version of Aurea.\nThe app log in ${log.file.parent} has the details."
+                }
+                LaunchedEffect(attempt) {
+                    problem = null
+                    try {
+                        if (fresh) { fresh = false; withContext(Dispatchers.IO) { LibraryProblem.putAside(folder, settings) }; log.record("APP", "LIBRARY_PUT_ASIDE") }
+                        app = open(WindowsPc(this@Window.window))
+                    } catch (cancel: CancellationException) { throw cancel } catch (error: Throwable) { // also a part that can't be loaded
+                        problem = withContext(Dispatchers.IO) { LibraryProblem.of(error, folder) }.also { log.recordError("APP", "LIBRARY_OPEN_FAILED", error, it.details) }
                     }
                 }
                 LaunchedEffect(Unit) {
@@ -177,7 +186,9 @@ private class Start(private val folder: DataFolder, private val instance: Single
                         onDispose { keys.close() }
                     }
                 }
-                app?.let { AureaApp(it) } ?: Box(Modifier.fillMaxSize().background(Colors.Background), Alignment.Center) { if (problem.isNotEmpty()) Label(problem) }
+                app?.let { AureaApp(it) } ?: Box(Modifier.fillMaxSize().background(Colors.Background), Alignment.Center) {
+                    problem?.let { what -> LibraryProblemScreen(what, { attempt++ }, { fresh = true; attempt++ }) { WindowsPc(this@Window.window).copy("Aurea $version ${what.details}\n${log.read().takeLast(4000)}") } }
+                }
                 app?.player?.takeIf { it.view == PlayerView.MINI }?.let { MiniWindow(it) { this@Window.window.toFront() } }
             }
         }
@@ -217,7 +228,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
         val library = withContext(Dispatchers.IO) { Library(folder.database, WindowsSecretStore, settings) }
         log.sources = library::sources
         val sources = SourceManager(library, settings, log, folder, scope)
-        sources.open()
+        try { sources.open() } catch (error: Throwable) { library.close(); throw error }
         val links = PlayLinks(settings)
         val episodes = Episodes(library, links)
         val player = Player(engine, library, links, episodes, WatchMemory(history), settings, log, scope, WindowsMedia::keepAwake)

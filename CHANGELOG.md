@@ -1349,6 +1349,10 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.4.1
+
+- If the library can't be opened at start, Aurea says why (disk full, blocked by Windows, in use, damaged) and offers "Try again", "Copy details" and, for a damaged library, "Start with an empty library". The old one is kept beside it.
+
 ## Windows 0.4.0
 
 - **Stalker portals.** Add source → Stalker: enter the portal address and your MAC address (or make a new one for your provider to register). Channels and categories load first; movies and series follow as you scroll. Live TV, movies and episodes all play, and a portal's short-lived links are renewed by themselves.

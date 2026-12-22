@@ -7,6 +7,7 @@ import com.techgorb.iptv.desktop.data.SourceState
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.FileSettings
+import com.techgorb.iptv.desktop.platform.LibraryProblem
 import com.techgorb.iptv.nativeapp.TestServer
 import com.techgorb.iptv.nativeapp.data.EpgProgram
 import com.techgorb.iptv.nativeapp.data.Kind
@@ -68,6 +69,22 @@ class LibraryTest {
     }
     private fun add(form: SourceForm): SourceState = done(runBlocking { manager.save((form.check() as SourceForm.Ready).source) })
     private val xtream get() = SourceForm(type = SourceType.XTREAM, name = "Home", address = server.url, username = "user-1", password = "pass-1")
+
+    @Test fun saysWhyTheLibraryDoesNotOpenAndStartsEmpty() {
+        val other = DataFolder(temp.newFolder(), true)
+        other.database.writeText("this is not a library ".repeat(500))
+        settings.put("source.1.enabled", false)
+        val error = assertThrows(Throwable::class.java) { Library(other.database, secrets, settings) }
+        LibraryProblem.of(error, other).let { assertTrue(it.details, it.damaged); assertEquals("The library file is damaged.", it.message); assertFalse(other.root.path in it.details) }
+        LibraryProblem.putAside(other, settings)
+        Library(other.database, secrets, settings).use { assertEquals(0, it.sources().size) }
+        assertTrue(settings.getBoolean("source.1.enabled", true))
+        assertTrue(other.root.listFiles()!!.any { it.name.startsWith("library-old-") && it.length() > 5000 })
+        fun message(text: String) = LibraryProblem.of(java.sql.SQLException(text), other).let { it.message to it.damaged }
+        assertTrue(message("[SQLITE_BUSY] The database file is locked").let { "Another program" in it.first && !it.second })
+        assertTrue(message("[SQLITE_FULL] database or disk is full").first.contains("disk is full"))
+        assertTrue("load one of its parts" in LibraryProblem.of(UnsatisfiedLinkError("x"), other).message)
+    }
 
     @Test fun addsAnXtreamSource() {
         fillServer()
