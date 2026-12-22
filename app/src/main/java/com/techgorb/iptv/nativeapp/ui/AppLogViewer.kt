@@ -46,6 +46,8 @@ object AppLogViewer {
             this.text = label(); textSize = 12f; setTextColor(MobileUi.ACCENT)
             val p = MobileUi.dp(activity, 14); setPadding(p, p / 2, p, p / 2)
             setOnClickListener { AppLog.setIncludeTitles(activity, !AppLog.includeTitles(activity)); this.text = label() }
+            isFocusable = true   // TV: reachable with the remote
+            background = MobileUi.card(activity, 10).takeIf { TvFocus.isTvContextPublic(activity) }
         }
         // One tap copies the whole log, ready to paste into a chat or email.
         val copyButton = MobileUi.button(activity, "Copy log") { copy(activity, text) }
@@ -73,7 +75,18 @@ object AppLogViewer {
                     val p = MobileUi.dp(activity, 14); setPadding(p, p / 2, p, p / 2)
                 })
             }
-            addView(scroll, android.widget.LinearLayout.LayoutParams(-1, -2))
+            // TV: the log is a box of its own height; Down / Page keys scroll it, and Up goes
+            // straight back to the buttons instead of scrolling line by line to the top.
+            if (TvFocus.isTvContextPublic(activity)) {
+                addView(scroll, android.widget.LinearLayout.LayoutParams(-1, (activity.resources.displayMetrics.heightPixels * 0.42f).toInt()))
+                scroll.setOnKeyListener { _, code, event ->
+                    if (code == android.view.KeyEvent.KEYCODE_DPAD_UP && event.action == android.view.KeyEvent.ACTION_DOWN) {
+                        titlesToggle.requestFocus(); true
+                    } else false
+                }
+                // Opens on "Send to developer", not on the log.
+                sendButton.post { sendButton.requestFocus() }
+            } else addView(scroll, android.widget.LinearLayout.LayoutParams(-1, -2))
         }
         TvAlertBuilder(activity)
             .setTitle("App log")
