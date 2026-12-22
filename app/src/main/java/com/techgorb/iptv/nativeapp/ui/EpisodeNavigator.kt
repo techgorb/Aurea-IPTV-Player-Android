@@ -120,9 +120,18 @@ object EpisodeNavigator {
         val repo = CatalogRepository(db)
         val series = db.mediaById(source.id, Kind.SERIES, current.parentId)
         val stalkerAll = cachedStalkerSeasons(repo, source, series)
+        fun read() = positioned(db.episodesForSeries(source.id, current.parentId), current, stalkerAll).filter { it.season == season.number }
+        // Episodes saved by the series page show at once; the full season is fetched behind
+        // them (a 1000+ episode season is many provider pages) and used from the next opening.
+        val saved = read()
+        if (saved.isNotEmpty()) {
+            if (series != null && refreshing.add(key)) background.launch {
+                try { loadStalkerSeason(db, repo, source, series, season.stalker); put(key, read()) } finally { refreshing.remove(key) }
+            }
+            return@withContext saved
+        }
         if (series != null) loadStalkerSeason(db, repo, source, series, season.stalker)
-        positioned(db.episodesForSeries(source.id, current.parentId), current, stalkerAll).filter { it.season == season.number }
-            .also { if (it.isNotEmpty()) put(key, it) }
+        read().also { if (it.isNotEmpty()) put(key, it) }
     }
 
     /** Long seasons (daily shows) are listed 100 at a time, so the list opens at once. */

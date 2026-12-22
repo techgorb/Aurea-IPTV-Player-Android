@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.14
+
+- Stalker, long seasons (1000+ episodes): every episode slot appears at once from the provider's count, and episode titles and pictures are fetched for the part of the row you're looking at (plus the start and the end), not all 90+ pages in the background. Pressing Play fetches only that episode's link.
+- Player episode list (Stalker): the episodes already saved appear at once; the full season is fetched behind them.
+
 ## 0.26.13
 
 - Series page: moving along the episodes no longer loses your place when more episodes (or TMDB names) arrive; the row is updated in place instead of rebuilt.

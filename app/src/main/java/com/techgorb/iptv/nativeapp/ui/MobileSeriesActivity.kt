@@ -953,7 +953,14 @@ class MobileSeriesActivity : AppCompatActivity() {
         if(providerPageSize<=0 || providerTotal<=0)return
         val declaredPages=((providerTotal+providerPageSize-1)/providerPageSize).coerceAtLeast(1)
         val through=(declaredPages+1).coerceAtMost(500)
-        for(page in 2..through) enqueueEpisodePage(page,priority=false)
+        // Short seasons: every page, so the whole list is ready. Long ones (a 1000+ episode
+        // daily show): all the slots are already on screen from the known count; only the
+        // pages near the start and the end (to confirm the real total) are fetched now, and
+        // the rest as you move along the row (pages on screen always go first). Play links
+        // are fetched only when an episode is played.
+        val pages=if(declaredPages<=8) (2..through).toList()
+            else ((2..4) + listOf(declaredPages-1, declaredPages, through)).filter { it in 2..through }.distinct()
+        pages.forEach { enqueueEpisodePage(it,priority=false) }
         pumpEpisodePageQueue()
     }
 
