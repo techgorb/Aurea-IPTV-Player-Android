@@ -2661,7 +2661,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     private var audioFocusRequest: android.media.AudioFocusRequest? = null
 
-    /** Same as Media3: media audio focus so Android Auto / car Bluetooth plays our sound. */
+    /** Same as Media3: media audio focus so Bluetooth speakers and headsets play our sound. */
     private fun requestCarAudioFocus() {
         if (audioFocusRequest != null || android.os.Build.VERSION.SDK_INT < 26) return
         val audio = getSystemService(android.media.AudioManager::class.java) ?: return

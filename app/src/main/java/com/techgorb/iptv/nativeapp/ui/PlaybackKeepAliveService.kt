@@ -8,11 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.util.Base64
 import androidx.annotation.OptIn
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -21,13 +19,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
-import androidx.media3.session.MediaLibraryService.LibraryParams
-import androidx.media3.session.LibraryResult
-import androidx.media3.session.SessionError
-import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.SettableFuture
 import com.techgorb.iptv.nativeapp.R
 import com.techgorb.iptv.nativeapp.data.BackgroundPlaybackPreferences
 import com.techgorb.iptv.nativeapp.data.Kind
@@ -46,9 +39,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * One Media3 media-library/session owner shared by the phone player, lock screen,
- * Bluetooth media keys and Android Auto. Live TV is browsable as audio content;
- * the car library never exposes VOD video categories.
+ * One Media3 session owner shared by the player, the playback notification, the lock
+ * screen and Bluetooth / headset media keys. (Nothing is browsable: Android Auto removed.)
  */
 @UnstableApi
 @OptIn(UnstableApi::class)
@@ -60,13 +52,12 @@ class PlaybackKeepAliveService : MediaLibraryService() {
     private var fallbackPlayer: ExoPlayer? = null
     private var liveSkipInFlight = false
     private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val browseScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var recoveryInFlightFor: ExoPlayer? = null
 
-    /** Android Auto / lock-screen buttons: -10 s and +10 s (custom actions). */
+    /** Notification / lock-screen buttons: -10 s and +10 s (custom actions). */
     private val seekBack10 = androidx.media3.session.SessionCommand(CMD_BACK_10, android.os.Bundle.EMPTY)
     private val seekForward10 = androidx.media3.session.SessionCommand(CMD_FWD_10, android.os.Bundle.EMPTY)
-    private val carButtons: List<androidx.media3.session.CommandButton> by lazy {
+    private val controlButtons: List<androidx.media3.session.CommandButton> by lazy {
         listOf(
             androidx.media3.session.CommandButton.Builder()
                 .setDisplayName("Back 10 seconds").setIconResId(R.drawable.ic_ui_rewind10)
@@ -107,7 +98,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
                 .add(seekBack10).add(seekForward10).build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
-                .setCustomLayout(carButtons)
+                .setCustomLayout(controlButtons)
                 .build()
         }
 
@@ -123,88 +114,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
             }
             return Futures.immediateFuture(androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS))
         }
-
-        override fun onGetLibraryRoot(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            params: LibraryParams?
-        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
-            // Android Auto removed (0.13.4): no car/browse clients are declared any more.
-            LibraryResult.ofItem(libraryNode(ROOT_ID, "AUREA", browsable = true), params)
-        )
-
-        override fun onGetChildren(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            parentId: String,
-            page: Int,
-            pageSize: Int,
-            params: LibraryParams?
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = asyncFuture {
-            val children = withContext(Dispatchers.IO) { loadLibraryChildren(parentId, page, pageSize) }
-            LibraryResult.ofItemList(ImmutableList.copyOf(children), params)
-        }
-
-        override fun onGetItem(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            mediaId: String
-        ): ListenableFuture<LibraryResult<MediaItem>> = asyncFuture {
-            val result = withContext(Dispatchers.IO) { loadLibraryItem(mediaId) }
-            if (result == null) LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
-            else LibraryResult.ofItem(result, null)
-        }
-
-        override fun onAddMediaItems(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: List<MediaItem>
-        ): ListenableFuture<List<MediaItem>> = asyncFuture {
-            require(mediaItems.size == 1) { "Choose one Live TV channel at a time in Android Auto." }
-            val requested = mediaItems.single()
-            val pending = withContext(Dispatchers.IO) { resolveRequestedLiveChannel(requested.mediaId) }
-            withContext(Dispatchers.Main.immediate) {
-                val current = PlayerBackgroundRuntime.snapshot()
-                val target = if (current != null && current.kind == Kind.LIVE && current.source.id == pending.source.id) {
-                    current.player
-                } else {
-                    IptvPlaybackFactory.create(
-                        this@PlaybackKeepAliveService,
-                        pending.source.id,
-                        live = true,
-                        allowInsecureHttp = pending.source.allowInsecureHttp,
-                        backgroundAllowed = true
-                    )
-                }
-                // Switch the media session first so the prior session player is not
-                // released while Android Auto is dispatching its set-media-item call.
-                attachSession(target)
-                if (current?.player === target) {
-                    PlayerBackgroundRuntime.updateItem(target, pending.source, pending.item, pending.url)
-                    PlaybackRecoveryManager.updateItem(target, pending.item, pending.url)
-                } else {
-                    PlayerBackgroundRuntime.keep(target, pending.source, pending.item, pending.url, pending.item.extension)
-                    PlaybackRecoveryManager.attach(
-                        this@PlaybackKeepAliveService, target, pending.source, pending.item,
-                        pending.url, pending.item.extension, offline = false
-                    )
-                }
-                val playable = IptvPlaybackFactory.mediaItem(
-                    target,
-                    PlaylistUrls.parse(pending.url).url,
-                    pending.source.server,
-                    pending.item.extension
-                ).buildUpon()
-                    .setMediaId(requested.mediaId)
-                    .setMediaMetadata(CarMediaMetadata.forEntry(pending.source, pending.item))
-                    .build()
-                updateSessionAndNotification()
-                listOf(playable)
-            }
-        }
     }
-
-    private data class PendingLiveChannel(val source: Source, val item: MediaEntry, val url: String)
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
@@ -217,9 +127,8 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         if (activePlayer != null) {
             attachSession(activePlayer)
         } else {
-            // Android Auto may connect before the phone UI has started playback.
-            // An idle player keeps the media-library browser discoverable; it is
-            // replaced by a source-configured player when a channel is selected.
+            // Started before the player exists (e.g. after process recovery): an idle
+            // player keeps the session valid until the real one is attached.
             val idle = ExoPlayer.Builder(applicationContext).build()
             fallbackPlayer = idle
             attachSession(idle)
@@ -265,8 +174,6 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         }
         // Keep MediaSessionService's sticky recovery result on an ordinary/null
         // start, but use a non-sticky result for our one-shot transport actions.
-        // Do not stop the service merely because a browser connected before a
-        // playback item existed. The bound MediaLibraryService can still browse.
         return if (intent?.action == null) mediaServiceStartResult else START_NOT_STICKY
     }
 
@@ -290,12 +197,12 @@ class PlaybackKeepAliveService : MediaLibraryService() {
     private fun attachSession(player: Player) {
         if (observedPlayer === player && mediaSession != null) return
         playerListener?.let { listener -> observedPlayer?.removeListener(listener) }
-        val wrapped = AutomotiveCommandPlayer(player)
+        val wrapped = RemoteCommandPlayer(player)
         val existingSession = mediaSession
         if (existingSession == null) {
             mediaSession = MediaLibrarySession.Builder(this, wrapped, libraryCallback)
                 .setId("aurea-live-media")
-                .setCustomLayout(carButtons)
+                .setCustomLayout(controlButtons)
                 .build()
         } else {
             existingSession.setPlayer(wrapped)
@@ -404,7 +311,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
                 PlaybackRecoveryManager.updateItem(endedPlayer, next, rawUrl)
                 val mediaItem = IptvPlaybackFactory.mediaItem(
                     endedPlayer, streamUrl, latest.source.server, next.extension
-                ).buildUpon().setMediaMetadata(CarMediaMetadata.forEntry(latest.source, next)).build()
+                ).buildUpon().setMediaMetadata(PlaybackMediaMetadata.forEntry(latest.source, next)).build()
                 endedPlayer.setMediaItem(mediaItem, 0L)
                 endedPlayer.prepare()
                 endedPlayer.playWhenReady = true
@@ -434,8 +341,8 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         }
     }
 
-    /** Android Auto / Bluetooth next & previous switch Live channel, not video time. */
-    private inner class AutomotiveCommandPlayer(private val delegate: Player) : ForwardingPlayer(delegate) {
+    /** Bluetooth / headset / notification next & previous switch Live channel, not video time. */
+    private inner class RemoteCommandPlayer(private val delegate: Player) : ForwardingPlayer(delegate) {
         override fun getAvailableCommands(): Player.Commands {
             val commands = super.getAvailableCommands().buildUpon()
             val active = PlayerBackgroundRuntime.snapshot()?.takeIf { it.player === delegate }
@@ -501,7 +408,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
                 PlaybackRecoveryManager.updateItem(player, next, url)
                 player.setMediaItem(
                     IptvPlaybackFactory.mediaItem(player, streamUrl, initial.source.server, next.extension)
-                        .buildUpon().setMediaMetadata(CarMediaMetadata.forEntry(initial.source, next)).build(),
+                        .buildUpon().setMediaMetadata(PlaybackMediaMetadata.forEntry(initial.source, next)).build(),
                     0L
                 )
                 player.prepare()
@@ -510,7 +417,7 @@ class PlaybackKeepAliveService : MediaLibraryService() {
             } catch (failure: Exception) {
                 if (failure !is kotlinx.coroutines.CancellationException) {
                     PlaybackDiagnostics.record(
-                        this@PlaybackKeepAliveService, "AUTOMOTIVE_LIVE_CHANNEL_STEP_FAILED",
+                        this@PlaybackKeepAliveService, "LIVE_CHANNEL_STEP_FAILED",
                         initial.source.type.name, initial.kind.name, initial.player.currentPosition,
                         0L, 0, failure, "direction=$direction"
                     )
@@ -519,132 +426,8 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         }
     }
 
-    private fun <T> asyncFuture(block: suspend () -> T): ListenableFuture<T> {
-        val future = SettableFuture.create<T>()
-        browseScope.launch {
-            try { future.set(block()) }
-            catch (failure: Exception) { future.setException(failure) }
-        }
-        return future
-    }
-
-    private fun libraryNode(id: String, title: String, browsable: Boolean, playable: Boolean = false): MediaItem =
-        MediaItem.Builder().setMediaId(id).setMediaMetadata(
-            MediaMetadata.Builder().setTitle(title).setIsBrowsable(browsable).setIsPlayable(playable).build()
-        ).build()
-
-    private fun sourceNode(source: Source): MediaItem = libraryNode(sourceNodeId(source.id), source.name, true)
-    private fun categoryNode(sourceId: Long, categoryId: String, title: String): MediaItem =
-        libraryNode(categoryNodeId(sourceId, categoryId), title, true)
-
-    private fun liveNode(source: Source, item: MediaEntry): MediaItem = MediaItem.Builder()
-        .setMediaId(liveNodeId(source.id, item.uid))
-        .setMediaMetadata(CarMediaMetadata.forEntry(source, item, browsable = false, playable = true))
-        .build()
-
-    private suspend fun loadLibraryChildren(parentId: String, page: Int, pageSize: Int): List<MediaItem> {
-        val database = CatalogDatabase(applicationContext)
-        try {
-            val pageNumber = page.coerceAtLeast(0)
-            val size = pageSize.coerceIn(1, 100)
-            val offset = (pageNumber * size).coerceAtMost(20_000)
-            return when {
-                parentId == ROOT_ID -> database.sources().filter { source ->
-                    val categories = database.categories(source.id, Kind.LIVE)
-                    categories.any { BackgroundPlaybackPreferences.enabled(applicationContext, source.id, Kind.LIVE, it.id) } ||
-                        (categories.isEmpty() && database.count(source.id, Kind.LIVE) > 0 &&
-                            BackgroundPlaybackPreferences.enabled(applicationContext, source.id, Kind.LIVE, null))
-                }.drop(offset).take(size).map(::sourceNode)
-
-                parentId.startsWith(SOURCE_PREFIX) -> {
-                    val sourceId = parentId.removePrefix(SOURCE_PREFIX).toLongOrNull() ?: return emptyList()
-                    val source = database.source(sourceId) ?: return emptyList()
-                    val categories = database.categories(sourceId, Kind.LIVE)
-                    val nodes = if (categories.isEmpty()) {
-                        if (database.count(sourceId, Kind.LIVE) > 0 &&
-                            BackgroundPlaybackPreferences.enabled(applicationContext, sourceId, Kind.LIVE, null))
-                            listOf(categoryNode(sourceId, ALL_CHANNELS_CATEGORY, "All live channels")) else emptyList()
-                    } else categories.filter { category ->
-                        BackgroundPlaybackPreferences.enabled(applicationContext, sourceId, Kind.LIVE, category.id)
-                    }.map { categoryNode(sourceId, it.id, it.name) }
-                    nodes.drop(offset).take(size)
-                }
-
-                parentId.startsWith(CATEGORY_PREFIX) -> {
-                    val parsed = parseCategoryNode(parentId) ?: return emptyList()
-                    val source = database.source(parsed.first) ?: return emptyList()
-                    if (!BackgroundPlaybackPreferences.enabled(applicationContext, source.id, Kind.LIVE,
-                            parsed.second.takeUnless { it == ALL_CHANNELS_CATEGORY })) return emptyList()
-                    val items = if (parsed.second == ALL_CHANNELS_CATEGORY) {
-                        database.media(source.id, Kind.LIVE, limit = size, offset = offset)
-                    } else {
-                        database.railMedia(source.id, Kind.LIVE, parsed.second, limit = size, offset = offset)
-                    }
-                    items.filter { BackgroundPlaybackPreferences.enabled(applicationContext, source.id, Kind.LIVE, it.categoryId) }
-                        .map { liveNode(source, it) }
-                }
-                else -> emptyList()
-            }
-        } finally { database.close() }
-    }
-
-    private suspend fun loadLibraryItem(mediaId: String): MediaItem? {
-        val parsed = parseLiveNode(mediaId) ?: return null
-        val database = CatalogDatabase(applicationContext)
-        try {
-            val source = database.source(parsed.first) ?: return null
-            val item = database.mediaById(source.id, Kind.LIVE, parsed.second) ?: return null
-            if (!BackgroundPlaybackPreferences.enabled(applicationContext, source.id, Kind.LIVE, item.categoryId)) return null
-            return liveNode(source, item)
-        } finally { database.close() }
-    }
-
-    private suspend fun resolveRequestedLiveChannel(mediaId: String): PendingLiveChannel {
-        val parsed = parseLiveNode(mediaId) ?: error("Unsupported Android Auto media item")
-        val database = CatalogDatabase(applicationContext)
-        try {
-            val source = database.source(parsed.first) ?: error("IPTV source is no longer available")
-            val item = database.mediaById(source.id, Kind.LIVE, parsed.second)
-                ?: error("Live channel is no longer indexed")
-            if (!BackgroundPlaybackPreferences.enabled(applicationContext, source.id, Kind.LIVE, item.categoryId)) {
-                error("Background playback is disabled for ${item.categoryName}")
-            }
-            val url = resolveLiveUrl(source, item)
-            require(url.isNotBlank()) { "This channel has no playable stream URL" }
-            val streamUrl = PlaylistUrls.parse(url).url
-            require(!streamUrl.startsWith("http://", true) || source.allowInsecureHttp) {
-                "This source returned HTTP. Approve unencrypted HTTP in source settings first."
-            }
-            return PendingLiveChannel(source, item, url)
-        } finally { database.close() }
-    }
-
     private suspend fun resolveLiveUrl(source: Source, item: MediaEntry): String =
         SourceMediaResolver.resolve(applicationContext, source, item)
-
-    private fun sourceNodeId(sourceId: Long) = "$SOURCE_PREFIX$sourceId"
-    private fun categoryNodeId(sourceId: Long, categoryId: String) = "$CATEGORY_PREFIX$sourceId:${encodeId(categoryId)}"
-    private fun liveNodeId(sourceId: Long, uid: String) = "$LIVE_PREFIX$sourceId:${encodeId(uid)}"
-    private fun encodeId(value: String): String = Base64.encodeToString(
-        value.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-    )
-    private fun decodeId(value: String): String? = runCatching {
-        String(Base64.decode(value, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.UTF_8)
-    }.getOrNull()
-    private fun parseCategoryNode(value: String): Pair<Long, String>? {
-        val parts = value.removePrefix(CATEGORY_PREFIX).split(':', limit = 2)
-        if (parts.size != 2) return null
-        val sourceId = parts[0].toLongOrNull() ?: return null
-        val category = decodeId(parts[1]) ?: return null
-        return sourceId to category
-    }
-    private fun parseLiveNode(value: String): Pair<Long, String>? {
-        val parts = value.removePrefix(LIVE_PREFIX).split(':', limit = 2)
-        if (!value.startsWith(LIVE_PREFIX) || parts.size != 2) return null
-        val sourceId = parts[0].toLongOrNull() ?: return null
-        val uid = decodeId(parts[1]) ?: return null
-        return sourceId to uid
-    }
 
     private fun retryBackgroundMedia3Decoder(failed: ExoPlayer) {
         if (recoveryInFlightFor === failed) return
@@ -886,7 +669,6 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         fallbackPlayer?.let { runCatching { it.release() } }
         fallbackPlayer = null
         recoveryScope.cancel()
-        browseScope.cancel()
         super.onDestroy()
     }
 
@@ -899,11 +681,6 @@ class PlaybackKeepAliveService : MediaLibraryService() {
         private const val REQUEST_OPEN_PLAYER = 4103
         private const val REQUEST_TRANSPORT = 4104
         private const val REQUEST_STOP = 4105
-        private const val ROOT_ID = "aurea_live_root"
-        private const val SOURCE_PREFIX = "source:"
-        private const val CATEGORY_PREFIX = "category:"
-        private const val LIVE_PREFIX = "live:"
-        private const val ALL_CHANNELS_CATEGORY = "__aurea_all_live_channels__"
         private const val ACTION_PAUSE = "com.techgorb.iptv.nativeapp.action.PAUSE_BACKGROUND_PLAYBACK"
         private const val ACTION_PLAY = "com.techgorb.iptv.nativeapp.action.PLAY_BACKGROUND_PLAYBACK"
         private const val ACTION_STOP = "com.techgorb.iptv.nativeapp.action.STOP_BACKGROUND_PLAYBACK"

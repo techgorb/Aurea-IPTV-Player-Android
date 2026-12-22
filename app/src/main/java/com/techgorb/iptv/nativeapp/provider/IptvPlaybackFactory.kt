@@ -229,8 +229,8 @@ object IptvPlaybackFactory {
             // Keep the CPU/network path alive only when the user explicitly enabled
             // background playback for this session. This never forces the display on.
             .setWakeMode(if (backgroundAllowed) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
-            // Media audio with audio focus: required for Android Auto / Bluetooth car
-            // kits to route sound to the car, and pauses for calls / other media apps.
+            // Media audio with audio focus: routes sound to Bluetooth speakers and headsets,
+            // and pauses for calls / other media apps.
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
