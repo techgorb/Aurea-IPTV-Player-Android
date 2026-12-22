@@ -62,6 +62,7 @@ kotlin {
     }
 }
 dependencies {
+    implementation(project(":core"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.annotation:annotation:1.9.1")
