@@ -42,6 +42,9 @@ object Icons {
     val Guide = icon("M3.5,5 H20.5 V19 H3.5 Z M3.5,9.5 H20.5 M9,9.5 V19 M9,14.2 H20.5 M14.5,9.5 V14.2")
     val Bell = icon("M6,16.5 V11 A6,6 0,0 1,18 11 V16.5 L19.5,18 H4.5 Z M10.3,20.5 H13.7")
     val Back = icon("M19.5,12 H5 M11,5.5 L4.5,12 L11,18.5")
+    val More = icon("M6,12 H6.01 M12,12 H12.01 M18,12 H18.01")
+    val Clock = icon("M12,3.8 A8.2,8.2 0,1 0,12.01 3.8 M12,7.5 V12 L15.2,14.2")
+    val Forward = icon("M4.5,12 H19 M13,5.5 L19.5,12 L13,18.5")
     val Check = icon("M5,12.5 L10,17.5 L19.5,7")
 
     private fun icon(path: String) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

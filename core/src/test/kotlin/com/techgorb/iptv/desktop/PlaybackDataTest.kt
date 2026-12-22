@@ -117,6 +117,13 @@ class PlaybackDataTest {
             assertEquals("e1", lastEpisode(1, "show")!!.id)
             assertEquals("the whole show keeps the language", TrackChoice("Hindi", "", true), tracks(title("e2", Kind.SERIES, parent = "show")))
             assertNull(tracks(title("film")))
+            listOf(title("film"), title("seen"), title("e", Kind.SERIES)).forEach { setLater(it, true) }
+            assertEquals("a watched film leaves by itself", listOf("e", "film"), tidyLater().map { it.id })
+            setWatched(listOf(title("film")), true)
+            assertNull(entry(title("film"))); assertEquals(listOf("e"), tidyLater().map { it.id })
+            setLater(title("e", Kind.SERIES), false); assertTrue(later().isEmpty())
+            assertEquals("e1", latestTitles().single { it.kind == Kind.SERIES }.id)
+            removeTitle(1, Kind.SERIES, "show"); assertNull(lastEpisode(1, "show"))
             removeSource(1)
             assertEquals(listOf(2L), history().map { it.sourceId }); assertFalse(isWatched(title("seen")))
         } }

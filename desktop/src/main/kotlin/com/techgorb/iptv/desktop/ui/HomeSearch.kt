@@ -96,7 +96,8 @@ internal fun Everything(state: AppState, sources: List<Source>) {
         }
         status = if (silent) "Some sources didn't answer." else null
     }
-    val now = results ?: return
+    val visible = state.visible
+    val now = remember(results, visible) { results?.let { Results(visible.of(it.channels), visible.of(it.movies), visible.of(it.series)) } } ?: return
     val several = sources.size > 1
     val names = remember(sources) { sources.associate { it.id to it.name } }
     key(shownFor) {
@@ -121,7 +122,8 @@ internal fun Everything(state: AppState, sources: List<Source>) {
                     part("Movies", now.movies, 12) { list -> items(list, key = { "m${it.sourceId}:${it.uid}" }) { item -> Found(several, names, item) { Poster(state, item) { state.player.play(item) } } } }
                     part("Series", now.series, 12) { list -> items(list, key = { "s${it.sourceId}:${it.uid}" }) { item -> Found(several, names, item) { Poster(state, item) { state.show = item } } } }
                     part("Channels", now.channels, 6) { list -> items(list, key = { "c${it.sourceId}:${it.uid}" }, span = { GridItemSpan(maxLineSpan) }) { item ->
-                        ChannelLine(state, null, item, Modifier.pressable(RoundedCornerShape(10.dp)) { state.player.play(item, now.channels) }) { if (several) Label(names[item.sourceId].orEmpty(), Modifier.padding(end = 8.dp), 12.sp, Colors.Muted, maxLines = 1) }
+                        val watch = { state.player.play(item, now.channels) }
+                        MenuArea({ titleActions(state, item, open = watch) }) { ChannelLine(state, null, item, Modifier.pressable(RoundedCornerShape(10.dp), onClick = watch)) { if (several) Label(names[item.sourceId].orEmpty(), Modifier.padding(end = 8.dp), 12.sp, Colors.Muted, maxLines = 1) } }
                     } }
                 }
                 VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight(), style = scrollbarLook())

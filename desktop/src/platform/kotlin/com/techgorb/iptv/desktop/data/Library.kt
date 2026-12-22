@@ -212,6 +212,11 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
         run(if (on) "INSERT OR IGNORE INTO favorites(source_id,kind,id) VALUES(?,?,?)" else "DELETE FROM favorites WHERE source_id=? AND kind=? AND id=?", item.sourceId, item.kind.name, item.uid)
     } }
 
+    /** The keys of all titles in these categories. */
+    fun inCategories(categories: List<HiddenEntry>): Set<String> = if (categories.isEmpty()) emptySet() else read {
+        categories.flatMapTo(HashSet()) { c -> list("SELECT uid FROM media_category_memberships WHERE source_id=? AND kind=? AND category_id=?", c.sourceId, c.kind.name, c.id) { favouriteKey(c.sourceId, c.kind, it.getString(1)) } }
+    }
+
     // ---- TV guide ----
 
     /** Programmes that overlap the time from [from] to [to]. */

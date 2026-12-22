@@ -74,10 +74,11 @@ internal fun GuideGrid(state: AppState, shelf: Shelf, sources: List<Long>) {
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
     LaunchedEffect(shelf) { channels = withContext(Dispatchers.IO) { channelsOf(state, shelf, sources) } }
-    fun watch(channel: MediaEntry) { state.player.preview(channel, channels.orEmpty()); state.player.showFull() }
+    fun watch(channel: MediaEntry) { state.player.preview(channel, state.visible.of(channels.orEmpty())); state.player.showFull() }
 
     // Read here, not only inside: what is measured later can miss a change made at that very moment.
-    val loaded = channels
+    val visible = state.visible
+    val loaded = remember(channels, visible) { channels?.let(visible::of) }
     BoxWithConstraints(Modifier.fillMaxSize().padding(start = 24.dp, top = 24.dp, end = 12.dp).focusRequester(keys).focusable()
         .onKeyEvent { if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { state.guideOpen = false; true } else false }) {
         val strip = with(LocalDensity.current) { (maxWidth - NAMES - 14.dp).toPx() }

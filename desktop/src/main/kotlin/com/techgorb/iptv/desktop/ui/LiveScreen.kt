@@ -1,7 +1,5 @@
 package com.techgorb.iptv.desktop.ui
 
-import androidx.compose.foundation.ContextMenuArea
-import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
@@ -126,7 +124,7 @@ internal fun ChannelLine(state: AppState, number: Int?, item: MediaEntry, modifi
 internal fun channelsOf(state: AppState, shelf: Shelf, sources: List<Long>, limit: Int = Int.MAX_VALUE): List<MediaEntry> = when (shelf.special) {
     Special.FAVOURITES -> state.library.favourites(Kind.LIVE, sources)
     Special.RECENT -> state.player.memory.history().filter { it.kind == Kind.LIVE && it.sourceId in sources }.sortedByDescending { it.watchedAt }.mapNotNull { state.library.title(it.sourceId, Kind.LIVE, it.id) }
-    null -> state.library.titles(shelf.sourceId, Kind.LIVE, shelf.category?.id, limit)
+    else -> state.library.titles(shelf.sourceId, Kind.LIVE, shelf.category?.id, limit)
 }
 
 /** The channels of the chosen category, and beside them the picture with its programmes. */
@@ -156,7 +154,7 @@ internal fun LivePanes(state: AppState, shelf: Shelf?, sources: List<Long>, vers
         true
     }, Arrangement.spacedBy(16.dp)) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            if (shelf != null) key(shelf.sourceId, shelf.category?.id, shelf.special, version, if (shelf.special == Special.FAVOURITES) state.favourites else null) {
+            if (shelf != null) key(shelf.sourceId, shelf.category?.id, shelf.special, version) {
                 ChannelList(state, shelf, sources, { searching = it }, { channels = it }, ::watch)
             }
         }
@@ -169,25 +167,33 @@ internal fun LivePanes(state: AppState, shelf: Shelf?, sources: List<Long>, vers
 private fun ChannelList(state: AppState, shelf: Shelf, sources: List<Long>, onSearching: (Boolean) -> Unit, onList: (List<MediaEntry>) -> Unit, watch: (MediaEntry, List<MediaEntry>) -> Unit) {
     var typed by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
-    var all by remember { mutableStateOf<List<MediaEntry>?>(null) }
+    var loaded by remember { mutableStateOf<List<MediaEntry>?>(null) }
+    val visible = state.visible
+    val all = remember(loaded, visible) { loaded?.let(visible::of) }
     var found by remember { mutableStateOf<List<MediaEntry>?>(null) }
     var started by remember { mutableStateOf<MediaEntry?>(null) }
     LaunchedEffect(typed) { if (typed.isNotBlank()) delay(220); search = typed.trim() }
-    LaunchedEffect(Unit) {
+    // Taken out of its own list, a channel is gone at once; watching one doesn't move the list under the mouse.
+    val changes = when (shelf.special) { Special.FAVOURITES -> state.favourites; Special.RECENT -> state.recentRemoved; else -> null }
+    LaunchedEffect(changes) {
         val first = withContext(Dispatchers.IO) { channelsOf(state, shelf, sources, 300) }
-        all = first; onList(first)
+        loaded = first
         if (first.size < 300 || shelf.special != null) return@LaunchedEffect
         val rest = withContext(Dispatchers.IO) { channelsOf(state, shelf, sources) }
-        all = rest; onList(rest)
+        loaded = rest
+    }
+    LaunchedEffect(all) {
+        val list = all ?: return@LaunchedEffect
+        onList(list)
         // The channel started at once; the whole list to zap through follows.
-        started?.let { state.player.useChannels(it, rest) }
+        started?.let { state.player.useChannels(it, list) }
     }
     LaunchedEffect(search, all) {
         val list = all
         found = if (search.isEmpty() || list == null) null else withContext(Dispatchers.IO) {
             val words = search.split(Regex("\\s+"))
             val exact = list.filter { item -> words.all { item.name.contains(it, ignoreCase = true) } }
-            if (exact.size >= 8 || shelf.special != null) exact else (exact + state.library.similar(shelf.sourceId, Kind.LIVE, shelf.category?.id, search)).distinctBy { it.sourceId to it.uid }
+            if (exact.size >= 8 || shelf.special != null) exact else (exact + state.library.similar(shelf.sourceId, Kind.LIVE, shelf.category?.id, search)).filter(visible).distinctBy { it.sourceId to it.uid }
         }
     }
     val list = found ?: all
@@ -203,10 +209,7 @@ private fun ChannelList(state: AppState, shelf: Shelf, sources: List<Long>, onSe
                 val source = remember { MutableInteractionSource() }
                 val hovered by source.collectIsHoveredAsState()
                 val favourite = state.isFavourite(item)
-                ContextMenuArea({ listOf(
-                    ContextMenuItem("Watch full screen") { started = item; watch(item, list); state.player.showFull() },
-                    ContextMenuItem(if (favourite) "Remove from favourites" else "Add to favourites") { state.toggleFavourite(item) },
-                ) }) {
+                MenuArea({ titleActions(state, item, recent = shelf.special == Special.RECENT) { started = item; watch(item, list); state.player.showFull() } }) {
                     ChannelLine(state, numbers[item.sourceId to item.uid] ?: 0, item, Modifier.hoverable(source).pressable(RoundedCornerShape(10.dp)) { started = item; watch(item, list) }) {
                         if (hovered || favourite) IconButton(Icons.Heart, if (favourite) "Remove from favourites" else "Add to favourites", tint = if (favourite) Colors.Accent else Colors.Muted) { state.toggleFavourite(item) }
                     }

@@ -29,7 +29,7 @@ import com.techgorb.iptv.desktop.AureaLogo
 import com.techgorb.iptv.desktop.data.SourceForm
 import java.text.NumberFormat
 
-/** Your library at a glance. The rows of posters come here once playing and the library pages are ready. */
+/** What you were watching, your own lists, and your library at a glance. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(state: AppState) {
@@ -44,6 +44,7 @@ fun HomeScreen(state: AppState) {
     }
     if (state.homeSearch.isNotBlank()) Everything(state, shown.map { it.source })
     else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), Arrangement.spacedBy(22.dp)) {
+        HomeRows(state, shown.map { it.source.id }, shown.map { it.source.id to it.refreshedAt })
         Heading("Your library")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Screen.entries.forEach { screen ->

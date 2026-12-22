@@ -1,5 +1,7 @@
 package com.techgorb.iptv.desktop.ui
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,7 +76,10 @@ internal data class Shelf(val sourceId: Long, val name: String, val count: Int =
     /** Its titles come from the portal while scrolling. */
     val portal: Source? = null, val special: Special? = null)
 
-internal enum class Special(val label: String) { FAVOURITES("Favourites"), RECENT("Recently played") }
+internal enum class Special(val label: String) {
+    FAVOURITES("Favourites"), RECENT("Recently played"), LATER("Watch later");
+    fun on(kind: Kind) = this == FAVOURITES || (this == RECENT) == (kind == Kind.LIVE)
+}
 
 /** Categories on the left, posters or channels on the right. Only what is on screen is drawn, and more is read while scrolling. */
 @Composable
@@ -91,7 +96,7 @@ fun LibraryScreen(state: AppState, screen: Screen) {
         var shelves by remember { mutableStateOf<List<Shelf>>(emptyList()) }
         var selected by remember { mutableStateOf<Shelf?>(null) }
         LaunchedEffect(version) {
-            shelves = (if (kind == Kind.LIVE) Special.entries.map { Shelf(0, it.label, special = it) } else emptyList()) + withContext(Dispatchers.IO) {
+            shelves = Special.entries.filter { it.on(kind) }.map { Shelf(0, it.label, special = it) } + withContext(Dispatchers.IO) {
                 shown.flatMap { item ->
                     val id = item.source.id
                     val portal = item.source.takeIf { it.type == SourceType.STALKER && kind != Kind.LIVE }
@@ -101,6 +106,11 @@ fun LibraryScreen(state: AppState, screen: Screen) {
             }
             selected = shelves.firstOrNull { it.sourceId == selected?.sourceId && it.category?.id == selected?.category?.id && it.special == selected?.special && !it.heading } ?: shelves.firstOrNull { !it.heading && it.special == null }
         }
+        var hiding by remember { mutableStateOf<Category?>(null) }
+        hiding?.let { HideCategory(state, it) { hiding = null } }
+        LaunchedEffect(state.visible) {
+            selected?.let { now -> if (now.category != null && !state.visible.category(now.sourceId, kind, now.category.id)) selected = shelves.firstOrNull { it.sourceId == now.sourceId && it.category == null && !it.heading } }
+        }
         val live = kind == Kind.LIVE
         if (live) DisposableEffect(Unit) { onDispose { state.player.previewGone() } }
         val shelfNow = selected
@@ -109,29 +119,30 @@ fun LibraryScreen(state: AppState, screen: Screen) {
             Column(Modifier.width(if (live) 210.dp else 270.dp).fillMaxHeight(), Arrangement.spacedBy(14.dp)) {
                 Heading(if (kind == Kind.LIVE) "Live TV" else screen.label)
                 // Read here, not only inside the list: a list that starts empty can miss a change made at that very moment.
-                val lines = shelves
+                val visible = state.visible
+                val lines = remember(shelves, visible) { shelves.filter { it.category == null || visible.category(it.sourceId, kind, it.category.id) } }
                 if (lines.isNotEmpty()) ScrollList(remember { LazyListState() }) {
                     items(lines) { shelf ->
                         if (shelf.heading) Label(shelf.name, Modifier.padding(start = 12.dp, top = 16.dp, bottom = 6.dp), 13.sp, Colors.Muted, FontWeight.SemiBold, 1)
                         else {
                             val active = shelf == selected
-                            Row(Modifier.fillMaxWidth().background(if (active) Colors.AccentSoft else Color.Transparent, RoundedCornerShape(10.dp))
+                            MenuArea({ listOfNotNull(shelf.category?.let { ContextMenuItem("Hide this category") { hiding = it.copy(sourceId = shelf.sourceId, kind = kind) } }) }) { Row(Modifier.fillMaxWidth().background(if (active) Colors.AccentSoft else Color.Transparent, RoundedCornerShape(10.dp))
                                 .pressable(RoundedCornerShape(10.dp)) { selected = shelf }.height(40.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                                 Label(shelf.name, Modifier.weight(1f), color = if (active) Colors.Text else Colors.Muted, maxLines = 1)
                                 if (shelf.count > 0) Label(NumberFormat.getIntegerInstance().format(shelf.count), size = 12.sp, color = Colors.Muted)
-                            }
+                            } }
                         }
                     }
                 }
             }
             if (live) LivePanes(state, shelfNow, shown.map { it.source.id }, version)
-            else shelfNow?.let { shelf -> key(shelf.sourceId, shelf.category?.id, shown.map { it.source.id to it.refreshedAt }) { Titles(state, kind, shelf) } }
+            else shelfNow?.let { shelf -> key(shelf.sourceId, shelf.category?.id, shelf.special, shown.map { it.source.id to it.refreshedAt }) { Titles(state, kind, shelf, shown.map { it.source.id }) } }
         }
     }
 }
 
 @Composable
-private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
+private fun Titles(state: AppState, kind: Kind, shelf: Shelf, sources: List<Long>) {
     var sort by remember { mutableStateOf(TitleSort.entries.firstOrNull { it.name == state.settings.getString("library.sort") } ?: TitleSort.NAME) }
     var typed by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
@@ -141,10 +152,24 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
             Label(shelf.name, Modifier.weight(1f), 19.sp, weight = FontWeight.SemiBold, maxLines = 1)
             SearchBox(typed, Modifier.width(230.dp)) { typed = it }
             // A portal hands out its titles in its own order only.
-            if (shelf.portal == null) Pick(TitleSort.entries.map { it to it.label }, sort) { sort = it; state.settings.put("library.sort", it.name) }
+            if (shelf.portal == null && shelf.special == null) Pick(TitleSort.entries.map { it to it.label }, sort) { sort = it; state.settings.put("library.sort", it.name) }
         }
-        key(sort, search) { if (search.isEmpty()) TitleList(state, kind, shelf, sort) else Found(state, kind, shelf, sort, search) }
+        if (shelf.special != null) Kept(state, kind, shelf.special, sources, search)
+        else key(sort, search) { if (search.isEmpty()) TitleList(state, kind, shelf, sort) else Found(state, kind, shelf, sort, search) }
     }
+}
+
+/** The user's own lists: favourites and what is to be watched later. */
+@Composable
+private fun Kept(state: AppState, kind: Kind, special: Special, sources: List<Long>, search: String) {
+    var all by remember { mutableStateOf<List<MediaEntry>?>(null) }
+    LaunchedEffect(if (special == Special.LATER) state.later else state.favourites) {
+        all = withContext(Dispatchers.IO) { if (special == Special.LATER) state.laterTitles(sources).filter { it.kind == kind } else state.library.favourites(kind, sources) }
+    }
+    val words = search.split(Regex("\\s+"))
+    val list = all?.let(state.visible::of)?.filter { item -> words.all { item.name.contains(it, ignoreCase = true) } } ?: return
+    if (list.isEmpty()) Label(when { search.isNotEmpty() -> "Nothing found for “$search”"; special == Special.LATER -> "Nothing here yet. Right-click a poster and select “Add to Watch later”."; else -> "Nothing here yet. Right-click a poster and select “Add to favourites”." }, color = Colors.Muted)
+    else Posters(state, kind, list, remember(search) { LazyGridState() }, null)
 }
 
 /** What matches the typed words: saved titles at once, then the portal's own search. */
@@ -166,7 +191,7 @@ private fun Found(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort, se
             asking = false
         }
     }
-    val now = titles ?: return
+    val now = titles?.let(state.visible::of) ?: return
     if (now.isEmpty()) Label(if (asking) "Searching the portal…" else "Nothing found for “$search”", color = Colors.Muted)
     else Posters(state, kind, now, remember { LazyGridState() },
         if (asking) { { Label("Searching the portal…", Modifier.padding(12.dp), color = Colors.Muted) } } else null)
@@ -175,6 +200,7 @@ private fun Found(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort, se
 @Composable
 private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort) {
     val titles = remember { mutableStateListOf<MediaEntry>() }
+    val shown by remember { derivedStateOf { state.visible.of(titles) } }
     val grid = remember { LazyGridState() }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf(false) }
@@ -182,7 +208,7 @@ private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort
     LaunchedEffect(attempt) {
         loading = true; problem = false
         suspend fun nearTheEnd(left: Int) = snapshotFlow {
-            (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > titles.size - left
+            (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > shown.size - left
         }.first { it }
         var more = true
         while (true) {
@@ -198,8 +224,8 @@ private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort
         loading = false
     }
     val waiting = shelf.portal != null && (loading || problem)
-    if (titles.isEmpty()) { if (waiting) LoadingRow(problem) { attempt++ } else if (shelf.portal != null) Label("Nothing in this category", color = Colors.Muted) }
-    else Posters(state, kind, titles, grid, if (waiting) { { LoadingRow(problem) { attempt++ } } } else null)
+    if (shown.isEmpty()) { if (waiting) LoadingRow(problem) { attempt++ } else if (shelf.portal != null || titles.isNotEmpty()) Label("Nothing in this category", color = Colors.Muted) }
+    else Posters(state, kind, shown, grid, if (waiting) { { LoadingRow(problem) { attempt++ } } } else null)
 }
 
 /** A wall of posters. [last] comes after the last one. */
@@ -208,26 +234,28 @@ private fun Posters(state: AppState, kind: Kind, titles: List<MediaEntry>, grid:
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().padding(end = 14.dp), grid, PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(titles, key = { it.uid }) { item -> Poster(state, item) { if (kind == Kind.SERIES) state.show = item else state.player.play(item) } }
+            items(titles, key = { "${it.sourceId}:${it.uid}" }) { item -> Poster(state, item) { if (kind == Kind.SERIES) state.show = item else state.player.play(item) } }
             if (last != null) item(key = "more", span = { GridItemSpan(maxLineSpan) }) { last() }
         }
         VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight(), style = scrollbarLook())
     }
 
 @Composable
-internal fun Poster(state: AppState, item: MediaEntry, open: () -> Unit) {
+internal fun Poster(state: AppState, item: MediaEntry, recent: Boolean = false, note: String? = null, open: () -> Unit) = MenuArea({ titleActions(state, item, recent, open) }) { menu ->
     val playing = state.player.item?.let { it.sourceId == item.sourceId && (it.uid == item.uid || item.kind == Kind.SERIES && it.parentId.isNotEmpty() && it.parentId == item.id) } == true
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val shape = RoundedCornerShape(12.dp)
     Column(Modifier.hoverable(source).pressable(shape, onClick = open).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            Picture(state.pictures, item.artwork, item.name, 190.dp, shape, Modifier.fillMaxSize())
+            Picture(state.pictures, item.artwork, item.name, 190.dp, shape, Modifier.fillMaxSize(), whole = item.kind == Kind.LIVE)
             if (hovered || playing) Box(Modifier.fillMaxSize().border(2.dp, if (playing) Colors.Accent else Colors.Ring.copy(alpha = 0.75f), shape))
-            if (item.kind == Kind.MOVIE) PosterMark(state, item)
+            if (item.kind != Kind.LIVE) PosterMark(state, item)
+            if (hovered) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(32.dp).background(Color(0xCC0A0D12), CircleShape).pressable(CircleShape, onClick = menu).semantics { contentDescription = "More for ${item.name}" }, contentAlignment = Alignment.Center) { Icon(Icons.More, Color.White, 18.dp) }
         }
         // Always two lines high, so every row of posters lines up.
-        Label(item.name, Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 4.dp), 13.sp, if (playing) Colors.Accent else Colors.Text, maxLines = 2, lineHeight = 17.sp)
+        Label(item.name, Modifier.fillMaxWidth().height(if (note == null) 36.dp else 18.dp).padding(horizontal = 4.dp), 13.sp, if (playing) Colors.Accent else Colors.Text, maxLines = if (note == null) 2 else 1, lineHeight = 17.sp)
+        if (note != null) Label(note, Modifier.padding(horizontal = 4.dp), 12.sp, Colors.Muted, maxLines = 1)
     }
 }
 

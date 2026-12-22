@@ -1,5 +1,7 @@
 package com.techgorb.iptv.desktop
 
+import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
@@ -474,6 +476,59 @@ class AppJourneyTest {
                 screen().performKeyInput { pressKey(Key.Escape) }
             }
         }
+    }
+
+    /** The right mouse button: favourites, Watch later, watched and hidden, and the rows on Home that come from them. */
+    @Test fun menusAndHomeRows() = journey { state, address ->
+        fun menu(on: String, item: String, picture: String? = null) {
+            onAllNodesWithText(on).onFirst().performMouseInput { rightClick() }
+            waitForText(item); if (picture != null) picture(picture)
+            onNodeWithText(item).performClick(); waitForIdle()
+        }
+        fun gone(text: String) = waitUntil("'$text' is gone", 10_000) { onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
+        onNodeWithText("I understand").performClick()
+        runBlocking { state.sources.save(com.techgorb.iptv.nativeapp.data.Source(0, "Home", com.techgorb.iptv.nativeapp.data.SourceType.XTREAM, address, "me", "pw")) }
+        waitUntil("loaded", 20_000) { state.sources.sources.value?.singleOrNull()?.let { it.progress == null && it.live == 700 } == true }
+        state.screen = com.techgorb.iptv.desktop.ui.Screen.MOVIES
+        waitForText("Example Story")
+        menu("Example Story", "Add to Watch later", "50-menu")
+        waitForText("Added to Watch later."); assertEquals(1, state.later.size)
+        menu("Example Story", "Add to favourites")
+        onNodeWithText("Watch later").performClick(); gone("Made-up Film 1 with a rather long title"); waitForText("Example Story")
+        onNodeWithText("All movies").performClick(); waitForText("Made-up Film 1 with a rather long title")
+        val film = "Made-up Film 1 with a rather long title"
+        menu(film, "Hide this title"); gone(film)
+        onNodeWithText("Undo").performClick(); waitForText(film)
+        menu(film, "Hide this title"); gone(film)
+
+        state.screen = com.techgorb.iptv.desktop.ui.Screen.SERIES
+        waitForText("Example Show"); menu("Example Show", "Mark as watched")
+        val show = state.library.titles(state.sources.sources.value!!.single().source.id, com.techgorb.iptv.nativeapp.data.Kind.SERIES).single()
+        assertTrue(state.player.memory.isWatched(show))
+        val third = runBlocking { state.episodes.refresh(state.source(show.sourceId)!!, show) }!!.episodes[2].entry
+        state.player.edit { save(third, 600_000, 2_400_000) }
+
+        state.screen = com.techgorb.iptv.desktop.ui.Screen.LIVE
+        waitForText("Example Channel 001")
+        menu("Sports", "Hide this category"); waitForText("Hide Sports?")
+        onNodeWithText("Hide").performClick(); gone("Example Channel 001"); gone("Sports")
+        waitForText("Example Channel 002")
+
+        state.screen = com.techgorb.iptv.desktop.ui.Screen.HOME
+        waitForText("Continue watching"); waitForText("S01E03  ·  30 min left"); waitForText("Recently played")
+        assertEquals("later and favourite", 2, onAllNodesWithText("Example Story").fetchSemanticsNodes().size)
+        picture("51-home-rows")
+        type("Search", "channel 00"); waitForText("Example Channel 002")
+        onNodeWithText("Example Channel 001").assertDoesNotExist()
+        state.homeSearch = ""
+        waitForText("Continue watching")
+        onAllNodesWithText("Example Show").onFirst().performMouseInput { rightClick() }
+        waitForText("Remove from Recently played"); onNodeWithText("Remove from Recently played").performClick(); gone("Continue watching")
+
+        state.settingsPage = com.techgorb.iptv.desktop.ui.SettingsPage.HIDDEN; state.screen = com.techgorb.iptv.desktop.ui.Screen.SETTINGS
+        waitForText("Category in Live TV  ·  Home"); picture("52-hidden")
+        onNodeWithText("Show everything again").performClick()
+        state.screen = com.techgorb.iptv.desktop.ui.Screen.LIVE; waitForText("Example Channel 001"); waitForText("Sports")
     }
 
     /** Opening a list often and quickly: the categories must be there every time. */

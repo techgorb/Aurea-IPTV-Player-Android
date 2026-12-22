@@ -1,5 +1,10 @@
 package com.techgorb.iptv.desktop.ui
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import com.techgorb.iptv.desktop.data.Visible
+import com.techgorb.iptv.desktop.data.HiddenEntry
+import com.techgorb.iptv.desktop.data.HiddenContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,7 +37,7 @@ enum class Screen(val label: String, val icon: ImageVector, val kind: Kind? = nu
     SERIES("Series", Icons.Series, Kind.SERIES), SETTINGS("Settings", Icons.Settings)
 }
 
-enum class SettingsPage(val label: String) { SOURCES("Sources"), PLAYBACK("Playback"), LOG("App log"), ABOUT("About & disclaimer") }
+enum class SettingsPage(val label: String) { SOURCES("Sources"), PLAYBACK("Playback"), HIDDEN("Hidden content"), LOG("App log"), ABOUT("About & disclaimer") }
 
 /** The parts of Windows the screens ask for, so tests can stand in for them. */
 interface PcServices {
@@ -51,6 +56,9 @@ interface PcServices {
     fun openPage(address: String) = Unit
 }
 
+/** [undo] takes back what the message is about. */
+class Notice(val text: String, val undo: (() -> Unit)? = null)
+
 class AppState(
     val version: String, val folder: DataFolder, val settings: KeyValueStore, val log: AppLog,
     val library: Library, val sources: SourceManager, val scope: CoroutineScope, val pc: PcServices,
@@ -68,17 +76,57 @@ class AppState(
     /** The guide with all channels is open in Live TV. */
     var guideOpen by mutableStateOf(false)
 
-    init {
-        scope.launch { readFavourites() }
-        scope.launch { while (true) {
-            minute = System.currentTimeMillis() / 60_000 * 60_000
-            reminding.due().firstOrNull()?.let { ringing = it; reminders = reminding.list; pc.callAttention() }
-            delay(5_000)
-        } }
-    }
-
     /** A refresh can give favourites of a playlist another id. */
     suspend fun readFavourites() { favourites = withContext(Dispatchers.IO) { library.favourites() } }
+
+    private val hiding = HiddenContent(settings)
+    var hidden by mutableStateOf(hiding.list); private set
+    /** Decides which titles and categories may be shown. */
+    var visible by mutableStateOf(Visible(hiding.list)); private set
+    var later by mutableStateOf(player.memory.later()); private set
+    /** A short message at the bottom, with the way back if there is one. */
+    var notice by mutableStateOf<Notice?>(null)
+
+    /** Also after a source was loaded: other titles may be in a hidden category now. */
+    suspend fun readHidden() {
+        val list = hiding.list
+        visible = Visible(list, withContext(Dispatchers.IO) { library.inCategories(list.filter { it.isCategory }) })
+    }
+    private fun hiddenChanged() { hidden = hiding.list; visible = Visible(hiding.list); scope.launch { readHidden() } }
+    fun hide(item: MediaEntry) = hide(HiddenEntry(item.sourceId, item.kind, item.uid, item.name, false))
+    fun hide(entry: HiddenEntry) {
+        hiding.hide(entry); hiddenChanged()
+        notice = Notice("“${entry.title}” is hidden.") { unhide(entry) }
+    }
+    fun unhide(entry: HiddenEntry) { hiding.show(entry); hiddenChanged() }
+    fun unhideEverything() { hiding.showEverything(); hiddenChanged() }
+
+    fun isLater(item: MediaEntry) = later.any { it.sourceId == item.sourceId && it.kind == item.kind && it.id == item.uid }
+    fun toggleLater(item: MediaEntry) {
+        val on = !isLater(item)
+        player.memory.setLater(item, on); later = player.memory.later()
+        notice = Notice(if (on) "Added to Watch later." else "Removed from Watch later.")
+    }
+
+    var recentRemoved by mutableStateOf(0); private set
+    fun removeRecent(item: MediaEntry) {
+        player.edit { removeTitle(item.sourceId, item.kind, item.parentId.ifBlank { item.uid }); if (item.id != item.uid) removeTitle(item.sourceId, item.kind, item.id) }
+        recentRemoved++
+    }
+
+    /** Titles kept for later that are still in one of these sources. Reads the library. */
+    fun laterTitles(sourceIds: List<Long>): List<MediaEntry> = later.filter { it.sourceId in sourceIds }.mapNotNull { library.title(it.sourceId, it.kind, it.id) }
+
+    /** A series takes its saved episodes with it. */
+    fun setWatched(item: MediaEntry, on: Boolean) {
+        player.edit { setWatched(listOf(item), on) }
+        later = player.memory.tidyLater()
+        notice = Notice(if (on) "Marked as watched." else "Marked as not watched.")
+        if (item.kind == Kind.SERIES && item.parentId.isBlank()) scope.launch {
+            val saved = source(item.sourceId)?.let { episodes.saved(it, item) }?.episodes?.map { it.entry }.orEmpty()
+            if (saved.isNotEmpty()) player.edit { setWatched(saved, on) }
+        }
+    }
     fun isFavourite(item: MediaEntry) = Library.favouriteKey(item.sourceId, item.kind, item.uid) in favourites
     fun toggleFavourite(item: MediaEntry) {
         val key = Library.favouriteKey(item.sourceId, item.kind, item.uid)
@@ -88,7 +136,7 @@ class AppState(
     }
     fun toggleReminder(channel: MediaEntry, programme: Programme) { reminding.toggle(channel, programme); reminders = reminding.list }
     fun source(id: Long) = sources.sources.value?.firstOrNull { it.source.id == id }?.source
-    fun removeSource(id: Long) { player.sourceRemoved(id); reminding.removeSource(id); reminders = reminding.list; scope.launch { sources.remove(id); readFavourites() } }
+    fun removeSource(id: Long) { player.sourceRemoved(id); reminding.removeSource(id); reminders = reminding.list; hiding.removeSource(id); hiddenChanged(); later = player.memory.later(); scope.launch { sources.remove(id); readFavourites() } }
 
     private var opened by mutableStateOf(Screen.HOME)
     var screen: Screen
@@ -107,6 +155,16 @@ class AppState(
     var form by mutableStateOf<SourceForm?>(null)
     var disclaimerSeen by mutableStateOf(settings.getBoolean("disclaimer_seen"))
         private set
+
+    init {
+        scope.launch { readFavourites() }
+        scope.launch { sources.sources.map { all -> all?.map { it.source.id to it.refreshedAt } }.distinctUntilChanged().collect { if (it != null && hidden.isNotEmpty()) readHidden() } }
+        scope.launch { while (true) {
+            minute = System.currentTimeMillis() / 60_000 * 60_000
+            reminding.due().firstOrNull()?.let { ringing = it; reminders = reminding.list; pc.callAttention() }
+            delay(5_000)
+        } }
+    }
 
     fun acceptDisclaimer() { settings.put("disclaimer_seen", true); disclaimerSeen = true }
     fun showSources() { settingsPage = SettingsPage.SOURCES; screen = Screen.SETTINGS }

@@ -75,6 +75,10 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                 Label(show.name, size = 26.sp, weight = FontWeight.SemiBold, maxLines = 2)
                 Label(listOfNotNull(show.categoryName.ifBlank { null }, list?.takeIf { it.complete }?.let { "${it.episodes.size} episodes" }).joinToString("  ·  "), size = 13.sp, color = Colors.Muted, maxLines = 1)
             }
+            val favourite = state.isFavourite(show); val later = state.isLater(show); val seen = remember(history) { state.player.memory.isWatched(show) }
+            IconButton(Icons.Heart, if (favourite) "Remove from favourites" else "Add to favourites", tint = if (favourite) Colors.Accent else Colors.Muted) { state.toggleFavourite(show) }
+            IconButton(Icons.Clock, if (later) "Remove from Watch later" else "Add to Watch later", tint = if (later) Colors.Accent else Colors.Muted) { state.toggleLater(show) }
+            IconButton(Icons.Check, if (seen) "Mark as not watched" else "Mark as watched", tint = if (seen) Colors.Success else Colors.Muted) { state.setWatched(show, !seen) }
             resume?.let { (episode, words) -> Button(words, primary = true) { state.player.play(episode.entry) } }
         }
         val now = list
@@ -143,7 +147,7 @@ private fun name(episode: Episode) = when {
 }
 
 @Composable
-private fun EpisodeRow(state: AppState, episode: Episode, picture: Boolean) {
+private fun EpisodeRow(state: AppState, episode: Episode, picture: Boolean) = MenuArea({ titleActions(state, episode.entry) { state.player.play(episode.entry) } }) {
     val playing = state.player.item?.let { it.uid == episode.entry.uid && it.sourceId == episode.entry.sourceId } == true
     Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) { state.player.play(episode.entry) }.height(if (picture) 76.dp else 52.dp).padding(horizontal = 12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

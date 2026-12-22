@@ -386,6 +386,9 @@ class Player(
     }
 
     /** Stops if it plays something of this source, which is being removed. */
+    /** The history was changed from outside the player. */
+    fun edit(change: WatchMemory.() -> Unit) { memory.change(); historyVersion++ }
+
     fun sourceRemoved(id: Long) { if (lastChannel?.sourceId == id) lastChannel = null; if (item?.sourceId == id) close(); memory.removeSource(id); historyVersion++ }
 
     private fun stopWaiting() { opening?.cancel(); listing?.takeIf { episodeList == null }?.cancel(); cancelCountdown() }

@@ -1349,8 +1349,12 @@ Includes everything in 0.10.91.
 
 # Windows
 
-## Windows 0.6.4
+## Windows 0.6.5
 
+- **Right-click menus** on movies, series, episodes and channels: play or resume, favourites, Watch later, mark as watched, and hide. The three dots on a poster and the keyboard's menu key open them too.
+- **Hide a category** by right-clicking it. What is hidden also stays out of search and Home, and comes back in Settings › Hidden content.
+- **Home** shows Continue watching, Watch later, Favourites and Recently played.
+- Favourites and Watch later are at the top of Movies and Series.
 - **Updates inside the app.** Aurea looks for a new version when it opens, at most every 6 hours, and in Settings › About. Select Update, then Restart and update: Aurea replaces itself and opens again. Your sources, logins and settings stay. If something goes wrong, the earlier version comes back.
 
 ## Windows 0.6.3

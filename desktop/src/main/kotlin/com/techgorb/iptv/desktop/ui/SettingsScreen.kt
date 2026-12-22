@@ -1,5 +1,7 @@
 package com.techgorb.iptv.desktop.ui
 
+import com.techgorb.iptv.nativeapp.data.Kind
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,7 @@ fun SettingsScreen(state: AppState) = Row(Modifier.fillMaxSize().padding(start =
     when (state.settingsPage) {
         SettingsPage.SOURCES -> SourcesPage(state)
         SettingsPage.PLAYBACK -> PlaybackPage(state)
+        SettingsPage.HIDDEN -> HiddenPage(state)
         SettingsPage.LOG -> LogPage(state)
         SettingsPage.ABOUT -> AboutPage(state)
     }
@@ -72,6 +75,30 @@ private fun SourcesPage(state: AppState) {
         }
         if (sources?.isEmpty() == true) Label("You haven't added a source yet.", color = Colors.Muted)
         sources?.forEach { SourceCard(state, it) }
+    }
+}
+
+/** Everything that was hidden, the newest first, each with its way back. */
+@Composable
+private fun HiddenPage(state: AppState) = Column(Modifier.widthIn(max = 900.dp).fillMaxSize(), Arrangement.spacedBy(14.dp)) {
+    val rows = remember(state.hidden) { state.hidden.sortedByDescending { it.hiddenAt } }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Label("Hidden content", Modifier.weight(1f), 19.sp, weight = FontWeight.SemiBold)
+        if (rows.size > 1) Button("Show everything again", onClick = state::unhideEverything)
+    }
+    Label("These are hidden in Aurea only. Nothing changes at your provider.", color = Colors.Muted)
+    if (rows.isEmpty()) Label("Nothing is hidden. To hide a title or a category, right-click it.", color = Colors.Muted)
+    else ScrollList(remember { LazyListState() }) {
+        items(rows, key = { "${it.sourceId}:${it.kind}:${it.isCategory}:${it.id}" }) { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).background(Colors.Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                    Label(row.title, maxLines = 1)
+                    val what = when (row.kind) { Kind.LIVE -> "Live TV" to "Channel"; Kind.MOVIE -> "Movies" to "Movie"; Kind.SERIES -> "Series" to "Series" }
+                    Label(listOfNotNull(if (row.isCategory) "Category in ${what.first}" else what.second, state.source(row.sourceId)?.name).joinToString("  ·  "), size = 12.sp, color = Colors.Muted, maxLines = 1)
+                }
+                Button("Show again") { state.unhide(row) }
+            }
+        }
     }
 }
 
