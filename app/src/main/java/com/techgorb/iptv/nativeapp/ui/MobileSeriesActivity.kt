@@ -95,6 +95,18 @@ class MobileSeriesActivity : AppCompatActivity() {
     private var summaryUid:String?=null
     private val episodeInfoRequest=Runnable { loadEpisodeInfo() }
 
+    /** TV: jumps the episode row to [position] and selects that card once it is drawn. */
+    private fun focusEpisodeAt(position: Int) {
+        val lm = list.layoutManager as? LinearLayoutManager ?: return
+        lm.scrollToPositionWithOffset(position, 0)
+        fun select(tries: Int) {
+            val view = list.findViewHolderForAdapterPosition(position)?.itemView
+            if (view != null && view.isAttachedToWindow) view.requestFocus()
+            else if (tries > 0) list.postOnAnimation { select(tries - 1) }
+        }
+        list.postOnAnimation { select(8) }
+    }
+
     private fun requestEpisodeInfo() {
         if (!tmdbEpisodesOn || offlineOnly || !::list.isInitialized) return
         list.removeCallbacks(episodeInfoRequest)
@@ -1301,6 +1313,19 @@ class MobileSeriesActivity : AppCompatActivity() {
             holder.tmdbName.text=item?.let { episodeNameFor(it) }.orEmpty()
             holder.tmdbOverview.text=if(item!=null && holder.tmdbOverview.visibility==View.VISIBLE) episodeOverviewFor(item) else ""
             if(cards) holder.row.setOnFocusChangeListener { _, has -> if(has) showEpisodeSummary(item) }
+            // TV row wraps round: Left on the first episode goes to the last, Right on the last to the first.
+            if(cards) holder.row.setOnKeyListener { v, code, event ->
+                if(event.action!=android.view.KeyEvent.ACTION_DOWN || event.repeatCount>0) return@setOnKeyListener false
+                val at=holder.bindingAdapterPosition
+                val last=itemCount-1
+                val target=when {
+                    at==0 && code==android.view.KeyEvent.KEYCODE_DPAD_LEFT && last>0 -> last
+                    at==last && code==android.view.KeyEvent.KEYCODE_DPAD_RIGHT && last>0 -> 0
+                    else -> return@setOnKeyListener false
+                }
+                focusEpisodeAt(target)
+                true
+            }
             holder.row.setOnLongClickListener {
                 val episode=item ?: return@setOnLongClickListener false
                 val nowWatched="${episode.sourceId}:${episode.uid}" in watchedKeys

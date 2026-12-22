@@ -67,7 +67,11 @@ class EpisodeRail(private val activity: AppCompatActivity, private val chrome: U
             if (activity.isFinishing || activity.isDestroyed || loadedFor != current.uid) return@launch
             title.text = listOfNotNull(season?.label?.uppercase(), "${episodes.size} EPISODES").joinToString(" · ")
             if (episodes.isEmpty()) { title.text = "NO EPISODE LIST FROM THE PROVIDER"; return@launch }
-            episodes.forEach { ep -> cards.addView(card(ep, ep.entry.uid == current.uid, play),
+            // A daily show can have 1000+ episodes: the row holds the ones around the playing
+            // episode (the full list is under the Episodes button).
+            val at = episodes.indexOfFirst { it.entry.uid == current.uid }.coerceAtLeast(0)
+            val from = (at - 20).coerceAtLeast(0)
+            episodes.subList(from, minOf(episodes.size, from + 60)).forEach { ep -> cards.addView(card(ep, ep.entry.uid == current.uid, play),
                 LinearLayout.LayoutParams(dp(168), -2).apply { marginEnd = dp(10) }) }
             if (isShown) focusCurrent(current.uid)
         }

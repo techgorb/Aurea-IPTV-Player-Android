@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.12
+
+- Player episode list opens much faster, especially for daily shows with 1000+ episodes: the saved list is shown at once (the provider's newest list is fetched behind it and used next time), the list is kept in memory while you watch, Watched marks are read once instead of once per episode, and long seasons are shown 100 episodes at a time, opening on the block with the playing episode ("Choose episodes" picks another block). The Down episode row in the player holds the episodes around the playing one.
+- TV series page: the episode row wraps round. Left on the first episode goes to the last, Right on the last goes to the first.
+
 ## 0.26.11
 
 - Home stays still: the TMDB rows (Trending, New releases, Top rated) take TMDB's newest order once a day. In between, posters never swap places; newly found titles are only added at the end of a row, and rows you're looking at aren't redrawn (changes appear the next time Home is drawn).

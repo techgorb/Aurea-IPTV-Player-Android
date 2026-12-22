@@ -3262,7 +3262,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private val episodeRail by lazy { episodeRailMade = true; EpisodeRail(this, playerChrome) }
 
     /** Season and episode list inside the player. */
-    private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null) {
+    private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null, pageOverride: Int? = null) {
         val source = playingSource ?: return
         val current = playingEntry ?: return
         if (current.kind != Kind.SERIES || current.parentId.isBlank()) return
@@ -3281,8 +3281,20 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                         PlayerActionSheet.Item(ref.label, selected = ref.number == season?.number) { showEpisodeList(ref) }
                     })
                 }
-                items += episodes.map { ep ->
-                    val watched = runCatching { WatchedMarks.isWatched(this@MobilePlayerActivity, source.id, ep.entry.uid) }.getOrDefault(false)
+                // Long seasons (daily shows): 100 at a time, opening on the playing episode's block.
+                val start = (pageOverride ?: EpisodeNavigator.pageStart(episodes, current.uid)).coerceIn(0, maxOf(0, episodes.size - 1))
+                val page = episodes.subList(minOf(start, episodes.size), minOf(start + EpisodeNavigator.PAGE, episodes.size))
+                if (episodes.size > EpisodeNavigator.PAGE) items += PlayerActionSheet.Item("Choose episodes",
+                    "Showing ${page.firstOrNull()?.episode ?: 0}–${page.lastOrNull()?.episode ?: 0} of ${episodes.size}") {
+                    showSharedPlayerSheet("Choose episodes")
+                    playerActionSheet.addItems((episodes.indices step EpisodeNavigator.PAGE).map { from ->
+                        val to = minOf(from + EpisodeNavigator.PAGE, episodes.size) - 1
+                        PlayerActionSheet.Item("Episodes ${episodes[from].episode}–${episodes[to].episode}", selected = from == start) { showEpisodeList(season, from) }
+                    })
+                }
+                val watchedKeys = runCatching { WatchedMarks.all(this@MobilePlayerActivity) }.getOrDefault(emptySet())
+                items += page.map { ep ->
+                    val watched = "${source.id}:${ep.entry.uid}" in watchedKeys
                     PlayerActionSheet.Item(ep.entry.name, listOfNotNull("Episode ${ep.episode}", "Watched".takeIf { watched }).joinToString(" · "),
                         selected = ep.entry.uid == current.uid) {
                         playerActionSheet.dismiss()

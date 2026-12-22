@@ -11,6 +11,7 @@ import com.techgorb.iptv.nativeapp.data.SourceType
 import com.techgorb.iptv.nativeapp.data.StalkerSeason
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -36,6 +37,28 @@ object EpisodeNavigator {
             Positioned(e, s, ep)
         }.distinctBy { it.entry.uid }.sortedWith(compareBy({ it.season }, { it.episode })).toList()
 
+    // In-memory cache for the player's episode list (a 1000+ episode daily show must not be
+    // re-downloaded, re-read and re-sorted each time the list opens). The database copy is
+    // shown straight away; a fresh provider list is fetched in the background at most every
+    // CACHE_MS and used from the next opening.
+    private const val CACHE_MS = 30 * 60_000L
+    private class Memo(val at: Long, val value: Any)
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Memo>()
+    private val refreshing = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val background = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> cached(key: String): T? = memo[key]?.takeIf { System.currentTimeMillis() - it.at < CACHE_MS }?.value as? T
+    private fun put(key: String, value: Any) { memo[key] = Memo(System.currentTimeMillis(), value) }
+    private fun stale(key: String) = memo[key]?.let { System.currentTimeMillis() - it.at >= CACHE_MS } ?: true
+
+    private suspend fun cachedStalkerSeasons(repo: CatalogRepository, source: Source, series: MediaEntry?): List<StalkerSeason> {
+        if (source.type != SourceType.STALKER || series == null) return emptyList()
+        val key = "ss|${source.id}|${series.id}"
+        cached<List<StalkerSeason>>(key)?.let { return it }
+        return stalkerSeasons(repo, source, series).also { if (it.isNotEmpty()) put(key, it) }
+    }
+
     /** Loads (and caches) a whole provider episode list where the provider has one. */
     private suspend fun loadAll(db: CatalogDatabase, repo: CatalogRepository, source: Source, series: MediaEntry?) {
         if (series == null || source.type == SourceType.STALKER) return
@@ -43,6 +66,28 @@ object EpisodeNavigator {
             val fetched = repo.episodes(source, series)
             if (fetched.isNotEmpty()) db.putMedia(fetched)
         } catch (c: CancellationException) { throw c } catch (_: Exception) { }
+    }
+
+    /** Xtream / M3U: every episode of the series, positioned and sorted once. */
+    private suspend fun allPositioned(db: CatalogDatabase, source: Source, current: MediaEntry): List<Positioned> {
+        val key = "all|${source.id}|${current.parentId}"
+        cached<List<Positioned>>(key)?.let { return it }
+        val repo = CatalogRepository(db)
+        val series = db.mediaById(source.id, Kind.SERIES, current.parentId)
+        var stored = db.episodesForSeries(source.id, current.parentId)
+        if (stored.isEmpty()) {
+            loadAll(db, repo, source, series)          // nothing saved yet: this one has to wait
+            stored = db.episodesForSeries(source.id, current.parentId)
+        } else if (series != null && stale(key) && refreshing.add(key)) {
+            // Saved list shown now; the provider's newest list is fetched behind it.
+            background.launch {
+                try {
+                    loadAll(db, repo, source, series)
+                    put(key, positioned(db.episodesForSeries(source.id, current.parentId), current, emptyList()))
+                } finally { refreshing.remove(key) }
+            }
+        }
+        return positioned(stored, current, emptyList()).also { if (it.isNotEmpty() && memo[key] == null) put(key, it) }
     }
 
     private suspend fun loadStalkerSeason(db: CatalogDatabase, repo: CatalogRepository, source: Source, series: MediaEntry, season: StalkerSeason) {
@@ -55,26 +100,35 @@ object EpisodeNavigator {
     /** Seasons of the playing episode's series, oldest first. */
     suspend fun seasons(db: CatalogDatabase, source: Source, current: MediaEntry): List<SeasonRef> = withContext(Dispatchers.IO) {
         if (current.kind != Kind.SERIES || current.parentId.isBlank()) return@withContext emptyList()
-        val repo = CatalogRepository(db)
-        val series = db.mediaById(source.id, Kind.SERIES, current.parentId)
-        val stalker = stalkerSeasons(repo, source, series)
-        if (stalker.isNotEmpty()) return@withContext stalker.map {
-            val n = SeasonEpisodeOrder.seasonNumber(it.title, it.id, it.number)
-            SeasonRef(n, it.title.ifBlank { "Season $n" }, it)
+        if (source.type == SourceType.STALKER) {
+            val repo = CatalogRepository(db)
+            val series = db.mediaById(source.id, Kind.SERIES, current.parentId)
+            val stalker = cachedStalkerSeasons(repo, source, series)
+            if (stalker.isNotEmpty()) return@withContext stalker.map {
+                val n = SeasonEpisodeOrder.seasonNumber(it.title, it.id, it.number)
+                SeasonRef(n, it.title.ifBlank { "Season $n" }, it)
+            }
         }
-        loadAll(db, repo, source, series)
-        positioned(db.episodesForSeries(source.id, current.parentId), current, emptyList())
-            .map { it.season }.distinct().sorted().map { SeasonRef(it, "Season $it", null) }
+        allPositioned(db, source, current).map { it.season }.distinct().sorted().map { SeasonRef(it, "Season $it", null) }
     }
 
-    /** Episodes of one season, in order. Stalker seasons are fetched on demand. */
+    /** Episodes of one season, in order. Stalker seasons are fetched on demand (once per half hour). */
     suspend fun episodes(db: CatalogDatabase, source: Source, current: MediaEntry, season: SeasonRef): List<Positioned> = withContext(Dispatchers.IO) {
+        if (season.stalker == null) return@withContext allPositioned(db, source, current).filter { it.season == season.number }
+        val key = "se|${source.id}|${current.parentId}|${season.number}"
+        cached<List<Positioned>>(key)?.let { return@withContext it }
         val repo = CatalogRepository(db)
         val series = db.mediaById(source.id, Kind.SERIES, current.parentId)
-        val stalkerAll = if (season.stalker != null) stalkerSeasons(repo, source, series) else emptyList()
-        if (season.stalker != null && series != null) loadStalkerSeason(db, repo, source, series, season.stalker)
+        val stalkerAll = cachedStalkerSeasons(repo, source, series)
+        if (series != null) loadStalkerSeason(db, repo, source, series, season.stalker)
         positioned(db.episodesForSeries(source.id, current.parentId), current, stalkerAll).filter { it.season == season.number }
+            .also { if (it.isNotEmpty()) put(key, it) }
     }
+
+    /** Long seasons (daily shows) are listed 100 at a time, so the list opens at once. */
+    const val PAGE = 100
+    fun pageStart(episodes: List<Positioned>, currentUid: String): Int =
+        (episodes.indexOfFirst { it.entry.uid == currentUid }.coerceAtLeast(0) / PAGE) * PAGE
 
     /** The season the playing episode belongs to, or null when it cannot be told. */
     fun seasonOf(current: MediaEntry, seasons: List<SeasonRef>): SeasonRef? {
