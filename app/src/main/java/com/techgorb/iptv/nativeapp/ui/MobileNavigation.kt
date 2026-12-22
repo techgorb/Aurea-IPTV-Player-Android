@@ -364,9 +364,9 @@ object MobileNavigation {
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setTag(R.id.tv_focus_room, "rail") }
             // The menu sits on the left, like most TV apps. TVs crop the picture's edges
             // (overscan): it stays inside the safe area.
-            row.addView(rail, LinearLayout.LayoutParams(MobileUi.dp(activity, 76), -1).apply {
-                marginStart = MobileUi.dp(activity, 18)
-            })
+            // The gap to the edge is part of the menu (same colour), not a black strip.
+            rail.setPadding(MobileUi.dp(activity, 6 + 18), rail.paddingTop, MobileUi.dp(activity, 6), rail.paddingBottom)
+            row.addView(rail, LinearLayout.LayoutParams(MobileUi.dp(activity, 76 + 18), -1))
             row.addView(screen, LinearLayout.LayoutParams(0, -1, 1f))
             content.addView(row, FrameLayout.LayoutParams(-1, -1))
             fun showRail() { if (rail.visibility != View.VISIBLE) rail.visibility = View.VISIBLE }

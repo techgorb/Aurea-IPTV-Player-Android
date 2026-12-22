@@ -2,6 +2,15 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.13
+
+- Series page: moving along the episodes no longer loses your place when more episodes (or TMDB names) arrive; the row is updated in place instead of rebuilt.
+- Xtream / M3U series: the episodes saved last time appear at once; the provider's list follows and only redraws the row if something changed.
+- Stalker series: long seasons load about twice as fast. Each episode page used to download page 1 again to check the portal; page 1 is now remembered. (Play links were and still are fetched only when you press Play.)
+- TMDB episode names wait until the episode pages settle, so they don't slow the loading down.
+- TV Movies / Series lists: Up from the posters goes to the search box, Down from the search box (or Sort) goes back to the posters, and closing the keyboard with Back selects the first result.
+- TV: the black strip left of the side menu is gone (the edge gap is now part of the menu).
+
 ## 0.26.12
 
 - Player episode list opens much faster, especially for daily shows with 1000+ episodes: the saved list is shown at once (the provider's newest list is fetched behind it and used next time), the list is kept in memory while you watch, Watched marks are read once instead of once per episode, and long seasons are shown 100 episodes at a time, opening on the block with the playing episode ("Choose episodes" picks another block). The Down episode row in the player holds the episodes around the playing one.

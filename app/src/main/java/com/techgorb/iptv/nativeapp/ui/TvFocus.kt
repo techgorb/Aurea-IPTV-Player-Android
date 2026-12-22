@@ -527,6 +527,20 @@ object TvFocus {
     /** Tag of the TV side menu (left edge): Left from the first item of a row goes into it. */
     const val RAIL_TAG = "aurea_tv_rail"
 
+    // Screen-specific remote routes, e.g. "Up from the poster row goes to the search box".
+    // A route on a view applies while it, or anything inside it, is selected.
+    private val routes = java.util.WeakHashMap<View, (View, Int) -> Boolean>()
+    fun route(view: View, handler: (focused: View, keyCode: Int) -> Boolean) { routes[view] = handler }
+    private fun routed(activity: Activity, keyCode: Int): Boolean {
+        val current = activity.currentFocus ?: return false
+        var v: View? = current
+        while (v != null) {
+            routes[v]?.let { if (it(current, keyCode)) return true }
+            v = v.parent as? View
+        }
+        return false
+    }
+
     /**
      * Wraps the screen's key handling. A left/right press whose nearest target is in
      * another row (no vertical overlap with the selected item) is ignored, which is
@@ -697,6 +711,7 @@ object TvFocus {
             if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     lastUserKeyAt = android.os.SystemClock.uptimeMillis()
+                    if (routed(activity, event.keyCode)) return true
                     keepInList(event)?.let { handled -> if (handled) return true }
                 }
             }

@@ -110,7 +110,8 @@ class MobileSeriesActivity : AppCompatActivity() {
     private fun requestEpisodeInfo() {
         if (!tmdbEpisodesOn || offlineOnly || !::list.isInitialized) return
         list.removeCallbacks(episodeInfoRequest)
-        list.postDelayed(episodeInfoRequest, 400)
+        // Waits for the episode pages to settle, so it doesn't compete with them.
+        list.postDelayed(episodeInfoRequest, 1500)
     }
 
     private fun loadEpisodeInfo() {
@@ -127,7 +128,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                 entries.mapNotNull { e ->
                     val info=found[e.uid] ?: return@mapNotNull null
                     val name=info.name.takeIf { it.isNotBlank() && TmdbEpisodes.isGenericName(e.name, show.name) }.orEmpty()
-                    val own=runCatching { VodMetadata.parse(e.stalkerMeta).description.trim() }.getOrDefault("")
+                    val own=ownDescription.getOrPut(e.uid) { runCatching { VodMetadata.parse(e.stalkerMeta).description.trim() }.getOrDefault("") }
                     Triple(e.uid, name to own.ifBlank { info.overview }, info.still)
                 }
             }
@@ -136,11 +137,15 @@ class MobileSeriesActivity : AppCompatActivity() {
             if (added.isEmpty()) return@launch
             added.forEach { (uid,text,still) -> episodeText[uid]=text; if (still.isNotBlank()) episodeStill[uid]=still }
             // Same items, new text: rows keep their size and place (room was kept for these lines).
-            adapter.notifyItemRangeChanged(0, adapter.itemCount)
-            summaryUid?.let { uid -> entries.firstOrNull { it.uid==uid }?.let { showEpisodeSummary(it) } }
+            runCatching {
+                if (list.isComputingLayout) list.post { adapter.notifyItemRangeChanged(0, adapter.itemCount) }
+                else adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                summaryUid?.let { uid -> entries.firstOrNull { it.uid==uid }?.let { showEpisodeSummary(it) } }
+            }
         }
     }
 
+    private val ownDescription=java.util.concurrent.ConcurrentHashMap<String,String>()
     private fun episodeNameFor(item:MediaEntry):String = episodeText[item.uid]?.first.orEmpty()
     private fun episodeOverviewFor(item:MediaEntry):String = episodeText[item.uid]?.second.orEmpty()
 
@@ -739,7 +744,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         episodePageStopAt=Int.MAX_VALUE;episodeTailReached=false
         virtualStalkerList=false;providerNewestFirst=true
         pendingPlayPosition=null;fullEpisodes=emptyList()
-        episodeText.clear();episodeStill.clear();episodeInfoJob?.cancel();summaryUid=null;episodeSummary?.text=""
+        episodeText.clear();episodeStill.clear();ownDescription.clear();episodeInfoJob?.cancel();summaryUid=null;episodeSummary?.text=""
         adapter.clear()
         retryButton.visibility=View.GONE
     }
@@ -823,10 +828,24 @@ class MobileSeriesActivity : AppCompatActivity() {
                     enqueueKnownEpisodePages()
                     list.post {prefetchVisiblePages(); updateJumpButtonVisibility()}
                 } else {
-                    val all=withContext(Dispatchers.IO){repository.seriesEpisodePages(source,series,season) { }}
+                    // The episodes saved last time are shown at once; the provider's list follows
+                    // and only redraws the row if it's different.
+                    val saved=withContext(Dispatchers.IO){ runCatching { db.episodesForSeries(source.id,series.id) }.getOrDefault(emptyList()) }
                     if(requestGeneration!=generation || isFinishing)return@launch
+                    if(saved.isNotEmpty()) {
+                        fullEpisodes=saved
+                        adapter.setFull(saved,newestFirst)
+                        updatePlayButton()
+                        status.text="${saved.size} episodes · ${season.title} · checking for new ones…"
+                    }
+                    val all=try { withContext(Dispatchers.IO){repository.seriesEpisodePages(source,series,season) { }} }
+                        catch(e:CancellationException){throw e}
+                        catch(e:Exception){ if(saved.isEmpty()) throw e; status.text="${saved.size} episodes · ${season.title} (saved)"; return@launch }
+                    if(requestGeneration!=generation || isFinishing)return@launch
+                    if(all.isEmpty() && saved.isNotEmpty()) { status.text="${saved.size} episodes · ${season.title} (saved)"; return@launch }
+                    val same=saved.size==all.size && saved.map { it.uid }.toSet()==all.map { it.uid }.toSet()
                     fullEpisodes=all
-                    adapter.setFull(all,newestFirst)
+                    if(!same) adapter.setFull(all,newestFirst)
                     updatePlayButton()
                     status.text=if(all.isEmpty())"No episodes returned for this series"
                         else "${all.size} episodes · ${season.title}"
@@ -1431,12 +1450,16 @@ class MobileSeriesActivity : AppCompatActivity() {
 
         fun clear() {count=0;fullItems.clear();notifyDataSetChanged()}
         fun setVirtualCount(total:Int) {
+            val wasVirtual=virtualStalkerList && fullItems.isEmpty()
+            val old=count
             virtualStalkerList=true
             count=total.coerceIn(0,100_000)
             fullItems.clear()
-            notifyDataSetChanged()
+            // A growing total only adds rows: the cards on screen (and the selected one) stay.
+            if(wasVirtual && count>=old) { if(old>0)notifyItemRangeChanged(0,old); if(count>old)notifyItemRangeInserted(old,count-old) }
+            else notifyDataSetChanged()
         }
-        fun refreshAll() {notifyDataSetChanged()}
+        fun refreshAll() { if(itemCount>0) notifyItemRangeChanged(0,itemCount) else notifyDataSetChanged() }
         fun refreshProviderPage(page:Int) {
             requestEpisodeInfo()
             if(providerPageSize<=0)return
@@ -1448,11 +1471,18 @@ class MobileSeriesActivity : AppCompatActivity() {
             }
         }
         fun setFull(entries:List<MediaEntry>,descending:Boolean) {
+            val wasFull=!virtualStalkerList
+            val old=fullItems.size
             virtualStalkerList=false
             fullItems.clear()
             fullItems.addAll(MobileEpisodeSortPolicy.sort(entries,descending))
             count=0
-            notifyDataSetChanged()
+            // Same rows updated in place where possible, so the selected card isn't lost.
+            val now=fullItems.size
+            if(wasFull && old>0 && now>0) {
+                notifyItemRangeChanged(0,minOf(old,now))
+                if(now>old)notifyItemRangeInserted(old,now-old) else if(old>now)notifyItemRangeRemoved(now,old-now)
+            } else notifyDataSetChanged()
             requestEpisodeInfo()
         }
         private fun stableId(value:String):Long {

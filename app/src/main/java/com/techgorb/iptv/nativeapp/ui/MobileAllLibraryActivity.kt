@@ -303,6 +303,8 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 val focus = currentFocus
                 if (focus != null && isInside(focus, list)) { focusSelectedCategory(); return }
+                // Search box: Back goes to the results (the keyboard is already closed).
+                if (focus === search && focusPosterRow()) return
                 // From the categories: to the menu (on this screen's own tab), then out.
                 if (focus != null && isInside(focus, tvCategories)) {
                     val rail = window.decorView.findViewWithTag<ViewGroup>(TvFocus.RAIL_TAG)
@@ -317,8 +319,34 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true
             }
         })
+        // Up from the posters goes to the search box; Down from the search box (or Sort) comes
+        // back to the posters. Closing the keyboard (Back) also goes to the posters.
+        TvFocus.route(list) { _, code -> if (code == android.view.KeyEvent.KEYCODE_DPAD_UP) { search.requestFocus(); true } else false }
+        val toPosters: (View, Int) -> Boolean = { _, code -> code == android.view.KeyEvent.KEYCODE_DPAD_DOWN && focusPosterRow() }
+        TvFocus.route(search, toPosters)
+        TvFocus.route(sortButton, toPosters)
+        var keyboardShown = false
+        window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
+            val shown = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+            if (keyboardShown && !shown && search.hasFocus()) search.post { focusPosterRow() }
+            keyboardShown = shown
+        }
         renderTvCategories()
         loadCategoriesForSelectedSource()
+    }
+
+    /** TV: selects the first poster on screen; false when the row is empty. */
+    private fun focusPosterRow(): Boolean {
+        val lm = list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return false
+        if (adapter.itemCount == 0) return false
+        val first = lm.findFirstCompletelyVisibleItemPosition().takeIf { it != RecyclerView.NO_POSITION }
+            ?: lm.findFirstVisibleItemPosition().takeIf { it != RecyclerView.NO_POSITION } ?: 0
+        val view = list.findViewHolderForAdapterPosition(first)?.itemView
+        if (view != null) { view.requestFocus(); return true }
+        list.scrollToPosition(0)
+        list.post { list.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+        return true
     }
 
     private fun isInside(view: View, ancestor: View): Boolean {

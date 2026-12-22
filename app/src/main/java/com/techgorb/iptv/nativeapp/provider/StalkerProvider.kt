@@ -835,6 +835,8 @@ class StalkerProvider(private val source: Source) {
             pageFingerprints.joinToString("|"),largestTotal,largestPageSize,observed.values.toList())
     }
 
+    /** Per series and season: the module that answered, page 1's row ids and its page size. */
+    private val knownFirstPages=java.util.concurrent.ConcurrentHashMap<String,Triple<String,Set<String>,Int>>()
     private fun details(item:MediaEntry):JSONObject = runCatching {JSONObject(item.stalkerMeta)}.getOrDefault(JSONObject())
     private fun episodeList(series:MediaEntry, module:String, rows:JSONArray, season:StalkerSeason):List<MediaEntry> {
         val out=ArrayList<MediaEntry>(rows.length())
@@ -1057,8 +1059,29 @@ class StalkerProvider(private val source: Source) {
         // other Stalker module dialects when it returns an empty/unrelated page
         // or repeats page 1 for a later page. Never accept a normal catalogue
         // page as an episode page.
-        val modules=(listOfNotNull(hinted,metadataModule)+listOf("vod","series","movie")).distinct()
         val seasonId=season.id.takeUnless {it=="__flat" || it=="all" || it=="__all__"}
+        val pageKey="${series.sourceId}|${series.id}|${seasonId.orEmpty()}"
+        // Page 1 already told us which module works and what its rows are: later pages are
+        // checked against that instead of downloading page 1 again for every page (which
+        // doubled the requests for a 1000+ episode show).
+        val known=knownFirstPages[pageKey]
+        if(pageNumber>1 && known!=null) {
+            val page=try {seriesPage(known.first,series.id,seasonId,pageNumber)}
+                catch(e:CancellationException){throw e}
+                catch(_:Exception){null}
+            val rows=page?.entries
+            if(page!=null && rows!=null && rows.length()>0 && isDetailResponse(rows,series.id)) {
+                val parsed=episodeList(series,known.first,rows,season)
+                val pageIds=parsed.map {episode -> episode.id.substringAfterLast(':')}.toSet()
+                if(parsed.isNotEmpty() && !(pageIds.isNotEmpty() && pageIds.all {it in known.second})) {
+                    val pageSize=page.perPage.takeIf {it>0} ?: known.third.takeIf {it>0} ?: parsed.size
+                    val total=page.total.takeIf {it>0} ?: 0
+                    return EpisodePageBatch(annotateEpisodePage(parsed,pageNumber,total,pageSize,known.first),pageNumber,total,pageSize,known.first)
+                }
+            }
+            // Unexpected answer: fall through to the careful check below.
+        }
+        val modules=(listOfNotNull(known?.first,hinted,metadataModule)+listOf("vod","series","movie")).distinct()
         for(module in modules) {
             val first=if(pageNumber>1) {
                 try {seriesPage(module,series.id,seasonId,1)}
@@ -1088,6 +1111,13 @@ class StalkerProvider(private val source: Source) {
             val total=page.total.takeIf {it>0} ?: first?.total ?: 0
             val pageSize=page.perPage.takeIf {it>0} ?: first?.perPage?.takeIf {it>0} ?: parsed.size
             val annotated=annotateEpisodePage(parsed,pageNumber,total,pageSize,module)
+            // Remember page 1 (from this answer or the check above) for the following pages.
+            val firstIds=if(pageNumber==1) rows.let { r -> (0 until r.length()).mapNotNull {idx -> r.optJSONObject(idx)?.let {providerRowId(it) ?: it.toString()}}.toSet() }
+                else first?.entries?.let { r -> (0 until r.length()).mapNotNull {idx -> r.optJSONObject(idx)?.let {providerRowId(it) ?: it.toString()}}.toSet() }
+            if(firstIds!=null && firstIds.isNotEmpty()) {
+                if(knownFirstPages.size>200) knownFirstPages.clear()
+                knownFirstPages[pageKey]=Triple(module,firstIds,pageSize)
+            }
             return EpisodePageBatch(annotated,pageNumber,total,pageSize,module)
         }
         return null
