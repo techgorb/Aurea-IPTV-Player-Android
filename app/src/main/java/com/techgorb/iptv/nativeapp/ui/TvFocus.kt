@@ -60,7 +60,10 @@ object TvFocus {
             old?.let { unmark(it) }
             // A text box selected with the remote doesn't open the keyboard (it would take the
             // arrow keys and trap the selection); OK opens it.
-            (new as? EditText)?.showSoftInputOnFocus = false
+            (new as? EditText)?.let { field ->
+                field.showSoftInputOnFocus = false
+                noFullscreenKeyboard(field)
+            }
             // The selected item was removed and Android jumped elsewhere: put it back where it was.
             if (old != null && new != null && !old.isAttachedToWindow && memory.canRestore(new)) {
                 val jumpedTo = new
@@ -223,6 +226,7 @@ object TvFocus {
         root.setTag(TAG_ATTACHED, true)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             old?.let { unmark(it) }
+            (new as? EditText)?.let { noFullscreenKeyboard(it) }
             new?.let { mark(it); keepVisible(it) }
         }
         root.post {
@@ -235,6 +239,17 @@ object TvFocus {
     }
 
     fun isTvContextPublic(c: android.content.Context) = isTvContext(c)
+
+    /** The keyboard opens over the bottom of the screen only, never as a full-width typing bar that hides it. */
+    fun noFullscreenKeyboard(field: EditText) {
+        val flags = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI or android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
+        if (field.imeOptions and flags != flags) {
+            field.imeOptions = field.imeOptions or flags
+            // Already connected to the keyboard: reconnect so the new setting applies.
+            if (field.isFocused) (field.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager)?.restartInput(field)
+        }
+    }
 
     private fun ViewGroup.focusables(direction: Int): List<View> = getFocusables(direction).filter { it !== this }
 
@@ -781,10 +796,16 @@ object TvFocus {
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
                 val current = activity.currentFocus
                 val root = activity.window?.decorView as? ViewGroup
-                // The side menu is the left edge of the screen: Left there does nothing.
-                if (current != null && root != null && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                // The top menu: Left / Right step through its tabs and stop at the ends.
+                if (current != null && root != null) {
                     val rail = root.findViewWithTag<ViewGroup>(RAIL_TAG)
-                    if (rail != null && isIn(current, rail)) return true
+                    if (rail != null && isIn(current, rail)) {
+                        val tabs = (0 until rail.childCount).map { rail.getChildAt(it) }.filter { it.isShown && it.isFocusable }
+                        val at = tabs.indexOfFirst { isIn(current, it) }
+                        val step = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                        tabs.getOrNull(at + step)?.requestFocus()
+                        return true
+                    }
                 }
                 if (current != null && root != null && current.isShown && current !is EditText && current !is GuideGridView &&
                     current !is android.widget.SeekBar) {
@@ -798,18 +819,7 @@ object TvFocus {
                             // Otherwise go to the nearest item at the same height on that side
                             // (e.g. from the left pane into a list on the right); never jump rows.
                             sameRowNeighbour(root, current, a, direction)?.let { it.requestFocus(); return true }
-                            // Nothing further left in this row: into the side menu (its current tab),
-                            // bringing it back if it was hidden while browsing.
-                            if (direction == View.FOCUS_LEFT) {
-                                val rail = root.findViewWithTag<ViewGroup>(RAIL_TAG)
-                                if (rail != null && !isIn(current, rail)) {
-                                    rail.visibility = View.VISIBLE
-                                    val tabs = (0 until rail.childCount).map { rail.getChildAt(it) }
-                                    val tab = tabs.firstOrNull { it.contentDescription?.endsWith(", selected") == true } ?: tabs.firstOrNull()
-                                    if (tab?.isShown == true) tab.requestFocus() else rail.post { tab?.requestFocus() }
-                                    return true
-                                }
-                            }
+                            // Nothing further that way in this row: stay (the menu is at the top, Up opens it).
                             return true
                         }
                     }

@@ -61,14 +61,14 @@ object ProgrammeActions {
                     options += "⟲  Start over from the beginning" to { beforePlayback(); playCatchup(activity, src, channel, row, now) }
                 options += "●  Record until it ends" to {
                     LiveTvScheduler.scheduleRecording(activity, src.id, channel, row.title, now, row.endMs)
-                    Toast.makeText(activity, "Recording started. Find it in Downloads › Recordings.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, "Recording started. Find it in Downloads › Live TV recordings. If your account allows one stream at a time, watching another channel from it can stop the recording.", Toast.LENGTH_LONG).show()
                 }
             }
             else -> {
                 options += "◷  Remind me 2 minutes before" to { remind(activity, src, channel, row) }
                 options += "●  Record this programme" to {
                     LiveTvScheduler.scheduleRecording(activity, src.id, channel, row.title, row.startMs, row.endMs)
-                    Toast.makeText(activity, "Recording scheduled for ${clock.format(Date(row.startMs))}. It starts automatically.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, "Recording scheduled for ${clock.format(Date(row.startMs))}. It starts automatically. If your account allows one stream at a time, watching another channel from it can stop the recording.", Toast.LENGTH_LONG).show()
                 }
                 options += "✕  Cancel reminder / recording" to {
                     LiveTvScheduler.cancel(activity, src.id, channel.uid, row.startMs)

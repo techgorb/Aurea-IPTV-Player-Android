@@ -66,7 +66,7 @@ class MobileHomeActivity : AppCompatActivity() {
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         render()
         AppDisclaimer.showOnce(this)
-        ProfileStartup.onAppStart(this, onChanged = { render() }, onReady = { handleAutostart(intent) })
+        ProfileStartup.onAppStart(this, onChanged = { render() }, onReady = { handleAutostart(intent); handleSearchTab(intent) })
         // Look for new seasons/episodes of watched and followed series (at most every few hours).
         com.techgorb.iptv.nativeapp.data.FollowedSeries.checkSoon(this)
         AppUpdater.checkAutomatically(this)
@@ -88,6 +88,26 @@ class MobileHomeActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAutostart(intent)
+        handleSearchTab(intent)
+    }
+
+    /** TV menu's Search tab opened Home: go to the search box. */
+    private fun handleSearchTab(start: Intent?) {
+        if (start?.getBooleanExtra(EXTRA_SEARCH, false) != true) return
+        start.removeExtra(EXTRA_SEARCH)
+        window.decorView.postDelayed({ if (!isFinishing && !isDestroyed) focusSearchBox() }, 250)
+    }
+
+    /** Selects the search box and opens the keyboard (TV menu's Search tab). */
+    fun focusSearchBox() {
+        if (!::homeSearch.isInitialized || homeSearch.visibility != View.VISIBLE) return
+        homeScroll.scrollTo(0, 0)
+        TvFocus.noFullscreenKeyboard(homeSearch)
+        homeSearch.requestFocus()
+        homeSearch.post {
+            (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                ?.showSoftInput(homeSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
     }
 
     /** Opened by "Start with the TV": go straight to Live TV when that's the choice. */
@@ -1278,4 +1298,7 @@ class MobileHomeActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    companion object {
+        const val EXTRA_SEARCH = "aurea_open_search"
+    }
 }

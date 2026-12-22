@@ -42,6 +42,9 @@ class GuideGridView(context: Context) : View(context) {
     var onChannel: ((Row) -> Unit)? = null
     /** Uid of the channel playing in Live TV, marked in the channel column. */
     var playingUid: String = ""
+    /** Set or running recordings (red dot on the programmes they cover). */
+    var recordings: List<com.techgorb.iptv.nativeapp.data.LiveTvScheduler.Planned> = emptyList()
+        set(value) { field = value; invalidate() }
 
     private val density = resources.displayMetrics.density
     private fun px(dp: Float) = dp * density
@@ -58,6 +61,7 @@ class GuideGridView(context: Context) : View(context) {
     private var lastFirst = -1
     private var lastLast = -1
 
+    private val REC = 0xFFE5484D.toInt()
     private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val day = SimpleDateFormat("EEE d", Locale.getDefault())
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -170,7 +174,7 @@ class GuideGridView(context: Context) : View(context) {
             if (list == null || list.isEmpty()) {
                 rect.set(labelW + gap, top + gap, w - gap, top + rowH - gap)
                 fill.color = MobileUi.PANEL
-                canvas.drawRoundRect(rect, px(6f), px(6f), fill)
+                canvas.drawRoundRect(rect, px(10f), px(10f), fill)
                 drawText(canvas, if (list == null) "Loading guide…" else row.channel.name + " · no guide information", subPaint,
                     rect.left + px(10f), top + rowH / 2 + px(4f), rect.width() - px(20f))
                 continue
@@ -180,7 +184,7 @@ class GuideGridView(context: Context) : View(context) {
                 if (p.endMs <= leftMs - 60_000L || p.startMs >= rightMs + 60_000L) { cursor = maxOf(cursor, p.endMs); continue }
                 // Gap before this programme.
                 if (p.startMs > cursor) drawGap(canvas, cursor, p.startMs, top)
-                drawProgramme(canvas, p, top, now)
+                drawProgramme(canvas, row, p, top, now)
                 cursor = maxOf(cursor, p.endMs)
             }
             if (cursor < rightMs) drawGap(canvas, cursor, minOf(endMs, rightMs + 60_000L), top)
@@ -256,7 +260,7 @@ class GuideGridView(context: Context) : View(context) {
         canvas.drawRect(0f, headerH - px(1f), w, headerH, fill)
     }
 
-    private fun drawProgramme(canvas: Canvas, p: EpgProgram, top: Float, now: Long) {
+    private fun drawProgramme(canvas: Canvas, row: Row, p: EpgProgram, top: Float, now: Long) {
         val left = labelW + minToPx(maxOf(p.startMs, startMs)) - sx
         val right = labelW + minToPx(minOf(p.endMs, endMs)) - sx
         rect.set(left + gap, top + gap, right - gap, top + rowH - gap)
@@ -264,7 +268,7 @@ class GuideGridView(context: Context) : View(context) {
         val airing = now >= p.startMs && now < p.endMs
         val past = p.endMs <= now
         fill.color = when { airing -> MobileUi.ACCENT_SOFT; past -> MobileUi.PANEL; else -> MobileUi.PANEL_ALT }
-        canvas.drawRoundRect(rect, px(6f), px(6f), fill)
+        canvas.drawRoundRect(rect, px(10f), px(10f), fill)
         if (airing) {
             // Progress bar along the bottom of what's on now.
             val frac = ((now - p.startMs).toFloat() / (p.endMs - p.startMs)).coerceIn(0f, 1f)
@@ -273,7 +277,15 @@ class GuideGridView(context: Context) : View(context) {
         }
         // Keep the title readable when the programme started before the left edge.
         val textLeft = maxOf(rect.left, labelW) + px(8f)
-        val textW = rect.right - textLeft - px(6f)
+        var textW = rect.right - textLeft - px(6f)
+        if (recordings.isNotEmpty() && recordings.any { it.channelUid == row.channel.uid && it.sourceId == row.channel.sourceId &&
+                it.startMs < p.endMs - 60_000L && it.endMs > p.startMs + 60_000L }) {
+            // Red dot: this programme will be (or is being) recorded.
+            fill.color = REC
+            val r = px(4.5f)
+            canvas.drawCircle(rect.right - px(10f), rect.top + px(10f), r, fill)
+            textW -= px(14f)
+        }
         if (textW < px(14f)) return
         titlePaint.color = if (past) MobileUi.MUTED else MobileUi.TEXT
         drawText(canvas, p.title, titlePaint, textLeft, top + rowH / 2 - px(1f), textW)
@@ -287,7 +299,7 @@ class GuideGridView(context: Context) : View(context) {
         rect.set(left + gap, top + gap, right - gap, top + rowH - gap)
         if (rect.width() <= px(4f)) return
         fill.color = MobileUi.PANEL
-        canvas.drawRoundRect(rect, px(6f), px(6f), fill)
+        canvas.drawRoundRect(rect, px(10f), px(10f), fill)
         val textLeft = maxOf(rect.left, labelW) + px(8f)
         val textW = rect.right - textLeft - px(6f)
         if (textW > px(30f)) drawText(canvas, "No information", subPaint, textLeft, top + rowH / 2 + px(4f), textW)

@@ -303,6 +303,12 @@ object MobileNavigation {
      * Returns an empty, hidden placeholder for the caller's layout, and puts the real menu
      * beside the screen's content once it's laid out (content | menu).
      */
+    /**
+     * TV: a pill menu across the top (Home · Live · Movies · Series · Search · Settings).
+     * It is hidden while browsing and appears with Up from the top of a screen, or Back on a
+     * main tab. Down (or picking a tab) goes back into the screen. It floats over the top of
+     * the screen, so showing it never re-lays out the page.
+     */
     private fun tvRail(activity: AppCompatActivity, selected: String, liveSourceId: Long?): LinearLayout {
         val placeholder = LinearLayout(activity).apply { visibility = View.GONE }
         val destinations = listOf(
@@ -310,95 +316,106 @@ object MobileNavigation {
             Destination("Live", R.drawable.ic_nav_live),
             Destination("Movies", R.drawable.ic_nav_movies),
             Destination("Series", R.drawable.ic_nav_series),
+            Destination("Search", R.drawable.ic_ui_search),
             Destination("Settings", R.drawable.ic_nav_settings)
         )
         activity.window.decorView.post {
             val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return@post
             val screen = content.getChildAt(0) ?: return@post
             if (screen.getTag(R.id.tv_focus_room) == "rail") return@post
+            fun dp(v: Int) = MobileUi.dp(activity, v)
+            // The bar (full width, a soft dark fade so the menu reads over any picture) holds the pill.
+            val bar = FrameLayout(activity).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF00A0D12.toInt(), 0xB30A0D12.toInt(), 0x000A0D12))
+                setPadding(dp(24), dp(16), dp(24), dp(22))
+            }
             val rail = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
-                setBackgroundColor(0xFF0E1216.toInt())
-                setPadding(MobileUi.dp(activity, 6), MobileUi.dp(activity, 12), MobileUi.dp(activity, 6), MobileUi.dp(activity, 12))
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(0xEB141920.toInt()); cornerRadius = dp(999).toFloat(); setStroke(dp(1), 0x17FFFFFF)
+                }
+                setPadding(dp(6), dp(5), dp(6), dp(5))
                 tag = TvFocus.RAIL_TAG
             }
             var lastContent: java.lang.ref.WeakReference<View>? = null
             var selectedTab: View? = null
+            fun hideMenu() { if (bar.visibility != View.GONE) bar.visibility = View.GONE }
+            fun backToScreen(): Boolean {
+                val back = lastContent?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
+                hideMenu()
+                if (back != null) { back.requestFocus(); return true }
+                return screen.requestFocus(View.FOCUS_DOWN)
+            }
             destinations.forEach { destination ->
                 val active = destination.label == selected
-                val tint = if (active) MobileUi.ACCENT else MobileUi.SUBTLE
+                val iconOnly = destination.label == "Search" || destination.label == "Settings"
+                val ink = if (active) MobileUi.PRIMARY_INK else MobileUi.TEXT
                 val tab = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
+                    orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
                     isClickable = true; isFocusable = true
                     background = GradientDrawable().apply {
-                        setColor(if (active) MobileUi.ACCENT_SOFT else 0x00000000)
-                        cornerRadius = MobileUi.dp(activity, 12).toFloat()
+                        setColor(if (active) MobileUi.ACCENT else 0x00000000); cornerRadius = dp(999).toFloat()
                     }
+                    setPadding(dp(if (iconOnly) 12 else 18), 0, dp(if (iconOnly) 12 else 18), 0)
                     contentDescription = if (active) "${destination.label}, selected" else destination.label
-                    setOnClickListener { if (!active) navigate(activity, destination.label, liveSourceId, this) }
-                    // Right goes back to where you were in the screen.
+                    setOnClickListener {
+                        when {
+                            destination.label == "Search" -> { hideMenu(); openSearch(activity) }
+                            active -> backToScreen()
+                            else -> navigate(activity, destination.label, liveSourceId, this)
+                        }
+                    }
                     setOnKeyListener { _, keyCode, event ->
-                        // The menu is the left edge: Left does nothing (never wraps into the page).
-                        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) return@setOnKeyListener true
-                        if (event.action == android.view.KeyEvent.ACTION_DOWN && keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
-                            val back = lastContent?.get()
-                            if (back != null && back.isAttachedToWindow && back.isShown) { back.requestFocus(); true } else false
-                        } else false
+                        if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                        when (keyCode) {
+                            // The menu is the top edge: Up stays here.
+                            android.view.KeyEvent.KEYCODE_DPAD_UP -> true
+                            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { backToScreen(); true }
+                            else -> false
+                        }
                     }
                 }
-                tab.addView(ImageView(activity).apply {
-                    setImageResource(destination.icon); setColorFilter(tint); scaleType = ImageView.ScaleType.FIT_CENTER
-                }, LinearLayout.LayoutParams(MobileUi.dp(activity, 22), MobileUi.dp(activity, 22)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-                tab.addView(TextView(activity).apply {
-                    text = destination.label; textSize = 10f; gravity = Gravity.CENTER; setTextColor(tint); maxLines = 1
+                if (iconOnly || destination.label == "Home") tab.addView(ImageView(activity).apply {
+                    setImageResource(destination.icon); setColorFilter(ink); scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = null
+                }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                if (!iconOnly) tab.addView(TextView(activity).apply {
+                    text = destination.label; textSize = 15f; setTextColor(ink); maxLines = 1
                     setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(activity, 3) })
-                rail.addView(tab, LinearLayout.LayoutParams(MobileUi.dp(activity, 64), MobileUi.dp(activity, 58)).apply {
-                    topMargin = MobileUi.dp(activity, 4); gravity = Gravity.CENTER_HORIZONTAL
-                })
+                }, LinearLayout.LayoutParams(-2, -2).apply { if (destination.label == "Home") marginStart = dp(8) })
+                rail.addView(tab, LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(2); marginEnd = dp(2) })
                 if (active) selectedTab = tab
             }
+            bar.addView(rail, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
             content.removeView(screen)
-            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setTag(R.id.tv_focus_room, "rail") }
-            // The menu sits on the left, like most TV apps. TVs crop the picture's edges
-            // (overscan): it stays inside the safe area.
-            // The gap to the edge is part of the menu (same colour), not a black strip.
-            rail.setPadding(MobileUi.dp(activity, 6 + 18), rail.paddingTop, MobileUi.dp(activity, 6), rail.paddingBottom)
-            row.addView(rail, LinearLayout.LayoutParams(MobileUi.dp(activity, 76 + 18), -1))
-            row.addView(screen, LinearLayout.LayoutParams(0, -1, 1f))
-            content.addView(row, FrameLayout.LayoutParams(-1, -1))
-            fun showRail() { if (rail.visibility != View.VISIBLE) rail.visibility = View.VISIBLE }
-            // The menu shows only while it is selected: a screen (or a settings page) opens
-            // without it, and it appears with Left at the screen's left edge or Back on a main
-            // tab. A screen with nothing to select shows it, so the remote is never stuck.
-            rail.visibility = View.GONE
-            row.post {
-                val f = activity.currentFocus
-                if (f == null || !isInside(f, screen)) {
-                    if (screen.findFocus() == null && (screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()) {
-                        showRail(); rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
-                    }
-                }
+            val room = FrameLayout(activity).apply { setTag(R.id.tv_focus_room, "rail") }
+            room.addView(screen, FrameLayout.LayoutParams(-1, -1))
+            room.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+            content.addView(room, FrameLayout.LayoutParams(-1, -1))
+            fun showMenu() {
+                if (bar.visibility != View.VISIBLE) bar.visibility = View.VISIBLE
+                rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
             }
-            // Remember the last item selected in the screen itself, for Right from the menu.
-            // Moving up or down through lists hides the menu, so the content gets the full width.
-            val at = IntArray(2)
+            // The menu shows only while it is selected. A screen with nothing to select shows it,
+            // so the remote is never stuck.
+            bar.visibility = View.GONE
+            room.post {
+                val f = activity.currentFocus
+                if ((f == null || !isInside(f, screen)) && screen.findFocus() == null &&
+                    (screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()) showMenu()
+            }
+            // Remember the last item selected in the screen itself, for Down from the menu.
             activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
                 if (new == null || isInside(new, rail)) return@addOnGlobalFocusChangeListener
                 lastContent = java.lang.ref.WeakReference(new)
                 // Leaving the menu for the screen hides it again.
-                if (old != null && isInside(old, rail) && rail.visibility == View.VISIBLE) { rail.visibility = View.GONE; return@addOnGlobalFocusChangeListener }
-                if (old == null || isInside(old, rail) || !isInside(new, screen) || !isInside(old, screen)) return@addOnGlobalFocusChangeListener
-                old.getLocationOnScreen(at); val oldY = at[1]
-                new.getLocationOnScreen(at); val newY = at[1]
-                // Once hidden it stays hidden while browsing; Back (or Left at the edge) brings it back.
-                if (kotlin.math.abs(newY - oldY) > MobileUi.dp(activity, 12) && rail.visibility == View.VISIBLE) rail.visibility = View.GONE
+                if (old != null && isInside(old, rail)) hideMenu()
             }
             // Back: the screen's own steps first (posters → categories, channels → categories), then,
             // on a main tab, the menu, then out. On a page opened from a tab (a title, a settings
-            // page, Add source) Back simply goes back. Left at the screen's left edge brings the menu.
+            // page, Add source) Back simply goes back. Up at the top of the screen brings the menu.
             val mainTab = activity is MobileHomeActivity || activity is MobileLiveActivity ||
                 activity is MobileAllLibraryActivity || activity is MobileSourceManagerActivity
             var backStepped = false
@@ -411,7 +428,7 @@ object MobileNavigation {
                         if (event.action == android.view.KeyEvent.ACTION_UP) { backStepped = false; original.dispatchKeyEvent(event) }
                         return true
                     }
-                    if (rail.visibility != View.VISIBLE && row.isAttachedToWindow) {
+                    if (bar.visibility != View.VISIBLE && room.isAttachedToWindow) {
                         val focus = activity.currentFocus
                         val inScreen = focus != null && isInside(focus, screen)
                         when (event.keyCode) {
@@ -422,19 +439,17 @@ object MobileNavigation {
                                     original.dispatchKeyEvent(event)
                                     if (activity.currentFocus !== focus) { backStepped = true; return true }
                                 }
-                                if (event.action == android.view.KeyEvent.ACTION_UP) {
-                                    showRail()
-                                    rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
-                                }
+                                if (event.action == android.view.KeyEvent.ACTION_UP) showMenu()
                                 return true
                             }
-                            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (inScreen && event.action == android.view.KeyEvent.ACTION_DOWN) {
-                                // The screen gets the key first (programme stepping, seek bars, its own panes).
+                            android.view.KeyEvent.KEYCODE_DPAD_UP -> if (inScreen && event.action == android.view.KeyEvent.ACTION_DOWN) {
+                                // The screen gets the key first (search box routes, guide rows, its own panes).
                                 if (original.dispatchKeyEvent(event)) return true
                                 val now = activity.currentFocus ?: focus
-                                if (now !== focus || now!!.focusSearch(View.FOCUS_LEFT).let { it != null && isInside(it, screen) }) return false
-                                showRail()
-                                rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
+                                if (now !== focus || now!!.focusSearch(View.FOCUS_UP).let { it != null && isInside(it, screen) }) return false
+                                // A held button stops at the top; a fresh press opens the menu.
+                                if (event.repeatCount > 0) return true
+                                showMenu()
                                 return true
                             }
                         }
@@ -444,6 +459,14 @@ object MobileNavigation {
             }
         }
         return placeholder
+    }
+
+    /** TV Search tab: Home's search box (movies, series and channels), keyboard open. */
+    private fun openSearch(activity: AppCompatActivity) {
+        if (activity is MobileHomeActivity) { activity.focusSearchBox(); return }
+        go(activity, Intent(activity, MobileHomeActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MobileHomeActivity.EXTRA_SEARCH, true), aboveHome = false)
     }
 
     private fun isInside(view: View, ancestor: View): Boolean {

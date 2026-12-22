@@ -309,7 +309,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 if (focus != null && isInside(focus, tvCategories)) {
                     val rail = window.decorView.findViewWithTag<ViewGroup>(TvFocus.RAIL_TAG)
                     if (rail != null) {
-                        rail.visibility = View.VISIBLE
+                        (rail.parent as? View)?.visibility = View.VISIBLE   // the top menu bar
                         val tab = (0 until rail.childCount).map { rail.getChildAt(it) }
                             .firstOrNull { it.contentDescription?.endsWith(", selected") == true } ?: rail.getChildAt(0)
                         rail.post { tab?.requestFocus() }

@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.21
+
+- **TV: menu at the top.** The side menu is replaced by a pill menu across the top: Home · Live · Movies · Series · Search · Settings. Press Up from the top of any screen (or Back on a main screen) to reach it, Left / Right to move along it, OK to open, Down to go back to where you were. It floats over the screen, so nothing moves or reloads when it opens.
+- **TV: Search in the menu.** The magnifying glass opens the search box (movies, series and channels) with the keyboard ready.
+- **Keyboard no longer covers the screen.** Text boxes ask for the normal keyboard, not the full-width typing bar that hid everything behind it.
+- **Recording from the guide works with more channels.** Channels sent as HLS playlists (.m3u8, common on M3U and some Xtream lines) now record properly: the app follows the playlist and saves the video in the best quality offered (before, these saved a useless text file). Programmes set to record show a red dot in the guide; cancelling from the guide also stops a recording already running for that programme. Encrypted streams can't be recorded and say so in the App log.
+
 ## 0.26.20
 
 - **New look, phone and TV (first step).** A warm gold accent, rounded pill buttons, settings shown as rounded tiles with an icon box, darker panels and a clear white outline around the selected item on TV. Player: a gold Play / Pause button and round see-through option buttons on TV, with a larger title. Only colours and shapes changed: no extra pictures, blur or animation, so it is no slower on low-power TVs, and the remote moves exactly as before.

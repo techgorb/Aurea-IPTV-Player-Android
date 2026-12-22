@@ -83,6 +83,9 @@ object MobileUi {
         setTextColor(TEXT)
         setHintTextColor(MUTED)
         setSingleLine(true)
+        // TV: the keyboard never covers the whole screen with a full-width typing bar.
+        imeOptions = imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
         setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
         background = GradientDrawable().apply {
             setColor(PANEL_ALT)

@@ -340,8 +340,8 @@ def navigate_to(text, max_rows=25, order=("DOWN", "UP")):
                     cur = focus_label()
                     if matches(cur, text):
                         return True
-                    if horizontal == "LEFT" and tab_of(cur) and not tab_of(last):
-                        key(KEYS["RIGHT"], 0.45)   # into the side menu: that's the screen's left edge
+                    if tab_of(cur) and not tab_of(last):
+                        key(KEYS["DOWN"], 0.45)   # into the top menu: back to the screen
                         break
                     if cur == last:
                         break
@@ -356,7 +356,7 @@ def navigate_to(text, max_rows=25, order=("DOWN", "UP")):
     return False
 
 
-TABS = ("Home", "Live", "Movies", "Series", "Settings")
+TABS = ("Home", "Live", "Movies", "Series", "Search", "Settings")
 
 
 def tab_of(lbl):
@@ -365,18 +365,19 @@ def tab_of(lbl):
 
 
 def go_tab(name):
-    """TV side menu on the left: Left until the menu is selected , then Up/Down to the tab."""
-    for i in range(14):
+    """TV top menu: Up until the menu is selected, then Left/Right to the tab."""
+    for i in range(24):
         if tab_of(focus_label()):
             break
-        key(KEYS["LEFT"], 0.45)
+        key(KEYS["UP"], 0.4)
     if not tab_of(focus_label()):
-        return navigate_to(name)   # older layout: bottom bar
-    for _ in range(6):
+        note("Menu", "Up from the top of the screen did not open the top menu")
+        return navigate_to(name)
+    for _ in range(8):
         if tab_of(focus_label()) == name:
             return True
         want = TABS.index(name); now = TABS.index(tab_of(focus_label()))
-        key(KEYS["DOWN" if want > now else "UP"], 0.45)
+        key(KEYS["RIGHT" if want > now else "LEFT"], 0.45)
     return tab_of(focus_label()) == name
 
 

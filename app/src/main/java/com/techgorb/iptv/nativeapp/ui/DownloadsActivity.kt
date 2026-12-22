@@ -277,7 +277,7 @@ class DownloadsActivity : AppCompatActivity() {
             android.widget.Toast.makeText(this, "No recordings yet. Use Live TV › Full guide › Record.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
-        val labels = files.map { "${it.name.removeSuffix(".ts")}  ·  ${android.text.format.Formatter.formatShortFileSize(this, it.length())}" }
+        val labels = files.map { "${it.name.removeSuffix(".ts").removeSuffix(".mp4")}  ·  ${android.text.format.Formatter.formatShortFileSize(this, it.length())}" }
         TvAlertBuilder(this)
             .setTitle("Recordings")
             .setItems(labels.toTypedArray()) { _, which ->

@@ -160,6 +160,7 @@ class MobileGuideGridActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::grid.isInitialized) grid.recordings = LiveTvScheduler.planned(this)
         // Home pressed in the guide, then back: the lent preview plays again.
         if (LivePreviewHandoff.pausedByGuide) LivePreviewHandoff.player?.play()
         LivePreviewHandoff.pausedByGuide = false
@@ -296,7 +297,8 @@ class MobileGuideGridActivity : AppCompatActivity() {
                 options += "▶\uFE0E  Watch ${channel.name}" to { finishWith(channel, ACTION_WATCH) }
                 options += "●  Record until it ends" to {
                     LiveTvScheduler.scheduleRecording(this, channel.sourceId, channel, programme.title, now, programme.endMs)
-                    Toast.makeText(this, "Recording started. Find it in Downloads › Recordings.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Recording started. Find it in Downloads › Live TV recordings. If your account allows one stream at a time, watching another channel from it can stop the recording.", Toast.LENGTH_LONG).show()
+                    grid.recordings = LiveTvScheduler.planned(this)
                 }
             }
             programme.startMs > now -> {
@@ -306,11 +308,13 @@ class MobileGuideGridActivity : AppCompatActivity() {
                 }
                 options += "●  Record this programme" to {
                     LiveTvScheduler.scheduleRecording(this, channel.sourceId, channel, programme.title, programme.startMs, programme.endMs)
-                    Toast.makeText(this, "Recording scheduled. It starts automatically.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Recording set. It starts automatically. If your account allows one stream at a time, watching another channel from it can stop the recording.", Toast.LENGTH_LONG).show()
+                    grid.recordings = LiveTvScheduler.planned(this)
                 }
                 options += "✕  Cancel reminder / recording" to {
                     LiveTvScheduler.cancel(this, channel.sourceId, channel.uid, programme.startMs)
                     Toast.makeText(this, "Cancelled", Toast.LENGTH_SHORT).show()
+                    grid.recordings = LiveTvScheduler.planned(this)
                 }
                 options += "▶\uFE0E  Watch ${channel.name} now" to { finishWith(channel, ACTION_WATCH) }
             }
