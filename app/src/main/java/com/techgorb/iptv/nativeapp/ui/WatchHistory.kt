@@ -25,6 +25,7 @@ object WatchHistory {
             .put("title",e.title).put("position",e.position).put("duration",e.duration).put("watchedAt",e.watchedAt).put("categoryId",e.categoryId).put("parentId",e.parentId))}
         context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE).edit().putString("entries",array.toString())
             .putLong("revision",System.currentTimeMillis()).apply()
+        WatchNextSync.request(context)
     }
     /** Upgrade history keys on stable-M3U-ID refresh without discarding resume times. */
     @Synchronized fun remapIds(context:Context,sourceId:Long,map:Map<Pair<String,String>,String>) {
@@ -44,6 +45,7 @@ object WatchHistory {
         }
         context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE).edit()
             .putString("entries",array.toString()).putLong("revision",System.currentTimeMillis()).apply()
+        WatchNextSync.request(context)
     }
     @Synchronized fun removeSource(context:Context,sourceId:Long) {
         val items=list(context).filterNot {it.sourceId==sourceId}
@@ -53,6 +55,7 @@ object WatchHistory {
             .put("duration",e.duration).put("watchedAt",e.watchedAt).put("categoryId",e.categoryId).put("parentId",e.parentId)) }
         context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE).edit()
             .putString("entries",array.toString()).putLong("revision",System.currentTimeMillis()).apply()
+        WatchNextSync.request(context)
     }
     @Synchronized fun remove(context:Context, sourceId:Long, kind:String, id:String) {
         val items = list(context).filterNot { it.sourceId == sourceId && it.kind == kind && it.id == id }
@@ -63,6 +66,7 @@ object WatchHistory {
             .put("categoryId",e.categoryId).put("parentId",e.parentId)) }
         context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE).edit()
             .putString("entries",array.toString()).putLong("revision",System.currentTimeMillis()).apply()
+        WatchNextSync.request(context)
     }
     /** Removes a title from history; for a series, its played episodes go too. */
     @Synchronized fun removeTitle(context:Context, sourceId:Long, kind:String, id:String) {
@@ -84,6 +88,7 @@ object WatchHistory {
     fun clear(context:Context) {
         val prefs=context.getSharedPreferences(com.techgorb.iptv.nativeapp.data.ProfileStore.historyStore(context),Context.MODE_PRIVATE)
         prefs.edit().remove("entries").putLong("revision",prefs.getLong("revision",0L)+1L).apply()
+        WatchNextSync.request(context)
     }
     fun resume(context:Context,sourceId:Long,id:String,kind:String,legacyId:String=""):Long = list(context).firstOrNull {
         it.sourceId==sourceId && (it.id==id || (legacyId.isNotBlank() && it.id==legacyId)) && it.kind==kind && (it.duration<=0 || it.position<it.duration*95/100)

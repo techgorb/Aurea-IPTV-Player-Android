@@ -18,11 +18,19 @@ Before distributing AUREA, review the LGPL-2.1 requirements for the exact way th
 
 ## ZXing core
 
-- Used for: the App log QR code
+- Used for: the App log QR code and the "Receive from phone" code on the TV
 - Licence: Apache License 2.0
 - Maven Central coordinates: https://central.sonatype.com/artifact/com.google.zxing/core/3.5.3
 
 The unmodified ZXing ("Zebra Crossing") core library is used to draw QR codes.
+
+## ZXing Android Embedded (phone app only)
+
+- Used for: scanning the TV's code with the phone camera ("Send sources to TV")
+- Licence: Apache License 2.0
+- Maven Central coordinates: https://central.sonatype.com/artifact/com.journeyapps/zxing-android-embedded/4.3.0
+
+The unmodified library by JourneyApps is used; it is not part of the TV app.
 
 # Windows app
 

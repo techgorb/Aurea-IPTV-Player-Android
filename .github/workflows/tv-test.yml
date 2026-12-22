@@ -40,6 +40,10 @@ jobs:
           bash ./gradlew --no-daemon --console=plain :tv:assembleDebug -PaureaEmulatorTest
           cp tv/build/outputs/apk/debug/tv-debug.apk app.apk
 
+      # The test plays the phone's part of "Send sources to TV" (AES-GCM, like the app).
+      - name: Test tools
+        run: python3 -c "import cryptography" 2>/dev/null || python3 -m pip install --user --break-system-packages cryptography
+
       - name: Run on Android TV emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -8,8 +8,8 @@ android {
         applicationId = "com.techgorb.iptvplayer.native"
         minSdk = 29
         targetSdk = 34
-        versionCode = 290
-        versionName = "0.26.18"
+        versionCode = 291
+        versionName = "0.26.19"
         // Phones are ARM. Dropping the x86/x86_64 emulator copies of
         // LibVLC halves the APK; armeabi-v7a stays for older 32-bit phones.
         // -PaureaEmulatorTest adds x86 for the phone emulator test only (never released).
@@ -65,6 +65,8 @@ dependencies {
     implementation(project(":core"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.google.zxing:core:3.5.3")
+    // Phone only: camera QR scanner for "Send sources to TV" (Apache-2.0).
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
     implementation("androidx.annotation:annotation:1.9.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")

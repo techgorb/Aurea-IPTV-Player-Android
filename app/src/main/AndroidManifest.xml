@@ -20,6 +20,8 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+        <!-- QR scanner for "Send sources to TV": follow the phone's rotation. -->
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" android:screenOrientation="fullSensor" tools:replace="screenOrientation" />
         <activity android:name=".ui.PersonActivity" android:exported="false" android:theme="@style/MobileTheme" />
         <activity android:name=".ui.TrailerActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/MobileTheme" />
         <service android:name=".ui.CastRelayService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />

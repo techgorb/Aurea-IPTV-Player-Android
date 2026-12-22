@@ -74,6 +74,8 @@ class MobileHomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // TV: keep the home screen's Continue watching row in step (profile or sources may have changed).
+        WatchNextSync.request(this)
         // Coming back from a title opened from search results: keep the results (and the
         // selection on that title) instead of rebuilding Home and losing the search.
         // The first resume follows onCreate's own draw: drawing Home twice at launch made it slow

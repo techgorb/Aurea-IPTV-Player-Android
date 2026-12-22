@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.19
+
+- **Send sources from phone to TV.** On the TV: Settings → Receive from phone (or "From your phone" when adding the first source) shows a QR code. On the phone: Settings → Send sources to TV, pick the sources and scan it. Logins are encrypted with a one-time code and only go over your home Wi-Fi, never the internet. No camera? Type the address and code the TV shows. Works for Stalker, Xtream and M3U links (a playlist file saved on the phone can't be sent).
+- **Continue watching on the TV home screen (TV app).** Unfinished movies and episodes appear in the TV home screen's Continue watching / Play next row and resume where they stopped. Titles that are hidden or locked, and anything from sources that are switched off, stay off the home screen. It depends on the TV's launcher showing other apps' titles.
+- TV test: a pretend Stalker portal with a 1,330-episode series and slow pages, added through "Receive from phone", so series and transfer problems show up before a release.
+
 ## 0.26.18
 
 - Android Auto removed completely. Its leftover code (the channel list a car screen could browse, and starting a channel from the car) is gone. The playback notification, lock screen, Bluetooth and headset buttons work as before, including next / previous channel on live TV.
