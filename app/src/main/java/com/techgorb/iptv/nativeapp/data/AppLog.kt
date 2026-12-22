@@ -19,7 +19,6 @@ object AppLog {
     private const val DIRECTORY = "diagnostics"
     private const val FILE = "app.log"
     private const val MAX_BYTES = 768L * 1024L
-    private const val MAX_LINE = 2_000
     private val stamp = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US) }
 
     @Volatile private var secrets: List<String> = emptyList()
@@ -49,15 +48,13 @@ object AppLog {
                 val tail = f.readLines(Charsets.UTF_8).takeLast(2_500)
                 f.writeText(tail.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
             }
-            val line = "$time  ${area.uppercase(Locale.ROOT).take(10).padEnd(8)}  ${eventName(app, event).take(80)}" +
-                (redact(app, hideTitles(app, details)).replace('\n', ' ').replace('\r', ' ').take(MAX_LINE).let { if (it.isBlank()) "" else "  ·  $it" })
+            val line = LogCleaner.line(time, area, event, details, includeTitles(app)) { sourceSecrets(app) }
             f.appendText(line + "\n", Charsets.UTF_8)
         }
     }
 
     fun recordError(context: Context, area: String, event: String, error: Throwable, details: String = "") {
-        val chain = generateSequence(error) { it.cause }.take(4)
-            .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message.orEmpty().take(200)}" }
+        val chain = LogCleaner.errorChain(error)
         record(context, area, event, (if (details.isBlank()) "" else "$details  ") + "error=$chain")
     }
 
@@ -82,11 +79,7 @@ object AppLog {
         if (now - secretsLoadedAt < 5 * 60_000L) return secrets
         secretsLoadedAt = now
         secrets = runCatching {
-            CatalogDatabase(context).use { db ->
-                db.sources().flatMap { s -> listOf(s.username, s.password, s.mac) }
-                    .map { it.trim() }.filter { it.length >= 3 }.distinct()
-                    .sortedByDescending { it.length }
-            }
+            CatalogDatabase(context).use { db -> LogCleaner.secretsOf(db.sources()) }
         }.getOrDefault(secrets)
         return secrets
     }
@@ -94,50 +87,10 @@ object AppLog {
     /** Called when a source is saved, so new credentials are redacted immediately. */
     fun refreshSecrets() { secretsLoadedAt = 0L }
 
-    private val urlPattern = Regex("""(?i)\b(https?|rtsps?|rtmp|udp|ftp)://([^/\s"'<>|?#]+)[^\s"'<>|]*""")
-    private val keyValue = Regex("""(?i)\b(user(name)?|pass(word|wd)?|token|access_token|refresh_token|auth(orization)?|cookie|set-cookie|mac|sn|serial|device_?id2?|signature|api[_-]?key|key|email|stb_?id|prehash|random)\s*([=:])\s*[^\s&;,|]+""")
-    private val macAddress = Regex("""(?i)\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b""")
-    private val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
-    private val bearer = Regex("""(?i)bearer\s+[A-Za-z0-9._~+/-]+=*""")
-    private val longToken = Regex("""\b[A-Za-z0-9+/_-]{32,}={0,2}\b""")
-
-    private val headerSuffix = Regex("""/…\|\S*""")
     /** What you watch stays out of the log unless you turn titles on for troubleshooting. */
     fun includeTitles(context: Context): Boolean =
         context.applicationContext.getSharedPreferences("aurea_app_log", Context.MODE_PRIVATE).getBoolean("include_titles", false)
     fun setIncludeTitles(context: Context, on: Boolean) {
         context.applicationContext.getSharedPreferences("aurea_app_log", Context.MODE_PRIVATE).edit().putBoolean("include_titles", on).apply()
-    }
-    private val titleFields = Regex("""\b(title|searched|name)="[^"]*"|->\s*"[^"]*"|\btitle=(?!["<])[^·]*""")
-    private fun hideTitles(context: Context, details: String): String =
-        if (includeTitles(context)) details else titleFields.replace(details) { m ->
-            when {
-                m.value.startsWith("->") -> "-> <title>"
-                m.groupValues[1].isEmpty() -> "title=<title>"
-                else -> "${m.groupValues[1]}=<title>"
-            }
-        }
-
-    /** Event names are our own UPPER_SNAKE constants: keep them readable, redact anything else. */
-    private fun eventName(context: Context, event: String): String =
-        if (event.matches(Regex("[A-Z0-9_]{1,80}"))) event else redact(context, event)
-
-    private fun redact(context: Context, value: String): String {
-        if (value.isEmpty()) return value
-        var safe = value
-        sourceSecrets(context).forEach { secret -> if (safe.contains(secret)) safe = safe.replace(secret, "<hidden>") }
-        // Keep only scheme + host: Xtream URLs carry username/password in the path.
-        safe = urlPattern.replace(safe) { m ->
-            val host = m.groupValues[2].substringAfterLast('@')
-            "${m.groupValues[1].lowercase(Locale.ROOT)}://$host/…"
-        }
-        // Drop "|User-Agent=…&Cookie=…" request headers appended to stream URLs (may carry tokens).
-        safe = headerSuffix.replace(safe, "/…")
-        safe = bearer.replace(safe, "Bearer <hidden>")
-        safe = keyValue.replace(safe) { m -> "${m.groupValues[1]}${m.groupValues[m.groupValues.size - 1].ifEmpty { "=" }}<hidden>" }
-        safe = macAddress.replace(safe, "<mac>")
-        safe = email.replace(safe, "<email>")
-        safe = longToken.replace(safe, "<token>")
-        return safe
     }
 }

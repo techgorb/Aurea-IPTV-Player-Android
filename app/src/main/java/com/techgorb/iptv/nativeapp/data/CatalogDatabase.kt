@@ -22,7 +22,7 @@ private const val YEAR_SQL = "(CASE WHEN instr(m.stalker_meta,'\"year\":\"')>0 T
     "WHEN instr(m.name,'(20')>0 THEN CAST(substr(m.name,instr(m.name,'(20')+1,4) AS INTEGER) " +
     "WHEN instr(m.name,'(19')>0 THEN CAST(substr(m.name,instr(m.name,'(19')+1,4) AS INTEGER) ELSE -1 END)"
 
-class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native.db", null, 21), CatalogStore {
+class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native.db", null, 21), CatalogImportStore {
     private val appContext=context.applicationContext
     fun applicationContext():Context = appContext
     init {setWriteAheadLoggingEnabled(true)}
@@ -412,7 +412,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                 VodPageProgress(cursor.getInt(1),cursor.getInt(2)!=0))
         }
     }
-    fun putVodPageProgress(sourceId:Long,kind:Kind,category:String,page:Int,finished:Boolean) {
+    override fun putVodPageProgress(sourceId:Long,kind:Kind,category:String,page:Int,finished:Boolean) {
         val database=writableDatabase
         database.beginTransaction()
         try {
@@ -559,7 +559,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
     }
     /** Replace only a non-empty Stalker Live genre directory; an empty or
      * failed provider response must not erase the last known category names. */
-    fun putLiveCategories(sourceId:Long,categories:List<Category>) {
+    override fun putLiveCategories(sourceId:Long,categories:List<Category>) {
         if(categories.isEmpty())return
         val db=writableDatabase
         db.beginTransaction()
@@ -573,7 +573,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             db.setTransactionSuccessful()
         } finally {db.endTransaction()}
     }
-    fun putVodCategories(sourceId:Long, kind:Kind, categories:List<Category>) {
+    override fun putVodCategories(sourceId:Long, kind:Kind, categories:List<Category>) {
         if (categories.isEmpty()) return
         val db=writableDatabase
         db.beginTransaction()
@@ -708,7 +708,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         StalkerCatalogIndexWorker.cancel(appContext,id)
     }
     fun putMedia(items:List<MediaEntry>)=writeMedia("media",items,null)
-    fun putScanMedia(session:String,items:List<MediaEntry>)=writeMedia("scan_media",items,session)
+    override fun putScanMedia(session:String,items:List<MediaEntry>)=writeMedia("scan_media",items,session)
     private fun writeMedia(table:String,items:List<MediaEntry>,session:String?) {
         if(items.isEmpty())return
         val db=writableDatabase;db.beginTransaction()
@@ -770,7 +770,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         } finally {update.close();insert.close();member.close();db.endTransaction()}
     }
     /** Commit whole scan atomically: network failure cannot wipe a previously working catalogue. */
-    fun commitScan(session:String,sourceId:Long,kinds:Set<Kind>) {
+    override fun commitScan(session:String,sourceId:Long,kinds:Set<Kind>) {
         val db=writableDatabase
         val oldToNew=mutableMapOf<Pair<String,String>,String>()
         db.beginTransaction()
@@ -838,7 +838,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         } finally {db.endTransaction()}
         if(oldToNew.isNotEmpty())WatchHistory.remapIds(appContext,sourceId,oldToNew)
     }
-    fun abortScan(session:String) {
+    override fun abortScan(session:String) {
         val db=writableDatabase;db.beginTransaction()
         try {
             db.delete("scan_media_memberships","session=?",arrayOf(session))
@@ -885,7 +885,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         }
         return known.values.sortedBy {it.name.lowercase(Locale.ROOT)}
     }
-    fun count(sourceId: Long, kind: Kind): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM media WHERE source_id=? AND kind=?", arrayOf(sourceId.toString(),kind.name)).use { c -> c.moveToFirst();c.getInt(0) }
+    override fun count(sourceId: Long, kind: Kind): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM media WHERE source_id=? AND kind=?", arrayOf(sourceId.toString(),kind.name)).use { c -> c.moveToFirst();c.getInt(0) }
     /** Counts browsable parent titles, excluding cached Series episode children. */
     fun countBrowseTitles(sourceId:Long,kind:Kind):Long = readableDatabase.rawQuery(
         "SELECT COUNT(*) FROM media WHERE source_id=? AND kind=? AND (kind<>'SERIES' OR parent_id IS NULL OR parent_id='')",

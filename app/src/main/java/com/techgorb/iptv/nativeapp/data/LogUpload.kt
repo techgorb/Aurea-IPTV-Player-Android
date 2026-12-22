@@ -43,25 +43,9 @@ object LogUpload {
     fun validRepo(repo: String): Boolean =
         Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$").matches(repo.trim().removePrefix("https://github.com/").trim('/'))
 
-    private val safeHosts = setOf("api.themoviedb.org", "image.tmdb.org", "api.opensubtitles.com", "api.github.com",
-        "github.com", "objects.githubusercontent.com", "generativelanguage.googleapis.com")
-    private val anyUrl = Regex("""(?i)\b(https?|rtsps?|rtmp|udp|ftp)://([^/\s"'<>|?#]+)""")
-    private val ipv4 = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b""")
-
     /** The log as it will be sent: provider servers replaced by source names, other servers hidden. */
-    fun prepare(context: Context): String {
-        var text = AppLog.read(context)
-        val sources = runCatching { CatalogDatabase(context).sources() }.getOrDefault(emptyList())
-        sources.forEach { s ->
-            val host = runCatching { java.net.URI(s.server.trim().let { if ("://" in it) it else "http://$it" }).host }.getOrNull()
-            if (!host.isNullOrBlank()) text = text.replace(host, "[source: ${s.name}]", ignoreCase = true)
-        }
-        text = anyUrl.replace(text) { m ->
-            val host = m.groupValues[2].substringAfterLast('@').substringBefore(':').lowercase(Locale.ROOT)
-            if (host in safeHosts || host.startsWith("[source:")) m.value else "${m.groupValues[1]}://[server hidden]"
-        }
-        return ipv4.replace(text, "[ip hidden]")
-    }
+    fun prepare(context: Context): String =
+        LogCleaner.forSharing(AppLog.read(context), runCatching { CatalogDatabase(context).sources() }.getOrDefault(emptyList()))
 
     /**
      * A short report for a QR code (TV: scanned with a phone, then sent by WhatsApp etc.):
@@ -73,21 +57,7 @@ object LogUpload {
         val app = if (com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) "TV" else "Phone"
         val head = "AUREA $app ${com.techgorb.iptv.nativeapp.BuildConfig.VERSION_NAME} (${com.techgorb.iptv.nativeapp.BuildConfig.VERSION_CODE}) · " +
             "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n"
-        val crash = log.lineSequence().lastOrNull { it.contains("APP_CRASHED") }?.trim()?.take(900)
-        val out = StringBuilder(head)
-        if (crash != null) out.append("LAST CRASH: ").append(crash).append("\n")
-        out.append("--- newest lines ---\n")
-        // Shorten each line (dates to time only, runs of spaces to one) to fit more of them.
-        val lines = log.lines().filter { it.isNotBlank() && !it.contains("APP_CRASHED") }
-            .map { it.replace(Regex("^\\d{4}-\\d{2}-\\d{2} "), "").replace(Regex(" {2,}"), " ").take(160) }
-        val tail = ArrayList<String>()
-        var room = maxChars - out.length
-        for (line in lines.asReversed()) {
-            if (line.length + 1 > room) break
-            tail.add(line); room -= line.length + 1
-        }
-        tail.asReversed().forEach { out.append(it).append('\n') }
-        return out.toString().take(maxChars)
+        return LogReport.short(head, log, maxChars)
     }
 
     /** Sends the log; returns the issue's web address. Network: call from Dispatchers.IO. */

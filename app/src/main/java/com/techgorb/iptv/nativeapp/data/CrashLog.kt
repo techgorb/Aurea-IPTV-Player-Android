@@ -25,11 +25,7 @@ object CrashLog {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
-                val root = generateSequence(error) { it.cause }.last()
-                val frames = (error.stackTrace.take(8) + root.stackTrace.take(4))
-                    .joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
-                AppLog.record(app, "CRASH", "APP_CRASHED",
-                    "screen=$currentScreen thread=${thread.name} error=${error.javaClass.simpleName} root=${root.javaClass.simpleName} at=$frames")
+                AppLog.record(app, "CRASH", "APP_CRASHED", LogCleaner.crashDetails(currentScreen, thread.name, error))
             }
             previous?.uncaughtException(thread, error)
         }

@@ -3,7 +3,6 @@ package com.techgorb.iptv.nativeapp.data
 import com.techgorb.iptv.nativeapp.provider.M3uProvider
 import com.techgorb.iptv.nativeapp.provider.StalkerProvider
 import com.techgorb.iptv.nativeapp.provider.XtreamProvider
-import com.techgorb.iptv.nativeapp.provider.XtreamM3uCompanion
 import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
 import android.net.Uri
 import kotlinx.coroutines.sync.Mutex
@@ -13,8 +12,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -48,9 +45,6 @@ class CatalogRepository(private val db: CatalogDatabase) {
     // A valid 200 response with an unrecognized first page is NOT a verified
     // empty category. Defer it for this activity session, retry on the next
     // discovery pass or source refresh instead of hiding it permanently.
-    private data class XtreamKindResult(
-        val kind:Kind,val imported:Int,val available:Boolean,val error:Exception?=null
-    )
 
     private fun registerObservedVod(source:Source,rows:List<MediaEntry>) {
         val rawLabels=db.rawVodDirectory(source.id).associate {it.id to it.name}
@@ -579,233 +573,54 @@ class CatalogRepository(private val db: CatalogDatabase) {
     private suspend fun scanInner(source:Source,report:suspend(String)->Unit):Int = withContext(Dispatchers.IO) {
       sourceScanLocks.computeIfAbsent(source.id) { Mutex() }.withLock {
         var session=java.util.UUID.randomUUID().toString()
-        val verifiedXtreamVod=mutableSetOf<Kind>()
         try {
-            // Credentialed get.php URLs can be used to derive player_api.php credentials
-            // M3U URLs. When those credentials are present, this is a selected
-            // Xtream-backed catalogue: authenticate and scan that API rather than
-            // silently replacing the user's selected library with every M3U row.
-            // Plain/local M3U sources (without a credential-bearing get.php URL)
-            // continue to use the direct playlist importer below.
-            val m3uXtreamSource = XtreamM3uCompanion.asXtreamSource(source)
-            val useM3uXtreamApi = m3uXtreamSource != null
-            if (m3uXtreamSource != null) {
-                report("Verifying Xtream API access for the selected get.php catalogue")
-                try {
-                    withTimeout(15_000L) {
-                        XtreamProvider(m3uXtreamSource).authenticate()
-                    }
-                } catch (timeout: TimeoutCancellationException) {
-                    throw IOException(
-                        "Xtream API verification timed out. The full M3U playlist was not imported; the previous library was retained.",
-                        timeout
-                    )
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (error: Exception) {
-                    throw IOException(
-                        "Xtream API verification failed. The full M3U playlist was not imported; the previous library was retained.",
-                        error
-                    )
-                }
-            }
-            val scanSource = m3uXtreamSource ?: source
-            suspend fun importM3uPlaylist(): Int {
-                report("Downloading M3U playlist")
-                var indexed=0
-                val emitBatch: suspend (List<MediaEntry>) -> Unit = { batch ->
-                    db.putScanMedia(session,batch)
-                    indexed+=batch.size
-                    if(indexed%5_000<batch.size)
-                        report("Indexed $indexed playlist entries…")
-                }
-                return if (com.techgorb.iptv.nativeapp.provider.PlaylistUrls.isLocalFile(source.server)) {
-                    val uri = Uri.parse(source.server)
-                    val input = db.applicationContext().contentResolver.openInputStream(uri)
-                        ?: throw IOException("The selected playlist file could not be opened")
-                    input.use { M3uProvider.importStream(source, it, emitBatch) }
-                } else {
-                    M3uProvider.import(source, emitBatch)
-                }
-            }
-            var count = try {
-              when(scanSource.type) {
-                SourceType.M3U -> importM3uPlaylist()
-                SourceType.XTREAM -> {
-                    val p=XtreamProvider(scanSource)
-                    if (!useM3uXtreamApi) {
-                        report("Authenticating Xtream")
-                        p.authenticate()
-                    } else {
-                        report("Loading the Xtream catalogue linked to this M3U account")
-                    }
-
-                    // Separate Live, Movies and Series list requests start in
-                    // parallel. Fetch the three category directories concurrently
-                    // too, then stream the three full catalogues concurrently.
-                    val contentKinds=listOf(Kind.LIVE,Kind.MOVIE,Kind.SERIES)
-                    val categoryResults=coroutineScope {
-                        contentKinds.map { kind -> async(Dispatchers.IO) {
-                            val categories=try {p.categories(kind)}
-                                catch(cancel:CancellationException){throw cancel}
-                                catch(_:Exception){emptyList()}
-                            kind to categories
-                        } }.awaitAll()
-                    }
-                    val categoryMap=categoryResults.toMap()
-                    // First import: list categories right away so the library is
-                    // browsable while titles stream in. A re-scan keeps the old
-                    // directory until the new catalogue has been validated.
-                    for((kind,cats) in categoryMap) {
-                        if(cats.isEmpty() || db.count(source.id,kind)>0)continue
-                        if(kind==Kind.LIVE)db.putLiveCategories(source.id,cats) else db.putVodCategories(source.id,kind,cats)
-                    }
-                    val vodNames=mutableMapOf<Kind,Map<String,String>>()
-                    var vodCategories=0
-                    for(kind in listOf(Kind.MOVIE,Kind.SERIES)) {
-                        val categories=categoryMap[kind].orEmpty()
-                        // Keep category writes staged in memory until all required
-                        // catalogue modules have completed successfully. A failed
-                        // companion scan must not partially replace the old library.
-                        vodNames[kind]=categories.associate {it.id to it.name}
-                        vodCategories+=categories.size
-                    }
-                    report("Indexing Live, Movies and Series concurrently")
-
-                    // OkHttp streams may read in parallel; Android SQLite writes
-                    // are deliberately serialized through one mutex. The JsonReader
-                    // keeps each response bounded to small batches in memory.
-                    val writeMutex=Mutex()
-                    val importResults=coroutineScope {
-                        contentKinds.map {kind -> async(Dispatchers.IO) {
-                            val categories=categoryMap[kind].orEmpty()
-                            val labels=categories.associate {it.id to it.name}
-                            var imported=0
-                            var globalError:Exception?=null
-                            try {
-                                imported=p.streamItems(kind) {batch ->
-                                    val labelled=batch.map {row ->
-                                        row.copy(categoryName=labels[row.categoryId] ?: row.categoryName)
-                                    }
-                                    writeMutex.withLock {db.putScanMedia(session,labelled)}
-                                }
-                            } catch(cancel:CancellationException){throw cancel}
-                              catch(error:Exception){globalError=error}
-
-                            // Only fall back to category-scoped requests if the
-                            // global endpoint failed or yielded nothing. Do not
-                            // duplicate a partially streamed global response.
-                            if((globalError!=null || imported==0) && categories.isNotEmpty()) {
-                                imported=0
-                                var failures=0
-                                for(category in categories) {
-                                    currentCoroutineContext().ensureActive()
-                                    try {
-                                        imported+=p.streamItems(kind,category) {batch ->
-                                            writeMutex.withLock {db.putScanMedia(session,batch)}
-                                        }
-                                    } catch(cancel:CancellationException){throw cancel}
-                                      catch(_:Exception){failures++}
-                                }
-                                if(failures>0)throw IOException("Xtream ${kind.name.lowercase()} categories were incomplete")
-                                globalError=null
-                            }
-                            val available=globalError==null
-                            // A VOD-only Xtream account may reject an absent
-                            // module. Preserve the previous database for that kind.
-                            XtreamKindResult(kind,imported,available,globalError)
-                        } }.awaitAll()
-                    }
-                    val byKind=importResults.associateBy {it.kind}
-                    byKind[Kind.MOVIE]?.takeIf {it.available}?.let {verifiedXtreamVod.add(Kind.MOVIE)}
-                    byKind[Kind.SERIES]?.takeIf {it.available}?.let {verifiedXtreamVod.add(Kind.SERIES)}
-                    val liveResult=byKind[Kind.LIVE]
-                    if(liveResult?.error!=null && db.count(source.id,Kind.LIVE)>0)
-                        throw IOException("Live TV could not be refreshed; previous channels were kept",liveResult.error)
-                    val importedLive=liveResult?.imported ?: 0
-                    val importedVod=importResults.filter {it.kind!=Kind.LIVE}.sumOf {it.imported}
-                    if (useM3uXtreamApi) {
-                        val incomplete = importResults.filterNot { it.available }
-                        if (incomplete.isNotEmpty()) {
-                            val names = incomplete.joinToString { it.kind.name.lowercase() }
-                            throw IOException("The provider did not return a complete selected catalogue for: $names. The previous library was retained.")
+            val count:Int
+            val kinds:Set<Kind>
+            var loaded:CatalogImporter.Loaded?=null
+            if(source.type==SourceType.STALKER) {
+                report("Connecting to Stalker portal")
+                val p=provider(source);p.authenticate()
+                report("Loading Live TV categories")
+                // Persist the Stalker genre directory independently from
+                // media rows. Some portals omit genre IDs from get_all_channels;
+                // the phone category selector must still have the directory.
+                val liveCategories=try {p.liveCategories()} catch(cancel:CancellationException) {throw cancel}
+                    catch(_:Exception) {emptyList()}
+                if(liveCategories.isNotEmpty())db.putLiveCategories(source.id,liveCategories)
+                report("Loading live channels")
+                val rows=try {p.channels(liveCategories)} catch(cancel:CancellationException) {throw cancel}
+                    catch (e:Exception) {
+                        // Some valid accounts offer only Movies/Series.
+                        // Confirm a working VOD directory/header before
+                        // treating an empty Live module as an error.
+                        val hasVod=runCatching {
+                            p.catalogCategorySources().any {it.categories.isNotEmpty()} ||
+                                listOf("vod","movie","series").any {p.catalogHeader(it).totalReported>0}
+                        }.getOrElse {ex ->
+                            if(ex is CancellationException)throw ex
+                            false
                         }
+                        if(!hasVod)throw e
+                        emptyList()
                     }
-                    if(importedLive==0 && importedVod==0 && (vodCategories==0 || useM3uXtreamApi)) {
-                        if (useM3uXtreamApi) {
-                            throw IOException(
-                                "The selected Xtream catalogue did not provide playable content. The previous library was retained.",
-                                liveResult?.error
-                            )
-                        }
-                        throw (liveResult?.error ?: IOException("Xtream did not provide playable content"))
-                    }
-                    // Publish Xtream category directories only after the complete
-                    // catalogue passed validation. A failed get.php companion scan
-                    // must leave the previously committed catalogue untouched.
-                    for(kind in listOf(Kind.MOVIE,Kind.SERIES)) {
-                        db.putVodCategories(source.id,kind,categoryMap[kind].orEmpty())
-                    }
-                    val importedTotal = importedLive + importedVod
-                    report("Indexed $importedLive Live · ${byKind[Kind.MOVIE]?.imported ?: 0} Movies · ${byKind[Kind.SERIES]?.imported ?: 0} Series")
-                    importedTotal
-                }
-                SourceType.STALKER -> {
-                    report("Connecting to Stalker portal")
-                    val p=provider(source);p.authenticate()
-                    report("Loading Live TV categories")
-                    // Persist the Stalker genre directory independently from
-                    // media rows. Some portals omit genre IDs from get_all_channels;
-                    // the phone category selector must still have the directory.
-                    val liveCategories=try {p.liveCategories()} catch(cancel:CancellationException) {throw cancel}
-                        catch(_:Exception) {emptyList()}
-                    if(liveCategories.isNotEmpty())db.putLiveCategories(source.id,liveCategories)
-                    report("Loading live channels")
-                    val rows=try {p.channels(liveCategories)} catch(cancel:CancellationException) {throw cancel}
-                        catch (e:Exception) {
-                            // Some valid accounts offer only Movies/Series.
-                            // Confirm a working VOD directory/header before
-                            // treating an empty Live module as an error.
-                            val hasVod=runCatching {
-                                p.catalogCategorySources().any {it.categories.isNotEmpty()} ||
-                                    listOf("vod","movie","series").any {p.catalogHeader(it).totalReported>0}
-                            }.getOrElse {ex ->
-                                if(ex is CancellationException)throw ex
-                                false
-                            }
-                            if(!hasVod)throw e
-                            emptyList()
-                        }
-                    rows.chunked(200).forEach {db.putScanMedia(session,it)}
-                    rows.size
-                }
-              }
-            } catch (error: Exception) {
-                // The outer scan handler aborts this staging session. The previous
-                // committed library and its verified API capability remain untouched.
-                // Credentialed get.php sources must never silently downgrade to a
-                // full playlist import after a partial or failed Xtream catalogue scan.
-                throw error
-            }
-            // A wrong endpoint can return a 200/HTML page or zero records; never
-            // replace a previously working catalog with an empty scan.
-            if (count <= 0 && scanSource.type==SourceType.M3U)
-                throw IOException("Playlist contained no playable entries")
-            // No live results from a VOD-only portal must not erase the last
-            // working Live catalogue on a temporary provider failure.
-            val kinds=when(scanSource.type) {
-                SourceType.M3U -> Kind.entries.toSet()
-                SourceType.XTREAM -> setOf(Kind.LIVE)+verifiedXtreamVod
-                else -> if(count>0)setOf(Kind.LIVE) else emptySet()
+                rows.chunked(200).forEach {db.putScanMedia(session,it)}
+                count=rows.size
+                // No live results from a VOD-only portal must not erase the last
+                // working Live catalogue on a temporary provider failure.
+                kinds=if(count>0)setOf(Kind.LIVE) else emptySet()
+            } else {
+                loaded=CatalogImporter(db) { file ->
+                    db.applicationContext().contentResolver.openInputStream(Uri.parse(file))
+                }.load(session,source,report)
+                count=loaded.count
+                kinds=loaded.kinds
             }
             db.commitScan(session,source.id,kinds)
             if (source.type == SourceType.M3U) {
-                XtreamM3uApiCapability.setApiEnabled(db.applicationContext(), source, useM3uXtreamApi)
+                XtreamM3uApiCapability.setApiEnabled(db.applicationContext(), source, loaded?.usedLinkedApi==true)
             }
-            if(scanSource.type==SourceType.XTREAM) {
-                // Complete global indexing means each category is already local.
-                verifiedXtreamVod.forEach {db.putVodPageProgress(source.id,it,"*",1,true)}
-            }
+            // Complete global indexing means each category is already local.
+            loaded?.completeVod?.forEach {db.putVodPageProgress(source.id,it,"*",1,true)}
             report("Imported $count items")
             count
         } catch(e:Exception) {db.abortScan(session);throw e}
