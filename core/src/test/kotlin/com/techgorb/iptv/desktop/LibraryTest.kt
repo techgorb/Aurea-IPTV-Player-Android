@@ -8,6 +8,7 @@ import com.techgorb.iptv.desktop.data.TitleSort
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.FileSettings
+import com.techgorb.iptv.desktop.platform.FolderSecretStore
 import com.techgorb.iptv.desktop.platform.LibraryFile
 import com.techgorb.iptv.desktop.platform.LibraryProblem
 import com.techgorb.iptv.nativeapp.TestServer
@@ -123,6 +124,26 @@ class LibraryTest {
         val before = files().size
         assertThrows(java.sql.SQLException::class.java) { LibraryFile(other).use { throw java.sql.SQLException("[SQLITE_CORRUPT] x") } }
         assertEquals(before, files().size)
+    }
+
+    @Test fun loginsMoveWithTheFolder() {
+        val here = DataFolder(temp.newFolder(), true)
+        FileSettings(here.settings).use { s ->
+            val movie = MediaEntry(1, "m", Kind.MOVIE, "1", "All", "Film", "http://a.example/user/pass/1.mkv")
+            Library(here.database, secrets, s).use { it.save(Source(0, "Mine", SourceType.XTREAM, "http://a.example", "user", "pass")); it.putPortalTitles(listOf(movie)); s.put("source.1.guide", it.seal("http://a.example/guide")) }
+            val store = FolderSecretStore(here.key, secrets)
+            Library(here.database, store, s).use { assertEquals(3, it.moveSecrets(s, store::isMine)); assertEquals(0, it.moveSecrets(s, store::isMine)); assertEquals("pass", it.sources().single().password) }
+        }
+        val there = File(temp.newFolder(), "copy"); here.root.copyRecursively(there)
+        val copy = DataFolder(there, true)
+        val otherPc = object : SecretStore { override fun encrypt(plain: String) = error("another PC"); override fun decrypt(stored: String) = error("another PC") }
+        FileSettings(copy.settings).use { s -> Library(copy.database, FolderSecretStore(copy.key, otherPc), s).use {
+            it.sources().single().let { source -> assertEquals(listOf("user", "pass"), listOf(source.username, source.password)); assertFalse(source.credentialRecoveryNeeded) }
+            assertEquals("http://a.example/user/pass/1.mkv", it.titles(1, Kind.MOVIE).single().url); assertEquals("http://a.example/guide", it.unseal(s.getString("source.1.guide")))
+        } }
+        // The library alone is not enough.
+        copy.key.delete()
+        FileSettings(copy.settings).use { s -> Library(copy.database, FolderSecretStore(copy.key, otherPc), s).use { assertTrue(it.sources().single().credentialRecoveryNeeded) } }
     }
 
     @Test fun addsAnXtreamSource() {

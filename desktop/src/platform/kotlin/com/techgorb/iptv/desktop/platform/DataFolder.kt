@@ -16,6 +16,8 @@ class DataFolder(val root: File, val portable: Boolean) {
     val database = File(root, "library.db")
     val logs = File(root, "logs")
     val history = File(root, "history.json")
+    /** Unlocks the saved logins; only in a folder that can be moved. */
+    val key = File(root, "logins.key")
     /** Small copies of posters and logos; can be deleted at any time. */
     val pictures = File(root, "pictures")
     private val playlists = File(root, "playlists")
@@ -88,7 +90,7 @@ class DataFolder(val root: File, val portable: Boolean) {
                 val part = File(to.parentFile, "data.part")
                 part.deleteRecursively(); check(part.mkdirs())
                 try {
-                    for (name in listOf("library.db", "library.db-wal", "settings.json", "history.json")) File(from, name).takeIf { it.isFile }?.let { old ->
+                    for (name in listOf("library.db", "library.db-wal", "settings.json", "history.json", "logins.key")) File(from, name).takeIf { it.isFile }?.let { old ->
                         // Without the old file's marks and rights: it is Aurea's own file here.
                         old.inputStream().use { input -> File(part, name).outputStream().use(input::copyTo) }
                     }

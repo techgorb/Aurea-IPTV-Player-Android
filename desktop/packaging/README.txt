@@ -13,8 +13,9 @@ While watching: Space pauses, F is full screen, the arrow keys skip and change t
 All keys are listed in Settings > Playback.
 
 Your settings and library are kept in the "data" folder next to Aurea.exe. Copy the whole
-Aurea folder to move them. Close Aurea first. Logins are encrypted for your Windows
-account: on another PC, Aurea asks you to enter them again.
+Aurea folder to another PC and it's ready to use, with your logins. Close Aurea first.
+Your logins are encrypted, but the key is in that folder too: anyone who has the folder can
+use them. Don't share it. To give Aurea to someone else, give them the original download.
 
 A new version in a new folder takes over your settings and library when it first opens.
 If this folder can't be written, such as in Program Files, they are kept in

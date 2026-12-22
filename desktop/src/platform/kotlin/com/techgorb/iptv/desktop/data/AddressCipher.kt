@@ -37,5 +37,5 @@ internal class AddressCipher(settings: KeyValueStore, secrets: SecretStore) {
         String(cipher.doFinal(bytes, 12, bytes.size - 12))
     }.getOrDefault("")
 
-    private companion object { const val SETTING = "library.key" }
+    companion object { const val SETTING = "library.key" }
 }

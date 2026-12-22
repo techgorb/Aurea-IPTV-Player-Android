@@ -150,7 +150,7 @@ fun SourcePanel(state: AppState, start: SourceForm) {
             if (!portal) Field("TV guide link (optional)", guide, { guide = it }, hint = if (xtream) "Your provider's own guide is used" else "The playlist's own guide is used", enabled = !busy, onEnter = ::save)
             if (message.isNotEmpty()) Label(message, color = Colors.Danger)
             Button(if (busy) "One moment…" else "Save and load", Modifier.fillMaxWidth(), primary = true, enabled = !busy, onClick = ::save)
-            Label(if (form.isFile) "Aurea keeps its own copy of the file on this PC." else "Your login is encrypted by Windows and stays on this PC.", size = 13.sp, color = Colors.Muted)
+            Label(if (form.isFile) "Aurea keeps its own copy of the file on this PC." else if (state.folder.portable) "Your login is encrypted and stays in your Aurea folder. Don't share that folder." else "Your login is encrypted by Windows and stays on this PC.", size = 13.sp, color = Colors.Muted)
         }
     }
 }

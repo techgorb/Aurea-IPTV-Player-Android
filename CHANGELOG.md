@@ -1349,6 +1349,10 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.6.3
+
+- **Copy the Aurea folder to another PC and it's ready,** with your logins. They stay encrypted, but the key is now in the folder too: don't share your folder.
+
 ## Windows 0.6.2
 
 - **Search everything from Home:** movies, series and channels of all sources, with your recent searches. Portals are asked too.

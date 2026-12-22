@@ -45,6 +45,7 @@ import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.DesktopCorePlatform
 import com.techgorb.iptv.desktop.platform.FileSettings
+import com.techgorb.iptv.desktop.platform.FolderSecretStore
 import com.techgorb.iptv.desktop.platform.LastRun
 import com.techgorb.iptv.desktop.platform.LibraryFile
 import com.techgorb.iptv.desktop.platform.LibraryProblem
@@ -227,7 +228,13 @@ private class Start(private val folder: DataFolder, private val instance: Single
 
     private suspend fun open(pc: WindowsPc): AppState {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, error -> crash("background", error) })
-        val library = withContext(Dispatchers.IO) { LibraryFile(folder) { log.record("APP", "LIBRARY_FILE", it) }.use { Library(folder.database, WindowsSecretStore, settings) } }
+        val library = withContext(Dispatchers.IO) {
+            // Beside Aurea.exe the key goes with the folder; in the Windows user folder Windows keeps it.
+            val secrets = if (folder.portable) FolderSecretStore(folder.key, WindowsSecretStore) else null
+            LibraryFile(folder) { log.record("APP", "LIBRARY_FILE", it) }.use { Library(folder.database, secrets ?: WindowsSecretStore, settings) }.also { library ->
+                if (secrets != null) library.moveSecrets(settings, secrets::isMine).let { if (it > 0) log.record("APP", "LOGINS_MOVED", "count=$it") }
+            }
+        }
         log.sources = library::sources
         val sources = SourceManager(library, settings, log, folder, scope)
         try { sources.open() } catch (error: Throwable) { library.close(); throw error }

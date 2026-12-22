@@ -112,6 +112,21 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
         return source.copy(id = id, credentialRecoveryNeeded = false)
     }
 
+    /** Encrypts the logins again that were saved in an earlier way. What can't be read here stays as it is. Returns how many changed. */
+    fun moveSecrets(settings: KeyValueStore, isCurrent: (String) -> Boolean): Int {
+        fun again(text: String): String? = if (isCurrent(text)) null else runCatching { secrets.encrypt(secrets.decrypt(text)) }.getOrNull()
+        var moved = 0
+        val rows = read { list("SELECT id,server,username,password,mac FROM sources") { r -> r.getLong(1) to (2..5).map { r.getString(it).orEmpty() } } }
+        for ((id, old) in rows) {
+            val new = old.map(::again)
+            if (new.any { it != null }) { write { run("UPDATE sources SET server=?,username=?,password=?,mac=? WHERE id=?", *new.mapIndexed { i, text -> text ?: old[i] }.toTypedArray(), id) }; moved++ }
+        }
+        for (name in rows.flatMap { (id, _) -> listOf("source.$id.guide", "source.$id.guide_found") } + AddressCipher.SETTING)
+            again(settings.getString(name))?.let { settings.put(name, it); moved++ }
+        if (moved > 0) saved = null
+        return moved
+    }
+
     fun remove(sourceId: Long) {
         write {
             run("DELETE FROM media_search WHERE rowid IN (SELECT rowid FROM media WHERE source_id=?)", sourceId)
