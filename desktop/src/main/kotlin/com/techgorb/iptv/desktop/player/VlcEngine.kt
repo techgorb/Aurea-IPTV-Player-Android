@@ -222,7 +222,8 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onE
     companion object {
         /** Whether VLC can be loaded on this PC. */
         val isHere: Boolean by lazy { runCatching { LibVlc.load().libvlc_get_version() }.isSuccess }
-        private val BASE = listOf("--no-video-title-show", "--no-osd", "--no-stats", "--no-snapshot-preview", "--no-lua", "--quiet", "--intf=dummy", "--no-http-forward-cookies", "--file-caching=1500")
+        // Only options of parts that are packaged (see build.gradle.kts): VLC refuses to start with one it doesn't know.
+        private val BASE = listOf("--no-video-title-show", "--no-osd", "--no-stats", "--no-snapshot-preview", "--intf=dummy", "--no-http-forward-cookies", "--file-caching=1500")
         /** VLC's threads stay known to Java instead of being introduced again for every picture. */
         private val threads = CallbackThreadInitializer(true, false, "vlc")
     }

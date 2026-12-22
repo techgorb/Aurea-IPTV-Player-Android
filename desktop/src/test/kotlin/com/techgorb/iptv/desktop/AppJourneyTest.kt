@@ -292,4 +292,20 @@ class AppJourneyTest {
             assertEquals(emptyList<Throwable>(), problems.toList())
         }
     }
+
+    /** Opening a list often and quickly: the categories must be there every time. */
+    @Test fun categoriesAreAlwaysThere() = journey { state, address ->
+        onNodeWithText("I understand").performClick()
+        runBlocking { state.sources.save(com.techgorb.iptv.nativeapp.data.Source(0, "Home", com.techgorb.iptv.nativeapp.data.SourceType.XTREAM, address, "me", "pw")) }
+        waitUntil("loaded", 20_000) { state.sources.sources.value?.singleOrNull()?.let { it.progress == null && it.live == 700 } == true }
+        var missing = 0
+        repeat(40) {
+            state.screen = com.techgorb.iptv.desktop.ui.Screen.HOME
+            waitForText("Live channels")
+            state.screen = com.techgorb.iptv.desktop.ui.Screen.LIVE
+            waitForText("Example Channel 001")
+            if (runCatching { waitUntil(timeoutMillis = 1_000) { onAllNodesWithText("All channels").fetchSemanticsNodes().size == 2 } }.isFailure) missing++
+        }
+        assertEquals("times the categories were missing", 0, missing)
+    }
 }

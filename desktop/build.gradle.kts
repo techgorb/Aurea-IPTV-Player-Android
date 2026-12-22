@@ -51,7 +51,8 @@ val vlcFiles by tasks.registering(Sync::class) {
     from({ zipTree(vlcPackage.singleFile) }) {
         include("build/x64/libvlc.dll", "build/x64/libvlccore.dll")
         fun plugins(folder: String, vararg names: String) = names.forEach { include("build/x64/plugins/$folder/${if (it == "*") it else "lib${it}_plugin.dll"}") }
-        plugins("access", "filesystem", "http", "udp", "rtp", "live555", "access_mms", "idummy", "attachment")
+        // "https" is VLC's main reader for http addresses too.
+        plugins("access", "filesystem", "http", "https", "udp", "rtp", "live555", "access_mms", "idummy", "attachment")
         listOf("audio_filter", "audio_mixer", "audio_output", "codec", "d3d11", "d3d9", "demux", "packetizer", "stream_filter", "video_chroma").forEach { plugins(it, "*") }
         plugins("keystore", "memory_keystore")
         plugins("misc", "xml")

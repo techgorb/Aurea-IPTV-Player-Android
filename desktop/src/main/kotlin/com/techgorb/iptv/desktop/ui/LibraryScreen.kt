@@ -76,8 +76,10 @@ fun LibraryScreen(state: AppState, screen: Screen) {
         Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 28.dp, end = 12.dp), Arrangement.spacedBy(20.dp)) {
             Column(Modifier.width(270.dp).fillMaxHeight(), Arrangement.spacedBy(14.dp)) {
                 Heading(if (kind == Kind.LIVE) "Live TV" else screen.label)
-                ScrollList(remember { LazyListState() }) {
-                    items(shelves) { shelf ->
+                // Read here, not only inside the list: a list that starts empty can miss a change made at that very moment.
+                val lines = shelves
+                if (lines.isNotEmpty()) ScrollList(remember { LazyListState() }) {
+                    items(lines) { shelf ->
                         if (shelf.heading) Label(shelf.name, Modifier.padding(start = 12.dp, top = 16.dp, bottom = 6.dp), 13.sp, Colors.Muted, FontWeight.SemiBold, 1)
                         else {
                             val active = shelf == selected
@@ -111,7 +113,7 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
         Row(Modifier.fillMaxWidth().height(34.dp), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
             Label(shelf.name, Modifier.weight(1f, fill = false), 19.sp, weight = FontWeight.SemiBold, maxLines = 1)
         }
-        ScrollList(scroll) {
+        if (titles.isNotEmpty()) ScrollList(scroll) {
             items(titles, key = { it.uid }) { item ->
                 val playing = state.player.item?.let { it.uid == item.uid && it.sourceId == item.sourceId } == true
                 Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) {
