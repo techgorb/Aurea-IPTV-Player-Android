@@ -1221,7 +1221,7 @@ class MobileSeriesActivity : AppCompatActivity() {
             val progress=View(this@MobileSeriesActivity).apply {setBackgroundColor(MobileUi.ACCENT);visibility=View.GONE}
             thumb.addView(progress,FrameLayout.LayoutParams(0,MobileUi.dp(this@MobileSeriesActivity,3),Gravity.BOTTOM or Gravity.START))
             val watched=MobileUi.text(this@MobileSeriesActivity,"✓",11f,true).apply {
-                gravity=Gravity.CENTER;setTextColor(Color.WHITE);visibility=View.GONE
+                gravity=Gravity.CENTER;setTextColor(MobileUi.PRIMARY_INK);visibility=View.GONE
                 background=GradientDrawable().apply {setColor(MobileUi.ACCENT);cornerRadius=MobileUi.dp(this@MobileSeriesActivity,9).toFloat()}
                 contentDescription="Watched"
             }

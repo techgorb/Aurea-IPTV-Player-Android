@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.20
+
+- **New look, phone and TV (first step).** A warm gold accent, rounded pill buttons, settings shown as rounded tiles with an icon box, darker panels and a clear white outline around the selected item on TV. Player: a gold Play / Pause button and round see-through option buttons on TV, with a larger title. Only colours and shapes changed: no extra pictures, blur or animation, so it is no slower on low-power TVs, and the remote moves exactly as before.
+
 ## 0.26.19
 
 - **Send sources from phone to TV.** On the TV: Settings → Receive from phone (or "From your phone" when adding the first source) shows a QR code. On the phone: Settings → Send sources to TV, pick the sources and scan it. Logins are encrypted with a one-time code and only go over your home Wi-Fi, never the internet. No camera? Type the address and code the TV shows. Works for Stalker, Xtream and M3U links (a playlist file saved on the phone can't be sent).

@@ -3,14 +3,14 @@
          the same dark surface, readable labels and accent as the rest of the app. -->
     <style name="MobileAlertDialogTheme" parent="ThemeOverlay.AppCompat.Dialog.Alert">
         <item name="android:windowBackground">@drawable/mobile_dialog_background</item>
-        <item name="android:colorBackground">#11151A</item>
-        <item name="colorBackgroundFloating">#11151A</item>
-        <item name="android:textColorPrimary">#F1F2F3</item>
-        <item name="android:textColorSecondary">#A0A8B0</item>
-        <item name="android:colorAccent">#83A9C4</item>
-        <item name="colorAccent">#83A9C4</item>
-        <item name="colorControlNormal">#A0A8B0</item>
-        <item name="colorControlActivated">#83A9C4</item>
+        <item name="android:colorBackground">#141920</item>
+        <item name="colorBackgroundFloating">#141920</item>
+        <item name="android:textColorPrimary">#F2F4F7</item>
+        <item name="android:textColorSecondary">#A9B2BD</item>
+        <item name="android:colorAccent">#F2B640</item>
+        <item name="colorAccent">#F2B640</item>
+        <item name="colorControlNormal">#A9B2BD</item>
+        <item name="colorControlActivated">#F2B640</item>
         <item name="android:listViewStyle">@style/MobileDialogList</item>
         <item name="android:listSelector">@drawable/dialog_list_selector</item>
         <item name="android:selectableItemBackground">@drawable/dialog_list_selector</item>
@@ -27,10 +27,10 @@
     <!-- Native dialogs are still used by a small number of platform/SAF flows. -->
     <style name="MobilePlatformAlertDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/mobile_dialog_background</item>
-        <item name="android:colorBackground">#11151A</item>
-        <item name="android:textColorPrimary">#F1F2F3</item>
-        <item name="android:textColorSecondary">#A0A8B0</item>
-        <item name="android:colorAccent">#83A9C4</item>
+        <item name="android:colorBackground">#141920</item>
+        <item name="android:textColorPrimary">#F2F4F7</item>
+        <item name="android:textColorSecondary">#A9B2BD</item>
+        <item name="android:colorAccent">#F2B640</item>
         <item name="android:listViewStyle">@style/MobileDialogList</item>
         <item name="android:selectableItemBackground">@drawable/dialog_list_selector</item>
     </style>
@@ -38,19 +38,19 @@
     <style name="MobileTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#0B0D10</item>
-        <item name="android:colorBackground">#0B0D10</item>
-        <item name="android:textColorPrimary">#F1F2F3</item>
-        <item name="android:textColorSecondary">#A0A8B0</item>
-        <item name="colorBackgroundFloating">#11151A</item>
+        <item name="android:windowBackground">#0A0D12</item>
+        <item name="android:colorBackground">#0A0D12</item>
+        <item name="android:textColorPrimary">#F2F4F7</item>
+        <item name="android:textColorSecondary">#A9B2BD</item>
+        <item name="colorBackgroundFloating">#141920</item>
         <item name="popupMenuStyle">@style/MobilePopupMenu</item>
         <item name="selectableItemBackgroundBorderless">@drawable/dialog_list_selector</item>
         <item name="android:selectableItemBackgroundBorderless">@drawable/dialog_list_selector</item>
-        <item name="android:statusBarColor">#0B0D10</item>
-        <item name="android:navigationBarColor">#0B0D10</item>
+        <item name="android:statusBarColor">#0A0D12</item>
+        <item name="android:navigationBarColor">#0A0D12</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:colorAccent">#83A9C4</item>
-        <item name="colorAccent">#83A9C4</item>
+        <item name="android:colorAccent">#F2B640</item>
+        <item name="colorAccent">#F2B640</item>
         <item name="alertDialogTheme">@style/MobileAlertDialogTheme</item>
         <item name="android:alertDialogTheme">@style/MobilePlatformAlertDialogTheme</item>
         <!-- Quick cross-fade instead of sliding screens: the bottom bar stays in place. -->

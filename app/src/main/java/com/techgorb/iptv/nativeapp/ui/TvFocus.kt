@@ -34,7 +34,7 @@ object TvFocus {
     private const val TAG_CENTRED = R.id.tv_focus_centred
     /** One focus motion for the whole TV app: short, consistent. */
     const val FOCUS_MS = 160L
-    private const val FOCUS_SCALE = 1.03f
+    private const val FOCUS_SCALE = 1.04f
     private var lastMove = 0L
     /** When the remote last moved (uptime ms): automatic selections never override a viewer who is browsing. */
     @Volatile var lastUserKeyAt = 0L
@@ -348,8 +348,9 @@ object TvFocus {
         val d = view.resources.displayMetrics.density
         val picture = isPicture(view)
         return GradientDrawable().apply {
-            setColor(if (picture) 0x14FFFFFF else 0x33FFFFFF)
-            setStroke(((if (picture) 3f else 2f) * d).toInt(), if (picture) 0xF2FFFFFF.toInt() else 0xB3E6EEF4.toInt())
+            setColor(if (picture) 0x0FFFFFFF else 0x2EFFFFFF)
+            // White outline on everything (redesign): the selection reads the same on every screen.
+            setStroke(((if (picture) 3f else 2.5f) * d).toInt(), 0xFFFFFFFF.toInt())
             // Chips and short buttons are pills: the highlight follows their round ends.
             cornerRadius = if (view.height in 1..(44 * d).toInt() || isRound(view)) view.height / 2f else 12 * d
         }

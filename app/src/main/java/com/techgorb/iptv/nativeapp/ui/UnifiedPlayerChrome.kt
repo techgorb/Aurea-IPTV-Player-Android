@@ -107,7 +107,7 @@ class UnifiedPlayerChrome(
         }
         topControls.addView(icon(R.drawable.ic_ui_back, "Close player") { callbacks.onClose() },
             LinearLayout.LayoutParams(dp(44), dp(44)))
-        titleView = MobileUi.text(context, title.ifBlank { "Now playing" }, 15f, true).apply {
+        titleView = MobileUi.text(context, title.ifBlank { "Now playing" }, if (tv) 20f else 15f, true).apply {
             setTextColor(Color.WHITE)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -168,7 +168,7 @@ class UnifiedPlayerChrome(
         }
         playPauseButton = icon(R.drawable.ic_ui_play, "Play", 16) { callbacks.onPlayPause() }.apply {
             setTag(R.id.tv_initial_focus, true)   // TV: the player opens with Play / Pause selected
-            MobileUi.setIconBackground(this, R.drawable.ic_ui_play, Color.WHITE, 16, 0x80000000.toInt())
+            MobileUi.setIconBackground(this, R.drawable.ic_ui_play, MobileUi.PRIMARY_INK, 16, MobileUi.ACCENT)
         }
         val side = if (tv) 40 else 52
         val small = if (tv) 40 else 44
@@ -249,6 +249,18 @@ class UnifiedPlayerChrome(
                 if (tv && it === episodesButton) marginEnd = dp(8)
             })
         }
+        if (tv) {
+            // Redesign: option buttons sit on small round see-through discs, like the rest of the TV app.
+            val disc = 0x26FFFFFF
+            MobileUi.setIconBackground(subtitlesButton, R.drawable.ic_ui_subtitles, Color.WHITE, 10, disc)
+            MobileUi.setIconBackground(audioButton, R.drawable.ic_ui_audio, Color.WHITE, 10, disc)
+            MobileUi.setIconBackground(aspectButton, R.drawable.ic_ui_aspect, Color.WHITE, 10, disc)
+            MobileUi.setIconBackground(moreButton, R.drawable.ic_ui_more, Color.WHITE, 9, disc)
+            speedButton.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(disc) }
+            for (i in 0 until actions.childCount) (actions.getChildAt(i).layoutParams as? LinearLayout.LayoutParams)?.let {
+                if (actions.getChildAt(i) !== centre) it.marginStart = dp(6)
+            }
+        }
         bottomShade.addView(actions, LinearLayout.LayoutParams(-1, if (tv) -2 else dp(46)))
         actionsRow = actions
         // TV, series: Down from the controls shows the season's episodes here (EpisodeRail).
@@ -307,7 +319,7 @@ class UnifiedPlayerChrome(
 
     fun setPlaying(playing: Boolean) {
         MobileUi.setIconBackground(playPauseButton, if (playing) R.drawable.ic_ui_pause else R.drawable.ic_ui_play,
-            Color.WHITE, 16, 0x80000000.toInt())
+            MobileUi.PRIMARY_INK, 16, MobileUi.ACCENT)
         playPauseButton.contentDescription = if (playing) "Pause" else "Play"
     }
 

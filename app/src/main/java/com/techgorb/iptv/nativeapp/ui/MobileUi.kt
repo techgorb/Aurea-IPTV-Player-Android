@@ -13,24 +13,24 @@ import android.widget.TextView
 /** Shared, lightweight phone UI primitives and Minimal Dark design tokens. */
 object MobileUi {
     // Keep these tokens shared by screens, menus, dialogs, overlays and player sheets.
-    const val BG = 0xFF0B0D10.toInt()              // --bg
-    const val PANEL = 0xFF11151A.toInt()           // --surface
-    const val PANEL_ALT = 0xFF171D23.toInt()       // --surface-2
-    const val PANEL_RAISED = 0xFF202830.toInt()    // --surface-3
-    const val PANEL_OVERLAY = 0xF511151A.toInt()     // translucent player-sheet surface
-    const val TEXT = 0xFFF1F2F3.toInt()            // --text
-    const val MUTED = 0xFFA0A8B0.toInt()           // --muted
-    const val SUBTLE = 0xFF707B85.toInt()          // --subtle
-    const val ACCENT = 0xFF83A9C4.toInt()          // --accent
-    const val ACCENT_STRONG = 0xFFA6C5DA.toInt()   // --accent-strong
-    const val ACCENT_SOFT = 0xFF253747.toInt()     // --accent-soft
+    const val BG = 0xFF0A0D12.toInt()              // --bg
+    const val PANEL = 0xFF141920.toInt()           // --surface
+    const val PANEL_ALT = 0xFF1A2029.toInt()       // --surface-2
+    const val PANEL_RAISED = 0xFF222A34.toInt()    // --surface-3
+    const val PANEL_OVERLAY = 0xF5141920.toInt()     // translucent player-sheet surface
+    const val TEXT = 0xFFF2F4F7.toInt()            // --text
+    const val MUTED = 0xFFA9B2BD.toInt()           // --muted
+    const val SUBTLE = 0xFF7F8A96.toInt()          // --subtle
+    const val ACCENT = 0xFFF2B640.toInt()          // --accent
+    const val ACCENT_STRONG = 0xFFF5C668.toInt()   // --accent-strong
+    const val ACCENT_SOFT = 0xFF3A2F17.toInt()     // --accent-soft
     const val CYAN = ACCENT_STRONG                // compatibility alias; no neon cyan
     const val WARM = 0xFFCBB995.toInt()            // --warm
     const val SUCCESS = 0xFF87BDA6.toInt()         // --success
     const val DANGER = 0xFFD17C7C.toInt()          // --danger
-    const val STROKE = 0xFF28313A.toInt()          // --line
-    const val PRIMARY_BUTTON = 0xFFDBE5EB.toInt()
-    const val PRIMARY_INK = 0xFF10161B.toInt()
+    const val STROKE = 0xFF26303B.toInt()          // --line
+    const val PRIMARY_BUTTON = 0xFFF2B640.toInt()
+    const val PRIMARY_INK = 0xFF16120A.toInt()
 
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     fun text(context: Context, value: CharSequence, size: Float = 15f, bold: Boolean = false): TextView =
@@ -55,11 +55,13 @@ object MobileUi {
             setTextColor(TEXT)
             gravity = Gravity.CENTER
             setPadding(dp(context, 15), dp(context, 12), dp(context, 15), dp(context, 12))
+            // Pill shape, like the rest of the redesign (no extra drawing cost).
             background = GradientDrawable().apply {
                 setColor(PANEL_RAISED)
-                cornerRadius = dp(context, 12).toFloat()
+                cornerRadius = dp(context, 999).toFloat()
                 setStroke(dp(context, 1), STROKE)
             }
+            setPadding(dp(context, 20), dp(context, 12), dp(context, 20), dp(context, 12))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -70,7 +72,7 @@ object MobileUi {
             setTextColor(PRIMARY_INK)
             background = GradientDrawable().apply {
                 setColor(PRIMARY_BUTTON)
-                cornerRadius = dp(context, 12).toFloat()
+                cornerRadius = dp(context, 999).toFloat()
             }
             setTypeface(typeface, Typeface.BOLD)
         }
@@ -84,7 +86,7 @@ object MobileUi {
         setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
         background = GradientDrawable().apply {
             setColor(PANEL_ALT)
-            cornerRadius = dp(context, 12).toFloat()
+            cornerRadius = dp(context, 14).toFloat()
             setStroke(dp(context, 1), STROKE)
         }
         if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -181,19 +183,26 @@ object MobileUi {
             setOnClickListener { onClick() }
         }
 
-    /** Full-width settings row: icon, title, optional one-line value, chevron. */
+    /** Full-width settings row: a rounded tile with the icon in a small box, title, optional value, chevron. */
     fun settingsRow(context: Context, res: Int, title: String, value: String = "", onClick: () -> Unit): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(context, 4), dp(context, 12), dp(context, 4), dp(context, 12))
-            background = ripple(context)
+            setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
+            // The tile is inset top and bottom so stacked rows have a small gap between them.
+            val tile = GradientDrawable().apply { setColor(0x0AFFFFFF); cornerRadius = dp(context, 14).toFloat() }
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.InsetDrawable(tile, 0, dp(context, 3), 0, dp(context, 3)),
+                android.graphics.drawable.InsetDrawable(ripple(context), 0, dp(context, 3), 0, dp(context, 3))))
             isClickable = true; isFocusable = true
             setOnClickListener { onClick() }
-            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(context, res, ACCENT_STRONG)) },
-                LinearLayout.LayoutParams(dp(context, 24), dp(context, 24)).apply { marginEnd = dp(context, 16) })
+            addView(android.widget.ImageView(context).apply {
+                setImageDrawable(icon(context, res, ACCENT, 20))
+                scaleType = android.widget.ImageView.ScaleType.CENTER
+                background = GradientDrawable().apply { setColor(0x14FFFFFF); cornerRadius = dp(context, 10).toFloat() }
+            }, LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)).apply { marginEnd = dp(context, 14) })
             val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            texts.addView(text(context, title, 15f))
+            texts.addView(text(context, title, 15f, true))
             if (value.isNotBlank()) texts.addView(text(context, value, 12f).apply {
                 setTextColor(MUTED); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
