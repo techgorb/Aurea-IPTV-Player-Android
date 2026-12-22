@@ -13,7 +13,7 @@ kotlin {
 }
 
 // The tests run the shared code with the Windows app's readers, storage and library, the same files it uses.
-sourceSets { test { kotlin.srcDir("../desktop/src/platform/kotlin") } }
+sourceSets { test { kotlin.srcDirs("../desktop/src/platform/kotlin", "../desktop/src/portal/kotlin") } }
 
 dependencies {
     // Same versions as the Android apps.

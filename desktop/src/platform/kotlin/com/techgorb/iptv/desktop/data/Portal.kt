@@ -1,0 +1,144 @@
+package com.techgorb.iptv.desktop.data
+
+import com.techgorb.iptv.desktop.platform.AppLog
+import com.techgorb.iptv.nativeapp.data.Category
+import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.nativeapp.data.Source
+import com.techgorb.iptv.nativeapp.data.VodPageTracker
+import com.techgorb.iptv.nativeapp.provider.StalkerProvider
+import com.techgorb.iptv.nativeapp.provider.StalkerVodRoute
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Stalker (MAG) portals. They hand out movies and series a few titles at a time, so only the channels
+ * and the categories are loaded in advance; titles follow page by page when a category is looked at,
+ * as on Android.
+ */
+class Portal(private val library: Library, private val log: AppLog) {
+    private val trackers = ConcurrentHashMap<Triple<Long, Kind, String>, VodPageTracker>()
+    private val locks = ConcurrentHashMap<Triple<Long, Kind, String>, Mutex>()
+
+    /** Loads the channels, then the categories. [channelsReady] is called once Live TV can be used. Returns how many titles it knows of. */
+    suspend fun load(session: String, source: Source, report: (String) -> Unit, channelsReady: () -> Unit): Int {
+        StalkerProvider.forget(source.id)
+        val portal = StalkerProvider.shared(source)
+        report("Signing in…")
+        portal.authenticate()
+        report("Loading channels…")
+        var problem: Exception? = null
+        val channels = try {
+            val categories = try { portal.liveCategories() } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
+            portal.channels(categories).also { found ->
+                if (found.isEmpty()) return@also
+                found.chunked(1000).forEach { library.putScanMedia(session, it) }
+                library.putLiveCategories(source.id, categories)
+                library.commitScan(session, source.id, setOf(Kind.LIVE))
+                channelsReady()
+            }
+        } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) {
+            log.recordError("SOURCE", "PORTAL_CHANNELS_FAILED", error)
+            problem = error; emptyList()
+        }
+        report("Loading the movie and series categories…")
+        val titles = loadCategories(source, portal, report)
+        if (channels.isEmpty() && titles < 0) throw problem ?: IOException("The portal has no playable channels, movies or series")
+        // The channels saved before are still there; say that they are old.
+        problem?.let { throw IOException("Live TV could not be refreshed", it) }
+        return channels.size + titles.coerceAtLeast(0)
+    }
+
+    /** The categories of movies and series and how much is in them. -1 when the portal has neither. */
+    private suspend fun loadCategories(source: Source, portal: StalkerProvider, report: (String) -> Unit): Int = coroutineScope {
+        val groups = portal.catalogCategorySources()
+        val totals = MODULES.map { module -> async(Dispatchers.IO) {
+            module to try { portal.catalogHeader(module) } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { null }
+        } }.awaitAll().toMap().mapValues { (module, header) ->
+            if (header == null) return@mapValues 0
+            // Some portals give the number of pages instead of titles; Android recognises it the same way.
+            val categories = groups.firstOrNull { it.module == module }?.categories?.size ?: 0
+            val pages = header.totalReported > 0 && header.pageSize > 0 && header.firstPageRows >= header.pageSize &&
+                (header.totalReported < header.pageSize || header.totalReported < categories)
+            if (pages) header.totalReported * header.pageSize else header.totalReported
+        }
+        val all = groups.flatMap { it.categories }.distinctBy { it.id }
+        log.record("SOURCE", "PORTAL_CATEGORIES", MODULES.joinToString(" ") { m -> "$m=${groups.firstOrNull { it.module == m }?.categories?.size ?: 0}/${totals[m]}" })
+        if (all.isEmpty() && totals.values.all { it <= 0 }) return@coroutineScope -1
+        trackers.keys.removeAll { it.first == source.id }
+        library.clearPortalProgress(source.id)
+        // With a series part of its own, everything else is movies. Without one, movies and series share their
+        // categories, and only a look at each category's first page tells which is which.
+        val apart = groups.any { it.module == "series" && it.categories.isNotEmpty() } || (totals["series"] ?: 0) > 0 && totals["series"] != totals["vod"]
+        val sorted = if (apart) all.map { it to setOf(it.kind) } else sortCategories(source, portal, all, report)
+        for (kind in listOf(Kind.MOVIE, Kind.SERIES))
+            library.putPortalCategories(source.id, kind, sorted.filter { kind in it.second }.map { it.first.copy(kind = kind) })
+        if (apart) {
+            // Some portals answer for "movie" with the same list as for "vod".
+            val (vod, movie) = (totals["vod"] ?: 0) to (totals["movie"] ?: 0)
+            library.putPortalTotal(source.id, Kind.MOVIE, ALL, if (vod == movie) vod else vod + movie)
+            library.putPortalTotal(source.id, Kind.SERIES, ALL, totals["series"] ?: 0)
+        }
+        totals.values.sum()
+    }
+
+    private suspend fun sortCategories(source: Source, portal: StalkerProvider, all: List<Category>, report: (String) -> Unit): List<Pair<Category, Set<Kind>>> = coroutineScope {
+        val names = all.associate { it.id to it.name }
+        val few = Semaphore(3)
+        val done = AtomicInteger()
+        all.map { category -> async(Dispatchers.IO) { few.withPermit {
+            val (module, id) = StalkerVodRoute.decode(category.id)
+            val kinds = try {
+                val sample = portal.catalogSample(module ?: "vod", id, 1, names)
+                library.putPortalTitles(sample.entries)
+                val found = sample.entries.map { it.kind }.toSet()
+                found.forEach { library.putVodPageProgress(source.id, it, category.id, 1, !sample.hasMore) }
+                found.singleOrNull()?.let { library.putPortalTotal(source.id, it, category.id, sample.totalReported) }
+                found.ifEmpty { setOf(category.kind) }
+            } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { setOf(category.kind) }
+            report("Looking through the categories… ${done.incrementAndGet()} of ${all.size}")
+            category to kinds
+        } } }.awaitAll()
+    }
+
+    /**
+     * Gets the next titles of a category ([ALL] for all of them) from the portal and saves them.
+     * Returns whether there can be more. Asks for a few pages when one brings nothing new.
+     */
+    suspend fun more(source: Source, kind: Kind, category: String): Boolean = withContext(Dispatchers.IO) {
+        val key = Triple(source.id, kind, category)
+        locks.getOrPut(key) { Mutex() }.withLock {
+            val names = library.categoryNames(source.id)
+            repeat(5) {
+                val (last, finished) = library.pageProgress(source.id, kind, category)
+                if (finished) return@withLock false
+                val page = StalkerProvider.shared(source).vodPage(kind, category, last + 1, names)
+                if (page.observed.isEmpty() && page.providerTotal > 0 && last == 0) throw IOException("The portal answered with an empty page")
+                val fresh = library.putPortalTitles(page.observed)
+                if (category != ALL && page.providerTotal > 0 && page.observed.all { it.kind == kind }) library.putPortalTotal(source.id, kind, category, page.providerTotal)
+                val done = page.observed.isEmpty() || trackers.getOrPut(key) { VodPageTracker() }.exhausted(last + 1, page.serverPageSignature, page.hasMore)
+                library.putVodPageProgress(source.id, kind, category, last + 1, done)
+                if (done) return@withLock false
+                if (fresh.any { it == kind }) return@withLock true
+            }
+            true
+        }
+    }
+
+    companion object {
+        /** The portal's own "everything" list. */
+        const val ALL = "*"
+        private val MODULES = listOf("vod", "movie", "series")
+    }
+}

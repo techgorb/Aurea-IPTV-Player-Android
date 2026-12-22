@@ -34,10 +34,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.techgorb.iptv.desktop.data.Portal
 import com.techgorb.iptv.desktop.data.SourceState
 import com.techgorb.iptv.nativeapp.data.Category
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.nativeapp.data.Source
+import com.techgorb.iptv.nativeapp.data.SourceType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -47,7 +51,9 @@ import java.text.NumberFormat
 private const val PAGE = 300
 
 /** One line in the category pane: a source's name, "All" of a source, or a category. */
-private data class Shelf(val sourceId: Long, val name: String, val count: Int = 0, val category: Category? = null, val heading: Boolean = false)
+private data class Shelf(val sourceId: Long, val name: String, val count: Int = 0, val category: Category? = null, val heading: Boolean = false,
+    /** Its titles come from the portal while scrolling. */
+    val portal: Source? = null)
 
 /** Categories on the left, titles from A to Z on the right. Only what is on screen is drawn, and more is read while scrolling. */
 @Composable
@@ -56,7 +62,7 @@ fun LibraryScreen(state: AppState, screen: Screen) {
     val all by state.sources.sources.collectAsState()
     val list = all ?: return
     if (list.isEmpty()) return Welcome(state)
-    val shown = list.filter { it.enabled && it.count(kind) > 0 }
+    val shown = list.filter { it.enabled && it.has(kind) }
     if (shown.isEmpty()) return Nothing(state, screen, list)
     // Read again only when what is shown changed, not at every progress message.
     val version = shown.map { Triple(it.source.id, it.refreshedAt, it.count(kind)) }
@@ -67,8 +73,9 @@ fun LibraryScreen(state: AppState, screen: Screen) {
             shelves = withContext(Dispatchers.IO) {
                 shown.flatMap { item ->
                     val id = item.source.id
-                    listOfNotNull(Shelf(id, item.source.name, heading = true).takeIf { shown.size > 1 }, Shelf(id, if (kind == Kind.LIVE) "All channels" else "All ${screen.label.lowercase()}", item.count(kind))) +
-                        state.library.categories(id, kind).map { (category, count) -> Shelf(id, category.name, count, category) }
+                    val portal = item.source.takeIf { it.type == SourceType.STALKER && kind != Kind.LIVE }
+                    listOfNotNull(Shelf(id, item.source.name, heading = true).takeIf { shown.size > 1 }, Shelf(id, if (kind == Kind.LIVE) "All channels" else "All ${screen.label.lowercase()}", item.count(kind), portal = portal)) +
+                        (if (portal != null) state.library.portalCategories(id, kind) else state.library.categories(id, kind)).map { (category, count) -> Shelf(id, category.name, count, category, portal = portal) }
                 }
             }
             selected = shelves.firstOrNull { it.sourceId == selected?.sourceId && it.category?.id == selected?.category?.id && !it.heading } ?: shelves.firstOrNull { !it.heading }
@@ -86,7 +93,7 @@ fun LibraryScreen(state: AppState, screen: Screen) {
                             Row(Modifier.fillMaxWidth().background(if (active) Colors.AccentSoft else Color.Transparent, RoundedCornerShape(10.dp))
                                 .pressable(RoundedCornerShape(10.dp)) { selected = shelf }.height(40.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                                 Label(shelf.name, Modifier.weight(1f), color = if (active) Colors.Text else Colors.Muted, maxLines = 1)
-                                Label(NumberFormat.getIntegerInstance().format(shelf.count), size = 12.sp, color = Colors.Muted)
+                                if (shelf.count > 0) Label(NumberFormat.getIntegerInstance().format(shelf.count), size = 12.sp, color = Colors.Muted)
                             }
                         }
                     }
@@ -101,13 +108,24 @@ fun LibraryScreen(state: AppState, screen: Screen) {
 private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
     val titles = remember { mutableStateListOf<MediaEntry>() }
     val scroll = remember { LazyListState() }
-    LaunchedEffect(Unit) {
+    var loading by remember { mutableStateOf(true) }
+    var problem by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(attempt) {
+        loading = true; problem = false
+        suspend fun nearTheEnd(left: Int) = snapshotFlow { (scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > titles.size - left }.first { it }
+        var more = true
         while (true) {
-            val page = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, PAGE, titles.size) }
+            val page = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, PAGE, titles.size, asLoaded = shelf.portal != null) }
             titles.addAll(page)
-            if (page.size < PAGE) break
-            snapshotFlow { (scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > titles.size - PAGE / 2 }.first { it }
+            if (page.size == PAGE) { nearTheEnd(PAGE / 2); continue }
+            if (shelf.portal == null || !more) break
+            if (titles.size > 0) nearTheEnd(40)
+            more = try { state.sources.portal.more(shelf.portal, kind, shelf.category?.id ?: Portal.ALL) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) { state.log.recordError("SOURCE", "PORTAL_PAGE_FAILED", error); problem = true; break }
         }
+        loading = false
     }
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().height(34.dp), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
@@ -132,8 +150,15 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
                     if (shelf.category == null) Label(item.categoryName, Modifier.padding(start = 16.dp), 13.sp, Colors.Muted, maxLines = 1)
                 }
             }
-        }
+            if (shelf.portal != null && (loading || problem)) item(key = "more") { LoadingRow(problem) { attempt++ } }
+        } else if (shelf.portal != null) { if (loading || problem) LoadingRow(problem) { attempt++ } else Label("Nothing in this category", color = Colors.Muted) }
     }
+}
+
+@Composable
+private fun LoadingRow(problem: Boolean, retry: () -> Unit) = Row(Modifier.height(44.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Label(if (problem) "The portal didn't answer." else "Loading…", color = Colors.Muted)
+    if (problem) TextButton("Try again", onClick = retry)
 }
 
 @Composable

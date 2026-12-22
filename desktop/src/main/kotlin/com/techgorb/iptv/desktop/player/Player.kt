@@ -15,6 +15,7 @@ import com.techgorb.iptv.nativeapp.data.KeyValueStore
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Source
+import com.techgorb.iptv.nativeapp.data.SourceType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -209,7 +210,11 @@ class Player(
         if (everStarted && System.currentTimeMillis() - startedAt > 60_000) { drops = 0; refreshed = false }
         opening = scope.launch {
             when {
-                everStarted && drops < (if (live) 6 else 3) -> { delay(longArrayOf(300, 1000, 2000, 4000, 8000, 8000)[drops++]); startedAt = System.currentTimeMillis(); open(position) }
+                everStarted && drops < (if (live) 6 else 3) -> { 
+                    delay(longArrayOf(300, 1000, 2000, 4000, 8000, 8000)[drops++]); startedAt = System.currentTimeMillis()
+                    // A portal's link may have worked only once.
+                    if (source?.type == SourceType.STALKER) findAndOpen(title, position, refresh = false) else open(position)
+                }
                 !everStarted && linkIndex + 1 < found.size -> { linkIndex++; open(position) }
                 !refreshed -> { refreshed = true; delay(500); findAndOpen(title, position, refresh = true) }
                 else -> fail(when (now.refused) {

@@ -1349,6 +1349,11 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.4.0
+
+- **Stalker portals.** Add source → Stalker: enter the portal address and your MAC address (or make a new one for your provider to register). Channels and categories load first; movies and series follow as you scroll. Live TV, movies and episodes all play, and a portal's short-lived links are renewed by themselves.
+- Very long series open at once: every episode has its place in the list, and the part you scroll to is loaded first.
+
 ## Windows 0.3.1
 
 - Playing crashed on some PCs. The graphics card is no longer used for video unless you switch it on in Settings, Playback, and Aurea switches it off again if it crashed.

@@ -23,7 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +37,7 @@ import com.techgorb.iptv.nativeapp.data.MediaEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
 
 /** A series: its seasons and episodes, with one button that goes on where you stopped. */
 @Composable
@@ -44,11 +47,12 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
     var problem by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     var season by remember { mutableStateOf<Int?>(null) }
+    val wanted = remember { AtomicReference(emptyList<Int>()) }
     LaunchedEffect(attempt) {
         loading = true; problem = false
         val source = withContext(Dispatchers.IO) { state.library.sources().firstOrNull { it.id == show.sourceId } } ?: return@LaunchedEffect
         state.episodes.saved(source, show).takeIf { it.episodes.isNotEmpty() }?.let { list = it }
-        try { state.episodes.refresh(source, show)?.let { list = it } }
+        try { state.episodes.refresh(source, show, wanted::get) { list = it }?.let { list = it } }
         catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) { state.log.recordError("SERIES", "EPISODES_FAILED", error); problem = true }
         loading = false
@@ -82,7 +86,22 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                 val shown = remember(now, chosen) { now.episodes.filter { it.season == chosen } }
                 key(chosen) {
                     val scroll = remember { LazyListState((shown.indexOfFirst { it.entry.uid == resume?.first?.entry?.uid } - 2).coerceAtLeast(0)) }
-                    ScrollList(scroll) { items(shown, key = { it.entry.uid }) { EpisodeRow(state, it) } }
+                    val slots = now.slots[chosen]
+                    val latest by rememberUpdatedState(slots)
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { scroll.layoutInfo.visibleItemsInfo.mapNotNull { latest?.getOrNull(it.index)?.page }.distinct() }.collect(wanted::set)
+                    }
+                    ScrollList(scroll) {
+                        if (slots == null) items(shown, key = { it.entry.uid }) { EpisodeRow(state, it) }
+                        else items(slots.size) { index ->
+                            val slot = slots[index]
+                            if (slot.episode != null) EpisodeRow(state, slot.episode)
+                            else Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                                Label(if (slot.number > 0) "${slot.number}" else "·", Modifier.width(48.dp), 15.sp, Colors.Muted, FontWeight.SemiBold, 1)
+                                Label("Loading…", Modifier.weight(1f), 15.sp, Colors.Muted)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -93,7 +112,9 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
 private fun nextUp(state: AppState, list: EpisodeList): Pair<Episode, String>? {
     val memory = state.player.memory
     val first = list.episodes.firstOrNull() ?: return null
-    val last = memory.lastEpisode(first.entry.sourceId, first.entry.parentId)?.let { seen -> list.episodes.firstOrNull { it.entry.uid == seen.id } } ?: return first to "Play"
+    val seen = memory.lastEpisode(first.entry.sourceId, first.entry.parentId)
+    val last = list.episodes.firstOrNull { it.entry.uid == seen?.id }
+        ?: return if (seen != null && list.slots.isNotEmpty()) null else first to "Play" // it may still be on its way
     if (!memory.isWatched(last.entry)) return last to "Resume ${name(last)}"
     val next = list.next(last.entry.uid) ?: return last to "Play ${name(last)} again"
     return next to "Play ${name(next)}"
@@ -110,7 +131,7 @@ private fun EpisodeRow(state: AppState, episode: Episode) {
     val playing = state.player.item?.let { it.uid == episode.entry.uid && it.sourceId == episode.entry.sourceId } == true
     Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) { state.player.play(episode.entry) }.height(52.dp).padding(horizontal = 12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Label(if (episode.number > 0) "${episode.number}" else "·", Modifier.width(40.dp), 15.sp, Colors.Muted, FontWeight.SemiBold, 1)
+        Label(if (episode.number > 0) "${episode.number}" else "·", Modifier.width(48.dp), 15.sp, Colors.Muted, FontWeight.SemiBold, 1)
         Label(episode.entry.name, Modifier.weight(1f), 15.sp, if (playing) Colors.Accent else Colors.Text, maxLines = 1)
         Progress(state, episode.entry)
     }

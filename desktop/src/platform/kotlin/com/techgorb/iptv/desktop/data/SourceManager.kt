@@ -7,6 +7,7 @@ import com.techgorb.iptv.nativeapp.data.KeyValueStore
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceType
+import com.techgorb.iptv.nativeapp.provider.StalkerProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +36,10 @@ data class SourceState(
     /** What it is doing right now, or null. */
     val progress: String? = null,
     val error: String? = null,
+    /** What a portal has categories of, also when nothing in them has been looked at yet. */
+    val offers: Set<Kind> = emptySet(),
 ) {
+    fun has(kind: Kind) = count(kind) > 0 || kind in offers
     val isEmpty get() = live + movies + series == 0
     fun count(kind: Kind) = when (kind) { Kind.LIVE -> live; Kind.MOVIE -> movies; Kind.SERIES -> series }
 }
@@ -49,6 +53,7 @@ class SourceManager(
     val sources: StateFlow<List<SourceState>?> get() = states.asStateFlow()
     private val states = MutableStateFlow<List<SourceState>?>(null)
     private val queue = Mutex()
+    val portal = Portal(library, log)
     private val jobs = ConcurrentHashMap<Long, Job>()
 
     suspend fun open() = withContext(Dispatchers.IO) {
@@ -58,11 +63,15 @@ class SourceManager(
         if (saved.none { it.credentialRecoveryNeeded }) folder.removeUnusedPlaylists(saved.map { it.server })
     }
 
-    private fun counted(source: Source) = SourceState(
-        source, settings.getBoolean("source.${source.id}.enabled", true),
-        library.countTitles(source.id, Kind.LIVE), library.countTitles(source.id, Kind.MOVIE), library.countTitles(source.id, Kind.SERIES),
-        settings.getLong("source.${source.id}.refreshed_at"),
-    )
+    private fun counted(source: Source): SourceState {
+        val portal = source.type == SourceType.STALKER
+        fun count(kind: Kind) = library.countTitles(source.id, kind).let { if (portal) maxOf(it, library.portalTotal(source.id, kind, Portal.ALL)) else it }
+        return SourceState(
+            source, settings.getBoolean("source.${source.id}.enabled", true), count(Kind.LIVE), count(Kind.MOVIE), count(Kind.SERIES),
+            settings.getLong("source.${source.id}.refreshed_at"),
+            offers = if (portal) setOf(Kind.MOVIE, Kind.SERIES).filter { library.portalCategories(source.id, it).isNotEmpty() }.toSet() else emptySet(),
+        )
+    }
 
     private fun change(id: Long, edit: (SourceState) -> SourceState) =
         states.update { list -> list?.map { if (it.source.id == id) edit(it) else it } }
@@ -96,15 +105,19 @@ class SourceManager(
         val started = System.currentTimeMillis()
         log.record("SOURCE", "REFRESH_STARTED", "source=\"${source.name.take(40)}\" type=${source.type.name}")
         try {
+            if (source.type == SourceType.STALKER) {
+                val count = portal.load(session, source, { message -> change(id) { it.copy(progress = message) } }) {
+                    change(id) { now -> counted(source).copy(progress = now.progress) }
+                }
+                return finished(source, count, started)
+            }
             val loaded = CatalogImporter(library) { address -> folder.playlist(address)?.takeIf { it.isFile }?.inputStream() }
                 .load(session, source) { message -> change(id) { it.copy(progress = PlainWords.progress(message)) } }
             change(id) { it.copy(progress = "Saving…") }
             library.commitScan(session, id, loaded.kinds)
             loaded.completeVod.forEach { library.putVodPageProgress(id, it, "*", 1, true) }
             if (source.type == SourceType.M3U) settings.put("source.$id.linked_api", loaded.usedLinkedApi)
-            settings.put("source.$id.refreshed_at", System.currentTimeMillis())
-            change(id) { counted(source) }
-            log.record("SOURCE", "REFRESH_FINISHED", "source=\"${source.name.take(40)}\" items=${loaded.count} tookSec=${(System.currentTimeMillis() - started) / 1000}")
+            finished(source, loaded.count, started)
         } catch (cancel: CancellationException) {
             library.abortScan(session)
             throw cancel
@@ -113,6 +126,12 @@ class SourceManager(
             library.abortScan(session)
             change(id) { it.copy(progress = null, error = PlainWords.error(error)) }
         }
+    }
+
+    private fun finished(source: Source, count: Int, started: Long) {
+        settings.put("source.${source.id}.refreshed_at", System.currentTimeMillis())
+        change(source.id) { counted(source) }
+        log.record("SOURCE", "REFRESH_FINISHED", "source=\"${source.name.take(40)}\" items=$count tookSec=${(System.currentTimeMillis() - started) / 1000}")
     }
 
     /** Stops loading; what was saved before stays. */
@@ -128,6 +147,7 @@ class SourceManager(
         jobs.remove(id)?.cancelAndJoin()
         library.sources().firstOrNull { it.id == id }?.let(::deleteFile)
         library.remove(id)
+        StalkerProvider.forget(id)
         listOf("enabled", "refreshed_at", "linked_api").forEach { settings.remove("source.$id.$it") }
         states.update { list -> list?.filter { it.source.id != id } }
         log.record("SOURCE", "SOURCE_REMOVED")

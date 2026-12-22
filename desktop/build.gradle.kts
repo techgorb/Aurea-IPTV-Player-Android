@@ -10,13 +10,14 @@ plugins {
 }
 
 // The Windows app has its own version number, separate from the Android apps.
-val windowsVersion = "0.3.1"
+val windowsVersion = "0.4.0"
 
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 // Kept apart from the UI because core's tests use it as well.
-sourceSets { main { kotlin.srcDir("src/platform/kotlin") } }
+// src/portal is a pretend Stalker portal for the tests of both.
+sourceSets { main { kotlin.srcDir("src/platform/kotlin") }; test { kotlin.srcDir("src/portal/kotlin") } }
 
 dependencies {
     implementation(project(":core"))

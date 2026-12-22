@@ -123,9 +123,15 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.name })
     }
 
-    /** One page of titles from A to Z. */
-    fun titles(sourceId: Long, kind: Kind, categoryId: String? = null, limit: Int = 300, offset: Int = 0): List<MediaEntry> = read {
-        if (categoryId == null)
+    /** One page of titles from A to Z, or in the order they came ([asLoaded]), where new ones only ever follow at the end. */
+    fun titles(sourceId: Long, kind: Kind, categoryId: String? = null, limit: Int = 300, offset: Int = 0, asLoaded: Boolean = false): List<MediaEntry> = read {
+        if (asLoaded) {
+            if (categoryId == null) list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND $NOT_AN_EPISODE ORDER BY m.rowid LIMIT ? OFFSET ?",
+                sourceId, kind.name, limit, offset, row = ::entry)
+            else list("""SELECT $COLUMNS FROM media_category_memberships c JOIN media m ON m.source_id=c.source_id AND m.kind=c.kind AND m.uid=c.uid
+                WHERE c.source_id=? AND c.kind=? AND c.category_id=? AND $NOT_AN_EPISODE ORDER BY c.rowid LIMIT ? OFFSET ?""",
+                sourceId, kind.name, categoryId, limit, offset, row = ::entry)
+        } else if (categoryId == null)
             list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND $NOT_AN_EPISODE ORDER BY name COLLATE NOCASE,rowid LIMIT ? OFFSET ?",
                 sourceId, kind.name, limit, offset, row = ::entry)
         else list("""SELECT $COLUMNS FROM media_category_memberships c JOIN media m ON m.source_id=c.source_id AND m.kind=c.kind AND m.uid=c.uid
@@ -143,6 +149,63 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
         else list("""SELECT $COLUMNS FROM media m WHERE source_id=? AND kind='SERIES' AND parent_id=? AND (category_id=? OR EXISTS
             (SELECT 1 FROM media_category_memberships c WHERE c.source_id=m.source_id AND c.kind=m.kind AND c.uid=m.uid AND c.category_id=?)) ORDER BY rowid""",
             sourceId, parent, categoryId, categoryId, row = ::entry)
+    }
+
+    /** The show that an episode belongs to. */
+    fun show(sourceId: Long, id: String): MediaEntry? =
+        read { list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind='SERIES' AND id=? AND $NOT_AN_EPISODE LIMIT 1", sourceId, id, row = ::entry) }.firstOrNull()
+
+    // ---- Stalker portals: categories first, titles as they are looked at ----
+
+    /** The categories in the portal's order, with how many titles the portal says are in them (0 = not known). */
+    fun portalCategories(sourceId: Long, kind: Kind): List<Pair<Category, Int>> = read {
+        list("""SELECT v.id,v.name,COALESCE((SELECT total FROM vod_category_totals t WHERE t.source_id=v.source_id AND t.module=v.kind AND t.category_id=v.id),0)
+            FROM vod_categories v WHERE v.source_id=? AND v.kind=? ORDER BY v.rowid""", sourceId, kind.name) { Category(it.getString(1), it.getString(2), kind, sourceId) to it.getInt(3) }
+    }
+
+    fun categoryNames(sourceId: Long): Map<String, String> =
+        read { list("SELECT id,name FROM vod_categories WHERE source_id=? AND kind<>'LIVE'", sourceId) { it.getString(1) to it.getString(2) } }.toMap()
+
+    fun putPortalCategories(sourceId: Long, kind: Kind, categories: List<Category>) = write {
+        run("DELETE FROM vod_categories WHERE source_id=? AND kind=?", sourceId, kind.name)
+        if (categories.isNotEmpty()) putCategories(sourceId, kind, categories)
+    }
+
+    fun portalTotal(sourceId: Long, kind: Kind, category: String): Int =
+        read { list("SELECT total FROM vod_category_totals WHERE source_id=? AND module=? AND category_id=?", sourceId, kind.name, category) { it.getInt(1) } }.firstOrNull() ?: 0
+
+    fun putPortalTotal(sourceId: Long, kind: Kind, category: String, total: Int) {
+        if (total > 0) write { run("INSERT OR REPLACE INTO vod_category_totals(source_id,module,category_id,total,kind_hint) VALUES(?,?,?,?,?)", sourceId, kind.name, category, total, kind.name) }
+    }
+
+    /** The last page that was loaded of a category, and whether that was all. */
+    fun pageProgress(sourceId: Long, kind: Kind, category: String): Pair<Int, Boolean> =
+        read { list("SELECT last_page,finished FROM vod_page_progress WHERE source_id=? AND kind=? AND category_id=?", sourceId, kind.name, category) { it.getInt(1) to (it.getInt(2) != 0) } }.firstOrNull() ?: (0 to false)
+
+    /** A refreshed portal is read from the first page again; the titles seen before stay. */
+    fun clearPortalProgress(sourceId: Long) { write {
+        run("DELETE FROM vod_page_progress WHERE source_id=?", sourceId)
+        run("DELETE FROM vod_category_totals WHERE source_id=?", sourceId)
+    } }
+
+    /** Adds or updates titles without changing their place in the list. Returns the kinds of the new ones. */
+    fun putPortalTitles(items: List<MediaEntry>): List<Kind> = if (items.isEmpty()) emptyList() else write {
+        val fresh = mutableListOf<Kind>()
+        for (m in items) {
+            val changed = run("""UPDATE media SET id=?,category_id=?,category_name=?,name=?,url=?,artwork=?,stalker_meta=? WHERE source_id=? AND kind=? AND uid=?""",
+                m.id, m.categoryId, m.categoryName, m.name, addresses.seal(m.url), m.artwork, m.stalkerMeta, m.sourceId, m.kind.name, m.uid)
+            if (changed == 0) {
+                run("INSERT INTO media(source_id,$DATA_COLUMNS) VALUES(${List(15) { "?" }.joinToString(",")})", m.sourceId, m.id, m.kind.name, m.categoryId, m.categoryName, m.name,
+                    addresses.seal(m.url), m.artwork, m.extension, m.parentId, m.subtitle, m.stalkerMeta, m.epgId, m.uid, m.providerAddedAt)
+                run("INSERT INTO media_search(rowid,source_id,kind,uid,name) VALUES(last_insert_rowid(),?,?,?,?)", m.sourceId, m.kind.name, m.uid, m.name)
+            }
+            var placed = 0
+            for (category in (listOf(m.categoryId) + m.extraCategoryIds).distinct()) if (category.isNotBlank() && category != "0" && category != "*")
+                placed += run("INSERT OR IGNORE INTO media_category_memberships(source_id,kind,uid,category_id,category_name) VALUES(?,?,?,?,?)",
+                    m.sourceId, m.kind.name, m.uid, category, if (category == m.categoryId) m.categoryName else "")
+            if (changed == 0 || placed > 0) fresh += m.kind
+        }
+        fresh
     }
 
     /** Replaces the saved episodes of one show by the provider's list. */

@@ -13,7 +13,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -312,6 +315,69 @@ class AppJourneyTest {
             key(Key.Escape); key(Key.Escape)
             assertEquals(PlayerView.CLOSED, player.view)
             assertEquals(emptyList<Throwable>(), problems.toList())
+        }
+    }
+
+    @Test fun aStalkerPortal() {
+        assumeTrue("VLC is not here", VlcEngine.isHere)
+        PretendPortal(media = File("src/test/resources/samples")).use { portal ->
+            journey(engine = VlcEngine(listOf("--aout=dummy")) { throw it }) { state, _ ->
+                val player = state.player
+                fun playing(what: String) = waitUntil(what, 20_000) { player.engine.playback.value.let { it.started && it.phase == Phase.PLAYING } && player.engine.frames.picture != null && player.status == null }
+                onNodeWithText("I understand").performClick()
+                onNodeWithText("Add your first source").performClick()
+                onNodeWithText("Stalker").performClick()
+                type("Portal address", portal.address)
+                onNodeWithText("Save and load").performClick()
+                onNodeWithText("Enter the MAC address, such as 00:1A:79:12:34:56.").assertIsDisplayed()
+                type("MAC address", PretendPortal.MAC)
+                picture("30-stalker-form")
+                onNodeWithText("Save and load").performClick()
+                waitForText("12 live", part = true); waitForText("Updated", part = true)
+                picture("31-stalker-source")
+                onNodeWithContentDescription("Movies").performClick()
+                waitForText("Portal Classics"); waitForText("Portal Movie 1")
+                picture("32-stalker-movies")
+                onNodeWithText("Portal Classics").performClick()
+                waitForText("Portal Movie 30")
+                onNodeWithText("Portal Movie 30").performClick()
+                playing("the film plays")
+                // By now its link has run out.
+                Thread.sleep(3500)
+                val far = player.engine.playback.value.length * 2 / 3
+                player.seekTo(far)
+                waitUntil("goes on further ahead", 20_000) { player.engine.playback.value.let { it.phase == Phase.PLAYING && it.position >= far - 1000 } && player.error == null }
+                screen().performKeyInput { pressKey(Key.Escape) }
+                onNodeWithContentDescription("Series").performClick()
+                waitForText("Short Portal Show")
+                onNodeWithText("Short Portal Show").performClick()
+                waitForText("Season 2"); picture("33-stalker-series")
+                onNodeWithContentDescription("Back").performClick()
+                portal.delay = 600
+                onNodeWithText("Long Daily Show").performClick()
+                waitForText("Episode 3")
+                onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Episode 3"))).performScrollToIndex(1195)
+                val asked = System.currentTimeMillis()
+                waitForText("Episode 1200")
+                assertTrue("waited ${System.currentTimeMillis() - asked} ms", System.currentTimeMillis() - asked < 4000)
+                picture("34-stalker-long")
+                portal.delay = 0
+                onNodeWithContentDescription("Back").performClick()
+                onNodeWithText("Short Portal Show").performClick()
+                waitForText("Season 2")
+                onNodeWithText("Play").performClick()
+                playing("the episode plays")
+                waitUntil("knows the next", 10_000) { player.next != null }
+                screen().performKeyInput { pressKey(Key.Escape) }
+                onNodeWithContentDescription("Live").performClick()
+                waitForText("Portal Channel 1")
+                onNodeWithText("Portal Channel 1").performClick()
+                playing("the channel plays")
+                screen().performKeyInput { pressKey(Key.DirectionDown) }
+                waitUntil("zaps", 10_000) { player.item?.name == "Portal Channel 10" }
+                playing("the next channel plays")
+                screen().performKeyInput { pressKey(Key.Escape) }
+            }
         }
     }
 

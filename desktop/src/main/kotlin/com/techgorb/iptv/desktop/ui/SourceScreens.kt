@@ -41,7 +41,7 @@ fun SourceCard(state: AppState, item: SourceState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                 Label(item.source.name, size = 16.sp, weight = FontWeight.SemiBold, maxLines = 1)
-                Label("${if (item.source.type == SourceType.XTREAM) "Xtream" else "M3U playlist"}  ·  ${number(item.live)} live  ·  ${number(item.movies)} ${if (item.movies == 1) "movie" else "movies"}  ·  ${number(item.series)} series",
+                Label("${when (item.source.type) { SourceType.XTREAM -> "Xtream"; SourceType.STALKER -> "Stalker portal"; SourceType.M3U -> "M3U playlist" }}  ·  ${number(item.live)} live  ·  ${number(item.movies)} ${if (item.movies == 1) "movie" else "movies"}  ·  ${number(item.series)} series",
                     size = 13.sp, color = Colors.Muted)
                 when {
                     item.progress != null -> Label(item.progress!!, size = 13.sp, color = Colors.Accent)
@@ -73,6 +73,7 @@ fun SourcePanel(state: AppState, start: SourceForm) {
     var pickedName by remember(start) { mutableStateOf("") }
     LaunchedEffect(form) { message = "" }
     val xtream = form.type == SourceType.XTREAM
+    val portal = form.type == SourceType.STALKER
 
     fun save() {
         if (busy) return
@@ -111,7 +112,7 @@ fun SourcePanel(state: AppState, start: SourceForm) {
 
     SidePanel(if (start.id == 0L) "Add source" else "Edit source", { if (!busy) state.form = null }) {
         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Choices(listOf(SourceType.M3U to "M3U playlist", SourceType.XTREAM to "Xtream Codes"), form.type, !busy) {
+            Choices(listOf(SourceType.M3U to "M3U playlist", SourceType.XTREAM to "Xtream Codes", SourceType.STALKER to "Stalker"), form.type, !busy) {
                 form = form.copy(type = it, address = if (form.isFile) "" else form.address); message = ""
             }
             Field("Name", form.name, { form = form.copy(name = it) }, hint = "For example: Home", enabled = !busy, onEnter = ::save)
@@ -121,13 +122,18 @@ fun SourcePanel(state: AppState, start: SourceForm) {
                     Label(pickedName.ifEmpty { "Aurea's saved copy" }, maxLines = 1)
                 }
                 TextButton("Use a link instead", !busy) { form = form.copy(address = "") }
-            } else Field(if (xtream) "Server address" else "Playlist link", form.address, { form = form.copy(address = it) },
-                hint = if (xtream) "http://provider.example:8080" else "http://provider.example/playlist.m3u", enabled = !busy, onEnter = ::save) {
+            } else Field(if (xtream) "Server address" else if (portal) "Portal address" else "Playlist link", form.address, { form = form.copy(address = it) },
+                hint = if (xtream) "http://provider.example:8080" else if (portal) "http://provider.example/c/" else "http://provider.example/playlist.m3u", enabled = !busy, onEnter = ::save) {
                 TextButton("Paste", !busy) { form = form.copy(address = state.pc.paste().lineSequence().firstOrNull().orEmpty().trim()) }
             }
             if (xtream) {
                 Field("User name", form.username, { form = form.copy(username = it) }, enabled = !busy, onEnter = ::save)
                 Field("Password", form.password, { form = form.copy(password = it) }, enabled = !busy, secret = true, onEnter = ::save)
+            } else if (portal) {
+                Field("MAC address", form.mac, { form = form.copy(mac = it) }, hint = "00:1A:79:12:34:56", enabled = !busy, onEnter = ::save) {
+                    TextButton("New", !busy) { form = form.copy(mac = SourceForm.newMac()) }
+                }
+                Label("Use the address your provider has registered for you. If they ask for one, select New and give them that.", size = 13.sp, color = Colors.Muted)
             } else {
                 Button("Import playlist file…", enabled = !busy) { state.pc.pickPlaylist()?.let(::useFile) }
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
