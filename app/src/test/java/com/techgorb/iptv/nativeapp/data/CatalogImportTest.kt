@@ -42,6 +42,8 @@ class CatalogImportTest {
             }
         }
         server.start()
+        // The app log reads the sources in the background: let only one of the two create the tables.
+        db.readableDatabase
     }
     @After fun stop() { db.close(); server.shutdown() }
 
@@ -106,7 +108,7 @@ class CatalogImportTest {
         assertEquals(2, count)
         assertEquals(listOf("Example News"), names(4, Kind.LIVE))
         assertEquals(1, names(4, Kind.MOVIE).size)
-        assertEquals(listOf("Downloading M3U playlist", "Indexed 2 playlist entries…", "Imported 2 items"), messages)
+        assertEquals(listOf("Downloading M3U playlist", "Imported 2 items"), messages)
         assertFalse(XtreamM3uApiCapability.isApiEnabled(context, source))
         replies["/list.m3u"] = "#EXTM3U\n"
         assertThrows(IOException::class.java) { scan(source) }

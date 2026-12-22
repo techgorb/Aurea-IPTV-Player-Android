@@ -33,6 +33,9 @@ dependencies {
     testImplementation(compose.desktop.uiTestJUnit4)
 }
 
+// Times and full error texts in the build log.
+tasks.test { testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
+
 compose.desktop {
     application {
         mainClass = "com.techgorb.iptv.desktop.MainKt"

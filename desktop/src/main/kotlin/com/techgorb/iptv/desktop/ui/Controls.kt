@@ -69,24 +69,24 @@ import androidx.compose.ui.window.DialogProperties
 
 /** The colours of the Android apps (MobileUi). */
 object Colors {
-    val Background = Color(0xFF0B0D10)
-    val Panel = Color(0xFF11151A)
-    val PanelAlt = Color(0xFF171D23)
-    val PanelRaised = Color(0xFF202830)
-    val Text = Color(0xFFF1F2F3)
-    val Muted = Color(0xFFA0A8B0)
-    val Accent = Color(0xFF83A9C4)
-    val AccentSoft = Color(0xFF253747)
+    val Background = Color(0xFF0A0D12)
+    val Panel = Color(0xFF141920)
+    val PanelAlt = Color(0xFF1A2029)
+    val PanelRaised = Color(0xFF222A34)
+    val Text = Color(0xFFF2F4F7)
+    val Muted = Color(0xFFA9B2BD)
+    val Accent = Color(0xFFF2B640)
+    val AccentSoft = Color(0xFF3A2F17)
     val Success = Color(0xFF87BDA6)
     val Danger = Color(0xFFE09A9A)
-    val Line = Color(0xFF28313A)
-    val PrimaryButton = Color(0xFFDBE5EB)
-    val PrimaryInk = Color(0xFF10161B)
+    val Line = Color(0xFF26303B)
+    val PrimaryButton = Color(0xFFF2B640)
+    val PrimaryInk = Color(0xFF16120A)
     val SwitchOn = Color(0xFF2FBF71)
-    val Ring = Color(0xFFF1F2F3)
+    val Ring = Color.White
 }
 
-private val Rounded = RoundedCornerShape(12.dp)
+private val Rounded = RoundedCornerShape(14.dp)
 
 @Composable
 fun Label(
@@ -120,8 +120,9 @@ private fun Modifier.focusRing(source: MutableInteractionSource, shape: Shape): 
 fun Button(text: String, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier.alpha(if (enabled) 1f else 0.45f)
-            .background(if (primary) Colors.PrimaryButton else Colors.PanelRaised, Rounded)
-            .pressable(enabled = enabled, onClick = onClick).height(42.dp).padding(horizontal = 18.dp),
+            .background(if (primary) Colors.PrimaryButton else Colors.PanelRaised, CircleShape)
+            .border(1.dp, if (primary) Color.Transparent else Colors.Line, CircleShape)
+            .pressable(CircleShape, enabled, onClick).height(42.dp).padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center,
     ) {
         Label(text, color = if (primary) Colors.PrimaryInk else if (danger) Colors.Danger else Colors.Text,
@@ -195,7 +196,7 @@ fun Field(
                 visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) Label(hint, color = Color(0xFF707B85), maxLines = 1)
+                        if (value.isEmpty()) Label(hint, color = Color(0xFF7F8A96), maxLines = 1)
                         inner()
                     }
                 },

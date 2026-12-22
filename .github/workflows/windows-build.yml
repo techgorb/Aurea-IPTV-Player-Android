@@ -74,16 +74,16 @@ jobs:
           $bitmap = New-Object System.Drawing.Bitmap $area.Width, $area.Height
           [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
           $bitmap.Save((Join-Path $PWD 'shots\aurea.png'))
-          # A blank window would pass the checks above: look for Aurea's background and logo colours.
+          # A blank window would pass the checks above: look for the first-start notice's colours: its panel and the logo.
           $dark = 0; $green = 0
           for ($x = 0; $x -lt $area.Width; $x += 3) {
             for ($y = 0; $y -lt $area.Height; $y += 3) {
               $c = $bitmap.GetPixel($x, $y)
-              if ($c.R -eq 0x0B -and $c.G -eq 0x0D -and $c.B -eq 0x10) { $dark++ }
+              if ($c.R -eq 0x14 -and $c.G -eq 0x19 -and $c.B -eq 0x20) { $dark++ }
               if ($c.R -eq 0x18 -and $c.G -eq 0xD6 -and $c.B -eq 0xA1) { $green++ }
             }
           }
-          Write-Output "Screen $($area.Width)x$($area.Height): $dark background and $green logo samples"
+          Write-Output "Screen $($area.Width)x$($area.Height): $dark panel and $green logo samples"
           if ($dark -lt 5000 -or $green -lt 60) { Write-Output '::error::Aurea opened but did not draw its first screen.'; exit 1 }
           if (-not (Get-Process Aurea -ErrorAction SilentlyContinue)) { Write-Output '::error::Aurea.exe closed by itself.'; exit 1 }
           # Opening it again must show the same window, not a second copy (one app is two processes: starter and app).

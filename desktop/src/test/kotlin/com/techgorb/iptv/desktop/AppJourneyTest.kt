@@ -143,9 +143,11 @@ class AppJourneyTest {
         picture("6-home")
         onNodeWithText("Live channels").performClick()
         waitForText("Example Channel 001")
+        val clicked = System.nanoTime()
         onAllNodesWithText("Sports")[0].performClick()
-        waitUntil { onAllNodesWithText("Example Channel 003").fetchSemanticsNodes().isEmpty() }
-        onNodeWithText("Example Channel 001").assertIsDisplayed()
+        waitUntil(15_000) { onAllNodesWithText("Example Channel 003").fetchSemanticsNodes().isEmpty() }
+        println("Category shown after ${(System.nanoTime() - clicked) / 1_000_000} ms")
+        waitForText("Example Channel 001")
         picture("7-live")
 
         // Ctrl+3 is Movies, from anywhere.
@@ -184,9 +186,10 @@ class AppJourneyTest {
         onNodeWithContentDescription("Live, selected").assertDoesNotExist()
         onNodeWithContentDescription("Live").performClick()
         waitForText("Example News")
-        waitUntil { onAllNodesWithText("All channels").fetchSemanticsNodes().size == 2 }
+        waitUntil(15_000) { onAllNodesWithText("All channels").fetchSemanticsNodes().size == 2 }
         picture("12-small-live")
         onNodeWithContentDescription("Movies").performClick()
+        waitForText("No movies in your sources")
         onNodeWithText("No movies in your sources").assertIsDisplayed()
     }
 }

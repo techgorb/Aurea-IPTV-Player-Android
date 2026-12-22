@@ -112,7 +112,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
                 var problem by remember { mutableStateOf("") }
                 LaunchedEffect(Unit) {
                     this@Window.window.minimumSize = Dimension(1024, 640)
-                    this@Window.window.background = java.awt.Color(0x0B, 0x0D, 0x10)
+                    this@Window.window.background = java.awt.Color(0x0A, 0x0D, 0x12)
                     try { app = open(WindowsPc(this@Window.window)) } catch (error: Exception) {
                         log.recordError("APP", "LIBRARY_OPEN_FAILED", error)
                         problem = "Your library can't be opened. It may be damaged or from another version of Aurea.\nThe app log in ${log.file.parent} has the details."
