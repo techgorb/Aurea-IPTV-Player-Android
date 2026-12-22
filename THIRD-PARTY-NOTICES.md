@@ -15,3 +15,11 @@ AUREA includes the Android LibVLC engine from VideoLAN through the Maven Central
 The unmodified LibVLC dependency is used as a separate playback engine. The complete LGPL-2.1 text is included at `licenses/LGPL-2.1.txt` and in the application assets at `app/src/main/assets/licenses/LGPL-2.1.txt`.
 
 Before distributing AUREA, review the LGPL-2.1 requirements for the exact way the library is packaged and linked, including notices, access to the corresponding library source, and users' rights to replace or relink the library where required. This notice is not legal advice. VideoLAN's official Android project describes LibVLC itself as LGPLv2; the full VLC Android application has a different GPL licence.
+
+## ZXing core
+
+- Used for: the App log QR code
+- Licence: Apache License 2.0
+- Maven Central coordinates: https://central.sonatype.com/artifact/com.google.zxing/core/3.5.3
+
+The unmodified ZXing ("Zebra Crossing") core library is used to draw QR codes.

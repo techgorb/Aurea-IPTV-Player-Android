@@ -49,6 +49,8 @@ object AppLogViewer {
         }
         // One tap copies the whole log, ready to paste into a chat or email.
         val copyButton = MobileUi.button(activity, "Copy log") { copy(activity, text) }
+        // TV: a QR code to scan with a phone, then send on by WhatsApp, email, …
+        val qrButton = MobileUi.button(activity, "Show as QR code (scan with your phone)") { showQr(activity) }
         // Straight to the developer's private GitHub repository (no phone needed on a TV).
         val sendButton = MobileUi.primaryButton(activity, "Send to developer (GitHub)") { sendFlow(activity) }
         val box = android.widget.LinearLayout(activity).apply {
@@ -57,6 +59,9 @@ object AppLogViewer {
                 val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
             })
             addView(copyButton, android.widget.LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 44)).apply {
+                val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
+            })
+            addView(qrButton, android.widget.LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 44)).apply {
                 val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
             })
             addView(titlesToggle)
@@ -77,6 +82,46 @@ object AppLogViewer {
             .setNeutralButton("Clear") { _, _ -> confirmClear(activity) }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    /** The cleaned report as a QR code: the phone's camera opens it as text, ready to send. */
+    private fun showQr(activity: AppCompatActivity) {
+        activity.lifecycleScope.launch {
+            val bitmap = withContext(Dispatchers.Default) {
+                runCatching {
+                    val content = com.techgorb.iptv.nativeapp.data.LogUpload.qrText(activity)
+                    val hints = mapOf(com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L,
+                        com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8", com.google.zxing.EncodeHintType.MARGIN to 2)
+                    val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(content, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, hints)
+                    val w = matrix.width; val h = matrix.height
+                    val pixels = IntArray(w * h) { i -> if (matrix.get(i % w, i / w)) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+                    android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                }.getOrNull()
+            }
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+            if (bitmap == null) { Toast.makeText(activity, "Couldn't make the QR code", Toast.LENGTH_SHORT).show(); return@launch }
+            val size = (minOf(activity.resources.displayMetrics.widthPixels, activity.resources.displayMetrics.heightPixels) * 0.72f).toInt()
+            val image = android.widget.ImageView(activity).apply {
+                setImageBitmap(android.graphics.Bitmap.createScaledBitmap(bitmap, size, size, false))
+                setBackgroundColor(android.graphics.Color.WHITE)
+                val p = MobileUi.dp(activity, 8); setPadding(p, p, p, p)
+            }
+            val box = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                val p = MobileUi.dp(activity, 16); setPadding(p, 0, p, p)
+                addView(MobileUi.text(activity, "Point your phone's camera at this code, open the text it finds, then send it on (WhatsApp, email…). Passwords, tokens, MAC and server addresses are removed.", 12f).apply {
+                    setTextColor(MobileUi.MUTED)
+                }, android.widget.LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = MobileUi.dp(activity, 10) })
+                addView(image, android.widget.LinearLayout.LayoutParams(size, size))
+            }
+            // A plain centred dialog (not the side panel): the code needs the room.
+            androidx.appcompat.app.AlertDialog.Builder(activity)
+                .setTitle("App log as a QR code")
+                .setView(android.widget.ScrollView(activity).apply { addView(box) })
+                .setPositiveButton("Close", null)
+                .show()
+        }
     }
 
     /** Ask what happened, then send; the first time, set up the repository and token. */

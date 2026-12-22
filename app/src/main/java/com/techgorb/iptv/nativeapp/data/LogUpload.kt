@@ -63,6 +63,33 @@ object LogUpload {
         return ipv4.replace(text, "[ip hidden]")
     }
 
+    /**
+     * A short report for a QR code (TV: scanned with a phone, then sent by WhatsApp etc.):
+     * app and device, the last crash in full, then as many of the newest lines as fit.
+     * Cleaned exactly like the GitHub upload (no passwords, tokens, MACs or server addresses).
+     */
+    fun qrText(context: Context, maxChars: Int = 1800): String {
+        val log = prepare(context)
+        val app = if (com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) "TV" else "Phone"
+        val head = "AUREA $app ${com.techgorb.iptv.nativeapp.BuildConfig.VERSION_NAME} (${com.techgorb.iptv.nativeapp.BuildConfig.VERSION_CODE}) · " +
+            "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n"
+        val crash = log.lineSequence().lastOrNull { it.contains("APP_CRASHED") }?.trim()?.take(900)
+        val out = StringBuilder(head)
+        if (crash != null) out.append("LAST CRASH: ").append(crash).append("\n")
+        out.append("--- newest lines ---\n")
+        // Shorten each line (dates to time only, runs of spaces to one) to fit more of them.
+        val lines = log.lines().filter { it.isNotBlank() && !it.contains("APP_CRASHED") }
+            .map { it.replace(Regex("^\\d{4}-\\d{2}-\\d{2} "), "").replace(Regex(" {2,}"), " ").take(160) }
+        val tail = ArrayList<String>()
+        var room = maxChars - out.length
+        for (line in lines.asReversed()) {
+            if (line.length + 1 > room) break
+            tail.add(line); room -= line.length + 1
+        }
+        tail.asReversed().forEach { out.append(it).append('\n') }
+        return out.toString().take(maxChars)
+    }
+
     /** Sends the log; returns the issue's web address. Network: call from Dispatchers.IO. */
     fun send(context: Context, note: String): String {
         val repo = repo(context); val token = token(context)

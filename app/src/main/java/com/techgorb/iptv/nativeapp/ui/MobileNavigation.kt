@@ -370,12 +370,26 @@ object MobileNavigation {
             row.addView(screen, LinearLayout.LayoutParams(0, -1, 1f))
             content.addView(row, FrameLayout.LayoutParams(-1, -1))
             fun showRail() { if (rail.visibility != View.VISIBLE) rail.visibility = View.VISIBLE }
+            // The menu shows only while it is selected: a screen (or a settings page) opens
+            // without it, and it appears with Left at the screen's left edge or Back on a main
+            // tab. A screen with nothing to select shows it, so the remote is never stuck.
+            rail.visibility = View.GONE
+            row.post {
+                val f = activity.currentFocus
+                if (f == null || !isInside(f, screen)) {
+                    if (screen.findFocus() == null && (screen as? ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()) {
+                        showRail(); rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
+                    }
+                }
+            }
             // Remember the last item selected in the screen itself, for Right from the menu.
             // Moving up or down through lists hides the menu, so the content gets the full width.
             val at = IntArray(2)
             activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
                 if (new == null || isInside(new, rail)) return@addOnGlobalFocusChangeListener
                 lastContent = java.lang.ref.WeakReference(new)
+                // Leaving the menu for the screen hides it again.
+                if (old != null && isInside(old, rail) && rail.visibility == View.VISIBLE) { rail.visibility = View.GONE; return@addOnGlobalFocusChangeListener }
                 if (old == null || isInside(old, rail) || !isInside(new, screen) || !isInside(old, screen)) return@addOnGlobalFocusChangeListener
                 old.getLocationOnScreen(at); val oldY = at[1]
                 new.getLocationOnScreen(at); val newY = at[1]

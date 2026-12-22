@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.16
+
+- App log: "Show as QR code". Scan it with a phone's camera to get the report as text (app and device, the last crash in full, the newest log lines), then send it by WhatsApp, email or anything else. It is cleaned like the GitHub upload: no passwords, tokens, MAC or server addresses. Handy on TVs, and for friends and family who don't use GitHub.
+- TV: the side menu appears only when it is selected: with Left at a screen's left edge (for example from the category list), or Back on a main screen. Screens and settings pages open without it, and it hides again when you move back into the screen.
+
 ## 0.26.15
 
 - App log: the last crash is shown in full at the top (wrapped, readable on a TV), so it can be reported.
