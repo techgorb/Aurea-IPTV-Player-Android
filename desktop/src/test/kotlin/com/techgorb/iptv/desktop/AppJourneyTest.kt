@@ -80,10 +80,19 @@ class AppJourneyTest {
         "get_vod_categories" to """[{"category_id":"2","category_name":"Drama"}]""",
         "get_series_categories" to """[{"category_id":"3","category_name":"Shows"}]""",
         "get_live_streams" to channels,
-        "get_vod_streams" to """[{"stream_id":10,"name":"Example Story","category_id":"2","container_extension":"mkv"}]""",
+        "get_vod_streams" to """[{"stream_id":10,"name":"Example Story","category_id":"2","container_extension":"mkv","added":"1700000000","stream_icon":"HOST/pic/0"}${(1..60).joinToString("") { """,{"stream_id":${100 + it},"name":"Made-up Film $it with a rather long title","category_id":"2","container_extension":"mkv","added":"${1600000000 + it}","stream_icon":"HOST/pic/$it"}""" }}]""",
         "get_series_info" to """{"episodes":{"1":[${(1..12).joinToString(",") { """{"id":"${100 + it}","title":"Example Show - S01E${"%02d".format(it)}","season":1,"episode_num":$it,"container_extension":"mkv"}""" }}],"2":[{"id":"201","title":"Example Show - S02E01","season":2,"episode_num":1,"container_extension":"mkv"}]}}""",
-        "get_series" to """[{"series_id":20,"name":"Example Show","category_id":"3"}]""",
+        "get_series" to """[{"series_id":20,"name":"Example Show","category_id":"3","cover":"HOST/pic/7"}]""",
     )
+
+    private fun madeUpPicture(number: Int): ByteArray {
+        val image = java.awt.image.BufferedImage(600, 900, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        image.createGraphics().run {
+            paint = java.awt.GradientPaint(0f, 0f, java.awt.Color.getHSBColor(number * 0.13f, 0.6f, 0.7f), 600f, 900f, java.awt.Color.getHSBColor(number * 0.13f + 0.2f, 0.8f, 0.25f))
+            fillRect(0, 0, 600, 900); color = java.awt.Color(255, 255, 255, 60); fillOval(150, 250, 300, 300); dispose()
+        }
+        return java.io.ByteArrayOutputStream().also { ImageIO.write(image, "jpg", it) }.toByteArray()
+    }
 
     private fun journey(width: Int = 1280, height: Int = 760, engine: PlaybackEngine = FakeEngine(), test: DesktopComposeUiTest.(AppState, String) -> Unit) {
         CorePlatform.install(DesktopCorePlatform)
@@ -91,9 +100,17 @@ class AppJourneyTest {
             createContext("/") { exchange ->
                 val query = exchange.requestURI.rawQuery.orEmpty()
                 val action = Regex("action=([^&]+)").find(query)?.groupValues?.get(1) ?: "login"
-                val body = (if ("password=wrong" in query) """{"user_info":{"auth":0}}""" else replies[action].orEmpty()).toByteArray()
+                val body = (if ("password=wrong" in query) """{"user_info":{"auth":0}}""" else replies[action].orEmpty().replace("HOST", "http://" + exchange.requestHeaders.getFirst("Host"))).toByteArray()
                 // Films, episodes and channels are real files. Two pictures a second: a test waits until the screen is still.
                 val path = exchange.requestURI.path
+                if (path.startsWith("/pic/")) {
+                    val number = path.substringAfterLast('/').toInt()
+                    // Every fifth one is missing, as with real providers.
+                    val picture = if (number % 5 == 4) null else madeUpPicture(number)
+                    exchange.sendResponseHeaders(if (picture == null) 404 else 200, picture?.size?.toLong() ?: -1)
+                    runCatching { exchange.responseBody.use { if (picture != null) it.write(picture) } }
+                    return@createContext
+                }
                 if (path.startsWith("/movie/") || path.startsWith("/series/") || path.startsWith("/live/")) {
                     val file = File("src/test/resources/samples", if (path.startsWith("/live/")) "slow.ts" else "slow.mkv").readBytes()
                     val from = exchange.requestHeaders.getFirst("Range")?.substringAfter('=')?.substringBefore('-')?.toInt() ?: 0
@@ -182,7 +199,7 @@ class AppJourneyTest {
         onNodeWithContentDescription("Edit").performClick()
         type("Password", "x") // now "x" + the saved one: any other password is accepted
         onNodeWithText("Save and load").performClick()
-        waitForText("700 live  ·  1 movie  ·  1 series", part = true)
+        waitForText("700 live  ·  61 movies  ·  1 series", part = true)
         waitForText("Updated", part = true)
         picture("5-sources")
 
@@ -252,9 +269,17 @@ class AppJourneyTest {
             onNodeWithText("I understand").performClick()
             runBlocking { state.sources.save(com.techgorb.iptv.nativeapp.data.Source(0, "Home", com.techgorb.iptv.nativeapp.data.SourceType.XTREAM, address, "me", "pw")) }
             waitForText("Movies")
-            waitUntil("loaded", 20_000) { state.sources.sources.value?.singleOrNull()?.let { it.progress == null && it.movies == 1 } == true }
+            waitUntil("loaded", 20_000) { state.sources.sources.value?.singleOrNull()?.let { it.progress == null && it.movies == 61 } == true }
             onNodeWithContentDescription("Movies").performClick()
             waitForText("Example Story")
+            waitUntil("the posters are there", 10_000) { listOf(0, 1, 10, 11, 12, 13).all { state.pictures.ready("$address/pic/$it", 240) != null } }
+            picture("40-posters")
+            type("Search", "film 60"); waitForText("Made-up Film 60", part = true)
+            waitUntil("only that one", 5_000) { onAllNodesWithText("Example Story").fetchSemanticsNodes().isEmpty() }
+            onNodeWithContentDescription("Clear search").performClick()
+            waitForText("Example Story")
+            onNodeWithText("A–Z", substring = true).performClick(); waitForText("Top rated"); picture("42-sort")
+            onNodeWithText("Newest").performClick(); waitForText("Example Story")
             onNodeWithText("Example Story").performClick()
             playing("the film plays")
             picture("20-film")
@@ -273,7 +298,7 @@ class AppJourneyTest {
             waitUntil("screenshot", 10_000) { pc.pictures.listFiles()?.size == 1 }
             key(Key.Escape)
             assertEquals(PlayerView.CLOSED, player.view)
-            waitForText("min left", part = true)
+            waitUntil("the bar is shown", 15_000) { onAllNodes(androidx.compose.ui.test.hasContentDescription("min left", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Example Story").performClick()
             playing("the film goes on")
             assertTrue("${player.engine.playback.value.position}", player.engine.playback.value.position > 8_000)
@@ -284,6 +309,9 @@ class AppJourneyTest {
             onNodeWithContentDescription("Series").performClick()
             waitForText("Example Show")
             onNodeWithText("Example Show").performClick()
+            waitForText("Season 2")
+            waitUntil("the poster is there", 10_000) { state.pictures.ready("$address/pic/7", 160) != null }
+            picture("41-series")
             waitForText("Season 2")
             picture("24-series")
             onNodeWithText("Play").performClick()

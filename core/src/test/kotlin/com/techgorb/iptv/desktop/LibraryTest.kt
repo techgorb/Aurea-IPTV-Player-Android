@@ -4,6 +4,7 @@ import com.techgorb.iptv.desktop.data.Library
 import com.techgorb.iptv.desktop.data.SourceForm
 import com.techgorb.iptv.desktop.data.SourceManager
 import com.techgorb.iptv.desktop.data.SourceState
+import com.techgorb.iptv.desktop.data.TitleSort
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.FileSettings
@@ -111,6 +112,30 @@ class LibraryTest {
             assertNotNull(manager.sources.value!!.single().let { s -> s.progress ?: s.refreshedAt.takeIf { it > 0 } })
         }
         done(id).let { assertEquals(listOf("Name 19", null, 2), listOf(it.source.name, it.error, it.live)) }
+    }
+
+    @Test fun sortsAndSearchesLikeAndroid() {
+        fillServer()
+        replies["get_vod_streams"] = """[{"stream_id":1,"name":"Pathaan (2023)","category_id":"2","added":"1700000000","rating":"6.1"},{"stream_id":2,"name":"Example 100% Story (1999)","category_id":"2","added":"1800000000","rating":"8.4"},{"stream_id":3,"name":"Zebra","category_id":"2"}]"""
+        val id = add(xtream).source.id
+        fun names(sort: TitleSort) = library.titles(id, Kind.MOVIE, "2", sort = sort).map { it.name.first() }.joinToString("")
+        assertEquals("EPZ", names(TitleSort.NAME)); assertEquals("EPZ", names(TitleSort.NEWEST)); assertEquals("EPZ", names(TitleSort.RATING)); assertEquals("PEZ", names(TitleSort.YEAR))
+        fun search(term: String) = library.titles(id, Kind.MOVIE, search = term).map { it.name }
+        assertEquals(1, search("story exam").size); assertEquals(1, search("100%").size); assertEquals(0, search("_").size); assertEquals(0, search("pathan").size)
+        assertEquals(listOf("Pathaan (2023)"), library.similar(id, Kind.MOVIE, null, "pathan").map { it.name })
+        assertEquals(1, library.similar(id, Kind.MOVIE, "2", "pathan").size); assertEquals(0, library.similar(id, Kind.MOVIE, "9", "pathan").size)
+    }
+
+    @Test fun anEditThatDoesNotWorkIsUndone() {
+        fillServer()
+        val source = add(xtream).source
+        done(runBlocking { manager.save(source.copy(server = "http://127.0.0.1:1", password = "other")) }).let {
+            assertTrue(it.error!!, it.error!!.endsWith("Your earlier details were put back."))
+            assertEquals(source, it.source); assertEquals(source, library.sources().single()); assertEquals(2, it.live)
+        }
+        // One that never worked is kept as typed, to be corrected.
+        val wrong = add(xtream.copy(address = "http://127.0.0.1:1"))
+        done(runBlocking { manager.save(wrong.source.copy(name = "Again")) }).let { assertEquals("Again", it.source.name); assertNotNull(it.error) }
     }
 
     @Test fun aFailedRefreshKeepsTheLibrary() {

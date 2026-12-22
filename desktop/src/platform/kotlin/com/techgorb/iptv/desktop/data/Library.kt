@@ -10,11 +10,29 @@ import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.SecretStore
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceType
+import com.techgorb.iptv.nativeapp.data.SpellingMatch
 import org.sqlite.SQLiteConfig
 import java.io.File
 import java.sql.Connection
 import java.sql.ResultSet
 import java.util.Properties
+
+// Rating and year out of the provider's own details, as in Android's CatalogDatabase. Unknown = -1, sorted last.
+private const val RATING_SQL = "(CASE WHEN instr(m.stalker_meta,'\"rating\":\"')>0 THEN CAST(substr(m.stalker_meta,instr(m.stalker_meta,'\"rating\":\"')+10,5) AS REAL) " +
+    "WHEN instr(m.stalker_meta,'\"rating\":')>0 THEN CAST(substr(m.stalker_meta,instr(m.stalker_meta,'\"rating\":')+9,5) AS REAL) " +
+    "WHEN instr(m.stalker_meta,'\"rating_imdb\":\"')>0 THEN CAST(substr(m.stalker_meta,instr(m.stalker_meta,'\"rating_imdb\":\"')+15,5) AS REAL) ELSE -1 END)"
+private const val YEAR_SQL = "(CASE WHEN instr(m.stalker_meta,'\"year\":\"')>0 THEN CAST(substr(m.stalker_meta,instr(m.stalker_meta,'\"year\":\"')+8,4) AS INTEGER) " +
+    "WHEN instr(m.stalker_meta,'\"year\":')>0 THEN CAST(substr(m.stalker_meta,instr(m.stalker_meta,'\"year\":')+7,4) AS INTEGER) " +
+    "WHEN instr(m.stalker_meta,'\"release_date\":\"')>0 THEN CAST(substr(m.stalker_meta,instr(m.stalker_meta,'\"release_date\":\"')+16,4) AS INTEGER) " +
+    "WHEN instr(m.name,'(20')>0 THEN CAST(substr(m.name,instr(m.name,'(20')+1,4) AS INTEGER) " +
+    "WHEN instr(m.name,'(19')>0 THEN CAST(substr(m.name,instr(m.name,'(19')+1,4) AS INTEGER) ELSE -1 END)"
+
+enum class TitleSort(val label: String, internal val sql: String) {
+    NAME("A–Z", "m.name COLLATE NOCASE,m.rowid"),
+    NEWEST("Newest", "CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC,m.provider_added_at DESC,m.rowid DESC"),
+    RATING("Top rated", "$RATING_SQL DESC,m.name COLLATE NOCASE"),
+    YEAR("Release year", "$YEAR_SQL DESC,m.name COLLATE NOCASE"),
+}
 
 /**
  * The saved sources, channels, movies and series: the Android database's tables in one file.
@@ -123,20 +141,32 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.name })
     }
 
-    /** One page of titles from A to Z, or in the order they came ([asLoaded]), where new ones only ever follow at the end. */
-    fun titles(sourceId: Long, kind: Kind, categoryId: String? = null, limit: Int = 300, offset: Int = 0, asLoaded: Boolean = false): List<MediaEntry> = read {
-        if (asLoaded) {
-            if (categoryId == null) list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND $NOT_AN_EPISODE ORDER BY m.rowid LIMIT ? OFFSET ?",
-                sourceId, kind.name, limit, offset, row = ::entry)
-            else list("""SELECT $COLUMNS FROM media_category_memberships c JOIN media m ON m.source_id=c.source_id AND m.kind=c.kind AND m.uid=c.uid
-                WHERE c.source_id=? AND c.kind=? AND c.category_id=? AND $NOT_AN_EPISODE ORDER BY c.rowid LIMIT ? OFFSET ?""",
-                sourceId, kind.name, categoryId, limit, offset, row = ::entry)
-        } else if (categoryId == null)
-            list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND $NOT_AN_EPISODE ORDER BY name COLLATE NOCASE,rowid LIMIT ? OFFSET ?",
-                sourceId, kind.name, limit, offset, row = ::entry)
+    /**
+     * One page of titles, sorted as on Android; [asLoaded] = in the order they came, where new ones only ever
+     * follow at the end. With [search], every typed word has to be in the name.
+     */
+    fun titles(sourceId: Long, kind: Kind, categoryId: String? = null, limit: Int = 300, offset: Int = 0, asLoaded: Boolean = false,
+               sort: TitleSort = TitleSort.NAME, search: String = ""): List<MediaEntry> = read {
+        val words = search.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(8)
+        val filter = NOT_AN_EPISODE + " AND m.name LIKE ? ESCAPE '\\'".repeat(words.size)
+        val args = words.map { "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" } + listOf(limit, offset)
+        val order = if (asLoaded) (if (categoryId == null) "m.rowid" else "c.rowid") else sort.sql
+        if (categoryId == null) list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND $filter ORDER BY $order LIMIT ? OFFSET ?",
+            sourceId, kind.name, *args.toTypedArray(), row = ::entry)
         else list("""SELECT $COLUMNS FROM media_category_memberships c JOIN media m ON m.source_id=c.source_id AND m.kind=c.kind AND m.uid=c.uid
-            WHERE c.source_id=? AND c.kind=? AND c.category_id=? AND $NOT_AN_EPISODE ORDER BY m.name COLLATE NOCASE,m.rowid LIMIT ? OFFSET ?""",
-            sourceId, kind.name, categoryId, limit, offset, row = ::entry)
+            WHERE c.source_id=? AND c.kind=? AND c.category_id=? AND $filter ORDER BY $order LIMIT ? OFFSET ?""",
+            sourceId, kind.name, categoryId, *args.toTypedArray(), row = ::entry)
+    }
+
+    /** Titles with another spelling of [term], for when the exact search finds little. */
+    fun similar(sourceId: Long, kind: Kind, categoryId: String?, term: String): List<MediaEntry> {
+        val wanted = SpellingMatch.words(term).take(4)
+        if (wanted.isEmpty()) return emptyList()
+        val patterns = wanted.flatMap { w -> w.toCharArray().joinToString("%").let { listOf("$it%", "% $it%") } }
+        val inside = if (categoryId == null) "" else "AND EXISTS (SELECT 1 FROM media_category_memberships c WHERE c.source_id=m.source_id AND c.kind=m.kind AND c.uid=m.uid AND c.category_id=?)"
+        return read { list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND $NOT_AN_EPISODE $inside" + " AND (m.name LIKE ? OR m.name LIKE ?)".repeat(wanted.size) + " LIMIT 600",
+            sourceId, kind.name, *listOfNotNull(categoryId).toTypedArray(), *patterns.toTypedArray(), row = ::entry) }
+            .filter { SpellingMatch.matches(it.name, wanted) }.take(60)
     }
 
     /** One saved title by its id, however old the list on screen is. */

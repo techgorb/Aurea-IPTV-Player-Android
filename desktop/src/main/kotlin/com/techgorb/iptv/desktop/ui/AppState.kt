@@ -41,6 +41,7 @@ class AppState(
     val library: Library, val sources: SourceManager, val scope: CoroutineScope, val pc: PcServices,
     val player: Player, val episodes: Episodes,
 ) {
+    val pictures = Pictures(folder.pictures)
     private var opened by mutableStateOf(Screen.HOME)
     var screen: Screen
         get() = opened

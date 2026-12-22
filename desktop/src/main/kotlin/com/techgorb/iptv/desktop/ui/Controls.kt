@@ -49,8 +49,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,11 +67,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 
 /** The colours of the Android apps (MobileUi). */
 object Colors {
@@ -203,6 +212,40 @@ fun Field(
             )
             if (secret) TextButton(if (shown) "Hide" else "Show") { shown = !shown }
             trailing?.invoke(this)
+        }
+    }
+}
+
+/** Search in a list: no label above it, × or Esc empties it. */
+@Composable
+fun SearchBox(value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Row(modifier.height(40.dp).background(Colors.PanelAlt, CircleShape).border(1.dp, if (focused) Colors.Accent else Colors.Line, CircleShape).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = "Search" }
+            .onPreviewKeyEvent { if (it.key == Key.Escape && value.isNotEmpty()) { if (it.type == KeyEventType.KeyDown) onChange(""); true } else false },
+            textStyle = TextStyle(Colors.Text, 14.sp), singleLine = true, cursorBrush = SolidColor(Colors.Accent), interactionSource = source,
+            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Label("Search", color = Color(0xFF7F8A96), maxLines = 1); inner() } })
+        if (value.isNotEmpty()) Box(Modifier.size(32.dp).pressable(CircleShape) { onChange("") }.semantics { contentDescription = "Clear search" }, contentAlignment = Alignment.Center) { Icon(Icons.Close, Colors.Muted, 14.dp) }
+    }
+}
+
+/** One of a few choices in a small menu that opens under the button. */
+@Composable
+fun <T> Pick(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(Modifier.background(Colors.PanelAlt, CircleShape).border(1.dp, Colors.Line, CircleShape).pressable(CircleShape) { open = true }.height(40.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Label(options.first { it.first == selected }.second + "  ▾", size = 13.sp, maxLines = 1)
+        }
+        if (open) Popup(Alignment.TopEnd, IntOffset(0, with(LocalDensity.current) { 46.dp.roundToPx() }), { open = false }, PopupProperties(focusable = true)) {
+            Column(Modifier.width(180.dp).background(Colors.PanelRaised, Rounded).border(1.dp, Colors.Line, Rounded).padding(6.dp)) {
+                options.forEach { (value, name) ->
+                    Box(Modifier.fillMaxWidth().pressable(RoundedCornerShape(9.dp)) { open = false; onSelect(value) }.height(38.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                        Label(name, color = if (value == selected) Colors.Accent else Colors.Text, maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }

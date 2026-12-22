@@ -32,7 +32,7 @@ class PortalTest {
         CorePlatform.install(DesktopCorePlatform)
         folder = DataFolder(temp.newFolder(), true); settings = FileSettings(folder.settings)
         library = Library(folder.database, secrets, settings); log = AppLog(folder.logs, settings).also { it.sources = library::sources }
-        manager = SourceManager(library, settings, log, folder, scope); links = PlayLinks(settings); episodes = Episodes(library, links)
+        manager = SourceManager(library, settings, log, folder, scope, warmUp = false); links = PlayLinks(settings); episodes = Episodes(library, links)
         runBlocking { manager.open() }
     }
     @After fun close() { scope.cancel(); library.close(); settings.close(); (1L..4L).forEach(StalkerProvider::forget) }
@@ -100,13 +100,22 @@ class PortalTest {
         val source = add(portal).source
         portal.broken += listOf("itv/get_all_channels", "itv/get_ordered_list")
         manager.refresh(source.id)
-        done(source.id).let { assertEquals(listOf("Live TV couldn't be refreshed.", 12, 30), listOf(it.error, it.live, it.movies)) }
+        done(source.id).let { assertEquals(listOf(null, 12, 30), listOf(it.error, it.live, it.movies)) }
         portal.broken.clear()
         portal.broken += "vod/get_ordered_list"
         manager.refresh(source.id); done(source.id)
         assertThrows(Exception::class.java) { runBlocking { manager.portal.more(source, Kind.MOVIE, Portal.ALL) } }
         portal.broken.clear()
         assertTrue(runBlocking { manager.portal.more(source, Kind.MOVIE, Portal.ALL) })
+    }
+
+    @Test fun searchesThePortalAndCountsTheCategories() = PretendPortal().use { portal ->
+        val source = add(portal).source
+        assertEquals(listOf("Portal Movie 27"), runBlocking { manager.portal.search(source, Kind.MOVIE, "movie 27") }.map { it.name })
+        assertEquals(listOf("Long Daily Show"), runBlocking { manager.portal.search(source, Kind.SERIES, "daily") }.map { it.name })
+        assertEquals(listOf("Portal Movie 27"), library.titles(source.id, Kind.MOVIE, search = "27 portal").map { it.name })
+        runBlocking { manager.portal.warmUp(source) }
+        assertEquals(listOf(28, 2), library.portalCategories(source.id, Kind.MOVIE).map { it.second })
     }
 
     @Test fun aVeryLongSeries() = PretendPortal().use { portal ->

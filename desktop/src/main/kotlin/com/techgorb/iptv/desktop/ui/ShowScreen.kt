@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
@@ -63,7 +64,11 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
     Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 24.dp, end = 12.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(end = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             IconButton(Icons.Back, "Back") { state.show = null }
-            Heading(show.name, Modifier.weight(1f))
+            if (show.artwork.isNotBlank()) Picture(state.pictures, show.artwork, show.name, 100.dp, RoundedCornerShape(10.dp), Modifier.size(92.dp, 138.dp))
+            Column(Modifier.weight(1f).padding(start = 8.dp), Arrangement.spacedBy(8.dp)) {
+                Label(show.name, size = 26.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                Label(listOfNotNull(show.categoryName.ifBlank { null }, list?.takeIf { it.complete }?.let { "${it.episodes.size} episodes" }).joinToString("  ·  "), size = 13.sp, color = Colors.Muted, maxLines = 1)
+            }
             resume?.let { (episode, words) -> Button(words, primary = true) { state.player.play(episode.entry) } }
         }
         val now = list
@@ -83,6 +88,8 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                         }
                     }
                 }
+                // Only when episodes have pictures of their own, not the poster of the series again and again.
+                val pictures = remember(now) { now.episodes.any { it.entry.artwork.isNotBlank() && it.entry.artwork != show.artwork } }
                 val shown = remember(now, chosen) { now.episodes.filter { it.season == chosen } }
                 key(chosen) {
                     val scroll = remember { LazyListState((shown.indexOfFirst { it.entry.uid == resume?.first?.entry?.uid } - 2).coerceAtLeast(0)) }
@@ -92,11 +99,11 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                         snapshotFlow { scroll.layoutInfo.visibleItemsInfo.mapNotNull { latest?.getOrNull(it.index)?.page }.distinct() }.collect(wanted::set)
                     }
                     ScrollList(scroll) {
-                        if (slots == null) items(shown, key = { it.entry.uid }) { EpisodeRow(state, it) }
+                        if (slots == null) items(shown, key = { it.entry.uid }) { EpisodeRow(state, it, pictures) }
                         else items(slots.size) { index ->
                             val slot = slots[index]
-                            if (slot.episode != null) EpisodeRow(state, slot.episode)
-                            else Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            if (slot.episode != null) EpisodeRow(state, slot.episode, pictures)
+                            else Row(Modifier.fillMaxWidth().height(if (pictures) 76.dp else 52.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                                 Label(if (slot.number > 0) "${slot.number}" else "·", Modifier.width(48.dp), 15.sp, Colors.Muted, FontWeight.SemiBold, 1)
                                 Label("Loading…", Modifier.weight(1f), 15.sp, Colors.Muted)
                             }
@@ -127,11 +134,12 @@ private fun name(episode: Episode) = when {
 }
 
 @Composable
-private fun EpisodeRow(state: AppState, episode: Episode) {
+private fun EpisodeRow(state: AppState, episode: Episode, picture: Boolean) {
     val playing = state.player.item?.let { it.uid == episode.entry.uid && it.sourceId == episode.entry.sourceId } == true
-    Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) { state.player.play(episode.entry) }.height(52.dp).padding(horizontal = 12.dp),
+    Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) { state.player.play(episode.entry) }.height(if (picture) 76.dp else 52.dp).padding(horizontal = 12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Label(if (episode.number > 0) "${episode.number}" else "·", Modifier.width(48.dp), 15.sp, Colors.Muted, FontWeight.SemiBold, 1)
+        if (picture) Picture(state.pictures, episode.entry.artwork, episode.entry.name, 112.dp, RoundedCornerShape(8.dp), Modifier.size(112.dp, 63.dp))
         Label(episode.entry.name, Modifier.weight(1f), 15.sp, if (playing) Colors.Accent else Colors.Text, maxLines = 1)
         Progress(state, episode.entry)
     }

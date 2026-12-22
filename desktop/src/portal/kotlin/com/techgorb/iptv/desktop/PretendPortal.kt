@@ -62,7 +62,7 @@ class PretendPortal(private val mixed: Boolean = false, private val media: File?
             }
             else -> {
                 val all = if (mixed) (if (type == "vod") movies + shows else return false) else when (type) { "vod" -> movies; "series" -> shows; else -> return false }
-                paged(all.filter { q["category"] in setOf(null, "", "0", "*", it.getString("category_id")) }, page)
+                paged(all.filter { q["category"] in setOf(null, "", "0", "*", it.getString("category_id")) && q["search"].orEmpty().lowercase() in it.getString("name").lowercase() }, page)
             }
         }
     }

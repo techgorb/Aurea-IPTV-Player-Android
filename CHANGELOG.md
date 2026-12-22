@@ -1349,6 +1349,12 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.5.0
+
+- **Posters.** Movies and series are a wall of posters that fills the window, channels have their logo, and series and episodes show their pictures. Pictures are kept small on the PC, so scrolling back is instant.
+- **Search and sorting as on Android.** Search in Live, Movies and Series, also with another spelling ("pathan" finds "Pathaan"); on a Stalker portal the portal itself is searched too. Sort by A–Z, newest, top rated or release year.
+- Sources work as on Android: if edited details don't work, the earlier ones are put back; a portal with only movies and series is no longer shown as a problem; category counts of a portal fill in by themselves.
+
 ## Windows 0.4.1
 
 - When a Stalker portal refuses the login, Aurea finds out where it stopped and says so: the MAC address, the internet connection, or the address. The app log notes each answer, without the server or MAC address.

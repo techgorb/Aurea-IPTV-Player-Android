@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -62,8 +63,7 @@ class Portal(private val library: Library, private val log: AppLog) {
         report("Loading the movie and series categories…")
         val titles = loadCategories(source, portal, report)
         if (channels.isEmpty() && titles < 0) throw problem ?: IOException("The portal has no playable channels, movies or series")
-        // The channels saved before are still there; say that they are old.
-        problem?.let { throw IOException("Live TV could not be refreshed", it) }
+        // As on Android: a portal with only movies and series is fine, and channels from before stay.
         return channels.size + titles.coerceAtLeast(0)
     }
 
@@ -141,6 +141,39 @@ class Portal(private val library: Library, private val log: AppLog) {
             }
             true
         }
+    }
+
+    /** Asks the portal's own search, as on Android: titles that weren't looked at yet are found too, and saved. */
+    suspend fun search(source: Source, kind: Kind, term: String): List<MediaEntry> = withContext(Dispatchers.IO) {
+        val portal = StalkerProvider.shared(source)
+        val modules = if (library.portalCategories(source.id, Kind.SERIES).any { StalkerVodRoute.decode(it.first.id).first == "series" }) listOf("vod", "series") else listOf("vod")
+        val found = coroutineScope { modules.map { module -> async {
+            val rows = mutableListOf<MediaEntry>()
+            var before = ""; var unmatched = 0
+            for (page in 1..(if (term.length < 4) 6 else 250)) {
+                val batch = try { portal.searchVodPage(module, term, page) } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) { if (module == "vod" && page == 1) throw error else break }
+                if (batch.signature.isBlank() || batch.signature == before) break
+                before = batch.signature
+                rows += batch.entries
+                // Some portals ignore the search and send their ordinary list: that must not become a full download.
+                unmatched = if (batch.rawCount > 0 && batch.entries.isEmpty()) unmatched + 1 else 0
+                if (unmatched >= 2 || !batch.hasMore) break
+            }
+            rows
+        } }.awaitAll().flatten().distinctBy { it.kind to it.uid } }
+        library.putPortalTitles(found)
+        log.record("SEARCH", "PROVIDER_SEARCH", "source=STALKER results=${found.size}")
+        found.filter { it.kind == kind }
+    }
+
+    /** Page 1 of every category, a few at a time behind everything else: gives each its number of titles, as on Android. */
+    suspend fun warmUp(source: Source) = coroutineScope {
+        val few = Semaphore(2)
+        val failures = AtomicInteger()
+        for (kind in listOf(Kind.MOVIE, Kind.SERIES)) for ((category, count) in library.portalCategories(source.id, kind)) launch { few.withPermit {
+            if (count > 0 || failures.get() >= 3 || library.pageProgress(source.id, kind, category.id).first > 0) return@withPermit
+            try { more(source, kind, category.id) } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { failures.incrementAndGet() }
+        } }
     }
 
     companion object {

@@ -2,21 +2,35 @@ package com.techgorb.iptv.desktop.ui
 
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.defaultScrollbarStyle
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,22 +45,26 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techgorb.iptv.desktop.data.Portal
 import com.techgorb.iptv.desktop.data.SourceState
+import com.techgorb.iptv.desktop.data.TitleSort
 import com.techgorb.iptv.nativeapp.data.Category
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceType
+import java.text.NumberFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.NumberFormat
 
 private const val PAGE = 300
 
@@ -55,7 +73,7 @@ private data class Shelf(val sourceId: Long, val name: String, val count: Int = 
     /** Its titles come from the portal while scrolling. */
     val portal: Source? = null)
 
-/** Categories on the left, titles from A to Z on the right. Only what is on screen is drawn, and more is read while scrolling. */
+/** Categories on the left, posters or channels on the right. Only what is on screen is drawn, and more is read while scrolling. */
 @Composable
 fun LibraryScreen(state: AppState, screen: Screen) {
     val kind = screen.kind ?: return
@@ -106,17 +124,62 @@ fun LibraryScreen(state: AppState, screen: Screen) {
 
 @Composable
 private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
+    var sort by remember { mutableStateOf(TitleSort.entries.firstOrNull { it.name == state.settings.getString("library.sort") && kind != Kind.LIVE } ?: TitleSort.NAME) }
+    var typed by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    LaunchedEffect(typed) { if (typed.isNotBlank()) delay(220); search = typed.trim() }
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().height(40.dp).padding(end = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Label(shelf.name, Modifier.weight(1f), 19.sp, weight = FontWeight.SemiBold, maxLines = 1)
+            SearchBox(typed, Modifier.width(230.dp)) { typed = it }
+            // A portal hands out its titles in its own order only.
+            if (kind != Kind.LIVE && shelf.portal == null) Pick(TitleSort.entries.map { it to it.label }, sort) { sort = it; state.settings.put("library.sort", it.name) }
+        }
+        key(sort, search) { if (search.isEmpty()) TitleList(state, kind, shelf, sort) else Found(state, kind, shelf, sort, search) }
+    }
+}
+
+/** What matches the typed words: saved titles at once, then the portal's own search. */
+@Composable
+private fun Found(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort, search: String) {
+    var titles by remember { mutableStateOf<List<MediaEntry>?>(null) }
+    var asking by remember { mutableStateOf(shelf.portal != null) }
+    LaunchedEffect(Unit) {
+        suspend fun saved() = withContext(Dispatchers.IO) {
+            val exact = state.library.titles(shelf.sourceId, kind, shelf.category?.id, 500, sort = sort, search = search)
+            if (exact.size >= 8) exact else (exact + state.library.similar(shelf.sourceId, kind, shelf.category?.id, search)).distinctBy { it.uid }
+        }
+        titles = saved()
+        if (shelf.portal != null) {
+            delay(400) // still typing: the portal is asked once, not for every letter
+            try { state.sources.portal.search(shelf.portal, kind, search); titles = saved() }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) { state.log.recordError("SEARCH", "PORTAL_SEARCH_FAILED", error) }
+            asking = false
+        }
+    }
+    val now = titles ?: return
+    if (now.isEmpty()) Label(if (asking) "Searching the portal…" else "Nothing found for “$search”", color = Colors.Muted)
+    else TitleItems(state, kind, now, shelf.category == null, remember { LazyListState() }, remember { LazyGridState() }, { state.player.play(it, now) },
+        if (asking) { { Label("Searching the portal…", Modifier.padding(12.dp), color = Colors.Muted) } } else null)
+}
+
+@Composable
+private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort) {
     val titles = remember { mutableStateListOf<MediaEntry>() }
     val scroll = remember { LazyListState() }
+    val grid = remember { LazyGridState() }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(attempt) {
         loading = true; problem = false
-        suspend fun nearTheEnd(left: Int) = snapshotFlow { (scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > titles.size - left }.first { it }
+        suspend fun nearTheEnd(left: Int) = snapshotFlow {
+            maxOf(scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0, grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > titles.size - left
+        }.first { it }
         var more = true
         while (true) {
-            val page = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, PAGE, titles.size, asLoaded = shelf.portal != null) }
+            val page = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, PAGE, titles.size, asLoaded = shelf.portal != null, sort = sort) }
             titles.addAll(page)
             if (page.size == PAGE) { nearTheEnd(PAGE / 2); continue }
             if (shelf.portal == null || !more) break
@@ -127,31 +190,69 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
         }
         loading = false
     }
-    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().height(34.dp), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
-            Label(shelf.name, Modifier.weight(1f, fill = false), 19.sp, weight = FontWeight.SemiBold, maxLines = 1)
+    val waiting = shelf.portal != null && (loading || problem)
+    if (titles.isEmpty()) { if (waiting) LoadingRow(problem) { attempt++ } else if (shelf.portal != null) Label("Nothing in this category", color = Colors.Muted) }
+    else TitleItems(state, kind, titles, shelf.category == null, scroll, grid, { item ->
+        // The channel starts at once; the list to zap through follows.
+        state.player.play(item, titles.toList())
+        state.scope.launch {
+            val all = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, Int.MAX_VALUE) }
+            state.player.useChannels(item, all)
         }
-        if (titles.isNotEmpty()) ScrollList(scroll) {
-            items(titles, key = { it.uid }) { item ->
-                val playing = state.player.item?.let { it.uid == item.uid && it.sourceId == item.sourceId } == true
-                Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) {
-                    when (kind) {
-                        Kind.SERIES -> state.show = item
-                        Kind.MOVIE -> state.player.play(item)
-                        // The channel starts at once; the list to zap through follows.
-                        Kind.LIVE -> { state.player.play(item, titles.toList()); state.scope.launch {
-                            val all = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, Int.MAX_VALUE) }
-                            state.player.useChannels(item, all)
-                        } }
-                    }
-                }.height(44.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Label(item.name, Modifier.weight(1f), 15.sp, color = if (playing) Colors.Accent else Colors.Text, maxLines = 1)
-                    if (kind == Kind.MOVIE) Progress(state, item)
-                    if (shelf.category == null) Label(item.categoryName, Modifier.padding(start = 16.dp), 13.sp, Colors.Muted, maxLines = 1)
-                }
-            }
-            if (shelf.portal != null && (loading || problem)) item(key = "more") { LoadingRow(problem) { attempt++ } }
-        } else if (shelf.portal != null) { if (loading || problem) LoadingRow(problem) { attempt++ } else Label("Nothing in this category", color = Colors.Muted) }
+    }, if (waiting) { { LoadingRow(problem) { attempt++ } } } else null)
+}
+
+/** Channels as rows with their logo, movies and series as a wall of posters. [last] comes after the last one. */
+@Composable
+private fun TitleItems(state: AppState, kind: Kind, titles: List<MediaEntry>, category: Boolean, scroll: LazyListState, grid: LazyGridState, watch: (MediaEntry) -> Unit, last: (@Composable () -> Unit)?) {
+    if (kind == Kind.LIVE) ScrollList(scroll) { items(titles, key = { it.uid }) { item -> ChannelRow(state, item, category) { watch(item) } } }
+    else Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().padding(end = 14.dp), grid, PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(titles, key = { it.uid }) { item -> Poster(state, item) { if (kind == Kind.SERIES) state.show = item else state.player.play(item) } }
+            if (last != null) item(key = "more", span = { GridItemSpan(maxLineSpan) }) { last() }
+        }
+        VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight(), style = scrollbarLook())
+    }
+}
+
+@Composable
+private fun ChannelRow(state: AppState, item: MediaEntry, category: Boolean, play: () -> Unit) {
+    val playing = state.player.item?.let { it.uid == item.uid && it.sourceId == item.sourceId } == true
+    Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp), onClick = play).height(58.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Picture(state.pictures, item.artwork, item.name, 64.dp, RoundedCornerShape(8.dp), Modifier.size(64.dp, 42.dp), whole = true)
+        Label(item.name, Modifier.weight(1f), 15.sp, color = if (playing) Colors.Accent else Colors.Text, maxLines = 1)
+        if (category) Label(item.categoryName, Modifier.padding(start = 16.dp), 13.sp, Colors.Muted, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Poster(state: AppState, item: MediaEntry, open: () -> Unit) {
+    val playing = state.player.item?.let { it.sourceId == item.sourceId && (it.uid == item.uid || item.kind == Kind.SERIES && it.parentId.isNotEmpty() && it.parentId == item.id) } == true
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.hoverable(source).pressable(shape, onClick = open).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
+            Picture(state.pictures, item.artwork, item.name, 190.dp, shape, Modifier.fillMaxSize())
+            if (hovered || playing) Box(Modifier.fillMaxSize().border(2.dp, if (playing) Colors.Accent else Colors.Ring.copy(alpha = 0.75f), shape))
+            if (item.kind == Kind.MOVIE) PosterMark(state, item)
+        }
+        // Always two lines high, so every row of posters lines up.
+        Label(item.name, Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 4.dp), 13.sp, if (playing) Colors.Accent else Colors.Text, maxLines = 2, lineHeight = 17.sp)
+    }
+}
+
+/** A tick on what was watched, and a bar for what was started. */
+@Composable
+private fun BoxScope.PosterMark(state: AppState, item: MediaEntry) {
+    val version = state.player.historyVersion
+    val watched = remember(version, item.uid) { state.player.memory.isWatched(item) }
+    val entry = remember(version, item.uid) { state.player.memory.entry(item) }
+    if (watched) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).semantics { contentDescription = "Watched" }.background(Color(0xCC0A0D12), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Check, Colors.Success, 14.dp) }
+    else if (entry != null && entry.duration > 0) Box(Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().height(4.dp)
+        .semantics { contentDescription = "${((entry.duration - entry.position) / 60_000).coerceAtLeast(1)} min left" }.background(Color(0xCC0A0D12), CircleShape)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth((entry.position.toFloat() / entry.duration).coerceIn(0f, 1f)).background(Colors.Accent, CircleShape))
     }
 }
 
@@ -163,10 +264,13 @@ private fun LoadingRow(problem: Boolean, retry: () -> Unit) = Row(Modifier.heigh
 
 @Composable
 fun ScrollList(scroll: LazyListState, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize().padding(end = 14.dp), scroll, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp), content = content)
+    LazyColumn(Modifier.fillMaxSize().padding(end = 14.dp), scroll, contentPadding = PaddingValues(bottom = 24.dp), content = content)
     VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-        style = defaultScrollbarStyle().copy(unhoverColor = Color.White.copy(alpha = 0.14f), hoverColor = Color.White.copy(alpha = 0.35f)))
+        style = scrollbarLook())
 }
+
+@Composable
+private fun scrollbarLook() = defaultScrollbarStyle().copy(unhoverColor = Color.White.copy(alpha = 0.14f), hoverColor = Color.White.copy(alpha = 0.35f))
 
 @Composable
 private fun Nothing(state: AppState, screen: Screen, sources: List<SourceState>) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

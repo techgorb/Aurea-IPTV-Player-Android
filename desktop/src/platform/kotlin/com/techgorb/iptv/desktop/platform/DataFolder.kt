@@ -11,6 +11,8 @@ class DataFolder(val root: File, val portable: Boolean) {
     val database = File(root, "library.db")
     val logs = File(root, "logs")
     val history = File(root, "history.json")
+    /** Small copies of posters and logos; can be deleted at any time. */
+    val pictures = File(root, "pictures")
     private val playlists = File(root, "playlists")
 
     init {

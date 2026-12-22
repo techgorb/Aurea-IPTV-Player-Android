@@ -48,6 +48,7 @@ data class SourceState(
 class SourceManager(
     private val library: Library, private val settings: KeyValueStore,
     private val log: AppLog, private val folder: DataFolder, private val scope: CoroutineScope,
+    private val warmUp: Boolean = true,
 ) {
     /** null until the saved sources have been read. */
     val sources: StateFlow<List<SourceState>?> get() = states.asStateFlow()
@@ -55,6 +56,9 @@ class SourceManager(
     private val queue = Mutex()
     val portal = Portal(library, log)
     private val jobs = ConcurrentHashMap<Long, Job>()
+    private val warming = ConcurrentHashMap<Long, Job>()
+    /** What a source was before it was edited, until the new details have worked once. */
+    private val replaced = ConcurrentHashMap<Long, Source>()
 
     suspend fun open() = withContext(Dispatchers.IO) {
         val saved = library.sources()
@@ -87,7 +91,7 @@ class SourceManager(
             if (before == null) list.orEmpty() + SourceState(saved)
             else list?.map { if (it.source.id == saved.id) it.copy(source = saved, error = null) else it }
         }
-        if (before != null && before.server != saved.server) deleteFile(before)
+        if (before != null) replaced.putIfAbsent(saved.id, before)
         refresh(saved.id)
         saved.id
     }
@@ -101,6 +105,7 @@ class SourceManager(
 
     private suspend fun load(id: Long) {
         val source = library.sources().firstOrNull { it.id == id } ?: return
+        warming.remove(id)?.cancel()
         val session = UUID.randomUUID().toString()
         val started = System.currentTimeMillis()
         log.record("SOURCE", "REFRESH_STARTED", "source=\"${source.name.take(40)}\" type=${source.type.name}")
@@ -124,12 +129,24 @@ class SourceManager(
         } catch (error: Exception) {
             log.recordError("SOURCE", "REFRESH_FAILED", error, "source=\"${source.name.take(40)}\" type=${source.type.name}")
             library.abortScan(session)
-            change(id) { it.copy(progress = null, error = PlainWords.error(error)) }
+            val old = replaced.remove(id)
+            // As on Android: details that don't work don't replace ones that did.
+            if (old != null && old != source && settings.getLong("source.$id.refreshed_at") > 0) {
+                library.save(old)
+                if (old.server != source.server) deleteFile(source)
+                StalkerProvider.forget(id)
+                log.record("SOURCE", "SOURCE_RESTORED")
+                change(id) { it.copy(source = old, progress = null, error = PlainWords.error(error) + " Your earlier details were put back.") }
+            } else change(id) { it.copy(progress = null, error = PlainWords.error(error)) }
         }
     }
 
     private fun finished(source: Source, count: Int, started: Long) {
         settings.put("source.${source.id}.refreshed_at", System.currentTimeMillis())
+        replaced.remove(source.id)?.let { if (it.server != source.server) deleteFile(it) }
+        if (source.type == SourceType.STALKER && warmUp) warming[source.id] = scope.launch(Dispatchers.IO) {
+            try { portal.warmUp(source) } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) { log.recordError("SOURCE", "WARM_UP_FAILED", error) }
+        }
         change(source.id) { counted(source) }
         log.record("SOURCE", "REFRESH_FINISHED", "source=\"${source.name.take(40)}\" items=$count tookSec=${(System.currentTimeMillis() - started) / 1000}")
     }
@@ -145,6 +162,8 @@ class SourceManager(
 
     suspend fun remove(id: Long) = withContext(Dispatchers.IO) {
         jobs.remove(id)?.cancelAndJoin()
+        warming.remove(id)?.cancelAndJoin()
+        replaced.remove(id)?.let(::deleteFile)
         library.sources().firstOrNull { it.id == id }?.let(::deleteFile)
         library.remove(id)
         StalkerProvider.forget(id)

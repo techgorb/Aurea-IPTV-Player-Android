@@ -240,6 +240,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
             }
         }
         engine.prepare()
+        scope.launch(Dispatchers.IO) { delay(20_000); state?.pictures?.tidy() }
         scope.launch(Dispatchers.IO) { log.record("PLAYBACK", "PLAYER_READY", "vlc=\"${engine.version}\" graphics=${engine.graphics}") }
         return AppState(version, folder, settings, log, library, sources, scope, pc, player, episodes).also { state = it }
     }
