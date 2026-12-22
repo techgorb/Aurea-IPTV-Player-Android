@@ -17,7 +17,6 @@ internal class GraphicsCard private constructor(val name: String, val decodesVid
 
         private fun ask(): GraphicsCard {
             // Where there is no Direct3D there is none of its trouble either.
-            if (System.getProperty("aurea.forcecard") != null) return GraphicsCard("forced", true)
             if (!com.sun.jna.Platform.isWindows()) return GraphicsCard("not Windows", true)
             val used = mutableListOf<Pointer>()
             fun PointerByReference.keep(): Pointer? = value?.also { used += it }
