@@ -846,6 +846,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         })
         if (hasSavedSubtitle) choices += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSyncFloater() })
         choices += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
+        choices += PlayerActionSheet.Item("Clock & time on screen", PlayerInfoChoices.summary(this), action = { showPlayerInfoChoices() })
         choices += PlayerActionSheet.Item("Sleep timer", SleepTimer.label(), action = { showSleepTimerChoices() })
         val tvPlayer = TvFocus.isTvContextPublic(this)   // TV: no touch lock, no screenshots to a gallery
         if (!tvPlayer) choices += PlayerActionSheet.Item("Screenshot", "Save this frame to Pictures/AUREA", action = {
@@ -875,6 +876,13 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 PlayerOsd.show(playerRoot, "Volume boost ${VolumeBoost.label()}")
                 runCatching { playerActionSheet.dismiss() }
             })
+        })
+    }
+
+    private fun showPlayerInfoChoices() {
+        showSharedPlayerSheet("Clock & time on screen", "Shown while the controls are hidden")
+        playerActionSheet.addItems(PlayerInfoChoices.items(this, { showPlayerInfoChoices() }) {
+            playerChrome.applyInfoOverlays(); updateTimeline()
         })
     }
 
@@ -977,6 +985,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             if (position > 0L) lastCastPositionMs = position
             elapsedView.text = if (isLivePlayback) "LIVE" else formatTime(position)
             durationView.text = if (isLivePlayback) "LIVE" else if (duration > 0L) formatTime(duration) else "--:--"
+            if (::playerChrome.isInitialized) playerChrome.setTime(position, duration)
             val canSeek = !isLivePlayback && duration > 0L
             seekBar.isEnabled = canSeek
             seekBar.isIndeterminate = false
@@ -988,6 +997,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         val duration = active?.let(::playbackDuration) ?: C.TIME_UNSET
         elapsedView.text = if (isLivePlayback) "LIVE" else formatTime(position)
         durationView.text = if (isLivePlayback) "LIVE" else if (duration == C.TIME_UNSET || duration <= 0L) "--:--" else formatTime(duration)
+        if (::playerChrome.isInitialized) playerChrome.setTime(position, if (duration == C.TIME_UNSET) 0L else duration)
         val hasDuration = duration > 0L && duration != C.TIME_UNSET
         val canSeek = hasDuration && active?.isCurrentMediaItemSeekable != false
         seekBar.isEnabled = !isLivePlayback && canSeek

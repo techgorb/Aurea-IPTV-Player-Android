@@ -47,6 +47,7 @@ object TvFocus {
         val decor = activity.window?.decorView ?: return
         if (decor.getTag(TAG_ATTACHED) == true) { ensureInitialFocus(activity); return }
         decor.setTag(TAG_ATTACHED, true)
+        addClock(activity)
         // Left/right stay in the same row: never jump up to the header or down to the menu bar.
         activity.window?.let { window ->
             val original = window.callback
@@ -239,6 +240,52 @@ object TvFocus {
     }
 
     fun isTvContextPublic(c: android.content.Context) = isTvContext(c)
+
+    /**
+     * TV: the current time in the top-right corner of every screen except the players.
+     * Android's own clock view redraws once a minute (no timer of ours). On Live TV it hides
+     * while a channel fills the screen.
+     */
+    private fun addClock(activity: Activity) {
+        val name = activity.javaClass.simpleName
+        if (name in setOf("MobilePlayerActivity", "VlcFallbackActivity", "TrailerActivity", "ContinueFromHomeActivity",
+                "AppLockActivity", "CaptureActivity")) return
+        val decor = activity.window?.decorView as? android.widget.FrameLayout ?: return
+        val d = activity.resources.displayMetrics.density
+        val clock = android.widget.TextClock(activity).apply {
+            format12Hour = "h:mm a"; format24Hour = "HH:mm"
+            textSize = 17f
+            setTextColor(MobileUi.TEXT)
+            setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            isFocusable = false; isClickable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            elevation = 30 * d
+        }
+        // Inside the TV's safe area (overscan), level with the top menu.
+        decor.addView(clock, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
+            topMargin = (26 * d).toInt(); marginEnd = (36 * d).toInt()
+        })
+        if (name == "MobileLiveActivity") {
+            val screen = activity.resources.displayMetrics
+            val r = android.graphics.Rect()
+            fun coversScreen(v: View): Boolean {
+                if (!v.isShown) return false
+                if (v is android.view.SurfaceView || v is android.view.TextureView || v.javaClass.simpleName == "PlayerView")
+                    return v.getGlobalVisibleRect(r) && r.width() * r.height() > screen.widthPixels * screen.heightPixels * 0.8f
+                val g = v as? ViewGroup ?: return false
+                if (g is RecyclerView) return false
+                for (i in 0 until g.childCount) if (coversScreen(g.getChildAt(i))) return true
+                return false
+            }
+            decor.viewTreeObserver.addOnGlobalLayoutListener {
+                val content = activity.findViewById<View>(android.R.id.content) ?: return@addOnGlobalLayoutListener
+                val hide = coversScreen(content)
+                val want = if (hide) View.GONE else View.VISIBLE
+                if (clock.visibility != want) clock.visibility = want
+            }
+        }
+    }
 
     /** The keyboard opens over the bottom of the screen only, never as a full-width typing bar that hides it. */
     fun noFullscreenKeyboard(field: EditText) {

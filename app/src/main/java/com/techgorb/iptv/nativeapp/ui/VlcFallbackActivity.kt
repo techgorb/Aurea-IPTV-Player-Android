@@ -1331,6 +1331,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             if (position > 0L) lastKnownPositionMs = position
             elapsedLabel.text = if (isLive) "LIVE" else formatTime(position)
             durationLabel.text = if (isLive) "LIVE" else if (duration > 0L) formatTime(duration) else "--:--"
+        if (::playerChrome.isInitialized) playerChrome.setTime(position, duration)
+        if (::playerChrome.isInitialized) playerChrome.setTime(position, duration)
             seekBar.isEnabled = !isLive && duration > 0L
             if (!seeking && duration > 0L && !isLive) seekBar.progress = ((position.coerceAtMost(duration) * 1000L) / duration).toInt().coerceIn(0, 1000)
             updatePlayButton()
@@ -1935,6 +1937,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (hasVideoTracks) items += PlayerActionSheet.Item("Video quality", action = { showVideoTracks() })
         if (!isLive) items += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSync() })
         items += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
+        items += PlayerActionSheet.Item("Clock & time on screen", PlayerInfoChoices.summary(this), action = { showPlayerInfoChoices() })
         items += PlayerActionSheet.Item("Audio delay", audioDelayLabel(), action = { showAudioDelayChoices() })
         items += PlayerActionSheet.Item("Sleep timer", SleepTimer.label(), action = { showSleepTimerChoices() })
         val tvPlayer = TvFocus.isTvContextPublic(this)   // TV: no touch lock, no screenshots to a gallery
@@ -1954,6 +1957,13 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         playerActionSheet.addItems(items)
     }
     private val touchLock by lazy { TouchLock(playerRoot) { showControls() } }
+
+    private fun showPlayerInfoChoices() {
+        showPlayerSheet("Clock & time on screen", "Shown while the controls are hidden")
+        playerActionSheet.addItems(PlayerInfoChoices.items(this, { showPlayerInfoChoices() }) {
+            playerChrome.applyInfoOverlays(); updateTimeline()
+        })
+    }
 
     private fun showVolumeBoostChoices() {
         showPlayerSheet("Volume boost", "For quiet streams and dialogue")

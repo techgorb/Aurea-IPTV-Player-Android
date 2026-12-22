@@ -90,6 +90,31 @@ class UnifiedPlayerChrome(
     val castButton: MediaRouteButton
     private val topShade: LinearLayout
 
+    private var isLive = false
+    private var controlsShown = true
+    private var clockSize = 0
+    private var timeMode = 0
+    private val infoContext = context
+    private fun infoText(ctx: Context) = TextView(ctx).apply {
+        setTextColor(Color.WHITE)
+        setShadowLayer(6f, 0f, 1f, 0xE6000000.toInt())
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        isFocusable = false; isClickable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
+    private val clockView = android.widget.TextClock(context).apply {
+        format12Hour = "h:mm a"; format24Hour = "HH:mm"
+        setTextColor(Color.WHITE)
+        setShadowLayer(6f, 0f, 1f, 0xE6000000.toInt())
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        isFocusable = false; isClickable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
+    private val timeView = infoText(context)
+    private val endsAt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+
     init {
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
@@ -268,6 +293,14 @@ class UnifiedPlayerChrome(
         bottomControls.addView(bottomShade, LinearLayout.LayoutParams(-1, -2))
         overlay.addView(bottomControls, LinearLayout.LayoutParams(-1, -2))
         host.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        // Clock (top corner) and playing time (bottom corner), shown while the controls are hidden.
+        val edge = dp(if (tv) 28 else 12)
+        host.addView(clockView, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(if (tv) 22 else 10); marginEnd = edge })
+        host.addView(timeView, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+            bottomMargin = dp(if (tv) 22 else 10); marginEnd = edge })
+        this.isLive = isLive
+        applyInfoOverlays()
     }
 
     /** Shows the series controls (previous / next episode and the episode list). */
@@ -300,10 +333,47 @@ class UnifiedPlayerChrome(
     }
 
     private var shownBefore = false
+    /** Re-reads the clock / time choices (after the viewer changes them). */
+    fun applyInfoOverlays() {
+        clockSize = PlaybackPreferences.playerClock(infoContext)
+        timeMode = PlaybackPreferences.playerTime(infoContext)
+        val tv = TvFocus.isTvContextPublic(infoContext)
+        val size = PlaybackPreferences.playerInfoSize(infoContext)
+        clockView.textSize = (if (tv) floatArrayOf(0f, 16f, 22f, 30f) else floatArrayOf(0f, 13f, 17f, 23f))[clockSize]
+            .takeIf { it > 0f } ?: 16f
+        timeView.textSize = (if (tv) floatArrayOf(14f, 18f, 24f) else floatArrayOf(12f, 15f, 19f))[size - 1]
+        updateInfoVisibility()
+    }
+
+    private fun updateInfoVisibility() {
+        val clock = if (clockSize > 0 && !controlsShown) View.VISIBLE else View.GONE
+        if (clockView.visibility != clock) clockView.visibility = clock
+        val time = if (timeMode > 0 && !isLive && !controlsShown && !timeView.text.isNullOrEmpty()) View.VISIBLE else View.GONE
+        if (timeView.visibility != time) timeView.visibility = time
+    }
+
+    /** Called with the player's position on each timeline tick (no timer of its own). */
+    fun setTime(positionMs: Long, durationMs: Long) {
+        if (timeMode == 0 || isLive) return
+        val text = if (durationMs <= 0L) "" else when (timeMode) {
+            1 -> "${clockText(positionMs)} / ${clockText(durationMs)}"
+            2 -> "−" + clockText((durationMs - positionMs).coerceAtLeast(0L))
+            else -> "Ends at " + endsAt.format(java.util.Date(System.currentTimeMillis() + (durationMs - positionMs).coerceAtLeast(0L)))
+        }
+        if (timeView.text?.toString() != text) timeView.text = text
+        updateInfoVisibility()
+    }
+
+    private fun clockText(ms: Long): String {
+        val total = ms / 1000L
+        return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60)
+    }
 
     fun setControlsVisible(visible: Boolean) {
         val appearing = visible && !shownBefore
         shownBefore = visible
+        controlsShown = visible
+        updateInfoVisibility()
         topShade.visibility = if (visible) View.VISIBLE else View.GONE
         middleControls.visibility = if (visible) View.VISIBLE else View.GONE
         bottomControls.visibility = if (visible) View.VISIBLE else View.GONE
