@@ -38,6 +38,8 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onE
     private var subtitleDelay = 0L
 
     val version: String get() = api.libvlc_get_version()
+    /** The graphics card's name and whether it decodes video, for the log. */
+    val graphics: String get() = GraphicsCard.here.run { "\"$name\" decodes=$decodesVideo" }
 
     private inner class Session(val number: Int, val player: Pointer, val stream: StreamRelay.Stream) {
         val receiver = frames.Receiver { video { it.getInt(4) to it.getInt(0) } }
@@ -134,7 +136,7 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onE
     private fun guarded(action: () -> Unit) { try { action() } catch (error: Throwable) { onError(error) } }
     private fun onVlc(action: Session.() -> Unit) { runCatching { work.execute { guarded { current?.action() } } } }
 
-    override fun prepare() { work.execute { guarded { vlc } } }
+    override fun prepare() { work.execute { guarded { GraphicsCard.here; vlc } } }
 
     override fun open(request: OpenRequest): Int {
         val number = sessions.incrementAndGet()
@@ -158,7 +160,7 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onE
         val stream = relay.open(request.link.url, request.link.headers)
         val media = checkNotNull(api.libvlc_media_new_location(vlc, stream.address))
         listOfNotNull(
-            ":network-caching=1500", if (request.hardware) ":avcodec-hw=any" else ":avcodec-hw=none",
+            ":network-caching=1500", if (request.hardware && GraphicsCard.here.decodesVideo) ":avcodec-hw=any" else ":avcodec-hw=none",
             ":start-time=${request.startAt / 1000.0}".takeIf { request.startAt > 0 },
         ).forEach { api.libvlc_media_add_option(media, it) }
         val player = checkNotNull(api.libvlc_media_player_new_from_media(media))

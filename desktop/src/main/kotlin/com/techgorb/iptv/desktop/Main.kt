@@ -59,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.Dimension
 import java.awt.Frame
@@ -217,6 +218,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
         val episodes = Episodes(library, links)
         val player = Player(engine, library, links, episodes, WatchMemory(history), settings, log, scope, WindowsMedia::keepAwake)
         engine.prepare()
+        scope.launch(Dispatchers.IO) { log.record("PLAYBACK", "PLAYER_READY", "vlc=\"${engine.version}\" graphics=${engine.graphics}") }
         return AppState(version, folder, settings, log, library, sources, scope, pc, player, episodes).also { state = it }
     }
 }

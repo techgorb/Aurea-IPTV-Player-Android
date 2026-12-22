@@ -39,8 +39,8 @@ jobs:
             if (Test-Path err.log) { Get-Content err.log -TotalCount 90; Remove-Item err.log }
           }
           $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-          "debugger: $(Test-Path $cdb)"
-          if (Test-Path $cdb) { foreach ($t in 'VlcEngineTest','AppJourneyTest') {
-            "=== debugger $t"
-            & $cdb -g -G -c 'sxd av; sxd eh; g; .lastevent; r; kn 40; lm m *vlc*; lm m lib*; q' $java "-Daurea.vlc=$vlc" '@args.txt' org.junit.runner.JUnitCore "com.techgorb.iptv.desktop.$t" 2>&1 | Where-Object { $_ -notmatch 'first chance|^ModLoad|^\s+at ' } | Select-Object -Last 110
-          } }
+          "=== player check"
+          $p = & $java "-Daurea.vlc=$vlc" '@args.txt' com.techgorb.iptv.desktop.MainKt --self-check check.txt (Resolve-Path src/test/resources/samples).Path 2>&1
+          "exit $LASTEXITCODE"; Get-Content check.txt -TotalCount 60
+          "=== debugger with the card forced on"
+          & $cdb -g -G -c 'sxd av; sxd eh; g; .lastevent; r; kn 40; q' $java "-Daurea.vlc=$vlc" '-Daurea.forcecard=true' '@args.txt' org.junit.runner.JUnitCore com.techgorb.iptv.desktop.VlcEngineTest 2>&1 | Where-Object { $_ -notmatch 'first chance|^ModLoad|^\s+at |NatVis' } | Select-Object -Last 70

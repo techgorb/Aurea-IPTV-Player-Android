@@ -40,7 +40,7 @@ object PlayerCheck {
                 Video(engine.frames, PictureFit.FIT, { engine.isHdr }, Modifier.fillMaxSize())
                 LaunchedEffect(Unit) {
                     try {
-                        lines += "VLC ${withContext(Dispatchers.IO) { engine.version }} drawing=${window.renderApi} ready after ${ms(begun)} ms"
+                        lines += "VLC ${withContext(Dispatchers.IO) { engine.version }} drawing=${window.renderApi} graphics=${withContext(Dispatchers.IO) { engine.graphics }} ready after ${ms(begun)} ms"
                         delay(1500)
                         for (name in listOf("movie.mkv", "sd.ts", "hdr.mkv")) for (hardware in listOf(true, false)) {
                             val opened = System.nanoTime()
