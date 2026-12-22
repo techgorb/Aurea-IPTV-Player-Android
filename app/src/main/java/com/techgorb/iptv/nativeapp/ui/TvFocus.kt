@@ -241,6 +241,9 @@ object TvFocus {
 
     fun isTvContextPublic(c: android.content.Context) = isTvContext(c)
 
+    /** Height of the top strip on TV screens that holds the clock. */
+    const val CLOCK_STRIP_DP = 44
+
     /**
      * TV: the current time in the top-right corner of every screen except the players.
      * Android's own clock view redraws once a minute (no timer of ours). On Live TV it hides
@@ -264,40 +267,20 @@ object TvFocus {
         }
         // Inside the TV's safe area (overscan), level with the top menu.
         decor.addView(clock, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
-            topMargin = (26 * d).toInt(); marginEnd = (36 * d).toInt()
+            // Centred in the top strip, inside the TV's safe area (overscan).
+            topMargin = ((CLOCK_STRIP_DP - 24) * d / 2 + 8 * d).toInt(); marginEnd = (36 * d).toInt()
         })
-        // Nothing on the screen may sit under the clock: shortly after the screen opens (and once
-        // more when it has loaded), anything under it moves the screen down just enough.
+        // A fixed strip along the top of every TV screen holds the clock (and the top menu when
+        // it opens), so nothing on a screen can ever sit under it. No checking, no shifting.
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
-        if (content != null) {
-            var shifted = 0
-            fun clearClock() {
-                if (activity.isFinishing || !clock.isShown || clock.width == 0) return
-                val c = android.graphics.Rect(); clock.getGlobalVisibleRect(c)
-                c.inset(-(8 * d).toInt(), -(6 * d).toInt())
-                val wide = activity.resources.displayMetrics.widthPixels * 0.6f
-                val r = android.graphics.Rect()
-                var lowest = 0
-                fun walk(v: View) {
-                    if (!v.isShown || v === clock) return
-                    if (v.tag == RAIL_TAG) return   // the top menu is in the middle
-                    if (!v.getGlobalVisibleRect(r) || !android.graphics.Rect.intersects(r, c)) return
-                    val g = v as? ViewGroup
-                    if (g != null && g.childCount > 0) { for (i in 0 until g.childCount) walk(g.getChildAt(i)); return }
-                    // A leaf (text, picture, button) under the clock; full-width backdrops don't count.
-                    if (r.width() < wide && (v is android.widget.TextView || v is android.widget.ImageView || v.isFocusable))
-                        lowest = maxOf(lowest, c.bottom - r.top)
-                }
-                walk(content)
-                lowest = minOf(lowest, (64 * d).toInt())
-                if (lowest > 0 && shifted < (120 * d)) {
-                    shifted += lowest
-                    content.setPadding(content.paddingLeft, content.paddingTop + lowest, content.paddingRight, content.paddingBottom)
-                }
-            }
-            content.postDelayed({ clearClock() }, 400)
-            content.postDelayed({ clearClock() }, 2000)
+        val strip = (CLOCK_STRIP_DP * d).toInt()
+        val baseTop = content?.paddingTop ?: 0
+        fun reserve(on: Boolean) {
+            val c = content ?: return
+            val top = if (on) baseTop + strip else baseTop
+            if (c.paddingTop != top) c.setPadding(c.paddingLeft, top, c.paddingRight, c.paddingBottom)
         }
+        reserve(true)
         if (name == "MobileLiveActivity") {
             val screen = activity.resources.displayMetrics
             val r = android.graphics.Rect()
@@ -314,7 +297,7 @@ object TvFocus {
                 val content = activity.findViewById<View>(android.R.id.content) ?: return@addOnGlobalLayoutListener
                 val hide = coversScreen(content)
                 val want = if (hide) View.GONE else View.VISIBLE
-                if (clock.visibility != want) clock.visibility = want
+                if (clock.visibility != want) { clock.visibility = want; reserve(!hide) }
             }
         }
     }

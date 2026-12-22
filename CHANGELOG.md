@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.26
+
+- **TV: the clock has its own space.** Every TV screen now keeps a slim strip along the top for the clock, so nothing on any screen can sit under it. This replaces 0.26.25's check that moved a screen down after it opened: no checking, no shifting, every screen lines up the same way. On Live TV the strip goes away while a channel fills the screen.
+
 ## 0.26.25
 
 - **TV: the time in the corner.** Every screen except the players shows the current time in the top-right corner (it follows the TV's 12 / 24-hour setting). On Live TV it hides while a channel fills the screen. If anything on a screen would sit under it, that screen moves down just enough to clear it.
