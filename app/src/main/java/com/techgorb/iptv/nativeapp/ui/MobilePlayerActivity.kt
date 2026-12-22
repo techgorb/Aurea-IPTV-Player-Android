@@ -1316,7 +1316,10 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         // which made the "16:9" preview as tall as the backdrop. Use the new orientation's
         // width (the re-layout listener below corrects any remaining difference).
         val configWidth = (resources.configuration.screenWidthDp * resources.displayMetrics.density).toInt()
-        val width = listOf(playerRoot.width, configWidth, resources.displayMetrics.widthPixels).filter { it > 0 }
+        val rootMatches = playerRoot.width > 0 && playerRoot.height > 0 &&
+            (playerRoot.height > playerRoot.width) == (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
+        val width = if (rootMatches) playerRoot.width
+        else listOf(playerRoot.width, configWidth, resources.displayMetrics.widthPixels).filter { it > 0 }
             .let { if (it.isEmpty()) dp(360) else if (compact && !windowedOverride) it.min() else it.first() }
         val screenHeight = (resources.configuration.screenHeightDp * resources.displayMetrics.density).toInt().takeIf { it > 0 }
             ?: resources.displayMetrics.heightPixels
@@ -1352,14 +1355,31 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun toggleRotationLock() {
         orientationLocked = !orientationLocked
+        forcedOrientation = null
+        orientationWatcher?.disable()
         requestedOrientation = if (orientationLocked) ActivityInfo.SCREEN_ORIENTATION_LOCKED
         else if (isLivePlayback) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR
         if (::playerChrome.isInitialized) playerChrome.setRotationLocked(orientationLocked)
         Toast.makeText(this, if (orientationLocked) "Screen rotation locked" else "Screen rotation unlocked", Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * Phone, like YouTube: Full screen turns the picture to landscape and Exit turns it back to
+     * the portrait player (video on top, details below), instead of stretching the player over
+     * the tall screen. Auto-rotate takes over again once the phone is physically turned the
+     * same way. With rotation locked (or on a tablet held in landscape) it switches the layout
+     * in place, as before.
+     */
     private fun toggleFullscreen() {
-        if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+        val portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+        if (!orientationLocked && !isLivePlayback && !TvFocus.isTv(this)) {
+            fullscreenOverride = false
+            windowedOverride = false
+            forceOrientation(if (portrait) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+            showPlayerControls()
+            return
+        }
+        if (portrait) {
             fullscreenOverride = !fullscreenOverride
             windowedOverride = false
         } else {
@@ -1369,6 +1389,31 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         applyResponsivePlayerLayout()
         if (::playerChrome.isInitialized) playerChrome.setFullscreen(fullscreenOverride || !isPortraitCompactPlayer())
         showPlayerControls()
+    }
+
+    private var forcedOrientation: Int? = null
+    private var orientationWatcher: android.view.OrientationEventListener? = null
+
+    /** Turns the screen now; back to auto-rotate once the phone is held that way. */
+    private fun forceOrientation(orientation: Int) {
+        forcedOrientation = orientation
+        requestedOrientation = orientation
+        val watcher = orientationWatcher ?: object : android.view.OrientationEventListener(this) {
+            override fun onOrientationChanged(degrees: Int) {
+                val forced = forcedOrientation ?: return
+                if (degrees == ORIENTATION_UNKNOWN) return
+                val heldPortrait = degrees <= 20 || degrees >= 340
+                val heldLandscape = degrees in 70..110 || degrees in 250..290
+                val matches = if (forced == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) heldPortrait else heldLandscape
+                if (matches) {
+                    forcedOrientation = null
+                    disable()
+                    if (!orientationLocked && !isFinishing) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                }
+            }
+        }.also { orientationWatcher = it }
+        if (watcher.canDetectOrientation()) watcher.enable()
+        else { forcedOrientation = null }   // no sensor: stay as chosen
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -3514,6 +3559,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     override fun onDestroy() {
+        orientationWatcher?.disable()
         controlsHandler.removeCallbacks(liveInfoTask)
         super.onDestroy()
     }

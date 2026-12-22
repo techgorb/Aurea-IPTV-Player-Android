@@ -2417,7 +2417,10 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         val compact = isPortraitCompactPlayer()
         // Same stale-landscape-width fix as the main player (see MobilePlayerActivity).
         val configWidth = (resources.configuration.screenWidthDp * resources.displayMetrics.density).toInt()
-        val width = listOf(playerRoot.width, configWidth, resources.displayMetrics.widthPixels).filter { it > 0 }
+        val rootMatches = playerRoot.width > 0 && playerRoot.height > 0 &&
+            (playerRoot.height > playerRoot.width) == (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
+        val width = if (rootMatches) playerRoot.width
+        else listOf(playerRoot.width, configWidth, resources.displayMetrics.widthPixels).filter { it > 0 }
             .let { if (it.isEmpty()) dp(360) else if (compact && !windowedOverride) it.min() else it.first() }
         val screenHeight = (resources.configuration.screenHeightDp * resources.displayMetrics.density).toInt().takeIf { it > 0 }
             ?: resources.displayMetrics.heightPixels
@@ -2451,14 +2454,25 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun toggleRotationLock() {
         orientationLocked = !orientationLocked
+        forcedOrientation = null
+        orientationWatcher?.disable()
         requestedOrientation = if (orientationLocked) ActivityInfo.SCREEN_ORIENTATION_LOCKED
         else if (isLive) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR
         if (::playerChrome.isInitialized) playerChrome.setRotationLocked(orientationLocked)
         Toast.makeText(this, if (orientationLocked) "Screen rotation locked" else "Screen rotation unlocked", Toast.LENGTH_SHORT).show()
     }
 
+    /** Phone: Full screen turns to landscape, Exit back to the portrait player (see MobilePlayerActivity). */
     private fun toggleFullscreen() {
-        if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+        val portraitNow = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+        if (!orientationLocked && !isLive && !TvFocus.isTv(this)) {
+            fullscreenOverride = false
+            windowedOverride = false
+            forceOrientation(if (portraitNow) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+            showControls()
+            return
+        }
+        if (portraitNow) {
             fullscreenOverride = !fullscreenOverride
             windowedOverride = false
         } else {
@@ -2468,6 +2482,29 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         applyResponsivePlayerLayout()
         if (::playerChrome.isInitialized) playerChrome.setFullscreen(fullscreenOverride || !isPortraitCompactPlayer())
         showControls()
+    }
+
+    private var forcedOrientation: Int? = null
+    private var orientationWatcher: android.view.OrientationEventListener? = null
+
+    /** Turns the screen now; back to auto-rotate once the phone is held that way. */
+    private fun forceOrientation(orientation: Int) {
+        forcedOrientation = orientation
+        requestedOrientation = orientation
+        val watcher = orientationWatcher ?: object : android.view.OrientationEventListener(this) {
+            override fun onOrientationChanged(degrees: Int) {
+                val forced = forcedOrientation ?: return
+                if (degrees == ORIENTATION_UNKNOWN) return
+                val heldPortrait = degrees <= 20 || degrees >= 340
+                val heldLandscape = degrees in 70..110 || degrees in 250..290
+                if (if (forced == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) heldPortrait else heldLandscape) {
+                    forcedOrientation = null
+                    disable()
+                    if (!orientationLocked && !isFinishing) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                }
+            }
+        }.also { orientationWatcher = it }
+        if (watcher.canDetectOrientation()) watcher.enable() else forcedOrientation = null
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -2678,6 +2715,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     override fun onDestroy() {
+        orientationWatcher?.disable()
         audioFocusRequest?.let { req -> runCatching { getSystemService(android.media.AudioManager::class.java)?.abandonAudioFocusRequest(req) } }
         audioFocusRequest = null
         mainHandler.removeCallbacks(timelineTask)

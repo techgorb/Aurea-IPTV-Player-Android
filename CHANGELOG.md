@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.22
+
+- **Phone player: Full screen works like YouTube.** In portrait, the Full screen button now turns the picture to landscape, and Exit full screen turns it back to the normal portrait player (video on top, details below). Before, it stretched the player over the tall screen, so a wide film showed as a small strip, and coming back could leave a different-looking portrait player. Auto-rotate takes over again as soon as you turn the phone the same way. With rotation locked it switches in place, as before. Same in the backup (VLC) player.
+- Coming back to portrait, the video box takes its size from the screen as it is now, so it matches the size it had before full screen.
+
 ## 0.26.21
 
 - **TV: menu at the top.** The side menu is replaced by a pill menu across the top: Home · Live · Movies · Series · Search · Settings. Press Up from the top of any screen (or Back on a main screen) to reach it, Left / Right to move along it, OK to open, Down to go back to where you were. It floats over the screen, so nothing moves or reloads when it opens.
