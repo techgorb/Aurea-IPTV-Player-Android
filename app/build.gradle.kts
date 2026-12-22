@@ -96,4 +96,7 @@ dependencies {
     // Internal LibVLC first-choice player for broad stream/container support; Media3 remains the automatic fallback.
     implementation("org.videolan.android:libvlc-all:3.7.7")
     testImplementation("junit:junit:4.13.2")
+    // Tests only: real Android code on a normal computer, and a made-up provider.
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

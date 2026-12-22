@@ -152,3 +152,49 @@ jobs:
 
       - name: Compare
         run: tests/windows/compare-android-classes.sh "$RUNNER_TEMP/before" "$PWD" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The phone journeys (add a playlist, Live TV, movies, series, player, settings) on an emulator,
+  # because shared code changes can break the Android app while it runs, not only when it's built.
+  # The report is in this job's log; nothing is published.
+  android-phone-journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build test APK
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' > /dev/null
+          echo "sdk.dir=$SDK" > local.properties
+          bash ./gradlew --no-daemon --console=plain :app:assembleDebug -PaureaEmulatorTest
+          cp app/build/outputs/apk/debug/app-debug.apk app.apk
+
+      - name: Run on phone emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r app.apk
+            PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/phone/sample.m3u" MONKEY_EVENTS=1000 OUT=phone-out python3 tests/phone/smoke.py
+
+      - name: Fail on a crash
+        run: |
+          test -f phone-out/report.md
+          ! grep -F '**CRASH**' phone-out/report.md
