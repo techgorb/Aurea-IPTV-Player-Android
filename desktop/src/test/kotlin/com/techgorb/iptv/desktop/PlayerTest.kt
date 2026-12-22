@@ -1,5 +1,11 @@
 package com.techgorb.iptv.desktop
 
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import com.techgorb.iptv.desktop.data.Episodes
 import com.techgorb.iptv.desktop.data.Library
 import com.techgorb.iptv.desktop.data.WatchMemory
@@ -180,5 +186,29 @@ class PlayerTest {
         on { sourceRemoved(1) }
         assertEquals(PlayerView.CLOSED, player.view)
         assertEquals(0, player.memory.resume(film))
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun miniPlayer() {
+        on { play(film) }
+        waitFor("opens") { vlc.opened.size == 1 }
+        vlc.plays(600_000); waitFor("plays") { status == null }
+        on { fullScreen = true; showMini() }
+        assertFalse(player.fullScreen)
+        var full = 0
+        androidx.compose.ui.test.runDesktopComposeUiTest(420, 236) {
+            setContent { com.techgorb.iptv.desktop.ui.MiniPlayer(player, { full++ }) { _, _ -> } }
+            onNodeWithContentDescription("Stop").assertDoesNotExist()
+            onRoot().performMouseInput { moveTo(center) }
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Stop").fetchSemanticsNodes().isNotEmpty() }
+            val file = File("build/screens/27-mini.png").apply { parentFile.mkdirs() }
+            javax.imageio.ImageIO.write(captureToImage().toAwtImage(), "png", file)
+            onNodeWithContentDescription("Back to the big player").performClick()
+            onNodeWithContentDescription("Play or pause").performClick()
+        }
+        assertEquals(1, full)
+        waitFor("pauses") { vlc.playback.value.phase == Phase.PAUSED }
+        on { close() }
+        assertEquals(PlayerView.CLOSED, player.view)
     }
 }
