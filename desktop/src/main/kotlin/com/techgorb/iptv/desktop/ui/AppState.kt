@@ -10,7 +10,10 @@ import com.techgorb.iptv.desktop.data.SourceManager
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.nativeapp.data.KeyValueStore
+import com.techgorb.iptv.desktop.data.Episodes
+import com.techgorb.iptv.desktop.player.Player
 import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.data.MediaEntry
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
 
@@ -19,7 +22,7 @@ enum class Screen(val label: String, val icon: ImageVector, val kind: Kind? = nu
     SERIES("Series", Icons.Series, Kind.SERIES), SETTINGS("Settings", Icons.Settings)
 }
 
-enum class SettingsPage(val label: String) { SOURCES("Sources"), LOG("App log"), ABOUT("About & disclaimer") }
+enum class SettingsPage(val label: String) { SOURCES("Sources"), PLAYBACK("Playback"), LOG("App log"), ABOUT("About & disclaimer") }
 
 /** The parts of Windows the screens ask for, so tests can stand in for them. */
 interface PcServices {
@@ -28,13 +31,22 @@ interface PcServices {
     fun openFolder(folder: File)
     fun copy(text: String)
     fun paste(): String
+    fun pickSubtitle(): File?
+    /** The folder for screenshots. */
+    val pictures: File
 }
 
 class AppState(
     val version: String, val folder: DataFolder, val settings: KeyValueStore, val log: AppLog,
     val library: Library, val sources: SourceManager, val scope: CoroutineScope, val pc: PcServices,
+    val player: Player, val episodes: Episodes,
 ) {
-    var screen by mutableStateOf(Screen.HOME)
+    private var opened by mutableStateOf(Screen.HOME)
+    var screen: Screen
+        get() = opened
+        set(value) { opened = value; show = null }
+    /** The series whose page is open, on top of the list it was chosen from. */
+    var show by mutableStateOf<MediaEntry?>(null)
     var settingsPage by mutableStateOf(SettingsPage.SOURCES)
     /** The open "Add source" or "Edit source" form. */
     var form by mutableStateOf<SourceForm?>(null)

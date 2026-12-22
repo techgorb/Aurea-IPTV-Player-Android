@@ -40,6 +40,7 @@ import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 
@@ -109,12 +110,23 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().height(34.dp), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
             Label(shelf.name, Modifier.weight(1f, fill = false), 19.sp, weight = FontWeight.SemiBold, maxLines = 1)
-            Label("Playing comes in the next version", size = 13.sp, color = Colors.Muted, maxLines = 1)
         }
         ScrollList(scroll) {
             items(titles, key = { it.uid }) { item ->
-                Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Label(item.name, Modifier.weight(1f), 15.sp, maxLines = 1)
+                val playing = state.player.item?.let { it.uid == item.uid && it.sourceId == item.sourceId } == true
+                Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) {
+                    when (kind) {
+                        Kind.SERIES -> state.show = item
+                        Kind.MOVIE -> state.player.play(item)
+                        // The channel starts at once; the list to zap through follows.
+                        Kind.LIVE -> { state.player.play(item, titles.toList()); state.scope.launch {
+                            val all = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, Int.MAX_VALUE) }
+                            state.player.useChannels(item, all)
+                        } }
+                    }
+                }.height(44.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Label(item.name, Modifier.weight(1f), 15.sp, color = if (playing) Colors.Accent else Colors.Text, maxLines = 1)
+                    if (kind == Kind.MOVIE) Progress(state, item)
                     if (shelf.category == null) Label(item.categoryName, Modifier.padding(start = 16.dp), 13.sp, Colors.Muted, maxLines = 1)
                 }
             }
@@ -123,7 +135,7 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
 }
 
 @Composable
-private fun ScrollList(scroll: LazyListState, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
+fun ScrollList(scroll: LazyListState, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().padding(end = 14.dp), scroll, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp), content = content)
     VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
         style = defaultScrollbarStyle().copy(unhoverColor = Color.White.copy(alpha = 0.14f), hoverColor = Color.White.copy(alpha = 0.35f)))

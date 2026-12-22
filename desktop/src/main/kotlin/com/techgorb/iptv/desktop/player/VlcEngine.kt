@@ -1,0 +1,229 @@
+package com.techgorb.iptv.desktop.player
+
+import com.sun.jna.CallbackThreadInitializer
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import com.sun.jna.ptr.PointerByReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * VLC. All its functions are called on one thread of its own, and a title is closed on another one:
+ * VLC can take seconds to let go of a slow connection, and neither the window nor the next title waits for that.
+ */
+class VlcEngine(private val options: List<String> = emptyList(), private val onError: (Throwable) -> Unit) : PlaybackEngine {
+    private val state = MutableStateFlow(Playback())
+    override val playback = state.asStateFlow()
+    override val frames = VideoFrames(onError)
+    override val isHdr get() = current?.stream?.isHdr == true
+
+    private val work = Executors.newSingleThreadScheduledExecutor { Thread(it, "aurea-player").apply { isDaemon = true } }
+    private val closing = Executors.newCachedThreadPool { Thread(it, "aurea-player-close").apply { isDaemon = true } }
+    private val relay by lazy { StreamRelay() }
+    private val api by lazy { LibVlc.load() }
+    private val vlc: Pointer by lazy {
+        checkNotNull(api.libvlc_new(BASE.size + options.size, (BASE + options).toTypedArray())) { "VLC could not start" }
+    }
+    private val sessions = AtomicInteger()
+    @Volatile private var current: Session? = null
+    private var volume = 100
+    private var muted = false
+    private var audioDelay = 0L
+    private var subtitleDelay = 0L
+
+    val version: String get() = api.libvlc_get_version()
+
+    private inner class Session(val number: Int, val player: Pointer, val stream: StreamRelay.Stream) {
+        val receiver = frames.Receiver { video { it.getInt(4) to it.getInt(0) } }
+        val tracksWaiting = AtomicBoolean()
+        // VLC keeps only the address of this function, so it has to stay in memory as long as the player.
+        val events = LibVlc.EventCallback { event, _ ->
+            // Only numbers are read here; anything that calls VLC goes to its own thread.
+            when (val type = event.getInt(0)) {
+                LibVlc.OPENING -> change { it.copy(phase = Phase.OPENING) }
+                LibVlc.BUFFERING -> {
+                    val full = event.getFloat(16) >= 100f
+                    if (!full) change { if (it.phase == Phase.PLAYING) it.copy(phase = Phase.BUFFERING) else it }
+                    else change { if (it.phase == Phase.BUFFERING) it.copy(phase = Phase.PLAYING) else it }
+                }
+                LibVlc.PLAYING -> { change { it.copy(phase = Phase.PLAYING) }; onVlc { settle() } }
+                LibVlc.PAUSED -> change { it.copy(phase = Phase.PAUSED) }
+                LibVlc.ENDED -> change { it.copy(phase = Phase.ENDED, refused = stream.refused) }
+                LibVlc.FAILED -> change { it.copy(phase = Phase.FAILED, refused = stream.refused) }
+                LibVlc.TIME -> { val time = event.getLong(16); change { it.copy(position = time, started = true, phase = if (it.phase == Phase.BUFFERING || it.phase == Phase.OPENING) Phase.PLAYING else it.phase) } }
+                LibVlc.LENGTH -> { val length = event.getLong(16); change { it.copy(length = length) } }
+                LibVlc.SEEKABLE -> { val on = event.getInt(16) != 0; change { it.copy(seekable = on) } }
+                else -> if (type in LibVlc.TRACK_ADDED..LibVlc.TRACK_SELECTED && tracksWaiting.compareAndSet(false, true))
+                    runCatching { work.schedule({ tracksWaiting.set(false); guarded { if (current === this) { readTracks(); readShape() } } }, 120, TimeUnit.MILLISECONDS) }
+            }
+        }
+
+        fun change(edit: (Playback) -> Playback) { if (current === this) state.update { if (it.session == number) edit(it) else it } }
+
+        fun settle() {
+            api.libvlc_audio_set_volume(player, volume)
+            api.libvlc_audio_set_mute(player, if (muted) 1 else 0)
+            if (audioDelay != 0L) api.libvlc_audio_set_delay(player, audioDelay * 1000)
+            if (subtitleDelay != 0L) api.libvlc_video_set_spu_delay(player, subtitleDelay * 1000)
+            readTracks(); readShape()
+            val length = api.libvlc_media_player_get_length(player).coerceAtLeast(0)
+            val seekable = api.libvlc_media_player_is_seekable(player) != 0
+            change { it.copy(length = length, seekable = seekable) }
+        }
+
+        fun readTracks() {
+            val audio = tracks(api.libvlc_audio_get_track_description(player))
+            val subtitles = tracks(api.libvlc_video_get_spu_description(player))
+            val audioId = api.libvlc_audio_get_track(player)
+            val subtitleId = api.libvlc_video_get_spu(player)
+            change { it.copy(audio = audio, audioId = audioId, subtitles = subtitles, subtitleId = subtitleId) }
+        }
+
+        private fun tracks(list: Pointer?): List<Track> = buildList {
+            var item = list
+            while (item != null) {
+                val id = item.getInt(0)
+                if (id >= 0) add(Track(id, item.getPointer(8)?.getString(0, "UTF-8").orEmpty()))
+                item = item.getPointer(16)
+            }
+            if (list != null) api.libvlc_track_description_list_release(list)
+        }
+
+        /** The details of the picture as the file or channel gives them. */
+        private fun <T> video(read: (Pointer) -> T): T? {
+            val media = api.libvlc_media_player_get_media(player) ?: return null
+            val found = PointerByReference()
+            val count = api.libvlc_media_tracks_get(media, found)
+            try {
+                return (0 until count).map { found.value.getPointer(it * 8L) }.firstOrNull { it.getInt(12) == 1 }?.let { read(it.getPointer(24)) }
+            } finally {
+                if (count > 0) api.libvlc_media_tracks_release(found.value, count)
+                api.libvlc_media_release(media)
+            }
+        }
+
+        /** Pictures of TV channels often have pixels that aren't square; only the track's details say so. */
+        fun readShape() {
+            video { video ->
+                val (height, width) = video.getInt(0) to video.getInt(4)
+                val (across, down) = video.getInt(8) to video.getInt(12)
+                val turned = video.getInt(24) >= 4 // filmed upright: VLC has already turned the picture
+                if (width > 0 && height > 0) {
+                    val aspect = width.toFloat() / height * (if (across > 0 && down > 0) across.toFloat() / down else 1f)
+                    frames.setAspect(if (turned) 1 / aspect else aspect)
+                }
+            }
+        }
+
+        fun release() {
+            receiver.active = false
+            stream.close()
+            val events = api.libvlc_media_player_event_manager(player)
+            LibVlc.EVENTS.forEach { api.libvlc_event_detach(events, it, this.events, null) }
+            api.libvlc_media_player_stop(player)
+            api.libvlc_media_player_release(player)
+        }
+    }
+
+    private fun guarded(action: () -> Unit) { try { action() } catch (error: Throwable) { onError(error) } }
+    private fun onVlc(action: Session.() -> Unit) { runCatching { work.execute { guarded { current?.action() } } } }
+
+    override fun prepare() { work.execute { guarded { vlc } } }
+
+    override fun open(request: OpenRequest): Int {
+        val number = sessions.incrementAndGet()
+        state.value = Playback(number, Phase.OPENING, request.startAt)
+        work.execute {
+            // Several titles chosen quickly: only the last one is opened.
+            if (number != sessions.get()) return@execute
+            try {
+                // The one before gives its connection back first: many accounts allow only one.
+                end()?.let { runCatching { it.get(1500, TimeUnit.MILLISECONDS) } }
+                if (number == sessions.get()) start(number, request)
+            } catch (error: Throwable) {
+                onError(error)
+                state.update { if (it.session == number) it.copy(phase = Phase.FAILED) else it }
+            }
+        }
+        return number
+    }
+
+    private fun start(number: Int, request: OpenRequest) {
+        val stream = relay.open(request.link.url, request.link.headers)
+        val media = checkNotNull(api.libvlc_media_new_location(vlc, stream.address))
+        listOfNotNull(
+            ":network-caching=1500", if (request.hardware) ":avcodec-hw=any" else ":avcodec-hw=none",
+            ":start-time=${request.startAt / 1000.0}".takeIf { request.startAt > 0 },
+        ).forEach { api.libvlc_media_add_option(media, it) }
+        val player = checkNotNull(api.libvlc_media_player_new_from_media(media))
+        api.libvlc_media_release(media)
+        val session = Session(number, player, stream)
+        val receiver = session.receiver
+        listOf(session.events, receiver.setup, receiver.lock, receiver.unlock).forEach { Native.setCallbackThreadInitializer(it, threads) }
+        api.libvlc_video_set_format_callbacks(player, receiver.setup, null)
+        api.libvlc_video_set_callbacks(player, receiver.lock, receiver.unlock, null, null)
+        val events = api.libvlc_media_player_event_manager(player)
+        LibVlc.EVENTS.forEach { api.libvlc_event_attach(events, it, session.events, null) }
+        current = session
+        if (request.rate != 1f) api.libvlc_media_player_set_rate(player, request.rate)
+        check(api.libvlc_media_player_play(player) == 0) { "VLC could not play this" }
+    }
+
+    /** Takes the current title away; VLC lets go of it in its own time. */
+    private fun end(): java.util.concurrent.Future<*>? {
+        val old = current ?: return null
+        current = null
+        old.receiver.active = false
+        old.stream.close()
+        return closing.submit { guarded { old.release() } }
+    }
+
+    override fun pause(on: Boolean) = onVlc { api.libvlc_media_player_set_pause(player, if (on) 1 else 0) }
+    override fun seek(position: Long) {
+        state.update { it.copy(position = position) }
+        onVlc { api.libvlc_media_player_set_time(player, position) }
+    }
+    override fun setRate(rate: Float) = onVlc { api.libvlc_media_player_set_rate(player, rate) }
+    override fun setVolume(percent: Int, muted: Boolean) {
+        work.execute { guarded {
+            this.volume = percent; this.muted = muted
+            current?.run { api.libvlc_audio_set_volume(player, percent); api.libvlc_audio_set_mute(player, if (muted) 1 else 0) }
+        } }
+    }
+    override fun selectAudio(id: Int) = onVlc { api.libvlc_audio_set_track(player, id); readTracks() }
+    override fun selectSubtitle(id: Int) = onVlc { api.libvlc_video_set_spu(player, id); readTracks() }
+    override fun addSubtitle(file: File) = onVlc { api.libvlc_media_player_add_slave(player, 0, file.toURI().toASCIIString().replaceFirst("file:/", "file:///").replace("file:////", "file:///"), true) }
+    override fun setDelays(audioMs: Long, subtitleMs: Long) {
+        work.execute { guarded {
+            audioDelay = audioMs; subtitleDelay = subtitleMs
+            current?.run { api.libvlc_audio_set_delay(player, audioMs * 1000); api.libvlc_video_set_spu_delay(player, subtitleMs * 1000) }
+        } }
+    }
+
+    override fun stop() {
+        sessions.incrementAndGet()
+        state.value = Playback(sessions.get())
+        work.execute { end(); frames.clear() }
+    }
+
+    /** When Aurea closes: the provider's connection ends properly, but the app doesn't wait long for VLC. */
+    override fun close() {
+        sessions.incrementAndGet()
+        runCatching { work.submit { end()?.get(2, TimeUnit.SECONDS) }.get(3, TimeUnit.SECONDS) }
+        work.shutdownNow()
+    }
+
+    companion object {
+        /** Whether VLC can be loaded on this PC. */
+        val isHere: Boolean by lazy { runCatching { LibVlc.load().libvlc_get_version() }.isSuccess }
+        private val BASE = listOf("--no-video-title-show", "--no-osd", "--no-stats", "--no-snapshot-preview", "--no-lua", "--quiet", "--intf=dummy", "--no-http-forward-cookies", "--file-caching=1500")
+        /** VLC's threads stay known to Java instead of being introduced again for every picture. */
+        private val threads = CallbackThreadInitializer(true, false, "vlc")
+    }
+}

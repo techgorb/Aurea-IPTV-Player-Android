@@ -48,6 +48,15 @@ The Windows app is built with the components below, all unmodified. Licence text
 - **OkHttp** and **Okio** (Square), **kotlinx.coroutines** (JetBrains) and **Gson** (Google): Apache
   License 2.0. https://github.com/square/okhttp, https://github.com/Kotlin/kotlinx.coroutines,
   https://github.com/google/gson
+- **LibVLC** (VideoLAN and the VLC authors), version 3.0.24: GNU Lesser General Public License, version 2.1 or later
+  (`licenses/LGPL-2.1.txt`). It plays the video and sound. These are VideoLAN's own unmodified files from
+  https://www.nuget.org/packages/VideoLAN.LibVLC.Windows/3.0.24, with the parts Aurea doesn't use left out.
+  They are in `app/resources/vlc` and you can replace them with your own build of the same version series. Source code:
+  https://code.videolan.org/videolan/vlc (mirror: https://github.com/videolan/vlc) and https://download.videolan.org/pub/videolan/vlc/. LibVLC includes other libraries,
+  among them **FFmpeg** (LGPL 2.1 or later, https://ffmpeg.org), **dav1d** (BSD 2-Clause), **libass** (ISC), **FreeType** (FreeType
+  License), **FriBidi** (LGPL 2.1 or later), **HarfBuzz** (MIT), **libmatroska** and **libebml** (LGPL 2.1 or later), **Opus**,
+  **Vorbis**, **Ogg**, **FLAC**, **Speex** and **Theora** (BSD), **libvpx** (BSD), **mpg123** (LGPL 2.1), **libxml2** (MIT),
+  **Live555** (LGPL 3) and **zvbi** (LGPL 2 or later). The full list with sources is in VLC's `contrib` folder at the address above.
 - **SQLite JDBC** (Taro L. Saito): Apache License 2.0, with parts under a BSD licence (`licenses/SQLite-JDBC-BSD.txt`).
   It includes **SQLite**, which is in the public domain. https://github.com/xerial/sqlite-jdbc
 - **SLF4J API** (QOS.ch): MIT licence, `licenses/SLF4J-MIT.txt`. https://www.slf4j.org

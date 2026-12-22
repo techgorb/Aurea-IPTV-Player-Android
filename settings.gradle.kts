@@ -7,6 +7,16 @@ include(":core")
 // Android apps build as before and never see the desktop module or its plugins.
 if (providers.gradleProperty("aureaWindows").isPresent) {
     include(":desktop")
+    // VideoLAN publishes VLC for Windows here. Nothing else comes from it, and the Android builds don't know it.
+    dependencyResolutionManagement { repositories { exclusiveContent {
+        forRepository {
+            ivy("https://api.nuget.org/v3-flatcontainer") {
+                patternLayout { artifact("[module]/[revision]/[module].[revision].[ext]") }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup("nuget") }
+    } } }
 } else {
     include(":app")
     include(":tv")

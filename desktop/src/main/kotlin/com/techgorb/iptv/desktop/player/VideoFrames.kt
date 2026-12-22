@@ -1,0 +1,190 @@
+package com.techgorb.iptv.desktop.player
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.sun.jna.Memory
+import com.sun.jna.Pointer
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.FilterTileMode
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.Matrix33
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Pixmap
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.RuntimeEffect
+import org.jetbrains.skia.RuntimeShaderBuilder
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Surface
+
+/** The size of the picture; [aspect] already counts pixels that aren't square, as many TV channels have. */
+data class Picture(val width: Int, val height: Int, val aspect: Float, val tenBit: Boolean = false)
+
+/**
+ * The newest picture from VLC. VLC decodes (on the graphics card when it can) and hands over brightness
+ * and colour as separate layers; turning them into the colours on screen is done by the graphics card
+ * while drawing, together with the scaling.
+ */
+class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
+    // The drawing library is needed here before the first window may have loaded it.
+    init { org.jetbrains.skiko.Library.load() }
+
+    /** Goes up with every picture; reading it while drawing redraws the video and nothing else. */
+    var count by mutableLongStateOf(0L); private set
+    /** Null when there is no video. */
+    var picture by mutableStateOf<Picture?>(null); private set
+
+    private class Layers(val images: List<Image>, val format: Format)
+    private class Format(val width: Int, val height: Int, val tenBit: Boolean, val fullRange: Boolean) {
+        val chromaWidth = (width + 1) / 2
+        val chromaHeight = (height + 1) / 2
+        // Rows start at a multiple of 64 bytes, which VLC copies fastest.
+        val pitch = (width * bytes + 63) / 64 * 64
+        val chromaPitch = (chromaWidth * bytes + 63) / 64 * 64
+        val bytes get() = if (tenBit) 2 else 1
+        val ySize = pitch.toLong() * (height + 32)
+        val chromaSize = chromaPitch.toLong() * (chromaHeight + 16)
+    }
+
+    private val lock = Any()
+    private var layers: Layers? = null
+
+    /** Receives the pictures of one title; a title that was closed can't draw over the next one. */
+    internal inner class Receiver(private val realSize: () -> Pair<Int, Int>?) {
+        private var format: Format? = null
+        private var memory: Memory? = null
+        @Volatile var active = true
+        private var failed = false
+
+        // Kept here: VLC only holds the addresses of these functions.
+        val setup = LibVlc.FormatCallback { _, chroma, width, height, pitches, lines ->
+            val kind = String(chroma.getByteArray(0, 4), Charsets.ISO_8859_1)
+            val tenBit = kind in TEN_BIT
+            val target = if (tenBit) "I0AL" else if (kind == "J420") "J420" else "I420"
+            chroma.write(0, target.toByteArray(Charsets.ISO_8859_1), 0, 4)
+            // VLC suggests a slightly bigger picture than there is (1090 lines instead of 1080), which would blur it.
+            realSize()?.let { (w, h) -> if (width.getInt(0) - w in 1..64 || height.getInt(0) - h in 1..64) { width.setInt(0, w); height.setInt(0, h) } }
+            val f = Format(width.getInt(0), height.getInt(0), tenBit, kind == "J420")
+            format = f
+            memory = Memory(f.ySize + 2 * f.chromaSize + 64).apply { clear() }
+            intArrayOf(f.pitch, f.chromaPitch, f.chromaPitch).forEachIndexed { i, value -> pitches.setInt(i * 4L, value) }
+            intArrayOf(f.height, f.chromaHeight, f.chromaHeight).forEachIndexed { i, value -> lines.setInt(i * 4L, value) }
+            1
+        }
+        val lock = LibVlc.LockCallback { _, planes ->
+            val f = format!!
+            val start = start()
+            planes.setPointer(0, start)
+            planes.setPointer(POINTER, start.share(f.ySize))
+            planes.setPointer(2 * POINTER, start.share(f.ySize + f.chromaSize))
+            null
+        }
+        val unlock = LibVlc.UnlockCallback { _, _, _ -> if (active) try { take() } catch (error: Throwable) { if (!failed) onError(error); failed = true } }
+
+        private fun start(): Pointer = memory!!.let { it.share((64 - Pointer.nativeValue(it) % 64) % 64) }
+
+        /** Copies the picture, so VLC can go on with the next one while this one is drawn. */
+        private fun take() {
+            val f = format ?: return
+            val start = Pointer.nativeValue(start())
+            // Skiko 0.9 numbers its formats one too low from here on: this name is really "A16_UNORM", one 16-bit value.
+            val type = if (f.tenBit) ColorType.R16G16_UNORM else ColorType.ALPHA_8
+            fun layer(address: Long, width: Int, height: Int, pitch: Int) =
+                Pixmap.make(ImageInfo(width, height, type, ColorAlphaType.PREMUL), address, pitch).use(Image::makeFromPixmap)
+            val next = Layers(listOf(
+                layer(start, f.width, f.height, f.pitch),
+                layer(start + f.ySize, f.chromaWidth, f.chromaHeight, f.chromaPitch),
+                layer(start + f.ySize + f.chromaSize, f.chromaWidth, f.chromaHeight, f.chromaPitch),
+            ), f)
+            synchronized(this@VideoFrames.lock) {
+                if (!active) return next.images.forEach { it.close() }
+                layers?.images?.forEach { it.close() }
+                layers = next
+            }
+            if (picture?.let { it.width == f.width && it.height == f.height && it.tenBit == f.tenBit } != true)
+                picture = Picture(f.width, f.height, f.width.toFloat() / f.height, f.tenBit)
+            count++
+        }
+    }
+
+    internal fun setAspect(aspect: Float) { picture?.let { if (kotlin.math.abs(it.aspect - aspect) > 0.005f) picture = it.copy(aspect = aspect) } }
+
+    /** The last picture stays until the next title's first one, unless the video is over. */
+    fun clear() {
+        synchronized(lock) { layers?.images?.forEach { it.close() }; layers = null }
+        picture = null
+        count++
+    }
+
+    /** Draws the part [from] of the picture (0..1) into [to]. */
+    fun draw(canvas: org.jetbrains.skia.Canvas, to: Rect, from: Rect = Rect(0f, 0f, 1f, 1f), hdr: Boolean = false) = synchronized(lock) {
+        val current = layers ?: return
+        val f = current.format
+        fun child(image: Image): org.jetbrains.skia.Shader {
+            val scaleX = to.width / ((from.right - from.left) * image.width)
+            val scaleY = to.height / ((from.bottom - from.top) * image.height)
+            return image.makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, SamplingMode.LINEAR,
+                Matrix33(scaleX, 0f, to.left - from.left * image.width * scaleX, 0f, scaleY, to.top - from.top * image.height * scaleY, 0f, 0f, 1f))
+        }
+        val shaders = current.images.map(::child)
+        RuntimeShaderBuilder(effect).use { builder ->
+            listOf("y", "u", "v").zip(shaders).forEach { (name, shader) -> builder.child(name, shader) }
+            // 10-bit brightness sits in the low bits of 16.
+            builder.uniform("scale", if (f.tenBit) 65535f / 1023f else 1f)
+            val wide = f.tenBit && (hdr || f.width > 2048)
+            val (kr, kb) = if (wide) 0.2627f to 0.0593f else if (f.height > 576 || f.width > 1024) 0.2126f to 0.0722f else 0.299f to 0.114f
+            builder.uniform("range", if (f.fullRange) 0f else 16f / 255f, if (f.fullRange) 1f else 255f / 219f, if (f.fullRange) 1f else 255f / 224f)
+            builder.uniform("matrix", 2 * (1 - kr), 2 * kb * (1 - kb) / (1 - kr - kb), 2 * kr * (1 - kr) / (1 - kr - kb), 2 * (1 - kb))
+            builder.uniform("hdr", if (hdr) 1f else 0f)
+            builder.makeShader().use { shader -> Paint().use { paint -> paint.shader = shader; canvas.drawRect(to, paint) } }
+        }
+        shaders.forEach { it.close() }
+    }
+
+    /** The picture on screen in its real size, for a screenshot. */
+    fun screenshot(hdr: Boolean): Image? {
+        val now = picture ?: return null
+        val width = (now.height * now.aspect).toInt().coerceAtLeast(1)
+        return Surface.makeRasterN32Premul(width, now.height).use { surface ->
+            draw(surface.canvas, Rect.makeWH(width.toFloat(), now.height.toFloat()), hdr = hdr)
+            surface.makeImageSnapshot()
+        }
+    }
+
+    private companion object {
+        val POINTER = com.sun.jna.Native.POINTER_SIZE.toLong()
+        /** Formats with more than 8 bits, from the graphics card (DX10, DXA0) or the processor. */
+        val TEN_BIT = setOf("DX10", "DXA0", "P010", "I0AL", "I0AB", "I2AL", "I2AB", "I4AL", "I4AB", "I09L", "I29L", "I49L", "I0CL", "I2CL", "I4CL")
+
+        val effect: RuntimeEffect by lazy {
+            RuntimeEffect.makeForShader("""
+                uniform shader y; uniform shader u; uniform shader v;
+                uniform float scale; uniform float3 range; uniform float4 matrix; uniform float hdr;
+                float3 toLight(float3 c) { // the HDR10 curve; 1 = 10,000 nits
+                    float3 p = pow(max(c, 0.0), float3(1.0 / 78.84375));
+                    return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), float3(1.0 / 0.1593017578125));
+                }
+                half4 main(float2 at) {
+                    float l = (y.eval(at).a * scale - range.x) * range.y;
+                    float cb = (u.eval(at).a * scale - 0.50196) * range.z;
+                    float cr = (v.eval(at).a * scale - 0.50196) * range.z;
+                    float3 c = float3(l + matrix.x * cr, l - matrix.y * cb - matrix.z * cr, l + matrix.w * cb);
+                    if (hdr > 0.5) {
+                        float3 light = toLight(clamp(c, 0.0, 1.0)) * (10000.0 / 203.0);
+                        light = float3(1.6605 * light.r - 0.5876 * light.g - 0.0728 * light.b,
+                                       -0.1246 * light.r + 1.1329 * light.g - 0.0083 * light.b,
+                                       -0.0182 * light.r - 0.1006 * light.g + 1.1187 * light.b);
+                        light = max(light, 0.0);
+                        float peak = max(max(light.r, light.g), max(light.b, 0.0001));
+                        light *= (1.0 + peak / 25.0) / (1.0 + peak); // bright parts are eased down to what a screen can show
+                        c = pow(light * 1.35, float3(1.0 / 2.2));
+                    }
+                    return half4(half3(clamp(c, 0.0, 1.0)), 1.0);
+                }
+            """.trimIndent())
+        }
+    }
+}

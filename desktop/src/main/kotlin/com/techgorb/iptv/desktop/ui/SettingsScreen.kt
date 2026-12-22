@@ -56,6 +56,7 @@ fun SettingsScreen(state: AppState) = Row(Modifier.fillMaxSize().padding(start =
     }
     when (state.settingsPage) {
         SettingsPage.SOURCES -> SourcesPage(state)
+        SettingsPage.PLAYBACK -> PlaybackPage(state)
         SettingsPage.LOG -> LogPage(state)
         SettingsPage.ABOUT -> AboutPage(state)
     }
@@ -73,6 +74,31 @@ private fun SourcesPage(state: AppState) {
         sources?.forEach { SourceCard(state, it) }
     }
 }
+
+@Composable
+private fun PlaybackPage(state: AppState) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), Arrangement.spacedBy(20.dp)) {
+    val player = state.player
+    Label("Playback", size = 19.sp, weight = FontWeight.SemiBold)
+    Setting("Play the next episode automatically", "It starts 10 seconds after an episode ends.") { Switch(player.autoNext, "Play the next episode automatically", player::changeAutoNext) }
+    Setting("Use the graphics card for video", "Smoother and uses less power. Switch it off if the picture is broken or stays black. It counts from the next title.") {
+        Switch(player.hardware, "Use the graphics card for video", player::changeHardware)
+    }
+    Label("Keys", Modifier.padding(top = 8.dp), 16.sp, weight = FontWeight.SemiBold)
+    KEYS.forEach { (key, what) -> Row { Label(key, Modifier.width(150.dp), color = Colors.Accent); Label(what, color = Colors.Muted) } }
+}
+
+@Composable
+private fun Setting(name: String, about: String, control: @Composable () -> Unit) =
+    Row(Modifier.widthIn(max = 620.dp).fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Label(name); Label(about, size = 13.sp, color = Colors.Muted) }
+        control()
+    }
+
+private val KEYS = listOf(
+    "Space or K" to "Play or pause", "← →" to "10 seconds back or forward (with Shift: 60)", "↑ ↓" to "Volume; on a channel: next or previous channel",
+    "N / P" to "Next or previous episode or channel", "F, double-click" to "Full screen", "M" to "Sound off or on", "C / A" to "Next subtitle / next sound track",
+    "I" to "Mini player", "S" to "Screenshot, saved in Pictures\\Aurea", "Esc" to "Leave full screen, then close the player",
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

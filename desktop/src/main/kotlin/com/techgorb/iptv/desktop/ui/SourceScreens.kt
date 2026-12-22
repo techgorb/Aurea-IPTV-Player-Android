@@ -58,7 +58,7 @@ fun SourceCard(state: AppState, item: SourceState) {
         }
     }
     if (removing) Question("Remove ${item.source.name}?", "Its channels, movies, series and saved login are deleted from this PC. Your subscription isn't affected.",
-        "Remove", { removing = false }, danger = true) { removing = false; state.scope.launch { state.sources.remove(id) } }
+        "Remove", { removing = false }, danger = true) { removing = false; state.player.sourceRemoved(id); state.scope.launch { state.sources.remove(id) } }
 }
 
 private fun date(time: Long) =

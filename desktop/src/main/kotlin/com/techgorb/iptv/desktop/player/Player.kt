@@ -1,0 +1,345 @@
+package com.techgorb.iptv.desktop.player
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.techgorb.iptv.desktop.data.Episode
+import com.techgorb.iptv.desktop.data.EpisodeList
+import com.techgorb.iptv.desktop.data.Episodes
+import com.techgorb.iptv.desktop.data.Library
+import com.techgorb.iptv.desktop.data.PlainWords
+import com.techgorb.iptv.desktop.data.TrackChoice
+import com.techgorb.iptv.desktop.data.WatchMemory
+import com.techgorb.iptv.desktop.platform.AppLog
+import com.techgorb.iptv.nativeapp.data.KeyValueStore
+import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.nativeapp.data.Source
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+enum class PlayerView { CLOSED, FULL, MINI }
+
+enum class PictureFit(val label: String, val ratio: Float? = null) {
+    FIT("Best fit"), FILL("Fill screen"), STRETCH("Stretch"), WIDE("16:9", 16f / 9), CLASSIC("4:3", 4f / 3), CINEMA("21:9", 21f / 9)
+}
+
+/**
+ * Decides what plays and what happens when something goes wrong. The screens show its values and call its
+ * functions; [engine] does the playing. Used from the UI thread; reading and asking the provider happen elsewhere.
+ */
+class Player(
+    val engine: PlaybackEngine, private val library: Library, private val links: PlayLinks, private val episodes: Episodes,
+    val memory: WatchMemory, private val settings: KeyValueStore, private val log: AppLog, private val scope: CoroutineScope,
+    private val keepAwake: () -> Unit = {},
+) {
+    var view by mutableStateOf(PlayerView.CLOSED); private set
+    var fullScreen by mutableStateOf(false)
+    var item by mutableStateOf<MediaEntry?>(null); private set
+    /** "Connecting…" and the like, or null while it plays. */
+    var status by mutableStateOf<String?>(null); private set
+    var error by mutableStateOf<String?>(null); private set
+    /** A short message that goes away by itself. */
+    var notice by mutableStateOf<String?>(null); private set
+    /** Where it went on from, to offer "Start again". */
+    var resumedAt by mutableStateOf(0L); private set
+    var ended by mutableStateOf(false); private set
+    var channels by mutableStateOf<List<MediaEntry>>(emptyList()); private set
+    var episodeList by mutableStateOf<EpisodeList?>(null); private set
+    /** Seconds until the next episode starts, or null. */
+    var countdown by mutableStateOf<Int?>(null); private set
+    /** Goes up when history changes, so lists show the new progress. */
+    var historyVersion by mutableStateOf(0); private set
+
+    var volume by mutableStateOf(settings.getLong("player.volume", 100).toInt().coerceIn(0, 100)); private set
+    var muted by mutableStateOf(false); private set
+    var boost by mutableStateOf(settings.getLong("player.boost").toInt().coerceIn(0, 100)); private set
+    var rate by mutableStateOf(1f); private set
+    var fit by mutableStateOf(runCatching { PictureFit.valueOf(settings.getString("player.fit", "FIT")) }.getOrDefault(PictureFit.FIT)); private set
+    var audioDelay by mutableStateOf(0L); private set
+    var subtitleDelay by mutableStateOf(0L); private set
+    /** null = as the film says. */
+    var hdr by mutableStateOf<Boolean?>(null)
+    var autoNext by mutableStateOf(settings.getBoolean("player.auto_next", true)); private set
+    var hardware by mutableStateOf(settings.getBoolean("player.hardware", true)); private set
+
+    val live get() = item?.kind == Kind.LIVE
+    val next: Episode? get() = item?.let { episodeList?.next(it.uid) }
+    val previous: Episode? get() = item?.let { episodeList?.previous(it.uid) }
+    val showHdr get() = hdr ?: engine.isHdr
+
+    private var source: Source? = null
+    private var opening: Job? = null
+    private var listing: Job? = null
+    private var counting: Job? = null
+    private var noticeJob: Job? = null
+    private var session = 0
+    private var found: List<PlayLinks.Link> = emptyList()
+    private var linkIndex = 0
+    private var refreshed = false
+    private var drops = 0
+    private var everStarted = false
+    private var tracksRestored = false
+    private var startedAt = 0L
+    private var pausedAt = 0L
+    private var lastMove = 0L
+    private var lastPosition = -1L
+    private var lastSaved = 0L
+
+    init {
+        applyVolume()
+        scope.launch { engine.playback.collect(::changed) }
+        scope.launch { while (true) { delay(1000); everySecond() } }
+    }
+
+    // ---- Choosing what to play ----
+
+    /** Plays a channel, a film or an episode. [channels] is the list that next and previous go through. */
+    fun play(title: MediaEntry, channels: List<MediaEntry> = emptyList(), fromStart: Boolean = false) {
+        remember()
+        val sameShow = item?.let { it.parentId.isNotBlank() && it.parentId == title.parentId && it.sourceId == title.sourceId } == true
+        stopWaiting()
+        if (!sameShow) { rate = 1f; episodeList = null; audioDelay = 0; subtitleDelay = 0; engine.setDelays(0, 0) }
+        item = title; error = null; ended = false; hdr = null
+        if (title.kind == Kind.LIVE) { if (channels.isNotEmpty()) this.channels = channels } else this.channels = emptyList()
+        if (view == PlayerView.CLOSED) view = PlayerView.FULL
+        found = emptyList(); linkIndex = 0; refreshed = false; drops = 0; everStarted = false; tracksRestored = false; startedAt = 0; lastSaved = 0
+        val from = if (fromStart || title.kind == Kind.LIVE) 0 else memory.resume(title)
+        resumedAt = from
+        status = "Connecting…"
+        log.record("PLAYBACK", "PLAYER_STARTED", "kind=${title.kind} title=\"${title.name.take(60)}\" from=${from / 1000}s hardware=$hardware")
+        opening = scope.launch { findAndOpen(title, from, refresh = false) }
+        if (title.kind == Kind.SERIES && title.parentId.isNotBlank() && !sameShow) listing = scope.launch {
+            try {
+                val saved = library.sources().firstOrNull { it.id == title.sourceId } ?: return@launch
+                episodeList = episodes.around(saved, title)
+            } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) { log.recordError("PLAYBACK", "EPISODES_FAILED", error) }
+        }
+    }
+
+    private suspend fun findAndOpen(title: MediaEntry, from: Long, refresh: Boolean) {
+        try {
+            val started = System.currentTimeMillis()
+            found = withContext(Dispatchers.IO) {
+                val saved = library.sources().firstOrNull { it.id == title.sourceId } ?: error("The source of this title was removed")
+                source = saved
+                links.find(saved, title, refresh)
+            }
+            linkIndex = 0
+            log.record("LINK", "MEDIA_LINK_READY", "source=${source?.type} kind=${title.kind} retry=$refresh tookMs=${System.currentTimeMillis() - started}")
+            open(from)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (problem: Exception) {
+            log.recordError("LINK", "MEDIA_LINK_FAILED", problem)
+            fail(PlainWords.error(problem))
+        }
+    }
+
+    private fun open(from: Long) {
+        status = if (everStarted) "Reconnecting…" else "Connecting…"
+        lastMove = System.currentTimeMillis(); lastPosition = -1; pausedAt = 0
+        session = engine.open(OpenRequest(found[linkIndex], live, from, rate, hardware))
+    }
+
+    /** The full list behind the channel that was just started from a part of it. */
+    fun useChannels(from: MediaEntry, all: List<MediaEntry>) { if (item?.uid == from.uid && item?.sourceId == from.sourceId && live) channels = all }
+
+    fun retry() { item?.let { play(it, channels) } }
+    fun startAgain() { resumedAt = 0; if (ended) item?.let { play(it, fromStart = true) } else engine.seek(0) }
+
+    /** The next or previous episode, or channel. */
+    fun step(by: Int) {
+        if (live) {
+            val here = channels.indexOfFirst { it.uid == item?.uid && it.sourceId == item?.sourceId }
+            if (channels.size > 1 && here >= 0) play(channels[Math.floorMod(here + by, channels.size)])
+        } else (if (by > 0) next else previous)?.let { play(it.entry) }
+    }
+    val canStep get() = (live && channels.size > 1)
+
+    // ---- What the engine reports ----
+
+    private fun changed(now: Playback) {
+        if (now.session != session || item == null) return
+        if (now.started && !everStarted) {
+            everStarted = true; startedAt = System.currentTimeMillis()
+            log.record("PLAYBACK", "PLAYING", "link=${linkIndex + 1}/${found.size}")
+            if (live) remember()
+        }
+        if (now.started && !tracksRestored && now.audio.isNotEmpty()) { tracksRestored = true; restoreTracks(now) }
+        when (now.phase) {
+            Phase.PLAYING -> { status = null; pausedAt = 0 }
+            Phase.PAUSED -> { status = null; if (pausedAt == 0L) { pausedAt = System.currentTimeMillis(); remember() } }
+            Phase.BUFFERING -> status = "Loading…"
+            Phase.ENDED -> finished(now)
+            Phase.FAILED -> broken(now)
+            else -> Unit
+        }
+    }
+
+    private fun finished(now: Playback) {
+        val atEnd = now.started && (now.length <= 0 || now.position > now.length - 15_000)
+        if (live || !atEnd) return broken(now)
+        session = 0
+        item?.let { memory.save(it, now.length.coerceAtLeast(now.position), now.length); historyVersion++ }
+        ended = true; status = null
+        log.record("PLAYBACK", "FINISHED")
+        val following = next
+        if (following != null && autoNext) counting = scope.launch {
+            for (left in 10 downTo 1) { countdown = left; delay(1000) }
+            countdown = null
+            play(following.entry)
+        }
+    }
+
+    /** It stopped although it shouldn't have: first the other addresses, then a new one from the provider. */
+    private fun broken(now: Playback) {
+        session = 0
+        val title = item ?: return
+        log.record("PLAYBACK", "STREAM_PROBLEM", "started=${now.started} refused=${now.refused} at=${now.position / 1000}s link=${linkIndex + 1}/${found.size} drops=$drops")
+        val position = if (live) 0 else if (now.position > 0) now.position else memory.resume(title)
+        status = "Reconnecting…"
+        // After a good while of playing, a new problem starts counting from zero.
+        if (everStarted && System.currentTimeMillis() - startedAt > 60_000) { drops = 0; refreshed = false }
+        opening = scope.launch {
+            when {
+                everStarted && drops < (if (live) 6 else 3) -> { delay(longArrayOf(300, 1000, 2000, 4000, 8000, 8000)[drops++]); startedAt = System.currentTimeMillis(); open(position) }
+                !everStarted && linkIndex + 1 < found.size -> { linkIndex++; open(position) }
+                !refreshed -> { refreshed = true; delay(500); findAndOpen(title, position, refresh = true) }
+                else -> fail(when (now.refused) {
+                    401, 403, 429, 458, 509 -> "The provider refused this. Your account may already be playing on another device, or this title isn't part of it."
+                    404, 410 -> "The provider doesn't have this title any more. Refreshing the source may help."
+                    in 500..599 -> "The provider's server has a problem. Try again later."
+                    else -> if (live) "This channel isn't working right now." else "This title couldn't be played."
+                })
+            }
+        }
+    }
+
+    private fun fail(message: String) {
+        session = 0; status = null; error = message
+        log.record("PLAYBACK", "GAVE_UP")
+        engine.stop()
+    }
+
+    private fun everySecond() {
+        val now = engine.playback.value
+        if (item == null || now.session != session || session == 0) return
+        val time = System.currentTimeMillis()
+        if (now.position != lastPosition) { lastPosition = now.position; lastMove = time }
+        when (now.phase) {
+            Phase.PLAYING -> {
+                keepAwake()
+                if (!live && time - lastSaved > 10_000) remember()
+                if (live && now.started && time - lastMove > 20_000) broken(now)
+            }
+            Phase.OPENING, Phase.BUFFERING -> { keepAwake(); if (time - lastMove > (if (live) 20_000 else 40_000)) broken(now) }
+            else -> Unit
+        }
+        if (resumedAt > 0 && everStarted && time - startedAt > 8_000) resumedAt = 0
+    }
+
+    /** Saves where it is now. */
+    private fun remember() {
+        val now = engine.playback.value
+        val title = item ?: return
+        if (!everStarted || now.session != session || session == 0) return
+        lastSaved = System.currentTimeMillis()
+        memory.save(title, now.position, now.length)
+        historyVersion++
+    }
+
+    // ---- Controls ----
+
+    fun togglePause() {
+        val now = engine.playback.value
+        when {
+            error != null -> retry()
+            ended -> startAgain()
+            now.phase == Phase.PAUSED && live && System.currentTimeMillis() - pausedAt > 10_000 -> open(0) // back to what is on now
+            else -> engine.pause(now.phase != Phase.PAUSED)
+        }
+    }
+    fun seekTo(position: Long) {
+        val now = engine.playback.value
+        if (live || !now.seekable || now.session != session) return
+        engine.seek(position.coerceIn(0, (now.length - 2_000).coerceAtLeast(0)))
+        lastMove = System.currentTimeMillis()
+    }
+    fun skip(ms: Long) { val now = engine.playback.value; if (!live && now.seekable) { seekTo(now.position + ms); say(if (ms > 0) "+${ms / 1000} s" else "−${-ms / 1000} s") } }
+
+    fun changeVolume(to: Int) {
+        volume = to.coerceIn(0, 100); muted = false
+        settings.put("player.volume", volume.toLong())
+        applyVolume(); say("Volume $volume%")
+    }
+    fun toggleMute() { muted = !muted; applyVolume(); say(if (muted) "Sound off" else "Sound on") }
+    fun changeBoost(to: Int) { boost = to; settings.put("player.boost", to.toLong()); applyVolume() }
+    private fun applyVolume() = engine.setVolume(volume * (100 + boost) / 100, muted)
+
+    fun changeRate(to: Float) { rate = to; engine.setRate(to) }
+    fun changeFit(to: PictureFit) { fit = to; settings.put("player.fit", to.name); say(to.label) }
+    fun changeDelays(audio: Long = audioDelay, subtitle: Long = subtitleDelay) { audioDelay = audio; subtitleDelay = subtitle; engine.setDelays(audio, subtitle) }
+    fun changeAutoNext(on: Boolean) { autoNext = on; settings.put("player.auto_next", on) }
+    fun changeHardware(on: Boolean) { hardware = on; settings.put("player.hardware", on) }
+
+    fun chooseAudio(track: Track) { engine.selectAudio(track.id); note { it.copy(audio = track.name) }; say(track.name) }
+    fun chooseSubtitle(track: Track?) {
+        engine.selectSubtitle(track?.id ?: -1)
+        note { it.copy(subtitle = track?.name.orEmpty(), subtitlesOff = track == null) }
+        say(if (track == null) "Subtitles off" else track.name)
+    }
+    fun addSubtitle(file: File) { engine.addSubtitle(file); say("Subtitles added") }
+    fun nextAudio() = engine.playback.value.let { now -> if (now.audio.size > 1) chooseAudio(now.audio[(now.audio.indexOfFirst { it.id == now.audioId } + 1) % now.audio.size]) }
+    fun nextSubtitle() = engine.playback.value.let { now ->
+        if (now.subtitles.isEmpty()) say("No subtitles in this title") else chooseSubtitle(now.subtitles.getOrNull(now.subtitles.indexOfFirst { it.id == now.subtitleId } + 1))
+    }
+
+    private fun note(edit: (TrackChoice) -> TrackChoice) { item?.let { memory.setTracks(it, edit(memory.tracks(it) ?: TrackChoice())) } }
+
+    private fun restoreTracks(now: Playback) {
+        val choice = item?.let(memory::tracks) ?: return
+        match(now.audio, choice.audio)?.takeIf { it.id != now.audioId }?.let { engine.selectAudio(it.id) }
+        if (choice.subtitlesOff) engine.selectSubtitle(-1) else match(now.subtitles, choice.subtitle)?.let { engine.selectSubtitle(it.id) }
+    }
+
+    /** The same language can be called a bit differently in the next episode. */
+    private fun match(tracks: List<Track>, name: String): Track? {
+        fun plain(text: String) = text.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val wanted = plain(name).ifEmpty { return null }
+        return tracks.firstOrNull { plain(it.name) == wanted } ?: tracks.firstOrNull { plain(it.name).let { p -> p.isNotEmpty() && (wanted in p || p in wanted) } }
+    }
+
+    fun say(text: String) {
+        notice = text
+        noticeJob?.cancel()
+        noticeJob = scope.launch { delay(1500); notice = null }
+    }
+
+    fun cancelCountdown() { counting?.cancel(); countdown = null }
+    fun playNextNow() { next?.let { play(it.entry) } }
+
+    fun showMini() { fullScreen = false; view = PlayerView.MINI }
+    fun showFull() { view = PlayerView.FULL }
+
+    fun close() {
+        if (view == PlayerView.CLOSED) return
+        remember()
+        stopWaiting()
+        session = 0
+        engine.stop()
+        view = PlayerView.CLOSED; fullScreen = false; item = null; status = null; error = null; episodeList = null; channels = emptyList(); ended = false
+        log.record("PLAYBACK", "PLAYER_CLOSED")
+    }
+
+    /** Stops if it plays something of this source, which is being removed. */
+    fun sourceRemoved(id: Long) { if (item?.sourceId == id) close(); memory.removeSource(id); historyVersion++ }
+
+    private fun stopWaiting() { opening?.cancel(); listing?.takeIf { episodeList == null }?.cancel(); cancelCountdown() }
+}

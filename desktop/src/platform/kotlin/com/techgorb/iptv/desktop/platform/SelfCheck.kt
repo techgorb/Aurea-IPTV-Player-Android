@@ -14,7 +14,7 @@ import java.nio.file.Files
  * (encryption, database, secure connections) in a temporary folder, for the build's own test.
  */
 object SelfCheck {
-    fun run(result: File): Boolean {
+    fun run(result: File, more: List<Pair<String, () -> String>> = emptyList()): Boolean {
         val folder = Files.createTempDirectory("aurea-check").toFile()
         val lines = listOf<Pair<String, () -> Unit>>(
             "encryption" to {
@@ -28,9 +28,9 @@ object SelfCheck {
                 }
             } },
             "secure connection" to { runBlocking { check(Network.text("https://api.github.com/zen").isNotBlank()) } },
-        ).map { (name, test) -> name to runCatching(test) }
+        ).map { (name, test) -> name to runCatching { test(); "ok" } } + more.map { (name, test) -> name to runCatching(test) }
         folder.deleteRecursively()
-        result.writeText(lines.joinToString("\n", postfix = "\n") { (name, r) -> "$name: ${r.exceptionOrNull()?.toString() ?: "ok"}" })
+        result.writeText(lines.joinToString("\n", postfix = "\n") { (name, r) -> "$name: ${r.getOrElse { it.toString() }}" })
         return lines.all { it.second.isSuccess }
     }
 }

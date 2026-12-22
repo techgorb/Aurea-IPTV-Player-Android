@@ -1,0 +1,137 @@
+package com.techgorb.iptv.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.techgorb.iptv.desktop.data.Episode
+import com.techgorb.iptv.desktop.data.EpisodeList
+import com.techgorb.iptv.nativeapp.data.MediaEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** A series: its seasons and episodes, with one button that goes on where you stopped. */
+@Composable
+fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid) {
+    var list by remember { mutableStateOf<EpisodeList?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var problem by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    var season by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(attempt) {
+        loading = true; problem = false
+        val source = withContext(Dispatchers.IO) { state.library.sources().firstOrNull { it.id == show.sourceId } } ?: return@LaunchedEffect
+        state.episodes.saved(source, show).takeIf { it.episodes.isNotEmpty() }?.let { list = it }
+        try { state.episodes.refresh(source, show)?.let { list = it } }
+        catch (cancel: CancellationException) { throw cancel }
+        catch (error: Exception) { state.log.recordError("SERIES", "EPISODES_FAILED", error); problem = true }
+        loading = false
+    }
+    val history = state.player.historyVersion
+    val resume = remember(list, history) { list?.let { nextUp(state, it) } }
+    val chosen = season ?: resume?.first?.season ?: list?.seasons?.firstOrNull()
+    Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 24.dp, end = 12.dp), Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(end = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            IconButton(Icons.Back, "Back") { state.show = null }
+            Heading(show.name, Modifier.weight(1f))
+            resume?.let { (episode, words) -> Button(words, primary = true) { state.player.play(episode.entry) } }
+        }
+        val now = list
+        when {
+            now == null && loading -> Label("Loading the episodes…", color = Colors.Muted)
+            now == null || now.episodes.isEmpty() -> {
+                Label(if (problem) "The episodes couldn't be loaded." else "The provider has no episodes for this series.", color = Colors.Muted)
+                Button("Try again") { attempt++ }
+            }
+            else -> {
+                if (now.seasons.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(now.seasons) { number ->
+                        val active = number == chosen
+                        Box(Modifier.background(if (active) Colors.AccentSoft else Colors.PanelAlt, CircleShape).pressable(CircleShape) { season = number }
+                            .height(38.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                            Label(if (number > 0) "Season $number" else "Other", color = if (active) Colors.Text else Colors.Muted)
+                        }
+                    }
+                }
+                val shown = remember(now, chosen) { now.episodes.filter { it.season == chosen } }
+                key(chosen) {
+                    val scroll = remember { LazyListState((shown.indexOfFirst { it.entry.uid == resume?.first?.entry?.uid } - 2).coerceAtLeast(0)) }
+                    ScrollList(scroll) { items(shown, key = { it.entry.uid }) { EpisodeRow(state, it) } }
+                }
+            }
+        }
+    }
+}
+
+/** The episode for the big button and what it says. */
+private fun nextUp(state: AppState, list: EpisodeList): Pair<Episode, String>? {
+    val memory = state.player.memory
+    val first = list.episodes.firstOrNull() ?: return null
+    val last = memory.lastEpisode(first.entry.sourceId, first.entry.parentId)?.let { seen -> list.episodes.firstOrNull { it.entry.uid == seen.id } } ?: return first to "Play"
+    if (!memory.isWatched(last.entry)) return last to "Resume ${name(last)}"
+    val next = list.next(last.entry.uid) ?: return last to "Play ${name(last)} again"
+    return next to "Play ${name(next)}"
+}
+
+private fun name(episode: Episode) = when {
+    episode.season > 0 && episode.number > 0 -> "S${episode.season}E${episode.number}"
+    episode.number > 0 -> "episode ${episode.number}"
+    else -> "episode"
+}
+
+@Composable
+private fun EpisodeRow(state: AppState, episode: Episode) {
+    val playing = state.player.item?.let { it.uid == episode.entry.uid && it.sourceId == episode.entry.sourceId } == true
+    Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) { state.player.play(episode.entry) }.height(52.dp).padding(horizontal = 12.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Label(if (episode.number > 0) "${episode.number}" else "·", Modifier.width(40.dp), 15.sp, Colors.Muted, FontWeight.SemiBold, 1)
+        Label(episode.entry.name, Modifier.weight(1f), 15.sp, if (playing) Colors.Accent else Colors.Text, maxLines = 1)
+        Progress(state, episode.entry)
+    }
+}
+
+/** A tick when it was watched, or how much is left. */
+@Composable
+fun Progress(state: AppState, item: MediaEntry) {
+    val version = state.player.historyVersion
+    val memory = state.player.memory
+    val watched = remember(version, item.uid) { memory.isWatched(item) }
+    val entry = remember(version, item.uid) { memory.entry(item) }
+    when {
+        watched -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Check, Colors.Success, 16.dp); Label("Watched", size = 12.sp, color = Colors.Muted)
+        }
+        entry != null && entry.duration > 0 -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label("${((entry.duration - entry.position) / 60_000).coerceAtLeast(1)} min left", size = 12.sp, color = Colors.Muted)
+            Box(Modifier.width(80.dp).height(4.dp).background(Colors.PanelRaised, CircleShape)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((entry.position.toFloat() / entry.duration).coerceIn(0f, 1f)).background(Colors.Accent, CircleShape))
+            }
+        }
+    }
+}

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -18,7 +19,10 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import com.sun.net.httpserver.HttpServer
+import com.techgorb.iptv.desktop.data.Episodes
 import com.techgorb.iptv.desktop.data.Library
+import com.techgorb.iptv.desktop.data.WatchMemory
+import com.techgorb.iptv.desktop.player.*
 import com.techgorb.iptv.desktop.data.SourceManager
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
@@ -37,6 +41,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -57,6 +62,8 @@ class AppJourneyTest {
         override fun openFolder(folder: File) = Unit
         override fun copy(text: String) { clipboard = text }
         override fun paste() = clipboard
+        override fun pickSubtitle(): File? = null
+        override val pictures get() = File(temp.root, "Pictures")
     }
     private val secrets = object : SecretStore {
         override fun encrypt(plain: String) = plain.reversed()
@@ -70,16 +77,28 @@ class AppJourneyTest {
         "get_series_categories" to """[{"category_id":"3","category_name":"Shows"}]""",
         "get_live_streams" to channels,
         "get_vod_streams" to """[{"stream_id":10,"name":"Example Story","category_id":"2","container_extension":"mkv"}]""",
+        "get_series_info" to """{"episodes":{"1":[${(1..12).joinToString(",") { """{"id":"${100 + it}","title":"Example Show - S01E${"%02d".format(it)}","season":1,"episode_num":$it,"container_extension":"mkv"}""" }}],"2":[{"id":"201","title":"Example Show - S02E01","season":2,"episode_num":1,"container_extension":"mkv"}]}}""",
         "get_series" to """[{"series_id":20,"name":"Example Show","category_id":"3"}]""",
     )
 
-    private fun journey(width: Int = 1280, height: Int = 760, test: DesktopComposeUiTest.(AppState, String) -> Unit) {
+    private fun journey(width: Int = 1280, height: Int = 760, engine: PlaybackEngine = FakeEngine(), test: DesktopComposeUiTest.(AppState, String) -> Unit) {
         CorePlatform.install(DesktopCorePlatform)
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
             createContext("/") { exchange ->
                 val query = exchange.requestURI.rawQuery.orEmpty()
                 val action = Regex("action=([^&]+)").find(query)?.groupValues?.get(1) ?: "login"
-                val body = (if ("password=wrong" in query) """{"user_info":{"auth":0}}""" else replies.getValue(action)).toByteArray()
+                val body = (if ("password=wrong" in query) """{"user_info":{"auth":0}}""" else replies[action].orEmpty()).toByteArray()
+                // Films, episodes and channels are real files. Two pictures a second: a test waits until the screen is still.
+                val path = exchange.requestURI.path
+                if (path.startsWith("/movie/") || path.startsWith("/series/") || path.startsWith("/live/")) {
+                    val file = File("src/test/resources/samples", if (path.startsWith("/live/")) "slow.ts" else "slow.mkv").readBytes()
+                    val from = exchange.requestHeaders.getFirst("Range")?.substringAfter('=')?.substringBefore('-')?.toInt() ?: 0
+                    if (from > 0) exchange.responseHeaders.add("Content-Range", "bytes $from-${file.size - 1}/${file.size}")
+                    exchange.responseHeaders.add("Accept-Ranges", "bytes")
+                    exchange.sendResponseHeaders(if (from > 0) 206 else 200, (file.size - from).toLong())
+                    runCatching { exchange.responseBody.use { it.write(file, from, file.size - from) } }
+                    return@createContext
+                }
                 exchange.sendResponseHeaders(200, body.size.toLong())
                 exchange.responseBody.use { it.write(body) }
             }
@@ -94,11 +113,15 @@ class AppJourneyTest {
                 log.sources = library::sources
                 val sources = SourceManager(library, settings, log, folder, scope)
                 runBlocking { sources.open() }
-                val state = AppState("Version 0", folder, settings, log, library, sources, scope, pc)
+                val links = PlayLinks(settings)
+                val episodes = Episodes(library, links)
+                val player = Player(engine, library, links, episodes, WatchMemory(FileSettings(folder.history)), settings, log, scope)
+                val state = AppState("Version 0", folder, settings, log, library, sources, scope, pc, player, episodes)
                 runDesktopComposeUiTest(width, height) {
                     setContent { AureaApp(state) }
                     test(state, "http://${server.address.hostString}:${server.address.port}")
                 }
+                player.close(); engine.close()
                 scope.cancel()
             }
         } finally { server.stop(0); settings.close() }
@@ -191,5 +214,82 @@ class AppJourneyTest {
         onNodeWithContentDescription("Movies").performClick()
         waitForText("No movies in your sources")
         onNodeWithText("No movies in your sources").assertIsDisplayed()
+    }
+
+    /** With real VLC where it is installed: a film, going on where it stopped, a series and channels. */
+    @Test fun playing() {
+        assumeTrue("VLC is not here", VlcEngine.isHere)
+        val problems = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        journey(engine = VlcEngine(listOf("--aout=dummy")) { problems += it }) { state, address ->
+            val player = state.player
+            fun playing(what: String) = waitUntil(what, 20_000) { player.engine.playback.value.let { it.started && it.phase == Phase.PLAYING } && player.engine.frames.picture != null && player.status == null }
+            fun key(key: Key) = onRoot().performKeyInput { pressKey(key) }
+            onNodeWithText("I understand").performClick()
+            runBlocking { state.sources.save(com.techgorb.iptv.nativeapp.data.Source(0, "Home", com.techgorb.iptv.nativeapp.data.SourceType.XTREAM, address, "me", "pw")) }
+            waitForText("Movies")
+            waitUntil("loaded", 20_000) { state.sources.sources.value?.singleOrNull()?.let { it.progress == null && it.movies == 1 } == true }
+            onNodeWithContentDescription("Movies").performClick()
+            waitForText("Example Story")
+            onNodeWithText("Example Story").performClick()
+            playing("the film plays")
+            picture("20-film")
+            key(Key.DirectionRight)
+            waitUntil("skips", 10_000) { player.engine.playback.value.position > 9_000 }
+            key(Key.Spacebar)
+            waitUntil("pauses", 5_000) {  player.engine.playback.value.phase == Phase.PAUSED }
+            onNodeWithContentDescription("Sound and subtitles").performClick()
+            waitForText("Hindi", part = true)
+            picture("21-tracks")
+            key(Key.Escape)
+            onNodeWithContentDescription("Picture and speed").performClick()
+            picture("22-picture")
+            key(Key.Escape)
+            key(Key.S)
+            waitUntil("screenshot", 10_000) { pc.pictures.listFiles()?.size == 1 }
+            key(Key.Escape)
+            assertEquals(PlayerView.CLOSED, player.view)
+            waitForText("min left", part = true)
+            onNodeWithText("Example Story").performClick()
+            playing("the film goes on")
+            assertTrue("${player.engine.playback.value.position}", player.engine.playback.value.position > 8_000)
+            waitForText("Resumed at", part = true)
+            picture("23-resumed")
+            key(Key.Escape)
+
+            onNodeWithContentDescription("Series").performClick()
+            waitForText("Example Show")
+            onNodeWithText("Example Show").performClick()
+            waitForText("Season 2")
+            picture("24-series")
+            onNodeWithText("Play").performClick()
+            playing("the episode plays")
+            waitUntil("knows the next", 10_000) { player.next != null }
+            key(Key.N)
+            waitUntil("next episode", 10_000) { player.item?.name?.endsWith("E02") == true }
+            playing("the next episode plays")
+            key(Key.M) // any key brings the buttons back
+            onNodeWithContentDescription("Episodes").performClick()
+            waitForText("Season 1")
+            picture("25-episodes")
+            key(Key.Escape); key(Key.Escape)
+            waitForIdle()
+
+            onNodeWithContentDescription("Live").performClick()
+            waitForText("Example Channel 001")
+            onNodeWithText("Example Channel 001").performClick()
+            playing("the channel plays")
+            waitUntil("the whole list is there", 10_000) { player.channels.size == 700 }
+            val zapped = System.nanoTime()
+            key(Key.DirectionDown)
+            waitUntil("zaps", 10_000) { player.item?.name == "Example Channel 002" }
+            playing("the next channel plays")
+            println("Next channel plays after ${(System.nanoTime() - zapped) / 1_000_000} ms")
+            key(Key.M) // any key brings the buttons back
+            onNodeWithContentDescription("Channels").performClick()
+            picture("26-channels")
+            key(Key.Escape); key(Key.Escape)
+            assertEquals(PlayerView.CLOSED, player.view)
+            assertEquals(emptyList<Throwable>(), problems.toList())
+        }
     }
 }

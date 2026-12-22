@@ -10,6 +10,7 @@ class DataFolder(val root: File, val portable: Boolean) {
     val settings = File(root, "settings.json")
     val database = File(root, "library.db")
     val logs = File(root, "logs")
+    val history = File(root, "history.json")
     private val playlists = File(root, "playlists")
 
     init {

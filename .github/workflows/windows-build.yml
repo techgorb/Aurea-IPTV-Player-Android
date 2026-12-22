@@ -52,10 +52,12 @@ jobs:
           Copy-Item -Recurse dist/Aurea $dir
           $env:JAVA_HOME = ''
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          # Encryption, database and secure connections, inside the packaged app.
+          # Encryption, database, secure connections and playing, inside the packaged app.
           $app = Join-Path $dir 'Aurea'
           $check = Join-Path $env:RUNNER_TEMP 'self-check.txt'
-          $run = Start-Process (Join-Path $app 'Aurea.exe') -ArgumentList '--self-check', "`"$check`"" -Wait -PassThru
+          # Small test films, played in a real window with VLC as it is packaged.
+          $samples = Join-Path $PWD 'desktop/src/test/resources/samples'
+          $run = Start-Process (Join-Path $app 'Aurea.exe') -ArgumentList '--self-check', "`"$check`"", "`"$samples`"" -Wait -PassThru
           Get-Content $check
           if ($run.ExitCode -ne 0) { Write-Output '::error::The self-check of the packaged app failed.'; exit 1 }
           New-Item (Join-Path $app 'portable.txt') | Out-Null

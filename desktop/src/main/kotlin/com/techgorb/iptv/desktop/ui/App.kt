@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.layout
+import com.techgorb.iptv.desktop.player.PlayerView
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -46,6 +48,7 @@ private val digits = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five)
 @Composable
 fun AureaApp(state: AppState) = CompositionLocalProvider(LocalContextMenuRepresentation provides DarkDefaultContextMenuRepresentation) {
     val focus = LocalFocusManager.current
+    val playing = state.player.view == PlayerView.FULL
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.Background).onKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
         val digit = digits.indexOf(event.key)
@@ -59,16 +62,22 @@ fun AureaApp(state: AppState) = CompositionLocalProvider(LocalContextMenuReprese
         }
     }) {
         val wide = maxWidth >= 1200.dp
-        Row(Modifier.fillMaxSize()) {
+        // Behind the player the lists stay as they were, but nothing of them is drawn.
+        Row(Modifier.fillMaxSize().layout { content, limits -> content.measure(limits).let { layout(it.width, it.height) { if (!playing) it.place(0, 0) } } }) {
             SideMenu(state, wide)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when (val screen = state.screen) {
                     Screen.HOME -> HomeScreen(state)
                     Screen.SETTINGS -> SettingsScreen(state)
-                    else -> LibraryScreen(state, screen)
+                    else -> {
+                        val show = state.show
+                        Box(Modifier.layout { content, limits -> content.measure(limits).let { layout(it.width, it.height) { if (show == null) it.place(0, 0) } } }) { LibraryScreen(state, screen) }
+                        if (show != null) ShowScreen(state, show)
+                    }
                 }
             }
         }
+        if (playing) PlayerScreen(state)
     }
     state.form?.let { SourcePanel(state, it) }
     if (!state.disclaimerSeen) Question("Media player only", AppInfo.DISCLAIMER, "I understand", onDismiss = null,

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
@@ -26,7 +31,15 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.techgorb.iptv.core.AppInfo
+import com.techgorb.iptv.desktop.WindowsMedia.MediaKey
+import com.techgorb.iptv.desktop.data.Episodes
 import com.techgorb.iptv.desktop.data.Library
+import com.techgorb.iptv.desktop.data.WatchMemory
+import com.techgorb.iptv.desktop.player.PlayLinks
+import com.techgorb.iptv.desktop.player.Player
+import com.techgorb.iptv.desktop.player.PlayerView
+import com.techgorb.iptv.desktop.player.VlcEngine
+import com.techgorb.iptv.desktop.ui.MiniPlayer
 import com.techgorb.iptv.desktop.data.SourceManager
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
@@ -49,13 +62,14 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import java.awt.Dimension
 import java.awt.Frame
+import java.awt.GraphicsEnvironment
 import java.io.File
 import javax.swing.JOptionPane
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     CorePlatform.install(DesktopCorePlatform)
-    if (args.firstOrNull() == "--self-check") exitProcess(if (SelfCheck.run(File(args.getOrElse(1) { "self-check.txt" }))) 0 else 1)
+    if (args.firstOrNull() == "--self-check") exitProcess(if (SelfCheck.run(File(args.getOrElse(1) { "self-check.txt" }), PlayerCheck.of(args.getOrNull(2)?.let(::File)))) 0 else 1)
     val folder = try { DataFolder.forThisPc() } catch (error: Exception) {
         tell("Aurea can't write to its data folder. If you use portable.txt, put the Aurea folder somewhere you can save files.")
         exitProcess(1)
@@ -69,7 +83,9 @@ private fun tell(message: String) = JOptionPane.showMessageDialog(null, message,
 
 private class Start(private val folder: DataFolder, private val instance: SingleInstance) {
     private val settings = FileSettings(folder.settings)
+    private val history = FileSettings(folder.history)
     private val log = AppLog(folder.logs, settings)
+    private val engine = VlcEngine { log.recordError("PLAYBACK", "VLC_PROBLEM", it) }
     // The packaged Aurea.exe passes its version in; there is none when run from the code.
     private val version = AppInfo.versionLabel(System.getProperty("jpackage.app-version"))
     @Volatile private var state: AppState? = null
@@ -83,9 +99,11 @@ private class Start(private val folder: DataFolder, private val instance: Single
     private fun crash(thread: String, error: Throwable) = log.recordCrash(state?.screen?.label ?: "Start", thread, error)
 
     private fun close() {
+        state?.player?.close()
+        engine.close()
         log.record("APP", "APP_CLOSED")
         log.flush()
-        settings.close()
+        settings.close(); history.close()
         // Changes to the library are saved when they are made: closing doesn't wait for a source that is loading.
     }
 
@@ -101,7 +119,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
         val onError = remember {
             WindowExceptionHandlerFactory { WindowExceptionHandler { error ->
                 crash("ui", error)
-                settings.close()
+                settings.close(); history.close()
                 tell("Aurea had a problem and has to close. Your library is safe.\n\nOpen Aurea again to see the details in Settings › App log.")
                 Runtime.getRuntime().halt(1)
             } }
@@ -109,6 +127,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
         CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides onError) {
             Window(onClose, window, title = AppInfo.NAME, icon = rememberVectorPainter(AureaLogo)) {
                 var app by remember { mutableStateOf<AppState?>(null) }
+                var beforeFull by remember { mutableStateOf(window.placement) }
                 var problem by remember { mutableStateOf("") }
                 LaunchedEffect(Unit) {
                     this@Window.window.minimumSize = Dimension(1024, 640)
@@ -120,6 +139,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
                 }
                 LaunchedEffect(Unit) {
                     snapshotFlow { window.size to window.placement }.drop(1).collect { (size, placement) ->
+                        if (placement == WindowPlacement.Fullscreen) return@collect // belongs to the film, not to the window
                         settings.put("window.maximized", placement == WindowPlacement.Maximized)
                         if (placement == WindowPlacement.Floating) {
                             settings.put("window.width", size.width.value.toLong()); settings.put("window.height", size.height.value.toLong())
@@ -137,8 +157,53 @@ private class Start(private val folder: DataFolder, private val instance: Single
                         }
                     }
                 }
+                app?.player?.let { player ->
+                    LaunchedEffect(player.fullScreen) {
+                        if (player.fullScreen) { beforeFull = window.placement; window.placement = WindowPlacement.Fullscreen }
+                        else if (window.placement == WindowPlacement.Fullscreen) window.placement = beforeFull
+                    }
+                    if (player.view != PlayerView.CLOSED) DisposableEffect(player) {
+                        val keys = WindowsMedia.MediaKeys { key -> when (key) {
+                            MediaKey.PLAY_PAUSE -> player.togglePause()
+                            MediaKey.NEXT -> player.step(1)
+                            MediaKey.PREVIOUS -> player.step(-1)
+                            MediaKey.STOP -> player.close()
+                        } }
+                        onDispose { keys.close() }
+                    }
+                }
                 app?.let { AureaApp(it) } ?: Box(Modifier.fillMaxSize().background(Colors.Background), Alignment.Center) { if (problem.isNotEmpty()) Label(problem) }
+                app?.player?.takeIf { it.view == PlayerView.MINI }?.let { MiniWindow(it) { this@Window.window.toFront() } }
             }
+        }
+    }
+
+    /** The small player: always on top, moved by dragging the picture, resized at its edges. */
+    @Composable
+    private fun MiniWindow(player: Player, showMain: () -> Unit) {
+        val screen = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+        val state = rememberWindowState(
+            width = settings.getLong("mini.width", 420).coerceIn(280, 1600).toInt().dp, height = settings.getLong("mini.height", 236).coerceIn(158, 900).toInt().dp,
+            position = WindowPosition((screen.x + screen.width - settings.getLong("mini.width", 420).coerceIn(280, 1600) - 24).toInt().dp,
+                (screen.y + screen.height - settings.getLong("mini.height", 236).coerceIn(158, 900) - 24).toInt().dp),
+        )
+        val back = { player.showFull(); showMain() }
+        Window(player::close, state, title = "Aurea mini player", icon = rememberVectorPainter(AureaLogo), undecorated = true, alwaysOnTop = true,
+            onPreviewKeyEvent = { event ->
+                if (event.type != KeyEventType.KeyDown) false else when (event.key) {
+                    Key.Spacebar, Key.K -> { player.togglePause(); true }
+                    Key.M -> { player.toggleMute(); true }
+                    Key.N -> { player.step(1); true }
+                    Key.P -> { player.step(-1); true }
+                    Key.I, Key.F, Key.Escape -> { back(); true }
+                    else -> false
+                }
+            }) {
+            LaunchedEffect(Unit) {
+                window.minimumSize = Dimension(280, 158)
+                snapshotFlow { state.size }.drop(1).collect { settings.put("mini.width", it.width.value.toLong()); settings.put("mini.height", it.height.value.toLong()) }
+            }
+            MiniPlayer(player, back) { x, y -> window.setLocation(window.x + x, window.y + y) }
         }
     }
 
@@ -148,6 +213,10 @@ private class Start(private val folder: DataFolder, private val instance: Single
         log.sources = library::sources
         val sources = SourceManager(library, settings, log, folder, scope)
         sources.open()
-        return AppState(version, folder, settings, log, library, sources, scope, pc).also { state = it }
+        val links = PlayLinks(settings)
+        val episodes = Episodes(library, links)
+        val player = Player(engine, library, links, episodes, WatchMemory(history), settings, log, scope, WindowsMedia::keepAwake)
+        engine.prepare()
+        return AppState(version, folder, settings, log, library, sources, scope, pc, player, episodes).also { state = it }
     }
 }

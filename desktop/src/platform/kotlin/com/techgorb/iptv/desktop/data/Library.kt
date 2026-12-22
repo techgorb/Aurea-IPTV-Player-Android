@@ -133,6 +133,33 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
             sourceId, kind.name, categoryId, limit, offset, row = ::entry)
     }
 
+    /** One saved title by its id, however old the list on screen is. */
+    fun title(sourceId: Long, kind: Kind, uid: String): MediaEntry? =
+        read { list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND uid=?", sourceId, kind.name, uid, row = ::entry) }.firstOrNull()
+
+    /** The saved episodes of a show. Playlists use the show's name as [parent], and the category tells shows with one name apart. */
+    fun episodes(sourceId: Long, parent: String, categoryId: String? = null): List<MediaEntry> = read {
+        if (categoryId == null) list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind='SERIES' AND parent_id=? ORDER BY rowid", sourceId, parent, row = ::entry)
+        else list("""SELECT $COLUMNS FROM media m WHERE source_id=? AND kind='SERIES' AND parent_id=? AND (category_id=? OR EXISTS
+            (SELECT 1 FROM media_category_memberships c WHERE c.source_id=m.source_id AND c.kind=m.kind AND c.uid=m.uid AND c.category_id=?)) ORDER BY rowid""",
+            sourceId, parent, categoryId, categoryId, row = ::entry)
+    }
+
+    /** Replaces the saved episodes of one show by the provider's list. */
+    fun putEpisodes(sourceId: Long, parent: String, episodes: List<MediaEntry>) {
+        if (episodes.isEmpty()) return
+        write {
+            run("DELETE FROM media WHERE source_id=? AND kind='SERIES' AND parent_id=?", sourceId, parent)
+            prepareStatement("INSERT OR REPLACE INTO media(source_id,$DATA_COLUMNS) VALUES(${List(15) { "?" }.joinToString(",")})").use { s ->
+                episodes.filter { it.parentId == parent }.forEach { m ->
+                    s.bind(m.sourceId, m.id, m.kind.name, m.categoryId, m.categoryName, m.name, addresses.seal(m.url), m.artwork, m.extension,
+                        m.parentId, m.subtitle, m.stalkerMeta, m.epgId, m.uid, m.providerAddedAt).addBatch()
+                }
+                s.executeBatch()
+            }
+        }
+    }
+
     override fun liveChannels(sourceId: Long, limit: Int, offset: Int) = titles(sourceId, Kind.LIVE, limit = limit, offset = offset)
 
     override fun mediaNames(sourceId: Long, kind: Kind, limit: Int): List<String> =

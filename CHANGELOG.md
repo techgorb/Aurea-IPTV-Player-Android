@@ -1349,6 +1349,16 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.3.0
+
+- Playing: select a channel, a movie or an episode and it plays inside the window, with your graphics card doing the work where it can. HDR films get normal colours on a normal screen.
+- It goes on where you stopped, and says "Resumed at…" with "Start again". Finished titles get a "Watched" tick.
+- Series have a page with seasons and episodes, one button to go on, and the next episode after 10 seconds. The player has Episodes and Channels panels.
+- Sound track, subtitles (also from a file on your PC), their timing, speed, picture size and extra volume. The language you choose is remembered for the whole series.
+- If a connection drops, Aurea reconnects and goes on from the same place. If something can't be played, it says why in plain words.
+- Full screen (F or double-click), a small mini player that stays on top (I), screenshots (S), the keyboard's media keys, and volume with the mouse wheel. All keys are listed in Settings › Playback.
+- Behind the scenes: the code that puts episodes in order is now shared with the Android apps.
+
 ## Windows 0.2.0
 
 - The real window: a side menu with Home, Live, Movies, Series and Settings. It shrinks to icons in a small window. Ctrl+1 to Ctrl+5 and the arrow keys work too.

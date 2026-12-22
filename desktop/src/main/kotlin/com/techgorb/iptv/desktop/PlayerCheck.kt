@@ -1,0 +1,95 @@
+package com.techgorb.iptv.desktop
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import com.techgorb.iptv.desktop.player.OpenRequest
+import com.techgorb.iptv.desktop.player.PictureFit
+import com.techgorb.iptv.desktop.player.PlayLinks
+import com.techgorb.iptv.desktop.player.VlcEngine
+import com.techgorb.iptv.desktop.ui.Video
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.awt.Robot
+import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
+
+/** The build's test of the packaged player: real files in a real window, and a look at the colours on the screen. */
+object PlayerCheck {
+    fun of(samples: File?): List<Pair<String, () -> String>> = if (samples == null) emptyList() else listOf("player" to { play(samples) })
+
+    private fun play(samples: File): String {
+        val lines = mutableListOf<String>()
+        var problem: Throwable? = null
+        val engine = VlcEngine { problem = problem ?: it }
+        val begun = System.nanoTime()
+        engine.prepare()
+        val server = serve(samples)
+        application(exitProcessOnExit = false) {
+            Window(::exitApplication, rememberWindowState(position = WindowPosition(40.dp, 40.dp), size = DpSize(800.dp, 480.dp)), title = "Aurea player check", undecorated = true, alwaysOnTop = true) {
+                Video(engine.frames, PictureFit.FIT, { engine.isHdr }, Modifier.fillMaxSize())
+                LaunchedEffect(Unit) {
+                    try {
+                        lines += "VLC ${withContext(Dispatchers.IO) { engine.version }} drawing=${window.renderApi} ready after ${ms(begun)} ms"
+                        delay(1500)
+                        for (name in listOf("movie.mkv", "sd.ts", "hdr.mkv")) for (hardware in listOf(true, false)) {
+                            val opened = System.nanoTime()
+                            engine.open(OpenRequest(PlayLinks.Link("http://127.0.0.1:${server.localPort}/$name", emptyMap()), false, hardware = hardware))
+                            while (engine.frames.picture == null || !engine.playback.value.started) { check(ms(opened) < 20_000) { "$name doesn't start: ${engine.playback.value}" }; delay(10) }
+                            val start = ms(opened)
+                            val before = engine.frames.count
+                            delay(2000)
+                            val rate = (engine.frames.count - before) / 2
+                            // The green bar is in the middle of every sample.
+                            val at = window.locationOnScreen
+                            val color = Robot().getPixelColor(((at.x + window.width / 2)), at.y + window.height * 3 / 10)
+                            lines += "$name hardware=$hardware first picture ${start} ms, $rate pictures/s, green bar ${color.red},${color.green},${color.blue}"
+                            check(color.green > 150 && color.red < 70 && color.blue < 70) { lines.joinToString("\n") }
+                            engine.stop()
+                            while (engine.frames.picture != null) delay(10)
+                        }
+                    } catch (error: Throwable) { problem = problem ?: error }
+                    exitApplication()
+                }
+            }
+        }
+        engine.close(); server.close()
+        problem?.let { throw IllegalStateException(lines.joinToString("\n") + "\n" + it.stackTraceToString().take(1500)) }
+        return "ok\n" + lines.joinToString("\n") { "  $it" }
+    }
+
+    private fun ms(since: Long) = (System.nanoTime() - since) / 1_000_000
+
+    /** The smallest web server that VLC is happy with. */
+    private fun serve(folder: File): ServerSocket {
+        val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val socket = try { server.accept() } catch (_: IOException) { break }
+                thread(isDaemon = true) { runCatching { socket.use {
+                    val input = it.getInputStream().bufferedReader()
+                    val name = input.readLine().split(' ')[1].removePrefix("/")
+                    val from = generateSequence { input.readLine().takeIf { line -> !line.isNullOrEmpty() } }.toList()
+                        .firstOrNull { line -> line.startsWith("range:", true) }?.substringAfter('=')?.substringBefore('-')?.toInt()
+                    val data = File(folder, name).readBytes()
+                    it.getOutputStream().run {
+                        write(("HTTP/1.1 ${if (from == null) "200 OK" else "206 Partial Content\r\nContent-Range: bytes $from-${data.size - 1}/${data.size}"}\r\n" +
+                            "Accept-Ranges: bytes\r\nContent-Length: ${data.size - (from ?: 0)}\r\nConnection: close\r\n\r\n").toByteArray())
+                        write(data, from ?: 0, data.size - (from ?: 0)); flush()
+                    }
+                } } }
+            }
+        }
+        return server
+    }
+}
