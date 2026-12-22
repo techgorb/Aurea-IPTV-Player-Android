@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.15
+
+- App log: the last crash is shown in full at the top (wrapped, readable on a TV), so it can be reported.
+- TV test: opens a series page and moves along its episode row, checking the page stays open.
+
 ## 0.26.14
 
 - Stalker, long seasons (1000+ episodes): every episode slot appears at once from the provider's count, and episode titles and pictures are fetched for the part of the row you're looking at (plus the start and the end), not all 90+ pages in the background. Pressing Play fetches only that episode's link.

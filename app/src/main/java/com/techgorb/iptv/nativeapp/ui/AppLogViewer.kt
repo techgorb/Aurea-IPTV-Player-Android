@@ -60,6 +60,14 @@ object AppLogViewer {
                 val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
             })
             addView(titlesToggle)
+            // The last crash, in full and wrapped, so it can be read (or photographed) on a TV.
+            text.lineSequence().lastOrNull { it.contains("APP_CRASHED") }?.let { crash ->
+                addView(TextView(activity).apply {
+                    this.text = "Last crash:\n" + crash.trim()
+                    textSize = 11f; setTextColor(0xFFFF8A80.toInt()); setTextIsSelectable(false)
+                    val p = MobileUi.dp(activity, 14); setPadding(p, p / 2, p, p / 2)
+                })
+            }
             addView(scroll, android.widget.LinearLayout.LayoutParams(-1, -2))
         }
         TvAlertBuilder(activity)

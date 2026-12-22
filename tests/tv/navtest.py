@@ -463,6 +463,8 @@ def main():
                 press_ok(); time.sleep(3)
                 tour("Movie page", 8)
                 key(4, 1.5)
+            if tab == "Series":
+                series_page_checks()
             if tab == "Settings":
                 settings_tour()
             if tab == "Live":
@@ -722,6 +724,35 @@ def movie_checks():
         note("Movies", "Back from a movie did not return to Movies")
     elif back != chosen:
         note("Movies", f"Back from a movie lost the selection ('{chosen}' → '{back}')")
+
+
+def series_page_checks():
+    """Open a series, move along its episode row (both ends, wrap-round): the page must stay open."""
+    report.append("\n### Series page · episode row")
+    home(); go_tab("Series"); press_ok(); time.sleep(4); dismiss_dialogs()
+    if not navigate_to("Garden Club", 6, ("RIGHT", "DOWN")):
+        note("Series page", f"could not select 'Garden Club' (selected: {focus_label()})"); return
+    press_ok(); time.sleep(6)
+    shot("series_page")
+    report.append(f"- opened: {top_activity().split('.')[-1]}, selected: {focus_label()}")
+    for _ in range(6):
+        if "episode" in (focus_label() or "").lower() or "Garden Club S" in (focus_label() or ""):
+            break
+        key(KEYS["DOWN"], 0.8)
+    report.append(f"- in the episode row: {focus_label()}")
+    seq = []
+    for code in ["RIGHT"] * 5 + ["LEFT"] * 5 + ["RIGHT"] * 3:
+        key(KEYS[code], 0.9)
+        seq.append(f"{code}:{focus_label()}")
+        if "MobileSeriesActivity" not in top_activity():
+            note("Series page", f"the page closed while moving along the episodes ({' · '.join(seq)}) → {top_activity()}")
+            break
+    report.append("- " + " → ".join(seq))
+    shot("series_page_after")
+    crash = adb("logcat", "-d", "-b", "crash", timeout=60)
+    if PKG in crash:
+        note("Series page", "crash: " + crash[-1500:])
+    key(4, 2)
 
 
 def home_search_back():
