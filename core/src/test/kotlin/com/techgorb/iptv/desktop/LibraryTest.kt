@@ -8,6 +8,7 @@ import com.techgorb.iptv.desktop.data.TitleSort
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.FileSettings
+import com.techgorb.iptv.desktop.platform.LibraryFile
 import com.techgorb.iptv.desktop.platform.LibraryProblem
 import com.techgorb.iptv.nativeapp.TestServer
 import com.techgorb.iptv.nativeapp.data.EpgProgram
@@ -85,6 +86,33 @@ class LibraryTest {
         assertTrue(message("[SQLITE_BUSY] The database file is locked").let { "Another program" in it.first && !it.second })
         assertTrue(message("[SQLITE_FULL] database or disk is full").first.contains("disk is full"))
         assertTrue("load one of its parts" in LibraryProblem.of(UnsatisfiedLinkError("x"), other).message)
+    }
+
+    @Test fun getsPastALibraryThatWindowsWillNotWrite() {
+        val other = DataFolder(temp.newFolder(), true)
+        val source = Source(0, "Mine", SourceType.XTREAM, "http://a.example", "u", "p")
+        fun open() = Library(other.database, secrets, settings)
+        fun files() = other.root.list()!!.toList()
+        open().use { it.save(source) }
+        // A program that looks at it for a moment: nothing is copied.
+        var asked = 0
+        LibraryFile(other, { ++asked > 6 }).use(::open).use { assertEquals(1, it.sources().size) }
+        assertFalse(files().any { "locked" in it })
+        // It stays closed: a copy takes its place, with everything in it, also what is still in the -wal file.
+        val still = open(); still.save(source.copy(name = "Second"))
+        assertTrue(File(other.database.path + "-wal").length() > 0)
+        val notes = mutableListOf<String>()
+        LibraryFile(other, { "locked" in it.name }, notes::add).use(::open).use { assertEquals(listOf("Mine", "Second"), it.sources().map { s -> s.name }) }
+        still.close()
+        assertEquals("copied", notes.last()); assertTrue(files().any { it.startsWith("library-locked-") }); assertFalse(files().any { it.endsWith(".new") })
+        // SQLite says so although the files looked fine.
+        var tries = 0
+        LibraryFile(other).use { if (tries++ == 0) throw java.sql.SQLException("[SQLITE_READONLY] attempt to write a readonly database") else open() }.use { assertEquals(2, it.sources().size) }
+        LibraryProblem.of(java.sql.SQLException("[SQLITE_READONLY] x"), other).let { assertTrue(it.message, "still there" in it.message); assertTrue(it.details, "db=ok" in it.details); assertFalse(it.damaged) }
+        // Other problems are not hidden behind a copy.
+        val before = files().size
+        assertThrows(java.sql.SQLException::class.java) { LibraryFile(other).use { throw java.sql.SQLException("[SQLITE_CORRUPT] x") } }
+        assertEquals(before, files().size)
     }
 
     @Test fun addsAnXtreamSource() {

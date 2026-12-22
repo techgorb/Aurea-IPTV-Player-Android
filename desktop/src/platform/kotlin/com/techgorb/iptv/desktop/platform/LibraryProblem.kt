@@ -24,12 +24,13 @@ class LibraryProblem private constructor(val message: String, val details: Strin
                 says("UnsatisfiedLink", "NativeLibrary", "native library", "NoClassDef", "ExceptionInInitializer") ->
                     "Windows didn't let Aurea load one of its parts. Antivirus or company rules may be blocking it, or files are missing: unzip Aurea again."
                 says("SQLITE_BUSY", "SQLITE_LOCKED") -> "Another program is using the library. Close other copies of Aurea, or restart the PC, then try again."
+                says("LIBRARY_HELD", "READONLY") -> "Another program is holding the library file, such as a backup or antivirus program. Your library is still there. Restart the PC, then try again."
                 says("another version of Aurea") -> "The library was saved by another version of Aurea."
                 damaged -> "The library file is damaged."
                 else -> "Something unexpected went wrong. Restarting the PC may help."
             }
             val code = chain.firstNotNullOfOrNull { Regex("SQLITE_[A-Z_]+").find(it.message.orEmpty())?.value }
-            return LibraryProblem(message, "${chain.joinToString(" < ") { it.javaClass.simpleName }} code=${code ?: "none"} writable=$writable freeMB=$free", damaged)
+            return LibraryProblem(message, "${chain.joinToString(" < ") { it.javaClass.simpleName }} code=${code ?: "none"} writable=$writable freeMB=$free ${LibraryFile(folder).state()}", damaged)
         }
 
         /** Puts the old library aside, so an empty one is made. Nothing is deleted. */
@@ -38,7 +39,7 @@ class LibraryProblem private constructor(val message: String, val details: Strin
             // The main file first: if that fails, everything stays as it was.
             for (end in listOf("", "-wal", "-shm")) File(folder.database.path + end).takeIf { it.exists() }?.let { Files.move(it.toPath(), File(folder.root, name + end).toPath()) }
             // New sources get the old numbers again.
-            for (id in 1..200) listOf("enabled", "refreshed_at", "linked_api").forEach { settings.remove("source.$id.$it") }
+            for (id in 1..200) listOf("enabled", "refreshed_at", "linked_api", "guide", "guide_found", "guide_at").forEach { settings.remove("source.$id.$it") }
         }
     }
 }

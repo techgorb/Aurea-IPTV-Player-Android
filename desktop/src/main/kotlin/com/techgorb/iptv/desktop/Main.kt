@@ -46,6 +46,7 @@ import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.DesktopCorePlatform
 import com.techgorb.iptv.desktop.platform.FileSettings
 import com.techgorb.iptv.desktop.platform.LastRun
+import com.techgorb.iptv.desktop.platform.LibraryFile
 import com.techgorb.iptv.desktop.platform.LibraryProblem
 import com.techgorb.iptv.desktop.platform.SelfCheck
 import com.techgorb.iptv.desktop.platform.SingleInstance
@@ -225,7 +226,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
 
     private suspend fun open(pc: WindowsPc): AppState {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, error -> crash("background", error) })
-        val library = withContext(Dispatchers.IO) { Library(folder.database, WindowsSecretStore, settings) }
+        val library = withContext(Dispatchers.IO) { LibraryFile(folder) { log.record("APP", "LIBRARY_FILE", it) }.use { Library(folder.database, WindowsSecretStore, settings) } }
         log.sources = library::sources
         val sources = SourceManager(library, settings, log, folder, scope)
         try { sources.open() } catch (error: Throwable) { library.close(); throw error }

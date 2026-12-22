@@ -8,6 +8,10 @@ import com.techgorb.iptv.nativeapp.provider.Network
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
 
 /**
  * `Aurea.exe --self-check result.txt`: tries the parts that can be missing from a packaged app
@@ -26,6 +30,19 @@ object SelfCheck {
                 Library(File(folder, "library.db"), WindowsSecretStore, settings).use {
                     check(it.sources().single().password == "pass" && it.count(1, Kind.LIVE) == 0)
                 }
+            } },
+            "library Windows won't write" to { if (System.getProperty("os.name").startsWith("Windows")) FileSettings(File(folder, "settings.json")).use { settings ->
+                val data = DataFolder(File(folder, "locked"), true)
+                fun open() = LibraryFile(data).use { Library(data.database, WindowsSecretStore, settings) }
+                open().use { it.save(Source(0, "Test", SourceType.XTREAM, "http://a.example", "user", "pass")) }
+                data.database.setReadOnly()
+                open().use { check(it.sources().single().password == "pass") { "read-only mark" } }
+                // Without the right to change the file, as when another account made it.
+                val rights = Files.getFileAttributeView(data.database.toPath(), AclFileAttributeView::class.java)
+                rights.acl = listOf(AclEntry.newBuilder().setType(AclEntryType.DENY).setPrincipal(rights.owner).setPermissions(AclEntryPermission.WRITE_DATA, AclEntryPermission.APPEND_DATA).build()) + rights.acl
+                check(!LibraryFile.canWrite(data.database)) { "the rights were not taken away" }
+                check(runCatching { Library(data.database, WindowsSecretStore, settings).close() }.isFailure) { "it opened without rights" }
+                open().use { it.save(Source(0, "Second", SourceType.XTREAM, "http://b.example", "user", "pass")); check(it.sources().size == 2) { "no rights" } }
             } },
             "secure connection" to { runBlocking { check(Network.text("https://api.github.com/zen").isNotBlank()) } },
         ).map { (name, test) -> name to runCatching { test(); "ok" } } + more.map { (name, test) -> name to runCatching(test) }

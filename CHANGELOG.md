@@ -1349,6 +1349,10 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.6.1
+
+- **"Your library can't be opened" fixed for a file that Windows won't let Aurea write.** Aurea takes away a read-only mark, waits for a program that holds the file, and otherwise goes on with a copy. Your sources and favourites stay, and the old file is kept beside it.
+
 ## Windows 0.6.0
 
 - **Live TV as on Android.** Categories, channels and a live preview side by side. Select a channel to watch it beside the list, select it again for full screen; Esc goes back to the list. Each channel shows what is on now, with its number and logo.
