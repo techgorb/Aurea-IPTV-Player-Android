@@ -37,6 +37,8 @@
         <service android:name=".data.AutoStart$WakeWatchService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Opens the app when the TV wakes from standby, a setting the user turns on." />
         </service>
+        <!-- Opened from the TV home screen's Continue watching row (Watch Next). -->
+        <activity android:name=".ui.ContinueFromHomeActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />
         <activity android:name=".ui.PersonActivity" android:exported="false" android:theme="@style/MobileTheme" />
         <activity android:name=".ui.TrailerActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/MobileTheme" />
         <service android:name=".ui.CastRelayService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />

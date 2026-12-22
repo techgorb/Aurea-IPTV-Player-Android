@@ -31,6 +31,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db = CatalogDatabase(this)
+        val scanTvCode = QrScanner.register(this) { text -> SourceTransferScreens.onScanned(this, text) }
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(MobileUi.BG)
@@ -53,6 +54,15 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_add, "Add source", "M3U playlist · Xtream · Stalker portal") {
             startActivity(Intent(this, MobileSourceActivity::class.java))
         })
+        // Typing a portal and MAC with a remote is slow: the phone sends them instead.
+        if (TvFocus.isTv(this))
+            page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_cast, "Receive from phone", "Scan a code with your phone · same Wi-Fi") {
+                SourceTransferScreens.showReceive(this) { render() }
+            })
+        else
+            page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_cast, "Send sources to TV", "Scan the code on the TV · same Wi-Fi") {
+                SourceTransferScreens.startSend(this, scanTvCode)
+            })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(list, LinearLayout.LayoutParams(-1, -2))
 

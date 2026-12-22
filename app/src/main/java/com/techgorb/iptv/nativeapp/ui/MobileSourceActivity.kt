@@ -136,7 +136,10 @@ class MobileSourceActivity : AppCompatActivity() {
         root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = MobileUi.dp(this@MobileSourceActivity, 16) })
 
         data class SourceOption(val typeIndex: Int, val title: String, val detail: String, val badge: String, val localFile: Boolean = false)
-        val options = listOf(
+        val options = listOfNotNull(
+            // TV: let the phone send its sources instead of typing them with the remote.
+            SourceOption(-1, "From your phone", "Scan a code with Aurea on your phone. It sends your sources and logins", "PHONE")
+                .takeIf { TvFocus.isTv(this) },
             SourceOption(2, "Stalker Portal / MAG", "Connect with the portal address and registered MAC address", "TV"),
             SourceOption(1, "Xtream Codes", "Connect with your server URL, username and password", "XC"),
             SourceOption(0, "M3U playlist", "Use a remote playlist URL", "M3U"),
@@ -159,6 +162,10 @@ class MobileSourceActivity : AppCompatActivity() {
                 isFocusable = true
                 contentDescription = option.title   // read out (and found) by its name, not its badge
                 setOnClickListener {
+                    if (option.typeIndex < 0) {
+                        SourceTransferScreens.showReceive(this@MobileSourceActivity) { finish() }
+                        return@setOnClickListener
+                    }
                     // One tap opens the matching form (no separate Continue step).
                     selectedTypeIndex = option.typeIndex
                     selectedOptionIndex = index

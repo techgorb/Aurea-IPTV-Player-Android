@@ -18,6 +18,8 @@ import xml.etree.ElementTree as ET
 PKG = "com.techgorb.iptvplayer.tv"
 OUT = os.environ.get("OUT", "tv-out")
 PLAYLIST = os.environ.get("PLAYLIST_URL", "")
+PORTAL_PORT = 8099
+PORTAL_LOG = os.path.join(OUT, "portal_requests.log")
 os.makedirs(OUT, exist_ok=True)
 KEYS = {"RIGHT": 22, "LEFT": 21, "DOWN": 20, "UP": 19}
 report, problems = [], []
@@ -407,6 +409,8 @@ def type_text(value):
 
 
 def main():
+    import fake_stalker
+    fake_stalker.start(PORTAL_PORT, PORTAL_LOG)
     sh("pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
     # No on-screen keyboard: typed text goes straight into the selected field.
     for ime in sh("ime", "list", "-s").split():
@@ -446,6 +450,10 @@ def main():
     dismiss_dialogs()
     explore("Home")
 
+    # Early, so the time budget never skips it: the phone→TV transfer and a slow, huge portal.
+    if receive_from_phone():
+        portal_series_checks()
+
     for tab in ("Live", "Movies", "Series", "Settings"):
         if out_of_time():
             note(tab, "not tested: the run was out of time"); continue
@@ -478,6 +486,7 @@ def main():
         else:
             note(tab, "could not reach this tab in the menu bar with the remote")
     home_search_back()
+    portal_summary()
     write_report()
     print(open(os.path.join(OUT, "report.md")).read())
 
@@ -753,6 +762,99 @@ def series_page_checks():
     if PKG in crash:
         note("Series page", "crash: " + crash[-1500:])
     key(4, 2)
+
+
+def receive_from_phone():
+    """Settings → Receive from phone: send the test portal the way the phone does."""
+    report.append("\n### Receive sources from phone (test Stalker portal)")
+    home(); go_tab("Settings"); press_ok(); time.sleep(3); dismiss_dialogs()
+    if not navigate_to("Receive from phone", 20, ("DOWN", "UP")):
+        note("Receive from phone", f"could not reach the row (selected: {focus_label()})"); return False
+    press_ok(); time.sleep(4)
+    shot("receive_from_phone")
+    root = dump()
+    texts = " | ".join((n.get("text") or "") + " " + (n.get("content-desc") or "") for n in (root.iter() if root is not None else []))
+    addr = re.search(r"TV address\s+([0-9.]+):([0-9]+)", texts)
+    code = re.search(r"Code\s+([A-Z0-9]{5}-[A-Z0-9]{5})", texts)
+    if not addr or not code:
+        note("Receive from phone", "the address or code is not on screen: " + texts[:400]); key(4, 1); return False
+    port = addr.group(2)
+    local = adb("forward", "tcp:0", f"tcp:{port}").strip()
+    report.append(f"- TV shows address {addr.group(1)}:{port}, code {code.group(1)[:2]}…; forwarded to {local}")
+    try:
+        import send_sources
+        status, body = send_sources.send("127.0.0.1", int(local), "WRONG-CODE0", [{"type": "M3U", "server": "http://x"}])
+        report.append(f"- wrong code: HTTP {status} (want 403)")
+        if status != 403:
+            note("Receive from phone", f"a wrong code was not refused: HTTP {status}")
+        status, body = send_sources.send("127.0.0.1", int(local), code.group(1), [{
+            "name": "Test Portal", "type": "STALKER", "server": f"http://10.0.2.2:{PORTAL_PORT}/stalker_portal/c/",
+            "username": "", "password": "", "mac": "00:1A:79:00:00:01", "m3uMode": "auto",
+            "followRedirects": True, "allowInsecureHttp": True}])
+        report.append(f"- right code: HTTP {status} {body}")
+        if status != 200:
+            note("Receive from phone", f"the TV refused the transfer: HTTP {status} {body}"); return False
+    except Exception as e:   # noqa: BLE001 - the report shows what went wrong
+        note("Receive from phone", f"sending failed: {e!r}"); return False
+    time.sleep(3)
+    shot("receive_from_phone_done")
+    report.append(f"- after sending: {top_activity().split('.')[-1]}, selected: {focus_label()}")
+    time.sleep(60)   # the TV loads the portal's channels, films and series by itself
+    return True
+
+
+def portal_series_checks():
+    """The portal's 1,330-episode series: open, move, wrap at the ends, play one."""
+    report.append("\n### Test portal · Long Daily Show (1,330 episodes)")
+    home(); go_tab("Series"); press_ok(); time.sleep(5); dismiss_dialogs()
+    if not navigate_to("Long Daily Show", 12, ("RIGHT", "DOWN")):
+        note("Portal series", f"could not select 'Long Daily Show' (selected: {focus_label()})"); return
+    press_ok()
+    opened = time.time()
+    time.sleep(3)
+    for _ in range(6):
+        if "episode" in (focus_label() or "").lower():
+            break
+        key(KEYS["DOWN"], 0.8)
+    report.append(f"- opened: {top_activity().split('.')[-1]}, episode row reached after {time.time() - opened:.0f}s: {focus_label()}")
+    shot("portal_series")
+    seq = []
+    for code in ["RIGHT"] * 4 + ["LEFT"] * 5 + ["LEFT", "RIGHT"]:
+        key(KEYS[code], 1.0)
+        seq.append(f"{code}:{focus_label()}")
+        if "MobileSeriesActivity" not in top_activity():
+            note("Portal series", f"the page closed while moving ({' · '.join(seq)}) → {top_activity()}")
+            break
+    report.append("- " + " → ".join(seq))
+    time.sleep(15)   # more episode pages arrive meanwhile: the page must stay
+    if "MobileSeriesActivity" not in top_activity():
+        note("Portal series", f"the page closed while episodes were loading → {top_activity()}")
+    shot("portal_series_after")
+    press_ok(); time.sleep(14)
+    report.append(f"- play an episode: {top_activity().split('.')[-1]}")
+    shot("portal_episode_playing")
+    key(4, 2); key(4, 2)
+    crash = adb("logcat", "-d", "-b", "crash", timeout=60)
+    if PKG in crash:
+        note("Portal series", "crash: " + crash[-1500:])
+    # TV home screen: the episode should now be in Continue watching (Watch Next).
+    rows = sh("content", "query", "--uri", "content://android.media.tv/watch_next_program", "--projection", "title:episode_title:last_playback_position_millis")
+    report.append("- TV home Continue watching: " + (rows.strip()[:300] or "(nothing)"))
+
+
+def portal_summary():
+    if not os.path.exists(PORTAL_LOG):
+        report.append("\n### Test portal\n- no requests reached the portal"); return
+    lines = open(PORTAL_LOG).read().splitlines()
+    counts = {}
+    for line in lines:
+        m = re.search(r'"type": "(\w+)".*?"action": "(\w+)"', line)
+        if m:
+            counts[f"{m.group(1)}/{m.group(2)}"] = counts.get(f"{m.group(1)}/{m.group(2)}", 0) + 1
+    report.append("\n### Test portal requests")
+    report.append(f"- {len(lines)} requests: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    pages = [l for l in lines if '"season_id": "7001:1"' in l]
+    report.append(f"- Long Daily Show episode pages asked for: {len(pages)} (of 95)")
 
 
 def home_search_back():
