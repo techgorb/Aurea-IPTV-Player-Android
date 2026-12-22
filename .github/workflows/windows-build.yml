@@ -66,6 +66,17 @@ jobs:
           $bitmap = New-Object System.Drawing.Bitmap $area.Width, $area.Height
           [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
           $bitmap.Save((Join-Path $PWD 'shots\aurea.png'))
+          # A blank window would pass the checks above: look for Aurea's background and logo colours.
+          $dark = 0; $green = 0
+          for ($x = 0; $x -lt $area.Width; $x += 3) {
+            for ($y = 0; $y -lt $area.Height; $y += 3) {
+              $c = $bitmap.GetPixel($x, $y)
+              if ($c.R -eq 0x0B -and $c.G -eq 0x0D -and $c.B -eq 0x10) { $dark++ }
+              if ($c.R -eq 0x18 -and $c.G -eq 0xD6 -and $c.B -eq 0xA1) { $green++ }
+            }
+          }
+          Write-Output "Screen $($area.Width)x$($area.Height): $dark background and $green logo samples"
+          if ($dark -lt 5000 -or $green -lt 100) { Write-Output '::error::Aurea opened but did not draw its welcome screen.'; exit 1 }
           if (-not (Get-Process Aurea -ErrorAction SilentlyContinue)) { Write-Output '::error::Aurea.exe closed by itself.'; exit 1 }
           Get-Process Aurea | Stop-Process -Force
 
