@@ -1010,7 +1010,7 @@ class MobileHomeActivity : AppCompatActivity() {
         })
         newBadges["${item.sourceId}:${item.uid}"]?.let { badge ->
             posterFrame.addView(TextView(this).apply {
-                text = badge; textSize = 10.5f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                text = badge; textSize = 10.5f; gravity = Gravity.CENTER; setTextColor(MobileUi.PRIMARY_INK)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1
                 setPadding(MobileUi.dp(this@MobileHomeActivity, 7), 0, MobileUi.dp(this@MobileHomeActivity, 7), 0)
                 background = GradientDrawable().apply { setColor(MobileUi.ACCENT); cornerRadius = MobileUi.dp(this@MobileHomeActivity, 8).toFloat() }
@@ -1020,7 +1020,7 @@ class MobileHomeActivity : AppCompatActivity() {
         }
         if (item.kind != Kind.LIVE && newBadges["${item.sourceId}:${item.uid}"] == null &&
             "${item.sourceId}:${item.uid}" in watchedKeysCache) posterFrame.addView(TextView(this).apply {
-            text = "✓"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            text = "✓"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(MobileUi.PRIMARY_INK)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(MobileUi.ACCENT) }
         }, FrameLayout.LayoutParams(MobileUi.dp(this, 22), MobileUi.dp(this, 22), Gravity.BOTTOM or Gravity.END).apply {
             bottomMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)

@@ -63,7 +63,7 @@ object TvPanels {
         return false
     }
 
-    private const val PANEL = 0xFA0F1318.toInt()
+    private const val PANEL = 0xFA141920.toInt()
 
     private class DockOnAttach(private val original: android.view.Window.Callback, private val dialog: Dialog) :
         android.view.Window.Callback by original {
