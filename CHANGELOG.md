@@ -1349,6 +1349,12 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.3.1
+
+- Playing crashed on some PCs. The graphics card is no longer used for video unless you switch it on in Settings, Playback, and Aurea switches it off again if it crashed.
+- After a crash, the app log says which part failed.
+- Uses less power while a video is paused.
+
 ## Windows 0.3.0
 
 - Playing: select a channel, a movie or an episode and it plays inside the window, with your graphics card doing the work where it can. HDR films get normal colours on a normal screen.

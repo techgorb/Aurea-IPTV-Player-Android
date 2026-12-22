@@ -67,7 +67,7 @@ class Player(
     /** null = as the film says. */
     var hdr by mutableStateOf<Boolean?>(null)
     var autoNext by mutableStateOf(settings.getBoolean("player.auto_next", true)); private set
-    var hardware by mutableStateOf(settings.getBoolean("player.hardware", true)); private set
+    var hardware by mutableStateOf(settings.getBoolean("player.hardware")); private set
 
     val live get() = item?.kind == Kind.LIVE
     val next: Episode? get() = item?.let { episodeList?.next(it.uid) }

@@ -42,7 +42,7 @@ object PlayerCheck {
                     try {
                         lines += "VLC ${withContext(Dispatchers.IO) { engine.version }} drawing=${window.renderApi} graphics=${withContext(Dispatchers.IO) { engine.graphics }} ready after ${ms(begun)} ms"
                         delay(1500)
-                        for (name in listOf("movie.mkv", "sd.ts", "hdr.mkv")) for (hardware in listOf(true, false)) {
+                        for (name in listOf("movie.mkv", "sd.ts", "tv.ts", "hdr.mkv")) for (hardware in listOf(true, false)) {
                             val opened = System.nanoTime()
                             engine.open(OpenRequest(PlayLinks.Link("http://127.0.0.1:${server.localPort}/$name", emptyMap()), false, hardware = hardware))
                             while (engine.frames.picture == null || !engine.playback.value.started) { check(ms(opened) < 20_000) { "$name doesn't start: ${engine.playback.value}" }; delay(10) }
@@ -58,6 +58,19 @@ object PlayerCheck {
                             engine.stop()
                             while (engine.frames.picture != null) delay(10)
                         }
+                        // As people really use it: closed while still connecting, or in the middle, again and again, with the media keys on.
+                        val names = listOf("stall/tv.ts", "tv.ts", "stall/movie.mkv", "sd.ts", "missing.ts")
+                        repeat(30) { round ->
+                            val keys = WindowsMedia.MediaKeys { }
+                            engine.open(OpenRequest(PlayLinks.Link("http://127.0.0.1:${server.localPort}/${names[round % names.size]}", emptyMap()), true, hardware = true))
+                            WindowsMedia.keepAwake()
+                            delay(listOf(20L, 150, 400, 900, 60, 1300)[round % 6])
+                            if (round % 3 != 0) engine.stop() // otherwise straight to the next one
+                            keys.close()
+                        }
+                        engine.stop()
+                        delay(1500)
+                        lines += "opened and closed quickly 30 times"
                     } catch (error: Throwable) { problem = problem ?: error }
                     exitApplication()
                 }
@@ -81,11 +94,15 @@ object PlayerCheck {
                     val name = input.readLine().split(' ')[1].removePrefix("/")
                     val from = generateSequence { input.readLine().takeIf { line -> !line.isNullOrEmpty() } }.toList()
                         .firstOrNull { line -> line.startsWith("range:", true) }?.substringAfter('=')?.substringBefore('-')?.toInt()
-                    val data = File(folder, name).readBytes()
+                    val file = File(folder, name.removePrefix("stall/"))
+                    if (!file.isFile) { it.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); return@use }
+                    val data = file.readBytes()
                     it.getOutputStream().run {
                         write(("HTTP/1.1 ${if (from == null) "200 OK" else "206 Partial Content\r\nContent-Range: bytes $from-${data.size - 1}/${data.size}"}\r\n" +
                             "Accept-Ranges: bytes\r\nContent-Length: ${data.size - (from ?: 0)}\r\nConnection: close\r\n\r\n").toByteArray())
-                        write(data, from ?: 0, data.size - (from ?: 0)); flush()
+                        // A provider that stops sending after the start.
+                        if (name.startsWith("stall/")) { write(data, from ?: 0, minOf(60_000, data.size - (from ?: 0))); flush(); Thread.sleep(20_000) }
+                        else { write(data, from ?: 0, data.size - (from ?: 0)); flush() }
                     }
                 } } }
             }

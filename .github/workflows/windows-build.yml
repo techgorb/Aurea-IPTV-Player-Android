@@ -63,7 +63,11 @@ jobs:
           # Small test films, played in a real window with VLC as it is packaged.
           $samples = Join-Path $PWD 'desktop/src/test/resources/samples'
           $run = Start-Process (Join-Path $app 'Aurea.exe') -ArgumentList '--self-check', "`"$check`"", "`"$samples`"" -Wait -PassThru
-          Get-Content $check
+          if (Test-Path $check) { Get-Content $check }
+          $crashes = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Aurea' })
+          $crashes | ForEach-Object { $_.Message }
+          Get-ChildItem -Path $PWD, $app, $env:TEMP -Filter 'hs_err_pid*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -TotalCount 80 }
+          if ($crashes) { Write-Output '::error::Windows recorded a crash of Aurea.'; exit 1 }
           if ($run.ExitCode -ne 0) { Write-Output '::error::The self-check of the packaged app failed.'; exit 1 }
           New-Item (Join-Path $app 'portable.txt') | Out-Null
           $started = Get-Date

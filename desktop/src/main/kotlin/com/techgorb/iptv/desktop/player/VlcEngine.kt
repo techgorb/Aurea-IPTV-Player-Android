@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * VLC. All its functions are called on one thread of its own, and a title is closed on another one:
  * VLC can take seconds to let go of a slow connection, and neither the window nor the next title waits for that.
  */
-class VlcEngine(private val options: List<String> = emptyList(), private val onError: (Throwable) -> Unit) : PlaybackEngine {
+class VlcEngine(private val options: List<String> = emptyList(), private val onCard: () -> Unit = {}, private val onError: (Throwable) -> Unit) : PlaybackEngine {
     private val state = MutableStateFlow(Playback())
     override val playback = state.asStateFlow()
     override val frames = VideoFrames(onError)
@@ -157,10 +157,12 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onE
     }
 
     private fun start(number: Int, request: OpenRequest) {
+        val card = request.hardware && GraphicsCard.here.decodesVideo
+        if (card) onCard()
         val stream = relay.open(request.link.url, request.link.headers)
         val media = checkNotNull(api.libvlc_media_new_location(vlc, stream.address))
         listOfNotNull(
-            ":network-caching=1500", if (request.hardware && GraphicsCard.here.decodesVideo) ":avcodec-hw=any" else ":avcodec-hw=none",
+            ":network-caching=1500", if (card) ":avcodec-hw=any" else ":avcodec-hw=none",
             ":start-time=${request.startAt / 1000.0}".takeIf { request.startAt > 0 },
         ).forEach { api.libvlc_media_add_option(media, it) }
         val player = checkNotNull(api.libvlc_media_player_new_from_media(media))
@@ -226,7 +228,8 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onE
         val isHere: Boolean by lazy { runCatching { LibVlc.load().libvlc_get_version() }.isSuccess }
         // Only options of parts that are packaged (see build.gradle.kts): VLC refuses to start with one it doesn't know.
         private val BASE = listOf("--no-video-title-show", "--no-osd", "--no-stats", "--no-snapshot-preview", "--intf=dummy", "--no-http-forward-cookies", "--file-caching=1500")
-        /** VLC's threads stay known to Java instead of being introduced again for every picture. */
-        private val threads = CallbackThreadInitializer(true, false, "vlc")
+        // Java lets go of VLC's threads after every call. Doing it only when such a thread ends is a little faster,
+        // but on Windows that happens at a moment when waiting for Java can stop both for good.
+        private val threads = CallbackThreadInitializer(true, true, "vlc")
     }
 }

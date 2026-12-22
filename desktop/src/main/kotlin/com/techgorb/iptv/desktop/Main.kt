@@ -45,6 +45,7 @@ import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.DesktopCorePlatform
 import com.techgorb.iptv.desktop.platform.FileSettings
+import com.techgorb.iptv.desktop.platform.LastRun
 import com.techgorb.iptv.desktop.platform.SelfCheck
 import com.techgorb.iptv.desktop.platform.SingleInstance
 import com.techgorb.iptv.desktop.platform.WindowsSecretStore
@@ -86,7 +87,8 @@ private class Start(private val folder: DataFolder, private val instance: Single
     private val settings = FileSettings(folder.settings)
     private val history = FileSettings(folder.history)
     private val log = AppLog(folder.logs, settings)
-    private val engine = VlcEngine { log.recordError("PLAYBACK", "VLC_PROBLEM", it) }
+    private val lastRun = LastRun(settings)
+    private val engine = VlcEngine(onCard = lastRun::usingCard) { log.recordError("PLAYBACK", "VLC_PROBLEM", it) }
     // The packaged Aurea.exe passes its version in; there is none when run from the code.
     private val version = AppInfo.versionLabel(System.getProperty("jpackage.app-version"))
     @Volatile private var state: AppState? = null
@@ -94,6 +96,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
     fun run() {
         Thread.setDefaultUncaughtExceptionHandler { thread, error -> crash(thread.name, error) }
         log.record("APP", "APP_STARTED", "version=$version windows=${System.getProperty("os.version")} portable=${folder.portable}")
+        lastRun.started()
         application { AureaWindow { close(); exitApplication() } }
     }
 
@@ -103,6 +106,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
         state?.player?.close()
         engine.close()
         log.record("APP", "APP_CLOSED")
+        lastRun.ended()
         log.flush()
         settings.close(); history.close()
         // Changes to the library are saved when they are made: closing doesn't wait for a source that is loading.
@@ -217,6 +221,13 @@ private class Start(private val folder: DataFolder, private val instance: Single
         val links = PlayLinks(settings)
         val episodes = Episodes(library, links)
         val player = Player(engine, library, links, episodes, WatchMemory(history), settings, log, scope, WindowsMedia::keepAwake)
+        withContext(Dispatchers.IO) { lastRun.crash() }?.let { what ->
+            log.record("CRASH", "LAST_RUN_CRASHED", what)
+            if (lastRun.usedCard && player.hardware) {
+                player.changeHardware(false)
+                log.record("PLAYBACK", "GRAPHICS_CARD_OFF")
+            }
+        }
         engine.prepare()
         scope.launch(Dispatchers.IO) { log.record("PLAYBACK", "PLAYER_READY", "vlc=\"${engine.version}\" graphics=${engine.graphics}") }
         return AppState(version, folder, settings, log, library, sources, scope, pc, player, episodes).also { state = it }

@@ -50,12 +50,15 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
 
     private val lock = Any()
     private var layers: Layers? = null
+    private val compare by lazy { com.sun.jna.Function.getFunction(if (com.sun.jna.Platform.isWindows()) "msvcrt" else "c", "memcmp") }
 
     /** Receives the pictures of one title; a title that was closed can't draw over the next one. */
     internal inner class Receiver(private val realSize: () -> Pair<Int, Int>?) {
         private var format: Format? = null
         /** The picture VLC is writing now. */
         private var writing: Data? = null
+        /** The picture on screen, to notice when VLC sends the same one again: it does so all the time while paused. */
+        private var shown: Data? = null
         @Volatile var active = true
         private var failed = false
 
@@ -69,6 +72,7 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
             realSize()?.let { (w, h) -> if (width.getInt(0) - w in 1..64 || height.getInt(0) - h in 1..64) { width.setInt(0, w); height.setInt(0, h) } }
             val f = Format(width.getInt(0), height.getInt(0), tenBit, kind == "J420")
             format = f
+            shown?.close(); shown = null
             intArrayOf(f.pitch, f.chromaPitch, f.chromaPitch).forEachIndexed { i, value -> pitches.setInt(i * 4L, value) }
             intArrayOf(f.height, f.chromaHeight, f.chromaHeight).forEachIndexed { i, value -> lines.setInt(i * 4L, value) }
             1
@@ -90,6 +94,15 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
         /** VLC copies fastest to addresses that are a multiple of 64. */
         private fun offset(room: Data) = (64 - room.writableData() % 64) % 64
 
+        /** Every eighth row is enough to see a change, also of a subtitle; a moving picture differs at the first ones. */
+        private fun same(a: Data, b: Data, f: Format): Boolean {
+            val (first, second) = listOf(a, b).map { Pointer(it.writableData() + offset(it)) }
+            fun rows(from: Long, height: Int, pitch: Int, width: Int) = (4 until height step 8).all { row ->
+                compare.invokeInt(arrayOf(first.share(from + row.toLong() * pitch), second.share(from + row.toLong() * pitch), width.toLong())) == 0
+            }
+            return rows(0, f.height, f.pitch, f.width * f.bytes) && (0..1).all { rows(f.ySize + it * f.chromaSize, f.chromaHeight, f.chromaPitch, f.chromaWidth * f.bytes) }
+        }
+
         /** Shows the picture that VLC has just finished. */
         private fun take() {
             val f = format ?: return
@@ -97,12 +110,13 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
             writing = null
             // Skiko 0.9 numbers its formats one too low from here on: this name is really "A16_UNORM", one 16-bit value.
             val type = if (f.tenBit) ColorType.R16G16_UNORM else ColorType.ALPHA_8
+            if (shown?.let { same(it, room, f) } == true) return room.close()
             var at = offset(room)
             fun layer(width: Int, height: Int, pitch: Int, size: Long) = room.makeSubset(at.toInt(), pitch * height).use {
                 at += size
                 Image.makeRaster(ImageInfo(width, height, type, ColorAlphaType.PREMUL), it, pitch)
             }
-            val next = room.use {
+            val next = run {
                 Layers(listOf(
                     layer(f.width, f.height, f.pitch, f.ySize),
                     layer(f.chromaWidth, f.chromaHeight, f.chromaPitch, f.chromaSize),
@@ -110,7 +124,8 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
                 ), f)
             }
             synchronized(this@VideoFrames.lock) {
-                if (!active) return next.images.forEach { it.close() }
+                if (!active) { room.close(); return next.images.forEach { it.close() } }
+                shown?.close(); shown = room
                 layers?.images?.forEach { it.close() }
                 layers = next
             }

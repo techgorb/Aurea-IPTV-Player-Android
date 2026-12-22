@@ -80,7 +80,7 @@ private fun PlaybackPage(state: AppState) = Column(Modifier.fillMaxSize().vertic
     val player = state.player
     Label("Playback", size = 19.sp, weight = FontWeight.SemiBold)
     Setting("Play the next episode automatically", "It starts 10 seconds after an episode ends.") { Switch(player.autoNext, "Play the next episode automatically", player::changeAutoNext) }
-    Setting("Use the graphics card for video", "Smoother and uses less power. Switch it off if the picture is broken or stays black. It counts from the next title.") {
+    Setting("Use the graphics card for video", "Uses less power and helps with 4K, but it can crash on some PCs, so it starts switched off. If it crashes, Aurea switches it off again. It counts from the next title.") {
         Switch(player.hardware, "Use the graphics card for video", player::changeHardware)
     }
     Label("Keys", Modifier.padding(top = 8.dp), 16.sp, weight = FontWeight.SemiBold)

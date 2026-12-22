@@ -11,7 +11,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -117,14 +118,33 @@ class AppJourneyTest {
                 val episodes = Episodes(library, links)
                 val player = Player(engine, library, links, episodes, WatchMemory(FileSettings(folder.history)), settings, log, scope)
                 val state = AppState("Version 0", folder, settings, log, library, sources, scope, pc, player, episodes)
+                val slow = whenSlow { "${player.item?.name} ${player.view} ${player.status} ${player.error} ${engine.playback.value.copy(audio = emptyList(), subtitles = emptyList())} pictures=${engine.frames.count}" }
                 runDesktopComposeUiTest(width, height) {
                     setContent { AureaApp(state) }
                     test(state, "http://${server.address.hostString}:${server.address.port}")
                 }
+                slow.interrupt()
                 player.close(); engine.close()
                 scope.cancel()
             }
         } finally { server.stop(0); settings.close() }
+    }
+
+    /** Says where a test is that takes unusually long: the test itself only says that its minute is over. */
+    private fun whenSlow(about: () -> String): Thread {
+        val test = Thread.currentThread()
+        return Thread {
+            try {
+                Thread.sleep(45_000)
+                repeat(4) {
+                    println("Slow: ${about()}")
+                    Thread.getAllStackTraces().filterKeys { it === test || it.name.startsWith("AWT-EventQueue") || it.name.startsWith("aurea") || it.name.startsWith("vlc") }.forEach { (thread, stack) ->
+                        println("  ${thread.name} ${thread.state}"); stack.filter { "techgorb" in it.className || "compose" in it.className || "jna" in it.className }.take(14).forEach { println("    $it") }
+                    }
+                    Thread.sleep(3_000)
+                }
+            } catch (_: InterruptedException) { }
+        }.apply { isDaemon = true; start() }
     }
 
     private fun DesktopComposeUiTest.picture(name: String) {
@@ -132,6 +152,8 @@ class AppJourneyTest {
         val file = File("build/screens/$name.png").apply { parentFile.mkdirs() }
         ImageIO.write(captureToImage().toAwtImage(), "png", file)
     }
+    /** The app itself: a tooltip is a second layer, and one can open wherever the last click left the mouse. */
+    private fun DesktopComposeUiTest.screen() = onAllNodes(isRoot()).onFirst()
     private fun DesktopComposeUiTest.waitForText(text: String, part: Boolean = false) =
         waitUntil("'$text' is shown", 15_000) { onAllNodesWithText(text, substring = part).fetchSemanticsNodes().isNotEmpty() }
     private fun DesktopComposeUiTest.type(field: String, text: String) =
@@ -223,7 +245,7 @@ class AppJourneyTest {
         journey(engine = VlcEngine(listOf("--aout=dummy")) { problems += it }) { state, address ->
             val player = state.player
             fun playing(what: String) = waitUntil(what, 20_000) { player.engine.playback.value.let { it.started && it.phase == Phase.PLAYING } && player.engine.frames.picture != null && player.status == null }
-            fun key(key: Key) = onRoot().performKeyInput { pressKey(key) }
+            fun key(key: Key) = screen().performKeyInput { pressKey(key) }
             onNodeWithText("I understand").performClick()
             runBlocking { state.sources.save(com.techgorb.iptv.nativeapp.data.Source(0, "Home", com.techgorb.iptv.nativeapp.data.SourceType.XTREAM, address, "me", "pw")) }
             waitForText("Movies")
