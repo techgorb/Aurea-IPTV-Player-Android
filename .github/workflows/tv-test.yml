@@ -13,7 +13,7 @@ permissions:
 jobs:
   tv-nav:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
 
