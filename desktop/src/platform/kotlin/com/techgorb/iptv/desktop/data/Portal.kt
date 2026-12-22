@@ -6,6 +6,7 @@ import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.VodPageTracker
+import com.techgorb.iptv.nativeapp.provider.ProviderFailurePolicy
 import com.techgorb.iptv.nativeapp.provider.StalkerProvider
 import com.techgorb.iptv.nativeapp.provider.StalkerVodRoute
 import kotlinx.coroutines.CancellationException
@@ -36,7 +37,13 @@ class Portal(private val library: Library, private val log: AppLog) {
         StalkerProvider.forget(source.id)
         val portal = StalkerProvider.shared(source)
         report("Signing in…")
-        portal.authenticate()
+        try { portal.authenticate() } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) {
+            if (!ProviderFailurePolicy.isPermanent(error)) throw error
+            report("The portal said no. Finding out why…")
+            val why = PortalCheck.of(source)
+            log.record("SOURCE", "PORTAL_REFUSED", why.details)
+            throw PortalRefused(why.words, error)
+        }
         report("Loading channels…")
         var problem: Exception? = null
         val channels = try {

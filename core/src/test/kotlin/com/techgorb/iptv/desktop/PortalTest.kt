@@ -35,7 +35,7 @@ class PortalTest {
         manager = SourceManager(library, settings, log, folder, scope); links = PlayLinks(settings); episodes = Episodes(library, links)
         runBlocking { manager.open() }
     }
-    @After fun close() { scope.cancel(); library.close(); settings.close(); (1L..3L).forEach(StalkerProvider::forget) }
+    @After fun close() { scope.cancel(); library.close(); settings.close(); (1L..4L).forEach(StalkerProvider::forget) }
 
     private fun done(id: Long) = runBlocking { withTimeout(20_000) { manager.sources.first { l -> l!!.any { it.source.id == id && it.progress == null } }!!.first { it.source.id == id } } }
     private fun add(portal: PretendPortal, mac: String = "001a79000001"): SourceState {
@@ -89,7 +89,14 @@ class PortalTest {
     }
 
     @Test fun aRefusedBoxAndABrokenPart() = PretendPortal().use { portal ->
-        assertTrue(add(portal, "00:1A:79:00:00:02").error!!.startsWith("The provider didn't accept the login"))
+        val refused = add(portal, "00:1A:79:00:00:02").error!!
+        assertTrue(refused, refused.startsWith("The portal was found, but it doesn't accept this MAC"))
+        portal.closed = true
+        val closed = add(portal).error!!
+        assertTrue(closed, closed.startsWith("The server refused the connection"))
+        portal.closed = false
+        log.flush()
+        log.read().let { assertTrue(it, "typed:/server/load.php=200/token profile=200/refused" in it && "typed:/portal.php=403/empty" in it); assertFalse("1A:79" in it || "127.0.0.1" in it) }
         val source = add(portal).source
         portal.broken += listOf("itv/get_all_channels", "itv/get_ordered_list")
         manager.refresh(source.id)

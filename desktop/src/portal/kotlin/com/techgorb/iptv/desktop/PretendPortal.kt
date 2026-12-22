@@ -23,6 +23,8 @@ class PretendPortal(private val mixed: Boolean = false, private val media: File?
     @Volatile var delay = 0L
     @Volatile var episodes = 1330
     @Volatile var token = "TOKEN1"
+    /** Every request is turned away, whatever the MAC address. */
+    @Volatile var closed = false
     private val links = ConcurrentHashMap<String, Long>()
     private val number = AtomicInteger()
 
@@ -77,6 +79,7 @@ class PretendPortal(private val mixed: Boolean = false, private val media: File?
                     if (from != null) exchange.responseHeaders.add("Content-Range", "bytes $from-${file.size - 1}/${file.size}")
                     (if (from != null) 206 else 200) to file.copyOfRange(from ?: 0, file.size)
                 } else 403 to ByteArray(0)
+                closed -> 403 to ByteArray(0)
                 path != "/stalker_portal/server/load.php" -> 404 to ByteArray(0)
                 q["action"] != "handshake" && "mac=00:1A:79:00:00:01" !in exchange.requestHeaders.getFirst("Cookie").orEmpty() -> 200 to """{"js":{"error":"Access denied"}}""".toByteArray()
                 q["type"] != "stb" && exchange.requestHeaders.getFirst("Authorization") != "Bearer $token" -> 200 to """{"js":false}""".toByteArray()

@@ -9,12 +9,13 @@ import javax.net.ssl.SSLException
 
 /** Loading messages and errors in words a viewer understands. The details are in the app log. */
 internal object PlainWords {
-    private val PORTAL = listOf("Loading channels", "Loading the movie", "Looking through")
+    private val PORTAL = listOf("Loading channels", "Loading the movie", "Looking through", "The portal said")
 
     fun error(error: Throwable): String {
         val chain = generateSequence(error) { it.cause }.take(6).toList()
         fun says(vararg words: String) = chain.any { e -> words.any { e.message.orEmpty().contains(it, true) } }
         return when {
+            error is PortalRefused -> error.message.orEmpty()
             ProviderFailurePolicy.isPermanent(error) -> "The provider didn't accept the login. Check the details and that your subscription is active."
             chain.any { it is UnknownHostException } -> "That address wasn't found. Check the spelling and your internet connection."
             chain.any { it is ConnectException || it is NoRouteToHostException } -> "The provider isn't answering. It may be down, or the address or port is wrong."

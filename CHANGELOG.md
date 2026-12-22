@@ -1351,6 +1351,7 @@ Includes everything in 0.10.91.
 
 ## Windows 0.4.1
 
+- When a Stalker portal refuses the login, Aurea finds out where it stopped and says so: the MAC address, the internet connection, or the address. The app log notes each answer, without the server or MAC address.
 - If the library can't be opened at start, Aurea says why (disk full, blocked by Windows, in use, damaged) and offers "Try again", "Copy details" and, for a damaged library, "Start with an empty library". The old one is kept beside it.
 
 ## Windows 0.4.0
