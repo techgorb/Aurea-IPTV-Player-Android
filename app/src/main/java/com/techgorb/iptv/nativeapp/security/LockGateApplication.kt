@@ -19,6 +19,8 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
 
     override fun onCreate() {
         super.onCreate()
+        // Before anything else: the shared provider code needs it, background jobs included.
+        com.techgorb.iptv.nativeapp.provider.CorePlatform.install(com.techgorb.iptv.nativeapp.provider.AndroidCorePlatform)
         if (com.techgorb.iptv.nativeapp.BuildConfig.EMULATOR_TEST) {
             android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder()
                 .detectDiskReads().detectDiskWrites().detectNetwork().detectCustomSlowCalls().penaltyLog().build())

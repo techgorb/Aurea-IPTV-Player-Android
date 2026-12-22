@@ -1,7 +1,6 @@
 package com.techgorb.iptv.nativeapp.provider
 
 import com.techgorb.iptv.nativeapp.data.*
-import android.os.Build
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.io.IOException
@@ -98,7 +97,7 @@ object M3uProvider {
         ) + request.headers
         val alternateHeaders = mapOf("Accept" to "*/*", "User-Agent" to ALTERNATE_USER_AGENT) + request.headers
         val aureaHeaders = mapOf("Accept" to "*/*") +
-            IptvRequestProfiles.m3uHeaders(Build.VERSION.RELEASE) + request.headers
+            mapOf("User-Agent" to CorePlatform.current.userAgent) + request.headers
         val headerProfiles = if (explicitUserAgent) listOf(baseHeaders) else
             listOf(baseHeaders, aureaHeaders, vlcHeaders, browserHeaders, alternateHeaders).distinct()
         val candidates = (listOf(request.url) + getPhpExportVariants(request.url)).distinct()
@@ -232,7 +231,7 @@ object M3uProvider {
         val explicitUserAgent = request.headers.keys.any { it.equals("User-Agent", true) }
         val profiles = if (explicitUserAgent) listOf(baseHeaders) else listOf(
             baseHeaders,
-            mapOf("Accept" to "*/*") + IptvRequestProfiles.m3uHeaders(Build.VERSION.RELEASE) + request.headers,
+            mapOf("Accept" to "*/*") + mapOf("User-Agent" to CorePlatform.current.userAgent) + request.headers,
             mapOf("Accept" to "application/x-mpegURL, audio/x-mpegurl, text/plain, */*", "User-Agent" to VLC_USER_AGENT) + request.headers,
             mapOf("Accept" to "application/x-mpegURL, audio/x-mpegurl, */*", "User-Agent" to BROWSER_USER_AGENT) + request.headers,
             mapOf("Accept" to "*/*", "User-Agent" to ALTERNATE_USER_AGENT) + request.headers

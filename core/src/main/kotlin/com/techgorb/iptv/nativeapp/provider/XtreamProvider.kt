@@ -3,9 +3,6 @@ package com.techgorb.iptv.nativeapp.provider
 import com.techgorb.iptv.nativeapp.data.*
 import org.json.JSONArray
 import org.json.JSONObject
-import android.os.Build
-import android.util.JsonReader
-import android.util.JsonToken
 import java.io.InputStreamReader
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -16,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 class XtreamProvider(private val source: Source) {
     private val host = ProviderUrlNormalizer.normalizeXtreamServer(source.server)
     private val api = "$host/player_api.php?username=${Network.encode(source.username)}&password=${Network.encode(source.password)}"
-    private val apiHeaders get() = IptvRequestProfiles.apiHeaders(Build.VERSION.RELEASE)
+    private val apiHeaders get() = mapOf("User-Agent" to CorePlatform.current.userAgent)
 
     private data class CachedMediaServer(val base: String, val expiresAtMs: Long)
     private fun serverCacheKey(): String {
@@ -121,7 +118,7 @@ class XtreamProvider(private val source: Source) {
             followRedirects = source.followRedirects, allowInsecureHttp = source.allowInsecureHttp)
         val rows = response.optJSONArray("epg_listings") ?: return emptyList()
         fun b64(value: String): String = runCatching {
-            String(android.util.Base64.decode(value, android.util.Base64.DEFAULT), Charsets.UTF_8)
+            String(CorePlatform.current.decodeBase64(value), Charsets.UTF_8)
         }.getOrDefault(value).trim()
         val out = ArrayList<CatchupProgram>(rows.length())
         for (i in 0 until rows.length()) {
@@ -143,7 +140,7 @@ class XtreamProvider(private val source: Source) {
             followRedirects = source.followRedirects, allowInsecureHttp = source.allowInsecureHttp)
         val rows = response.optJSONArray("epg_listings") ?: return emptyList()
         fun b64(value: String): String = runCatching {
-            String(android.util.Base64.decode(value, android.util.Base64.DEFAULT), Charsets.UTF_8)
+            String(CorePlatform.current.decodeBase64(value), Charsets.UTF_8)
         }.getOrDefault(value).trim()
         val out = ArrayList<com.techgorb.iptv.nativeapp.data.EpgProgram>(rows.length())
         for (i in 0 until rows.length()) {
@@ -262,9 +259,9 @@ class XtreamProvider(private val source: Source) {
             val batch = ArrayList<MediaEntry>(batchLimit)
             var count = 0
             var examined = 0
-            // JsonReader is forward-only; it does not hold the response string
+            // This reader is forward-only; it does not hold the response string
             // or its array members in memory like org.json.JSONArray does.
-            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
+            CorePlatform.current.jsonReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
                 try {
                     reader.beginArray()
                     while (reader.hasNext()) {
@@ -272,7 +269,7 @@ class XtreamProvider(private val source: Source) {
                         // A provider may ignore the optional search parameter. Cap
                         // the number of inspected rows even when a row has no ID.
                         if (examined >= rowLimit) break
-                        if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+                        if (reader.peek() != JsonStreamToken.BEGIN_OBJECT) {
                             reader.skipValue()
                             continue
                         }
@@ -303,7 +300,7 @@ class XtreamProvider(private val source: Source) {
                                     val candidate = reader.scalarOrEmpty()
                                     if (candidate.startsWith("http://", true) || candidate.startsWith("https://", true)) icon = candidate
                                 }
-                                "info" -> if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                                "info" -> if (reader.peek() == JsonStreamToken.BEGIN_OBJECT) {
                                     reader.beginObject()
                                     while (reader.hasNext()) {
                                         val field = reader.nextName()
@@ -360,27 +357,27 @@ class XtreamProvider(private val source: Source) {
         }
     }
 
-    private fun JsonReader.scalarOrEmpty(): String = when(peek()) {
-        JsonToken.STRING, JsonToken.NUMBER -> nextString()
-        JsonToken.BOOLEAN -> nextBoolean().toString()
-        JsonToken.NULL -> {nextNull(); ""}
+    private fun JsonStreamReader.scalarOrEmpty(): String = when(peek()) {
+        JsonStreamToken.STRING, JsonStreamToken.NUMBER -> nextString()
+        JsonStreamToken.BOOLEAN -> nextBoolean().toString()
+        JsonStreamToken.NULL -> {nextNull(); ""}
         else -> {skipValue(); ""}
     }
 
     /** Preserve small provider metadata arrays (actors/genres) without retaining arbitrary JSON. */
-    private fun JsonReader.metadataValue(): Any? = when (peek()) {
-        JsonToken.STRING, JsonToken.NUMBER -> nextString()
-        JsonToken.BOOLEAN -> nextBoolean()
-        JsonToken.NULL -> { nextNull(); null }
-        JsonToken.BEGIN_ARRAY -> JSONArray().also { array ->
+    private fun JsonStreamReader.metadataValue(): Any? = when (peek()) {
+        JsonStreamToken.STRING, JsonStreamToken.NUMBER -> nextString()
+        JsonStreamToken.BOOLEAN -> nextBoolean()
+        JsonStreamToken.NULL -> { nextNull(); null }
+        JsonStreamToken.BEGIN_ARRAY -> JSONArray().also { array ->
             beginArray()
             var count = 0
             while (hasNext()) {
                 if (count++ < 40) {
                     when (peek()) {
-                        JsonToken.STRING, JsonToken.NUMBER -> array.put(nextString().take(180))
-                        JsonToken.BOOLEAN -> array.put(nextBoolean())
-                        JsonToken.BEGIN_OBJECT -> {
+                        JsonStreamToken.STRING, JsonStreamToken.NUMBER -> array.put(nextString().take(180))
+                        JsonStreamToken.BOOLEAN -> array.put(nextBoolean())
+                        JsonStreamToken.BEGIN_OBJECT -> {
                             // Cast/genre metadata may arrive as [{name, role, character}]
                             // rather than a list of strings. Keep only descriptive fields;
                             // never retain URLs, tokens, cookies or arbitrary provider data.
@@ -391,8 +388,8 @@ class XtreamProvider(private val source: Source) {
                                 val key = nextName()
                                 if (key.lowercase() in setOf("name", "title", "value", "role", "character", "id") && fields++ < 8) {
                                     when (peek()) {
-                                        JsonToken.STRING, JsonToken.NUMBER -> entry.put(key, nextString().take(180))
-                                        JsonToken.BOOLEAN -> entry.put(key, nextBoolean())
+                                        JsonStreamToken.STRING, JsonStreamToken.NUMBER -> entry.put(key, nextString().take(180))
+                                        JsonStreamToken.BOOLEAN -> entry.put(key, nextBoolean())
                                         else -> skipValue()
                                     }
                                 } else skipValue()
@@ -406,15 +403,15 @@ class XtreamProvider(private val source: Source) {
             }
             endArray()
         }
-        JsonToken.BEGIN_OBJECT -> JSONObject().also { objectValue ->
+        JsonStreamToken.BEGIN_OBJECT -> JSONObject().also { objectValue ->
             beginObject()
             var count = 0
             while (hasNext()) {
                 val key = nextName()
                 if (count++ < 40) {
                     when (peek()) {
-                        JsonToken.STRING, JsonToken.NUMBER -> objectValue.put(key.take(80), nextString().take(180))
-                        JsonToken.BOOLEAN -> objectValue.put(key.take(80), nextBoolean())
+                        JsonStreamToken.STRING, JsonStreamToken.NUMBER -> objectValue.put(key.take(80), nextString().take(180))
+                        JsonStreamToken.BOOLEAN -> objectValue.put(key.take(80), nextBoolean())
                         else -> skipValue()
                     }
                 } else skipValue()

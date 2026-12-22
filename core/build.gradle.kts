@@ -12,13 +12,20 @@ kotlin {
     }
 }
 
+// The tests run the shared code with the Windows readers, the same files the desktop app uses.
+sourceSets { test { kotlin.srcDir("../desktop/src/platform/kotlin") } }
+
 dependencies {
     // Same versions as the Android apps.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     // Android has org.json built in, so it must not be packed into the APKs: compile only.
-    // This is Android's own version of the library, so Windows reads JSON the same way.
-    compileOnly("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
-    testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
+    // This one is Android's own code: same rules, and it keeps the provider's order.
+    compileOnly("com.tdunning:json:1.8")
+    // The XML reader's interface is part of Android too.
+    compileOnly("xmlpull:xmlpull:1.1.3.1")
+    testImplementation("com.google.code.gson:gson:2.11.0")
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
+    testImplementation("com.tdunning:json:1.8")
     testImplementation("junit:junit:4.13.2")
 }

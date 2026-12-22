@@ -1342,3 +1342,4 @@ Includes everything in 0.10.91.
 ## Windows 0.1.0
 
 - First portable build: unzip, open the folder and run Aurea.exe. It shows a welcome window; the features follow in stages.
+- Behind the scenes: the M3U, Xtream, TV guide and title-cleaning code is now shared with the Android apps.

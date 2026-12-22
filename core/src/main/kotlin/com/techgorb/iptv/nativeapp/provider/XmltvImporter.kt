@@ -1,6 +1,5 @@
 package com.techgorb.iptv.nativeapp.provider
 
-import android.util.Xml
 import com.techgorb.iptv.nativeapp.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,7 +43,7 @@ object XmltvImporter {
             for(key in listOf(entry.epgId,entry.name)) if(key.isNotBlank())
                 channelIds.getOrPut(normalize(key)) {ArrayList(1)}.add(entry.id)
         }
-        val parser=Xml.newPullParser()
+        val parser=CorePlatform.current.xmlPullParser()
         parser.setInput(stream,"UTF-8")
         val found=ArrayList<EpgProgram>()
         val perChannel=HashMap<String,Int>()
@@ -97,11 +96,11 @@ object XmltvImporter {
         }
         return found
     }
-    suspend fun import(source:Source,db:CatalogDatabase,url:String):Int = withContext(Dispatchers.IO) {
+    suspend fun import(source:Source,db:CatalogStore,url:String):Int = withContext(Dispatchers.IO) {
         val channels=ArrayList<MediaEntry>()
         var offset=0
         do {
-            val batch=db.media(source.id,Kind.LIVE,limit=500,offset=offset)
+            val batch=db.liveChannels(source.id,limit=500,offset=offset)
             channels.addAll(batch)
             offset+=batch.size
         } while(batch.size==500 && channels.size<40_000)

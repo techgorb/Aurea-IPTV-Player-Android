@@ -14,9 +14,16 @@ val windowsVersion = "0.1.0"
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
+// Kept apart from the UI because core's tests use it as well.
+sourceSets { main { kotlin.srcDir("src/platform/kotlin") } }
+
 dependencies {
     implementation(project(":core"))
     implementation(compose.desktop.currentOs)
+    // The JSON and XML readers that Android has built in.
+    implementation("com.tdunning:json:1.8")
+    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("net.sf.kxml:kxml2:2.3.0")
 }
 
 compose.desktop {

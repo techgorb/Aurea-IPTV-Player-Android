@@ -37,3 +37,9 @@ The Windows app is built with the components below, all unmodified. Licence text
 - **Java runtime** (Eclipse Temurin, OpenJDK): GNU General Public License, version 2, with the
   Classpath Exception. Its licence texts are in the app's `runtime/legal` folder.
   https://adoptium.net
+- **OkHttp** and **Okio** (Square), **kotlinx.coroutines** (JetBrains) and **Gson** (Google): Apache
+  License 2.0. https://github.com/square/okhttp, https://github.com/Kotlin/kotlinx.coroutines,
+  https://github.com/google/gson
+- **com.tdunning:json** (Android's org.json code): Apache License 2.0. https://github.com/tdunning/open-json
+- **kXML 2** (Stefan Haustein): MIT-style licence, `licenses/kXML2-MIT.txt`. It includes the **XmlPull
+  API**, which is in the public domain. https://kxml.sourceforge.net

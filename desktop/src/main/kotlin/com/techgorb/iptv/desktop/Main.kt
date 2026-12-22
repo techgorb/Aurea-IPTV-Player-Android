@@ -28,15 +28,23 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.techgorb.iptv.core.AppInfo
+import com.techgorb.iptv.desktop.platform.DesktopCorePlatform
+import com.techgorb.iptv.nativeapp.provider.CorePlatform
 import java.awt.Dimension
 
-fun main() = application {
+fun main() {
+    CorePlatform.install(DesktopCorePlatform)
+    application { AureaWindow(::exitApplication) }
+}
+
+@Composable
+private fun AureaWindow(onClose: () -> Unit) {
     val state = rememberWindowState(
         size = DpSize(1280.dp, 760.dp),
         position = WindowPosition(Alignment.Center),
     )
     Window(
-        onCloseRequest = ::exitApplication,
+        onCloseRequest = onClose,
         state = state,
         title = AppInfo.NAME,
         icon = rememberVectorPainter(AureaLogo),

@@ -22,7 +22,7 @@ private const val YEAR_SQL = "(CASE WHEN instr(m.stalker_meta,'\"year\":\"')>0 T
     "WHEN instr(m.name,'(20')>0 THEN CAST(substr(m.name,instr(m.name,'(20')+1,4) AS INTEGER) " +
     "WHEN instr(m.name,'(19')>0 THEN CAST(substr(m.name,instr(m.name,'(19')+1,4) AS INTEGER) ELSE -1 END)"
 
-class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native.db", null, 21) {
+class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native.db", null, 21), CatalogStore {
     private val appContext=context.applicationContext
     fun applicationContext():Context = appContext
     init {setWriteAheadLoggingEnabled(true)}
@@ -352,7 +352,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         } finally {sql.endTransaction()}
     }
     /** Atomic XMLTV refresh: replace only after a complete, parsed feed is available. */
-    fun replaceEpgFeed(sourceId:Long,entries:List<EpgProgram>) {
+    override fun replaceEpgFeed(sourceId:Long,entries:List<EpgProgram>) {
         val db=writableDatabase
         db.beginTransaction()
         try {
@@ -653,7 +653,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
     }.getOrDefault(0)
 
     /** Titles of one source+kind (for learning provider labels). */
-    fun mediaNames(sourceId:Long,kind:Kind,limit:Int):List<String> = readableDatabase.rawQuery(
+    override fun mediaNames(sourceId:Long,kind:Kind,limit:Int):List<String> = readableDatabase.rawQuery(
         "SELECT name FROM media WHERE source_id=? AND kind=? LIMIT ?", arrayOf(sourceId.toString(),kind.name,limit.toString())
     ).use { c -> buildList { while(c.moveToNext()) add(c.getString(0).orEmpty()) } }
 
@@ -895,6 +895,9 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         "SELECT COUNT(*) FROM media_category_memberships mc JOIN media m ON m.source_id=mc.source_id AND m.kind=mc.kind AND m.uid=mc.uid " +
             "WHERE mc.source_id=? AND mc.kind=? AND mc.category_id=? AND (m.kind<>'SERIES' OR m.parent_id IS NULL OR m.parent_id='')",
         arrayOf(sourceId.toString(),kind.name,category)).use {c->c.moveToFirst();c.getLong(0)}
+    override fun liveChannels(sourceId: Long, limit: Int, offset: Int): List<MediaEntry> =
+        media(sourceId, Kind.LIVE, limit = limit, offset = offset)
+
     fun media(sourceId: Long, kind: Kind, cat: String? = null, search: String? = null, onlyFavorites: Boolean = false, limit: Int = 300, offset: Int = 0, sort: VodSort = VodSort.NAME_ASC, prefixOnly:Boolean=false): List<MediaEntry> {
         val rows=queryMedia(sourceId,kind,cat,search,onlyFavorites,limit,offset,sort,prefixOnly,viaMembership=cat!=null)
         // Legacy rows imported before memberships existed only carry media.category_id.

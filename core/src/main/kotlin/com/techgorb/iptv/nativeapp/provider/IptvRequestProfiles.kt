@@ -13,17 +13,9 @@ object IptvRequestProfiles {
         return "$PRODUCT_NAME (Android $safeRelease)"
     }
 
-    fun apiHeaders(androidRelease: String): Map<String, String> = mapOf(
-        "User-Agent" to aureaUserAgent(androidRelease)
-    )
-
     /** Identity encoding keeps progressive media lengths and byte-range offsets stable. */
     fun mediaHeaders(androidRelease: String): Map<String, String> = mapOf(
         "User-Agent" to aureaUserAgent(androidRelease),
         "Accept-Encoding" to "identity"
-    )
-
-    fun m3uHeaders(androidRelease: String): Map<String, String> = mapOf(
-        "User-Agent" to aureaUserAgent(androidRelease)
     )
 }
