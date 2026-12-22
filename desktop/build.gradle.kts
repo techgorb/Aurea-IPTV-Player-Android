@@ -9,7 +9,7 @@ plugins {
 }
 
 // The Windows app has its own version number, separate from the Android apps.
-val windowsVersion = "0.1.0"
+val windowsVersion = "0.2.0"
 
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
@@ -24,6 +24,13 @@ dependencies {
     implementation("com.tdunning:json:1.8")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("net.sf.kxml:kxml2:2.3.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    // The library file, and Windows' own encryption for logins.
+    implementation("org.xerial:sqlite-jdbc:3.50.3.0")
+    implementation("net.java.dev.jna:jna-platform:5.17.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation(compose.desktop.uiTestJUnit4)
 }
 
 compose.desktop {
@@ -34,6 +41,8 @@ compose.desktop {
             packageVersion = windowsVersion
             description = "Aurea IPTV Player"
             vendor = "Aurea"
+            // What the libraries need from Java besides the basics: database access and secure connections.
+            modules("java.sql", "jdk.crypto.ec", "jdk.unsupported")
             windows { iconFile.set(file("packaging/aurea.ico")) }
         }
     }

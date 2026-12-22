@@ -12,7 +12,7 @@ kotlin {
     }
 }
 
-// The tests run the shared code with the Windows readers, the same files the desktop app uses.
+// The tests run the shared code with the Windows app's readers, storage and library, the same files it uses.
 sourceSets { test { kotlin.srcDir("../desktop/src/platform/kotlin") } }
 
 dependencies {
@@ -27,5 +27,7 @@ dependencies {
     testImplementation("com.google.code.gson:gson:2.11.0")
     testImplementation("net.sf.kxml:kxml2:2.3.0")
     testImplementation("com.tdunning:json:1.8")
+    testImplementation("org.xerial:sqlite-jdbc:3.50.3.0")
+    testImplementation("net.java.dev.jna:jna-platform:5.17.0")
     testImplementation("junit:junit:4.13.2")
 }

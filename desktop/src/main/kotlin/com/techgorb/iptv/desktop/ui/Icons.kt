@@ -1,0 +1,27 @@
+package com.techgorb.iptv.desktop.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/** The Android apps' own line icons (ic_nav_*) and a few in the same style. */
+object Icons {
+    val Home = icon("M3,10.8 L12,3.5 L21,10.8 M5.5,9.5 V20 H18.5 V9.5 M9.5,20 V14 H14.5 V20")
+    val Live = icon("M12,3.5 A8.5,8.5 0,1 0,12.01 3.5 M12,8.2 A3.8,3.8 0,1 0,12.01 8.2 M12,12 H12.01")
+    val Movies = icon("M4,5.5 H20 V18.5 H4 Z M4,9 H20 M8,5.5 V9 M16,5.5 V9 M10,12 L15,14.5 L10,17 Z")
+    val Series = icon("M5,4.5 H19 V8.5 H5 Z M5,10 H19 V14 H5 Z M5,15.5 H19 V19.5 H5 Z M8,6.5 H8.01 M8,12 H8.01 M8,17.5 H8.01")
+    val Settings = icon("M12,8.3 A3.7,3.7 0,1 0,12.01 8.3 M12,2.8 V4.3 M12,19.7 V21.2 M21.2,12 H19.7 M4.3,12 H2.8 M18.5,5.5 L17.4,6.6 M6.6,17.4 L5.5,18.5 M18.5,18.5 L17.4,17.4 M6.6,6.6 L5.5,5.5")
+    val Close = icon("M6,6 L18,18 M18,6 L6,18")
+    val Add = icon("M12,5 V19 M5,12 H19")
+    val Refresh = icon("M19.5,12 A7.5,7.5 0,1 1,17.3 6.7 M17.6,3 V7 H13.6")
+    val Edit = icon("M4.5,19.5 L5.5,15.5 L16,5 L19,8 L8.5,18.5 Z M13.8,7.2 L16.8,10.2")
+    val Delete = icon("M5,7 H19 M9.5,7 V4.5 H14.5 V7 M7,7 L7.8,19.5 H16.2 L17,7 M10.3,10.5 V16 M13.7,10.5 V16")
+
+    private fun icon(path: String) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(addPathNodes(path), stroke = SolidColor(Color.White), strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
+}

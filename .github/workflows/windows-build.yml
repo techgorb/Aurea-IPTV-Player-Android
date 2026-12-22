@@ -28,7 +28,7 @@ jobs:
 
       - name: Tests and portable folder
         shell: bash
-        run: ./gradlew.bat --no-daemon --console=plain --stacktrace -PaureaWindows :core:test :desktop:createDistributable
+        run: ./gradlew.bat --no-daemon --console=plain --stacktrace -PaureaWindows :core:test :desktop:test :desktop:createDistributable
 
       - name: Add the read-me and licences
         id: package
@@ -52,6 +52,13 @@ jobs:
           Copy-Item -Recurse dist/Aurea $dir
           $env:JAVA_HOME = ''
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          # Encryption, database and secure connections, inside the packaged app.
+          $app = Join-Path $dir 'Aurea'
+          $check = Join-Path $env:RUNNER_TEMP 'self-check.txt'
+          $run = Start-Process (Join-Path $app 'Aurea.exe') -ArgumentList '--self-check', "`"$check`"" -Wait -PassThru
+          Get-Content $check
+          if ($run.ExitCode -ne 0) { Write-Output '::error::The self-check of the packaged app failed.'; exit 1 }
+          New-Item (Join-Path $app 'portable.txt') | Out-Null
           $started = Get-Date
           Start-Process (Join-Path $dir 'Aurea\Aurea.exe')
           $window = $null
@@ -77,9 +84,22 @@ jobs:
             }
           }
           Write-Output "Screen $($area.Width)x$($area.Height): $dark background and $green logo samples"
-          if ($dark -lt 5000 -or $green -lt 100) { Write-Output '::error::Aurea opened but did not draw its welcome screen.'; exit 1 }
+          if ($dark -lt 5000 -or $green -lt 60) { Write-Output '::error::Aurea opened but did not draw its first screen.'; exit 1 }
           if (-not (Get-Process Aurea -ErrorAction SilentlyContinue)) { Write-Output '::error::Aurea.exe closed by itself.'; exit 1 }
-          Get-Process Aurea | Stop-Process -Force
+          # Opening it again must show the same window, not a second copy (one app is two processes: starter and app).
+          $before = @(Get-Process Aurea).Count
+          Start-Process (Join-Path $app 'Aurea.exe')
+          Start-Sleep -Seconds 6
+          $after = @(Get-Process Aurea).Count
+          Write-Output "Aurea processes before and after opening it again: $before, $after"
+          if ($after -gt $before) { Write-Output '::error::A second copy stayed open.'; exit 1 }
+          (Get-Process Aurea | Where-Object { $_.MainWindowTitle }) | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+          Start-Sleep -Seconds 4
+          if (Get-Process Aurea -ErrorAction SilentlyContinue) { Write-Output '::error::Aurea did not close with its window.'; exit 1 }
+          Get-ChildItem -Recurse (Join-Path $app 'data') | Select-Object -ExpandProperty FullName
+          Get-Content (Join-Path $app 'data\logs\app.log')
+          if (-not (Test-Path (Join-Path $app 'data\library.db'))) { Write-Output '::error::The portable data folder has no library.'; exit 1 }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'Aurea')) { Write-Output '::error::The portable app also wrote to the user folder.'; exit 1 }
 
       # GitHub zips the folder itself, so the download is Aurea-Windows-<version>.zip.
       - uses: actions/upload-artifact@v5
@@ -93,7 +113,9 @@ jobs:
         if: always()
         with:
           name: windows-screenshot
-          path: shots/
+          path: |
+            shots/
+            desktop/build/screens/
           if-no-files-found: ignore
           retention-days: 14
 

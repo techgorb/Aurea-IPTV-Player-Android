@@ -1345,6 +1345,15 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.2.0
+
+- The real window: a side menu with Home, Live, Movies, Series and Settings. It shrinks to icons in a small window. Ctrl+1 to Ctrl+5 and the arrow keys work too.
+- Add your M3U playlist (link or file) or Xtream account. Aurea loads the channels, movies and series and keeps them on your PC. Playing them comes in the next version.
+- Logins are encrypted by Windows. A failed refresh never clears what was saved.
+- App log in Settings: no logins or server addresses in it, with Copy, Save log to file and Open log folder.
+- Put an empty file called portable.txt next to Aurea.exe to keep everything in that folder, for a USB stick.
+- Behind the scenes: loading a source and cleaning the log now use the same code on Android and Windows.
+
 ## Windows 0.1.0
 
 - First portable build: unzip, open the folder and run Aurea.exe. It shows a welcome window; the features follow in stages.

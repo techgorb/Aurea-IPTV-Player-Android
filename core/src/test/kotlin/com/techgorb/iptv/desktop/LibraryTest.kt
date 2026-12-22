@@ -1,0 +1,208 @@
+package com.techgorb.iptv.desktop
+
+import com.techgorb.iptv.desktop.data.Library
+import com.techgorb.iptv.desktop.data.SourceForm
+import com.techgorb.iptv.desktop.data.SourceManager
+import com.techgorb.iptv.desktop.data.SourceState
+import com.techgorb.iptv.desktop.platform.AppLog
+import com.techgorb.iptv.desktop.platform.DataFolder
+import com.techgorb.iptv.desktop.platform.FileSettings
+import com.techgorb.iptv.nativeapp.TestServer
+import com.techgorb.iptv.nativeapp.data.EpgProgram
+import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.nativeapp.data.SecretStore
+import com.techgorb.iptv.nativeapp.data.Source
+import com.techgorb.iptv.nativeapp.data.SourceType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/** Not real encryption: shows what goes through the secret store, and what an unreadable one does. */
+class FakeSecrets(var readable: Boolean = true) : SecretStore {
+    override fun encrypt(plain: String) = if (plain.isEmpty()) "" else "sealed:" + plain.reversed()
+    override fun decrypt(stored: String): String {
+        check(readable || stored.isEmpty())
+        return stored.removePrefix("sealed:").reversed()
+    }
+}
+
+class LibraryTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val secrets = FakeSecrets()
+    private val folder by lazy { DataFolder(temp.root, true) }
+    private val library by lazy { Library(folder.database, secrets, settings) }
+    private val settings by lazy { FileSettings(folder.settings) }
+    private val log by lazy { AppLog(folder.logs, settings).apply { sources = library::sources } }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val manager by lazy { SourceManager(library, settings, log, folder, scope) }
+    private val replies = ConcurrentHashMap<String, String>()
+    private val server = TestServer { action, _ -> replies[action.ifEmpty { "login" }]?.let { 200 to it.toByteArray() } ?: (404 to ByteArray(0)) }
+
+    @Before fun open() = runBlocking { manager.open() }
+    @After fun close() { scope.cancel(); server.close(); library.close(); settings.close() }
+
+    private fun fillServer() {
+        replies["login"] = """{"user_info":{"auth":1,"status":"Active"},"server_info":{}}"""
+        replies["get_live_categories"] = """[{"category_id":"1","category_name":"News"},{"category_id":"9","category_name":"Empty"}]"""
+        replies["get_vod_categories"] = """[{"category_id":"2","category_name":"Drama"}]"""
+        replies["get_series_categories"] = """[{"category_id":"3","category_name":"Shows"}]"""
+        replies["get_live_streams"] = """[{"stream_id":2,"name":"example Sport","category_id":"1"},{"stream_id":1,"name":"Example News","category_id":"1"}]"""
+        replies["get_vod_streams"] = """[{"stream_id":10,"name":"Example Story","category_id":"2","container_extension":"mkv"}]"""
+        replies["get_series"] = """[{"series_id":20,"name":"Example Show","category_id":"3"}]"""
+    }
+    private fun done(id: Long): SourceState = runBlocking {
+        withTimeout(20_000) { manager.sources.first { list -> list!!.any { it.source.id == id && it.progress == null } }!!.first { it.source.id == id } }
+    }
+    private fun add(form: SourceForm): SourceState = done(runBlocking { manager.save((form.check() as SourceForm.Ready).source) })
+    private val xtream get() = SourceForm(type = SourceType.XTREAM, name = "Home", address = server.url, username = "user-1", password = "pass-1")
+
+    @Test fun addsAnXtreamSource() {
+        fillServer()
+        val state = add(xtream)
+        assertEquals(listOf(null, 2, 1, 1), listOf(state.error, state.live, state.movies, state.series))
+        assertTrue(state.refreshedAt > 0)
+        assertEquals(listOf("Example News", "example Sport"), library.titles(state.source.id, Kind.LIVE).map { it.name })
+        assertEquals(listOf("News" to 2), library.categories(state.source.id, Kind.LIVE).map { it.first.name to it.second })
+        assertEquals(listOf("Example Story"), library.titles(state.source.id, Kind.MOVIE, "2").map { it.name })
+        assertEquals(emptyList<MediaEntry>(), library.titles(state.source.id, Kind.MOVIE, "3"))
+        // A new start shows the same library.
+        Library(folder.database, secrets, settings).use {
+            assertEquals(state.source, it.sources().single())
+            assertEquals(2, it.count(state.source.id, Kind.LIVE))
+        }
+    }
+
+    @Test fun aFailedRefreshKeepsTheLibrary() {
+        fillServer()
+        val id = add(xtream).source.id
+        replies["login"] = """{"user_info":{"auth":0}}"""
+        manager.refresh(id)
+        done(id).let {
+            assertTrue(it.error!!.startsWith("The provider didn't accept the login"))
+            assertEquals(listOf(2, 1, 1), listOf(it.live, it.movies, it.series))
+        }
+        replies["login"] = """{"user_info":{"auth":1}}"""
+        replies.remove("get_live_streams")
+        manager.refresh(id)
+        assertEquals("The provider sent only part of the list. Try again later.", done(id).error)
+        replies.remove("get_live_categories")
+        manager.refresh(id)
+        done(id).let { assertEquals(listOf("Live TV couldn't be refreshed.", 2), listOf(it.error, it.live)) }
+        // Only movies missing: the rest is refreshed and the saved movies stay.
+        fillServer(); replies.remove("get_vod_streams"); replies.remove("get_vod_categories")
+        replies["get_live_streams"] = """[{"stream_id":5,"name":"New Channel","category_id":"1"}]"""
+        manager.refresh(id)
+        done(id).let { assertEquals(listOf(null, 1, 1, 1), listOf(it.error, it.live, it.movies, it.series)) }
+        // Movies cut off halfway, after some were already received.
+        replies["get_vod_streams"] = (1..600).joinToString(",", "[") { """{"stream_id":$it,"name":"Film $it","category_id":"2"}""" } + ",{\"str"
+        manager.refresh(id)
+        done(id).let { assertEquals(it.error, listOf(null, 1), listOf(it.error, it.movies)) }
+    }
+
+    @Test fun addsAPlaylistFileAndRemovesEverything() {
+        val list = temp.newFile("My list.m3u").apply {
+            writeText("#EXTM3U\n#EXTINF:-1 group-title=\"News\",Example News\nhttp://media.example/live/1.ts\n#EXTINF:-1 group-title=\"Films\",Example Story\nhttp://media.example/movie/2.mp4\n")
+        }
+        val address = folder.importPlaylist(list)
+        list.delete()
+        val state = add(SourceForm(name = "File", address = address))
+        assertEquals(listOf(null, 1, 1), listOf(state.error, state.live, state.movies))
+        manager.setEnabled(state.source.id, false)
+        assertFalse(manager.sources.value!!.single().enabled)
+        runBlocking { manager.remove(state.source.id) }
+        assertEquals(emptyList<SourceState>(), manager.sources.value)
+        assertNull(folder.playlist(address)?.takeIf { it.exists() })
+        assertEquals(0, library.count(state.source.id, Kind.LIVE))
+        assertTrue(settings.getBoolean("source.${state.source.id}.enabled", true))
+    }
+
+    @Test fun favouritesFollowAPlaylistEntryWhoseIdChanged() {
+        val id = library.save(Source(0, "List", SourceType.M3U, "http://a.example/l.m3u")).id
+        fun load(session: String, uid: String) {
+            library.putScanMedia(session, listOf(MediaEntry(id, uid, Kind.LIVE, "News", "News", "Example", "http://media.example/1.ts?t=$session")))
+            library.commitScan(session, id, setOf(Kind.LIVE))
+        }
+        load("a", "old")
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${folder.database}").use { c ->
+            c.createStatement().use { it.execute("INSERT INTO favorites VALUES($id,'old','LIVE')") }
+            load("b", "new")
+            c.createStatement().use { s -> s.executeQuery("SELECT id FROM favorites").use { it.next(); assertEquals("new", it.getString(1)); assertFalse(it.next()) } }
+        }
+    }
+
+    @Test fun nothingPrivateIsReadableInTheFiles() {
+        fillServer()
+        val file = temp.newFile("list.m3u").apply { writeText("#EXTM3U\n#EXTINF:-1,Example News\n${server.url}/live/user-1/pass-1/1.ts\n") }
+        val list = add(SourceForm(address = folder.importPlaylist(file)))
+        assertEquals("${server.url}/live/user-1/pass-1/1.ts", library.titles(list.source.id, Kind.LIVE).single().url)
+        runBlocking { manager.remove(list.source.id) } // the copied playlist file itself
+        file.delete()
+        add(xtream)
+        library.putScanMedia("s", listOf(MediaEntry(1, "x", Kind.LIVE, "1", "News", "Example", "${server.url}/live/user-1/pass-1/2.ts")))
+        log.flush(); library.close(); settings.close()
+        temp.root.walk().filter { it.isFile && it.name != "aurea.lock" }.forEach { file ->
+            val text = file.readBytes().toString(Charsets.ISO_8859_1)
+            listOf("user-1", "pass-1", server.url.removePrefix("http://")).forEach { assertFalse("$it is in ${file.name}", it in text) }
+        }
+    }
+
+    @Test fun asksForTheLoginAgainOnAnotherPc() {
+        library.save(Source(0, "Home", SourceType.XTREAM, "http://a.example", "user", "pass"))
+        library.close()
+        secrets.readable = false
+        Library(folder.database, secrets, settings).use {
+            val source = it.sources().single()
+            assertTrue(source.credentialRecoveryNeeded)
+            assertEquals(listOf("Home", "", ""), listOf(source.name, source.username, source.password))
+        }
+    }
+
+    @Test fun loadsALargePlaylistQuickly() {
+        val id = library.save(Source(0, "Big", SourceType.XTREAM, "http://a.example", "u", "p")).id
+        val started = System.nanoTime()
+        (1..100_000).chunked(500).forEach { part ->
+            library.putScanMedia("s", part.map { MediaEntry(id, "$it", Kind.MOVIE, "${it % 50 + 1}", "Category ${it % 50 + 1}", "Film ${it * 7919 % 100_003}") })
+        }
+        library.commitScan("s", id, setOf(Kind.MOVIE))
+        val loaded = System.nanoTime()
+        assertEquals(100_000, library.countTitles(id, Kind.MOVIE))
+        assertEquals(50, library.categories(id, Kind.MOVIE).size)
+        val counted = System.nanoTime()
+        assertEquals(300, library.titles(id, Kind.MOVIE, offset = 50_000).size)
+        assertEquals(300, library.titles(id, Kind.MOVIE, "7", offset = 1_500).size)
+        println("100,000 films: saved in ${(loaded - started) / 1_000_000} ms, counted in ${(counted - loaded) / 1_000_000} ms, two pages in ${(System.nanoTime() - counted) / 1_000_000} ms")
+    }
+
+    @Test fun savesTheGuide() {
+        val p = EpgProgram("c", 1, 2, "News", "")
+        library.replaceEpgFeed(1, listOf(p, p.copy(startMs = 2, endMs = 3)))
+        library.replaceEpgFeed(1, listOf(p))
+    }
+
+    @Test fun checksTheForm() {
+        fun problem(form: SourceForm) = (form.check() as SourceForm.Problem).message
+        fun source(form: SourceForm) = (form.check() as SourceForm.Ready).source
+        assertEquals("Enter the server address.", problem(SourceForm(type = SourceType.XTREAM)))
+        assertEquals("Enter the user name and password.", problem(SourceForm(type = SourceType.XTREAM, address = "a.example")))
+        listOf("ftp://a.example", "file:///C:/list.m3u", "http://").forEach { assertTrue(it, problem(SourceForm(address = it)).startsWith("Enter an address")) }
+        source(SourceForm(type = SourceType.XTREAM, address = " HTTP://a.example:80/get.php?username=me&password=p%26w&type=m3u ")).let {
+            assertEquals(listOf("http://a.example:80", "me", "p&w", "Xtream"), listOf(it.server, it.username, it.password, it.name))
+        }
+        source(SourceForm(address = "a.example/list.m3u?x=1", content = "live")).let {
+            assertEquals(listOf("http://a.example/list.m3u?x=1", "live"), listOf(it.server, it.m3uMode))
+        }
+    }
+}

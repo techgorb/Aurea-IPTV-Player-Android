@@ -25,8 +25,6 @@ val AureaLogo: ImageVector by lazy {
 }
 
 object AureaColors {
-    val Background = Color(0xFF0B0D10)
     val Accent = Color(0xFF18D6A1)
     val Cream = Color(0xFFF4F0DF)
-    val TextMuted = Color(0xFFA7B0BA)
 }

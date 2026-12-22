@@ -1,0 +1,136 @@
+package com.techgorb.iptv.desktop.data
+
+import com.techgorb.iptv.desktop.platform.AppLog
+import com.techgorb.iptv.desktop.platform.DataFolder
+import com.techgorb.iptv.nativeapp.data.CatalogImporter
+import com.techgorb.iptv.nativeapp.data.KeyValueStore
+import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.data.Source
+import com.techgorb.iptv.nativeapp.data.SourceType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/** One saved source as the screens show it. */
+data class SourceState(
+    val source: Source,
+    val enabled: Boolean = true,
+    val live: Int = 0,
+    val movies: Int = 0,
+    val series: Int = 0,
+    /** When it was last loaded without a problem; 0 = never. */
+    val refreshedAt: Long = 0,
+    /** What it is doing right now, or null. */
+    val progress: String? = null,
+    val error: String? = null,
+) {
+    val isEmpty get() = live + movies + series == 0
+    fun count(kind: Kind) = when (kind) { Kind.LIVE -> live; Kind.MOVIE -> movies; Kind.SERIES -> series }
+}
+
+/** Adds, loads and removes sources. One source loads at a time, and a failed load keeps what was saved. */
+class SourceManager(
+    private val library: Library, private val settings: KeyValueStore,
+    private val log: AppLog, private val folder: DataFolder, private val scope: CoroutineScope,
+) {
+    /** null until the saved sources have been read. */
+    val sources: StateFlow<List<SourceState>?> get() = states.asStateFlow()
+    private val states = MutableStateFlow<List<SourceState>?>(null)
+    private val queue = Mutex()
+    private val jobs = ConcurrentHashMap<Long, Job>()
+
+    suspend fun open() = withContext(Dispatchers.IO) {
+        val saved = library.sources()
+        states.value = saved.map(::counted)
+        // An address that can't be read on this PC may be one of the files.
+        if (saved.none { it.credentialRecoveryNeeded }) folder.removeUnusedPlaylists(saved.map { it.server })
+    }
+
+    private fun counted(source: Source) = SourceState(
+        source, settings.getBoolean("source.${source.id}.enabled", true),
+        library.countTitles(source.id, Kind.LIVE), library.countTitles(source.id, Kind.MOVIE), library.countTitles(source.id, Kind.SERIES),
+        settings.getLong("source.${source.id}.refreshed_at"),
+    )
+
+    private fun change(id: Long, edit: (SourceState) -> SourceState) =
+        states.update { list -> list?.map { if (it.source.id == id) edit(it) else it } }
+
+    /** Saves the source (new or edited) and starts loading it. */
+    suspend fun save(source: Source): Long = withContext(Dispatchers.IO) {
+        val before = library.sources().firstOrNull { it.id == source.id }
+        jobs.remove(source.id)?.cancelAndJoin()
+        val saved = library.save(source)
+        log.record("SOURCE", if (before == null) "SOURCE_ADDED" else "SOURCE_EDITED", "type=${saved.type.name}")
+        states.update { list ->
+            if (before == null) list.orEmpty() + SourceState(saved)
+            else list?.map { if (it.source.id == saved.id) it.copy(source = saved, error = null) else it }
+        }
+        if (before != null && before.server != saved.server) deleteFile(before)
+        refresh(saved.id)
+        saved.id
+    }
+
+    fun refresh(id: Long) {
+        if (jobs[id]?.isActive == true) return
+        change(id) { it.copy(progress = if (queue.isLocked) "Waiting for another source…" else "Starting…", error = null) }
+        jobs[id] = scope.launch(Dispatchers.IO) { queue.withLock { load(id) } }
+    }
+
+    private suspend fun load(id: Long) {
+        val source = library.sources().firstOrNull { it.id == id } ?: return
+        val session = UUID.randomUUID().toString()
+        val started = System.currentTimeMillis()
+        log.record("SOURCE", "REFRESH_STARTED", "source=\"${source.name.take(40)}\" type=${source.type.name}")
+        try {
+            val loaded = CatalogImporter(library) { address -> folder.playlist(address)?.takeIf { it.isFile }?.inputStream() }
+                .load(session, source) { message -> change(id) { it.copy(progress = PlainWords.progress(message)) } }
+            change(id) { it.copy(progress = "Saving…") }
+            library.commitScan(session, id, loaded.kinds)
+            loaded.completeVod.forEach { library.putVodPageProgress(id, it, "*", 1, true) }
+            if (source.type == SourceType.M3U) settings.put("source.$id.linked_api", loaded.usedLinkedApi)
+            settings.put("source.$id.refreshed_at", System.currentTimeMillis())
+            change(id) { counted(source) }
+            log.record("SOURCE", "REFRESH_FINISHED", "source=\"${source.name.take(40)}\" items=${loaded.count} tookSec=${(System.currentTimeMillis() - started) / 1000}")
+        } catch (cancel: CancellationException) {
+            library.abortScan(session)
+            change(id) { it.copy(progress = null) }
+            throw cancel
+        } catch (error: Exception) {
+            log.recordError("SOURCE", "REFRESH_FAILED", error, "source=\"${source.name.take(40)}\" type=${source.type.name}")
+            library.abortScan(session)
+            change(id) { it.copy(progress = null, error = PlainWords.error(error)) }
+        }
+    }
+
+    /** Stops loading; what was saved before stays. */
+    fun cancel(id: Long) { jobs.remove(id)?.cancel(); change(id) { it.copy(progress = null) } }
+
+    /** Switching a source off only hides it. */
+    fun setEnabled(id: Long, on: Boolean) {
+        settings.put("source.$id.enabled", on)
+        change(id) { it.copy(enabled = on) }
+    }
+
+    suspend fun remove(id: Long) = withContext(Dispatchers.IO) {
+        jobs.remove(id)?.cancelAndJoin()
+        library.sources().firstOrNull { it.id == id }?.let(::deleteFile)
+        library.remove(id)
+        listOf("enabled", "refreshed_at", "linked_api").forEach { settings.remove("source.$id.$it") }
+        states.update { list -> list?.filter { it.source.id != id } }
+        log.record("SOURCE", "SOURCE_REMOVED")
+    }
+
+    private fun deleteFile(source: Source) { folder.playlist(source.server)?.delete() }
+}

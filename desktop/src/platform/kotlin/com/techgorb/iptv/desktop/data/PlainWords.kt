@@ -1,0 +1,39 @@
+package com.techgorb.iptv.desktop.data
+
+import com.techgorb.iptv.nativeapp.provider.ProviderFailurePolicy
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+
+/** Loading messages and errors in words a viewer understands. The details are in the app log. */
+internal object PlainWords {
+    fun error(error: Throwable): String {
+        val chain = generateSequence(error) { it.cause }.take(6).toList()
+        fun says(vararg words: String) = chain.any { e -> words.any { e.message.orEmpty().contains(it, true) } }
+        return when {
+            ProviderFailurePolicy.isPermanent(error) -> "The provider didn't accept the login. Check the details and that your subscription is active."
+            chain.any { it is UnknownHostException } -> "That address wasn't found. Check the spelling and your internet connection."
+            chain.any { it is ConnectException || it is NoRouteToHostException } -> "The provider isn't answering. It may be down, or the address or port is wrong."
+            chain.any { it is SocketTimeoutException } || says("timed out", "timeout") -> "The provider took too long to answer. Try again in a few minutes."
+            says("Live TV could not be refreshed") -> "Live TV couldn't be refreshed."
+            chain.any { it is SSLException } -> "A secure connection couldn't be made. If your provider's address starts with http://, use that."
+            says("HTTP 404") -> "There is nothing at that address. Check the link."
+            says("HTTP 5") -> "The provider has a problem right now. Try again later."
+            says("no playable", "no usable", "contained no", "HTML", "web page", "login page") -> "No channels or movies were found at that address. Check that it's a playlist link."
+            says("could not be opened") -> "The playlist file can't be read. Choose it again."
+            says("were incomplete", "malformed", "interrupted", "complete selected") -> "The provider sent only part of the list. Try again later."
+            else -> "The provider's answer couldn't be read. Try again later."
+        }
+    }
+
+    fun progress(message: String): String = when {
+        message.startsWith("Authenticating") || message.startsWith("Verifying") -> "Signing in…"
+        message.startsWith("Downloading") -> "Downloading the playlist…"
+        message.startsWith("Loading the Xtream") -> "Getting the categories…"
+        message.startsWith("Indexing") -> "Loading channels, movies and series…"
+        message.startsWith("Indexed") && message.endsWith("…") -> message.replace("Indexed", "Loaded").replace("playlist entries", "titles")
+        else -> "Saving…"
+    }
+}

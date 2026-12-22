@@ -1,0 +1,143 @@
+package com.techgorb.iptv.desktop.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.techgorb.iptv.desktop.data.SourceForm
+import com.techgorb.iptv.desktop.data.SourceState
+import com.techgorb.iptv.nativeapp.data.SourceType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+private fun number(value: Int) = NumberFormat.getIntegerInstance().format(value)
+
+@Composable
+fun SourceCard(state: AppState, item: SourceState) {
+    var removing by remember { mutableStateOf(false) }
+    val id = item.source.id
+    Card(Modifier.widthIn(max = 900.dp).fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
+                Label(item.source.name, size = 16.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                Label("${if (item.source.type == SourceType.XTREAM) "Xtream" else "M3U playlist"}  ·  ${number(item.live)} live  ·  ${number(item.movies)} ${if (item.movies == 1) "movie" else "movies"}  ·  ${number(item.series)} series",
+                    size = 13.sp, color = Colors.Muted)
+                when {
+                    item.progress != null -> Label(item.progress!!, size = 13.sp, color = Colors.Accent)
+                    item.source.credentialRecoveryNeeded -> Label("The saved login can't be read on this PC. Select Edit and enter it again.", size = 13.sp, color = Colors.Danger)
+                    item.error != null -> Label(item.error + if (item.isEmpty) "" else " Your saved library is still here.", size = 13.sp, color = Colors.Danger)
+                    item.refreshedAt > 0 -> Label("Updated ${remember(item.refreshedAt) { date(item.refreshedAt) }}", size = 13.sp, color = Colors.Muted)
+                }
+            }
+            if (item.progress != null) TextButton("Stop") { state.sources.cancel(id) }
+            else IconButton(Icons.Refresh, "Refresh", enabled = !item.source.credentialRecoveryNeeded) { state.sources.refresh(id) }
+            IconButton(Icons.Edit, "Edit") { state.form = SourceForm.of(item.source) }
+            IconButton(Icons.Delete, "Remove") { removing = true }
+            Tooltip(if (item.enabled) "Shown in your library" else "Hidden") { Switch(item.enabled, "Show ${item.source.name}") { state.sources.setEnabled(id, it) } }
+        }
+    }
+    if (removing) Question("Remove ${item.source.name}?", "Its channels, movies, series and saved login are deleted from this PC. Your subscription isn't affected.",
+        "Remove", { removing = false }, danger = true) { removing = false; state.scope.launch { state.sources.remove(id) } }
+}
+
+private fun date(time: Long) =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
+
+/** Add source and Edit source: one form for every kind. */
+@Composable
+fun SourcePanel(state: AppState, start: SourceForm) {
+    var form by remember(start) { mutableStateOf(start) }
+    var message by remember(start) { mutableStateOf("") }
+    var busy by remember(start) { mutableStateOf(false) }
+    var pickedName by remember(start) { mutableStateOf("") }
+    LaunchedEffect(form) { message = "" }
+    val xtream = form.type == SourceType.XTREAM
+
+    fun save() {
+        if (busy) return
+        when (val result = form.check()) {
+            is SourceForm.Problem -> message = result.message
+            is SourceForm.Ready -> {
+                busy = true; message = ""
+                state.scope.launch {
+                    try {
+                        state.sources.save(result.source)
+                        state.form = null
+                        if (start.id == 0L) state.showSources()
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        state.log.recordError("SOURCE", "SAVE_FAILED", error)
+                        message = "The source couldn't be saved. The app log has the details."
+                    } finally { busy = false }
+                }
+            }
+        }
+    }
+    fun useFile(file: File) {
+        busy = true; message = ""
+        state.scope.launch {
+            try {
+                val address = withContext(Dispatchers.IO) { state.folder.importPlaylist(file) }
+                pickedName = file.name
+                form = form.copy(address = address, name = form.name.ifBlank { file.nameWithoutExtension })
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                state.log.recordError("SOURCE", "PLAYLIST_FILE_FAILED", error)
+                message = "That file couldn't be read. Choose another one or use a link."
+            } finally { busy = false }
+        }
+    }
+
+    SidePanel(if (start.id == 0L) "Add source" else "Edit source", { if (!busy) state.form = null }) {
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Choices(listOf(SourceType.M3U to "M3U playlist", SourceType.XTREAM to "Xtream Codes"), form.type, !busy) {
+                form = form.copy(type = it, address = if (form.isFile) "" else form.address); message = ""
+            }
+            Field("Name", form.name, { form = form.copy(name = it) }, hint = "For example: Home", enabled = !busy, onEnter = ::save)
+            if (form.isFile) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
+                    Label("Playlist file", size = 13.sp, color = Colors.Muted)
+                    Label(pickedName.ifEmpty { "Aurea's saved copy" }, maxLines = 1)
+                }
+                TextButton("Use a link instead", !busy) { form = form.copy(address = "") }
+            } else Field(if (xtream) "Server address" else "Playlist link", form.address, { form = form.copy(address = it) },
+                hint = if (xtream) "http://provider.example:8080" else "http://provider.example/playlist.m3u", enabled = !busy, onEnter = ::save) {
+                TextButton("Paste", !busy) { form = form.copy(address = state.pc.paste().lineSequence().firstOrNull().orEmpty().trim()) }
+            }
+            if (xtream) {
+                Field("User name", form.username, { form = form.copy(username = it) }, enabled = !busy, onEnter = ::save)
+                Field("Password", form.password, { form = form.copy(password = it) }, enabled = !busy, secret = true, onEnter = ::save)
+            } else {
+                Button("Import playlist file…", enabled = !busy) { state.pc.pickPlaylist()?.let(::useFile) }
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Label("What's in it", size = 13.sp, color = Colors.Muted)
+                    Choices(listOf("auto" to "Find out", "live" to "Live TV only", "vod" to "Movies & series"), form.content, !busy) { form = form.copy(content = it) }
+                }
+            }
+            if (message.isNotEmpty()) Label(message, color = Colors.Danger)
+            Button(if (busy) "One moment…" else "Save and load", Modifier.fillMaxWidth(), primary = true, enabled = !busy, onClick = ::save)
+            Label(if (form.isFile) "Aurea keeps its own copy of the file on this PC." else "Your login is encrypted by Windows and stays on this PC.", size = 13.sp, color = Colors.Muted)
+        }
+    }
+}

@@ -1,0 +1,105 @@
+package com.techgorb.iptv.desktop.ui
+
+import androidx.compose.foundation.DarkDefaultContextMenuRepresentation
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalContextMenuRepresentation
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.techgorb.iptv.core.AppInfo
+import com.techgorb.iptv.desktop.AureaLogo
+
+private val digits = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five)
+
+/** The whole window. Arrow keys move between items, Ctrl+1 to Ctrl+5 open the menu's screens. */
+@Composable
+fun AureaApp(state: AppState) = CompositionLocalProvider(LocalContextMenuRepresentation provides DarkDefaultContextMenuRepresentation) {
+    val focus = LocalFocusManager.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(Colors.Background).onKeyEvent { event ->
+        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+        val digit = digits.indexOf(event.key)
+        when {
+            event.isCtrlPressed && digit >= 0 -> { state.screen = Screen.entries[digit]; true }
+            event.key == Key.DirectionUp -> focus.moveFocus(FocusDirection.Up)
+            event.key == Key.DirectionDown -> focus.moveFocus(FocusDirection.Down)
+            event.key == Key.DirectionLeft -> focus.moveFocus(FocusDirection.Left)
+            event.key == Key.DirectionRight -> focus.moveFocus(FocusDirection.Right)
+            else -> false
+        }
+    }) {
+        val wide = maxWidth >= 1200.dp
+        Row(Modifier.fillMaxSize()) {
+            SideMenu(state, wide)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                when (val screen = state.screen) {
+                    Screen.HOME -> HomeScreen(state)
+                    Screen.SETTINGS -> SettingsScreen(state)
+                    else -> LibraryScreen(state, screen)
+                }
+            }
+        }
+    }
+    state.form?.let { SourcePanel(state, it) }
+    if (!state.disclaimerSeen) Question("Media player only", AppInfo.DISCLAIMER, "I understand", onDismiss = null,
+        top = { Image(rememberVectorPainter(AureaLogo), null, Modifier.size(72.dp)) }, onConfirm = state::acceptDisclaimer)
+}
+
+@Composable
+private fun SideMenu(state: AppState, wide: Boolean) {
+    Column(Modifier.width(if (wide) 212.dp else 76.dp).fillMaxHeight().background(Colors.Panel).padding(12.dp), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(start = 8.dp, top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Image(rememberVectorPainter(AureaLogo), null, Modifier.size(36.dp))
+            if (wide) Label("Aurea", size = 20.sp, weight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(14.dp))
+        Screen.entries.forEach { screen ->
+            if (screen == Screen.SETTINGS) Spacer(Modifier.weight(1f))
+            val active = screen == state.screen
+            val tint = if (active) Colors.Accent else Colors.Muted
+            val item = @Composable {
+                Row(
+                    Modifier.fillMaxWidth().background(if (active) Colors.AccentSoft else Color.Transparent, RoundedCornerShape(12.dp))
+                        .pressable { state.screen = screen }.height(46.dp).padding(horizontal = 14.dp)
+                        .semantics { contentDescription = if (active) "${screen.label}, selected" else screen.label },
+                    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+                ) {
+                    Icon(screen.icon, tint, 24.dp)
+                    if (wide) Label(screen.label, size = 15.sp, color = if (active) Colors.Text else Colors.Muted,
+                        weight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                }
+            }
+            if (wide) item() else Tooltip(screen.label, content = item)
+        }
+    }
+}

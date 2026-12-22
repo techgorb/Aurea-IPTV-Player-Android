@@ -1,0 +1,261 @@
+package com.techgorb.iptv.desktop.data
+
+import com.techgorb.iptv.nativeapp.data.CatalogImportStore
+import com.techgorb.iptv.nativeapp.data.CatalogSchema
+import com.techgorb.iptv.nativeapp.data.Category
+import com.techgorb.iptv.nativeapp.data.EpgProgram
+import com.techgorb.iptv.nativeapp.data.KeyValueStore
+import com.techgorb.iptv.nativeapp.data.Kind
+import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.nativeapp.data.SecretStore
+import com.techgorb.iptv.nativeapp.data.Source
+import com.techgorb.iptv.nativeapp.data.SourceType
+import org.sqlite.SQLiteConfig
+import java.io.File
+import java.sql.Connection
+import java.sql.ResultSet
+import java.util.Properties
+
+/**
+ * The saved sources, channels, movies and series: the Android database's tables in one file.
+ * One connection writes and another reads, so browsing never waits for a source that is loading.
+ * Never call it on the UI thread.
+ */
+class Library(file: File, private val secrets: SecretStore, settings: KeyValueStore) : CatalogImportStore, AutoCloseable {
+    private val addresses = AddressCipher(settings, secrets)
+    private val writeLock = Any()
+    private val readLock = Any()
+    private val writer: Connection
+    private val reader: Connection
+    @Volatile private var saved: List<Source>? = null
+
+    init {
+        val address = "jdbc:sqlite:${file.absolutePath}"
+        val options = SQLiteConfig().apply {
+            setJournalMode(SQLiteConfig.JournalMode.WAL)
+            setSynchronous(SQLiteConfig.SynchronousMode.NORMAL)
+            setBusyTimeout(10_000)
+        }.toProperties()
+        // Asking the driver itself avoids a search through every file of the packaged app.
+        val driver = org.sqlite.JDBC()
+        writer = driver.connect(address, options as Properties)
+        try {
+            when (val version = writer.number("PRAGMA user_version").toInt()) {
+                0 -> writer.transaction {
+                    createStatement().use { s -> CatalogSchema.CREATE.forEach(s::execute); s.execute("PRAGMA user_version=${CatalogSchema.VERSION}") }
+                }
+                CatalogSchema.VERSION -> Unit
+                else -> error("The library was saved by another version of Aurea ($version)")
+            }
+            // Left over when Aurea was closed while a source was loading.
+            writer.transaction { run("DELETE FROM scan_media_memberships"); run("DELETE FROM scan_media") }
+            reader = driver.connect(address, options)
+        } catch (error: Throwable) {
+            writer.close()
+            throw error
+        }
+    }
+
+    private fun <T> read(work: Connection.() -> T): T = synchronized(readLock) { reader.work() }
+    private fun <T> write(work: Connection.() -> T): T = synchronized(writeLock) { writer.transaction(work) }
+
+    override fun close() {
+        synchronized(readLock) { reader.close() }
+        synchronized(writeLock) { writer.close() }
+    }
+
+    // ---- Sources. The server, user name, password and MAC address are all stored encrypted. ----
+
+    fun sources(): List<Source> = saved ?: read {
+        list("SELECT id,name,type,server,username,password,mac,m3u_mode FROM sources ORDER BY id") { r ->
+            var unreadable = false
+            fun secret(column: Int) = runCatching { secrets.decrypt(r.getString(column).orEmpty()) }.getOrElse { unreadable = true; "" }
+            Source(r.getLong(1), r.getString(2), SourceType.valueOf(r.getString(3)), secret(4), secret(5), secret(6), secret(7),
+                r.getString(8) ?: "auto").let { if (unreadable) it.copy(credentialRecoveryNeeded = true) else it }
+        }
+    }.also { saved = it }
+
+    /** Adds the source, or changes the saved one with the same id. Returns it with its id. */
+    fun save(source: Source): Source {
+        val hidden = listOf(source.server, source.username, source.password, source.mac).map(secrets::encrypt)
+        val id = write {
+            val values = arrayOf<Any?>(source.name, source.type.name, *hidden.toTypedArray(), source.m3uMode, source.followRedirects, source.allowInsecureHttp)
+            if (source.id == 0L) {
+                run("INSERT INTO sources(name,type,server,username,password,mac,m3u_mode,follow_redirects,allow_insecure_http) VALUES(?,?,?,?,?,?,?,?,?)", *values)
+                number("SELECT last_insert_rowid()")
+            } else {
+                check(run("UPDATE sources SET name=?,type=?,server=?,username=?,password=?,mac=?,m3u_mode=?,follow_redirects=?,allow_insecure_http=? WHERE id=?", *values, source.id) == 1) {
+                    "Saved source not found; no changes were made"
+                }
+                source.id
+            }
+        }
+        saved = null
+        return source.copy(id = id, credentialRecoveryNeeded = false)
+    }
+
+    fun remove(sourceId: Long) {
+        write {
+            run("DELETE FROM media_search WHERE rowid IN (SELECT rowid FROM media WHERE source_id=?)", sourceId)
+            CatalogSchema.SOURCE_TABLES.forEach { run("DELETE FROM $it WHERE source_id=?", sourceId) }
+            run("DELETE FROM sources WHERE id=?", sourceId)
+        }
+        saved = null
+    }
+
+    // ---- Browsing ----
+
+    override fun count(sourceId: Long, kind: Kind): Int =
+        read { number("SELECT COUNT(*) FROM media WHERE source_id=? AND kind=?", sourceId, kind.name).toInt() }
+
+    /** Channels, movies or shows; the saved episodes of a show don't count. */
+    fun countTitles(sourceId: Long, kind: Kind): Int =
+        read { number("SELECT COUNT(*) FROM media WHERE source_id=? AND kind=? AND $NOT_AN_EPISODE", sourceId, kind.name).toInt() }
+
+    /** The categories that have something in them, with how many titles, in the provider's spelling. */
+    fun categories(sourceId: Long, kind: Kind): List<Pair<Category, Int>> = read {
+        list(
+            """SELECT c.category_id, COALESCE(v.name, MAX(c.category_name)), COUNT(*)
+               FROM media_category_memberships c
+               LEFT JOIN vod_categories v ON v.source_id=c.source_id AND v.kind=c.kind AND v.id=c.category_id
+               WHERE c.source_id=? AND c.kind=? GROUP BY c.category_id""", sourceId, kind.name
+        ) { Category(it.getString(1), it.getString(2).orEmpty().ifBlank { "Other" }, kind, sourceId) to it.getInt(3) }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.name })
+    }
+
+    /** One page of titles from A to Z. */
+    fun titles(sourceId: Long, kind: Kind, categoryId: String? = null, limit: Int = 300, offset: Int = 0): List<MediaEntry> = read {
+        if (categoryId == null)
+            list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND $NOT_AN_EPISODE ORDER BY name COLLATE NOCASE,rowid LIMIT ? OFFSET ?",
+                sourceId, kind.name, limit, offset, row = ::entry)
+        else list("""SELECT $COLUMNS FROM media_category_memberships c JOIN media m ON m.source_id=c.source_id AND m.kind=c.kind AND m.uid=c.uid
+            WHERE c.source_id=? AND c.kind=? AND c.category_id=? AND $NOT_AN_EPISODE ORDER BY m.name COLLATE NOCASE,m.rowid LIMIT ? OFFSET ?""",
+            sourceId, kind.name, categoryId, limit, offset, row = ::entry)
+    }
+
+    override fun liveChannels(sourceId: Long, limit: Int, offset: Int) = titles(sourceId, Kind.LIVE, limit = limit, offset = offset)
+
+    override fun mediaNames(sourceId: Long, kind: Kind, limit: Int): List<String> =
+        read { list("SELECT name FROM media WHERE source_id=? AND kind=? LIMIT ?", sourceId, kind.name, limit) { it.getString(1) } }
+
+    private fun entry(r: ResultSet) = MediaEntry(
+        r.getLong(1), r.getString(2), Kind.valueOf(r.getString(3)), r.getString(4), r.getString(5), r.getString(6),
+        addresses.open(r.getString(7).orEmpty()), r.getString(8).orEmpty(), r.getString(9).orEmpty(), r.getString(10).orEmpty(), r.getString(11).orEmpty(),
+        r.getString(12).orEmpty(), r.getString(13).orEmpty(), r.getString(14) ?: r.getString(2)
+    )
+
+    // ---- Loading a source ----
+
+    override fun putLiveCategories(sourceId: Long, categories: List<Category>) {
+        if (categories.isEmpty()) return
+        write {
+            run("DELETE FROM vod_categories WHERE source_id=? AND kind='LIVE'", sourceId)
+            putCategories(sourceId, Kind.LIVE, categories)
+        }
+    }
+
+    override fun putVodCategories(sourceId: Long, kind: Kind, categories: List<Category>) {
+        if (categories.isNotEmpty()) write { putCategories(sourceId, kind, categories) }
+    }
+
+    private fun Connection.putCategories(sourceId: Long, kind: Kind, categories: List<Category>) =
+        prepareStatement("INSERT OR REPLACE INTO vod_categories(source_id,kind,id,name) VALUES(?,?,?,?)").use { s ->
+            categories.forEach { s.bind(sourceId, kind.name, it.id, it.name).addBatch() }
+            s.executeBatch()
+        }
+
+    override fun putVodPageProgress(sourceId: Long, kind: Kind, category: String, page: Int, finished: Boolean) {
+        write {
+            run("""INSERT INTO vod_page_progress(source_id,kind,category_id,last_page,finished) VALUES(?,?,?,?,?)
+                ON CONFLICT(source_id,kind,category_id) DO UPDATE SET last_page=excluded.last_page,finished=excluded.finished
+                WHERE excluded.last_page>=last_page""", sourceId, kind.name, category, page, finished)
+        }
+    }
+
+    override fun putScanMedia(session: String, items: List<MediaEntry>) {
+        if (items.isEmpty()) return
+        write {
+            // A title seen again in another category keeps its place and its date.
+            prepareStatement("""INSERT INTO scan_media(session,source_id,$DATA_COLUMNS) VALUES(${List(16) { "?" }.joinToString(",")})
+                ON CONFLICT(session,source_id,uid,kind) DO UPDATE SET id=excluded.id,category_id=excluded.category_id,
+                category_name=excluded.category_name,name=excluded.name,url=excluded.url,artwork=excluded.artwork,extension=excluded.extension,
+                parent_id=excluded.parent_id,subtitle=excluded.subtitle,stalker_meta=excluded.stalker_meta,epg_id=excluded.epg_id,
+                provider_added_at=CASE WHEN excluded.provider_added_at>0 THEN excluded.provider_added_at ELSE provider_added_at END""").use { s ->
+                items.forEach { m ->
+                    s.bind(session, m.sourceId, m.id, m.kind.name, m.categoryId, m.categoryName, m.name, addresses.seal(m.url), m.artwork, m.extension,
+                        m.parentId, m.subtitle, m.stalkerMeta, m.epgId, m.uid, m.providerAddedAt).addBatch()
+                }
+                s.executeBatch()
+            }
+            prepareStatement("INSERT OR IGNORE INTO scan_media_memberships(session,source_id,kind,uid,category_id,category_name) VALUES(?,?,?,?,?,?)").use { s ->
+                for (m in items) for (category in (listOf(m.categoryId) + m.extraCategoryIds).distinct()) {
+                    if (category.isBlank() || category == "0" || category == "*") continue
+                    s.bind(session, m.sourceId, m.kind.name, m.uid, category, if (category == m.categoryId) m.categoryName else "").addBatch()
+                }
+                s.executeBatch()
+            }
+        }
+    }
+
+    override fun commitScan(session: String, sourceId: Long, kinds: Set<Kind>) {
+        val playlist = sources().any { it.id == sourceId && it.type == SourceType.M3U }
+        write {
+            if (playlist) moveFavourites(session, sourceId)
+            for (kind in kinds) {
+                run("DELETE FROM media_search WHERE rowid IN (SELECT rowid FROM media WHERE source_id=? AND kind=?)", sourceId, kind.name)
+                run("DELETE FROM media WHERE source_id=? AND kind=?", sourceId, kind.name)
+                run("DELETE FROM media_category_memberships WHERE source_id=? AND kind=?", sourceId, kind.name)
+            }
+            for (kind in kinds) {
+                run("INSERT INTO media(source_id,$DATA_COLUMNS) SELECT source_id,$DATA_COLUMNS FROM scan_media WHERE session=? AND source_id=? AND kind=?", session, sourceId, kind.name)
+                run("INSERT INTO media_search(rowid,source_id,kind,uid,name) SELECT rowid,source_id,kind,uid,name FROM media WHERE source_id=? AND kind=?", sourceId, kind.name)
+                run("""INSERT OR IGNORE INTO media_category_memberships(source_id,kind,uid,category_id,category_name)
+                    SELECT source_id,kind,uid,category_id,category_name FROM scan_media_memberships WHERE session=? AND source_id=? AND kind=?""",
+                    session, sourceId, kind.name)
+            }
+            clearScan(session)
+        }
+    }
+
+    /** A playlist entry's id can change between refreshes: favourites follow the entry with the same name and address. */
+    private fun Connection.moveFavourites(session: String, sourceId: Long) {
+        list("""SELECT f.kind,f.id,o.url,n.uid,n.url FROM favorites f
+            JOIN media o ON o.source_id=f.source_id AND o.kind=f.kind AND o.uid=f.id
+            JOIN scan_media n ON n.session=? AND n.source_id=o.source_id AND n.kind=o.kind AND n.name=o.name COLLATE NOCASE
+            WHERE f.source_id=? AND n.uid<>o.uid""", session, sourceId) { r -> List(5) { r.getString(it + 1).orEmpty() } }
+            .filter { (_, _, old, _, new) -> addresses.open(old).substringBefore('?') == addresses.open(new).substringBefore('?') }
+            .groupBy { (kind, old) -> kind to old }
+            // Two entries that both fit: better no favourite moved than the wrong one.
+            .forEach { (favourite, matches) ->
+                val new = matches.singleOrNull()?.get(3) ?: return@forEach
+                run("INSERT OR IGNORE INTO favorites(source_id,id,kind) VALUES(?,?,?)", sourceId, new, favourite.first)
+                run("DELETE FROM favorites WHERE source_id=? AND kind=? AND id=?", sourceId, favourite.first, favourite.second)
+            }
+    }
+
+    override fun abortScan(session: String) = write { clearScan(session) }
+
+    private fun Connection.clearScan(session: String) {
+        run("DELETE FROM scan_media_memberships WHERE session=?", session)
+        run("DELETE FROM scan_media WHERE session=?", session)
+    }
+
+    // ---- TV guide ----
+
+    override fun replaceEpgFeed(sourceId: Long, entries: List<EpgProgram>) {
+        write {
+            run("DELETE FROM epg_programs WHERE source_id=?", sourceId)
+            run("DELETE FROM epg_checks WHERE source_id=?", sourceId)
+            prepareStatement("INSERT OR REPLACE INTO epg_programs(source_id,channel_id,start_ms,end_ms,title,description) VALUES(?,?,?,?,?,?)").use { s ->
+                entries.forEach { s.bind(sourceId, it.channelId, it.startMs, it.endMs, it.title, it.description).addBatch() }
+                s.executeBatch()
+            }
+        }
+    }
+
+    private companion object {
+        const val DATA_COLUMNS = "id,kind,category_id,category_name,name,url,artwork,extension,parent_id,subtitle,stalker_meta,epg_id,uid,provider_added_at"
+        const val COLUMNS = "m.source_id,m.id,m.kind,m.category_id,m.category_name,m.name,m.url,m.artwork,m.extension,m.parent_id,m.subtitle,m.stalker_meta,m.epg_id,m.uid"
+        const val NOT_AN_EPISODE = "(parent_id IS NULL OR parent_id='')"
+    }
+}

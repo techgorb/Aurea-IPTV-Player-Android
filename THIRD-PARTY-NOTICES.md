@@ -48,6 +48,11 @@ The Windows app is built with the components below, all unmodified. Licence text
 - **OkHttp** and **Okio** (Square), **kotlinx.coroutines** (JetBrains) and **Gson** (Google): Apache
   License 2.0. https://github.com/square/okhttp, https://github.com/Kotlin/kotlinx.coroutines,
   https://github.com/google/gson
+- **SQLite JDBC** (Taro L. Saito): Apache License 2.0, with parts under a BSD licence (`licenses/SQLite-JDBC-BSD.txt`).
+  It includes **SQLite**, which is in the public domain. https://github.com/xerial/sqlite-jdbc
+- **SLF4J API** (QOS.ch): MIT licence, `licenses/SLF4J-MIT.txt`. https://www.slf4j.org
+- **JNA** (Java Native Access): used under the Apache License 2.0; it includes **libffi** (MIT licence,
+  `licenses/libffi-MIT.txt`). https://github.com/java-native-access/jna
 - **com.tdunning:json** (Android's org.json code): Apache License 2.0. https://github.com/tdunning/open-json
 - **kXML 2** (Stefan Haustein): MIT-style licence, `licenses/kXML2-MIT.txt`. It includes the **XmlPull
   API**, which is in the public domain. https://kxml.sourceforge.net

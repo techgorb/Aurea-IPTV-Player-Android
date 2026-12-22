@@ -1,0 +1,144 @@
+package com.techgorb.iptv.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.techgorb.iptv.core.AppInfo
+import com.techgorb.iptv.desktop.data.SourceForm
+import com.techgorb.iptv.nativeapp.data.LogReport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun SettingsScreen(state: AppState) = Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 28.dp, end = 28.dp), Arrangement.spacedBy(28.dp)) {
+    Column(Modifier.width(220.dp), Arrangement.spacedBy(6.dp)) {
+        Heading("Settings", Modifier.padding(bottom = 10.dp))
+        SettingsPage.entries.forEach { page ->
+            val active = page == state.settingsPage
+            Box(Modifier.fillMaxWidth().background(if (active) Colors.AccentSoft else Color.Transparent, RoundedCornerShape(10.dp))
+                .pressable(RoundedCornerShape(10.dp)) { state.settingsPage = page }.height(42.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                Label(page.label, color = if (active) Colors.Text else Colors.Muted, maxLines = 1)
+            }
+        }
+    }
+    when (state.settingsPage) {
+        SettingsPage.SOURCES -> SourcesPage(state)
+        SettingsPage.LOG -> LogPage(state)
+        SettingsPage.ABOUT -> AboutPage(state)
+    }
+}
+
+@Composable
+private fun SourcesPage(state: AppState) {
+    val sources by state.sources.sources.collectAsState()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.widthIn(max = 900.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label("Sources", Modifier.weight(1f), 19.sp, weight = FontWeight.SemiBold)
+            Button("Add source", primary = true) { state.form = SourceForm() }
+        }
+        if (sources?.isEmpty() == true) Label("You haven't added a source yet.", color = Colors.Muted)
+        sources?.forEach { SourceCard(state, it) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LogPage(state: AppState) {
+    var changes by remember { mutableIntStateOf(0) }
+    var text by remember { mutableStateOf<String?>(null) }
+    var titles by remember { mutableStateOf(state.log.includeTitles) }
+    var done by remember { mutableStateOf("") }
+    var clearing by remember { mutableStateOf(false) }
+    LaunchedEffect(changes) { text = withContext(Dispatchers.IO) { state.log.flush(); state.log.read() } }
+    val log = text ?: return
+    val lines = remember(log) { log.lines().filter { it.isNotBlank() } }
+    val crash = remember(log) { LogReport.lastCrash(log) }
+    val scroll = rememberLazyListState()
+    LaunchedEffect(lines) { if (lines.isNotEmpty()) scroll.scrollToItem(lines.lastIndex) }
+
+    Column(Modifier.fillMaxSize().padding(bottom = 28.dp), Arrangement.spacedBy(14.dp)) {
+        Label("App log", size = 19.sp, weight = FontWeight.SemiBold)
+        Label("What Aurea did, for solving problems. Logins, tokens and server addresses are never written in it. It stays on this PC.", color = Colors.Muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button("Copy", enabled = lines.isNotEmpty()) { state.pc.copy(log); done = "Copied" }
+            Button("Save log to file…", enabled = lines.isNotEmpty()) {
+                state.pc.pickSaveFile("aurea-log.txt")?.let { file ->
+                    state.scope.launch {
+                        done = withContext(Dispatchers.IO) { runCatching { file.writeText(log) }.fold({ "Saved" }, { "The file couldn't be saved there" }) }
+                    }
+                }
+            }
+            Button("Open log folder") { state.pc.openFolder(state.log.file.parentFile) }
+            Button("Clear", enabled = lines.isNotEmpty()) { clearing = true }
+            if (done.isNotEmpty()) Label(done, Modifier.align(Alignment.CenterVertically), color = Colors.Success)
+        }
+        Row(Modifier.widthIn(max = 620.dp).fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Label("Titles in log")
+                Label("Off: what you watch is left out.", size = 13.sp, color = Colors.Muted)
+            }
+            Switch(titles, "Titles in log") { titles = it; state.log.includeTitles = it }
+        }
+        if (crash != null) Card(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label("Last crash", color = Colors.Danger, weight = FontWeight.SemiBold)
+                SelectionContainer { Label(crash, size = 12.sp, color = Colors.Muted) }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().background(Colors.Panel, RoundedCornerShape(14.dp)).border(1.dp, Colors.Line, RoundedCornerShape(14.dp)).padding(14.dp)) {
+            if (lines.isEmpty()) Label("The log is empty.", color = Colors.Muted)
+            else SelectionContainer { LazyColumn(Modifier.fillMaxSize(), scroll) { items(lines) { Label(it, Modifier.padding(vertical = 3.dp), 12.sp, Colors.Muted) } } }
+        }
+    }
+    if (clearing) Question("Clear the app log?", "The lines written so far are deleted.", "Clear", { clearing = false }, danger = true) {
+        clearing = false; done = ""
+        state.scope.launch { withContext(Dispatchers.IO) { state.log.clear() }; changes++ }
+    }
+}
+
+@Composable
+private fun AboutPage(state: AppState) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), Arrangement.spacedBy(16.dp)) {
+    Label("About Aurea IPTV Player", size = 19.sp, weight = FontWeight.SemiBold)
+    if (state.version.isNotEmpty()) Label(state.version, color = Colors.Accent)
+    SelectionContainer { Label(AppInfo.DISCLAIMER, Modifier.widthIn(max = 720.dp), color = Colors.Muted, lineHeight = 21.sp) }
+    Label("Open source: github.com/techgorb/Aurea-IPTV-Player-Android\nThe licences of the parts it's built with are in the \"licenses\" folder next to Aurea.exe.",
+        Modifier.widthIn(max = 720.dp), color = Colors.Muted, lineHeight = 21.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Button("Open data folder") { state.pc.openFolder(state.folder.root) }
+        Label(if (state.folder.portable) "Portable: everything is kept in the data folder next to Aurea.exe." else "Your settings and library are kept in your Windows user folder.",
+            size = 13.sp, color = Colors.Muted)
+    }
+}
