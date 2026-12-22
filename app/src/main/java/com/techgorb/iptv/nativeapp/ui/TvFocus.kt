@@ -266,6 +266,38 @@ object TvFocus {
         decor.addView(clock, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
             topMargin = (26 * d).toInt(); marginEnd = (36 * d).toInt()
         })
+        // Nothing on the screen may sit under the clock: shortly after the screen opens (and once
+        // more when it has loaded), anything under it moves the screen down just enough.
+        val content = activity.findViewById<ViewGroup>(android.R.id.content)
+        if (content != null) {
+            var shifted = 0
+            fun clearClock() {
+                if (activity.isFinishing || !clock.isShown || clock.width == 0) return
+                val c = android.graphics.Rect(); clock.getGlobalVisibleRect(c)
+                c.inset(-(8 * d).toInt(), -(6 * d).toInt())
+                val wide = activity.resources.displayMetrics.widthPixels * 0.6f
+                val r = android.graphics.Rect()
+                var lowest = 0
+                fun walk(v: View) {
+                    if (!v.isShown || v === clock) return
+                    if (v.tag == RAIL_TAG) return   // the top menu is in the middle
+                    if (!v.getGlobalVisibleRect(r) || !android.graphics.Rect.intersects(r, c)) return
+                    val g = v as? ViewGroup
+                    if (g != null && g.childCount > 0) { for (i in 0 until g.childCount) walk(g.getChildAt(i)); return }
+                    // A leaf (text, picture, button) under the clock; full-width backdrops don't count.
+                    if (r.width() < wide && (v is android.widget.TextView || v is android.widget.ImageView || v.isFocusable))
+                        lowest = maxOf(lowest, c.bottom - r.top)
+                }
+                walk(content)
+                lowest = minOf(lowest, (64 * d).toInt())
+                if (lowest > 0 && shifted < (120 * d)) {
+                    shifted += lowest
+                    content.setPadding(content.paddingLeft, content.paddingTop + lowest, content.paddingRight, content.paddingBottom)
+                }
+            }
+            content.postDelayed({ clearClock() }, 400)
+            content.postDelayed({ clearClock() }, 2000)
+        }
         if (name == "MobileLiveActivity") {
             val screen = activity.resources.displayMetrics
             val r = android.graphics.Rect()

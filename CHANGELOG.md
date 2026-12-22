@@ -4,7 +4,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 
 ## 0.26.25
 
-- **TV: the time in the corner.** Every screen except the players shows the current time in the top-right corner (it follows the TV's 12 / 24-hour setting). On Live TV it hides while a channel fills the screen.
+- **TV: the time in the corner.** Every screen except the players shows the current time in the top-right corner (it follows the TV's 12 / 24-hour setting). On Live TV it hides while a channel fills the screen. If anything on a screen would sit under it, that screen moves down just enough to clear it.
 - **Player: clock and playing time on the picture (optional).** In Settings › Playback › Clock & time on the picture, or in the player under Player options › Clock & time on screen:
   - Clock: Off, Small, Medium or Large, in the corner you choose (top right by default).
   - Playing time: elapsed / total (01:14:15 / 02:25:46), time left (−01:11:31) or when it ends (Ends at 10:42 PM); Small, Medium or Large; in the corner you choose (bottom right by default). Put both in the same corner and they stack.
