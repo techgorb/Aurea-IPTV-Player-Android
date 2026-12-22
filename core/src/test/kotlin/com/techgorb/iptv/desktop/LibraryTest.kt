@@ -102,8 +102,18 @@ class LibraryTest {
         val still = open(); still.save(source.copy(name = "Second"))
         assertTrue(File(other.database.path + "-wal").length() > 0)
         val notes = mutableListOf<String>()
-        LibraryFile(other, { "locked" in it.name }, notes::add).use(::open).use { assertEquals(listOf("Mine", "Second"), it.sources().map { s -> s.name }) }
+        // Windows doesn't let anyone move a file that is open: then nothing may change.
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            val before = files().toSet()
+            val held = assertThrows(java.io.IOException::class.java) { LibraryFile(other, { false }).use(::open) }
+            assertTrue(LibraryProblem.of(held, other).message, "Another program" in LibraryProblem.of(held, other).message)
+            assertEquals(before, files().toSet()); assertEquals(2, still.sources().size)
+        }
+        // As after a crash: the files are left behind, and nobody has them open.
+        val left = listOf("", "-wal").associateWith { File(other.database.path + it).readBytes() }
         still.close()
+        left.forEach { (end, bytes) -> File(other.database.path + end).writeBytes(bytes) }
+        LibraryFile(other, { "locked" in it.name }, notes::add).use(::open).use { assertEquals(listOf("Mine", "Second"), it.sources().map { s -> s.name }) }
         assertEquals("copied", notes.last()); assertTrue(files().any { it.startsWith("library-locked-") }); assertFalse(files().any { it.endsWith(".new") })
         // SQLite says so although the files looked fine.
         var tries = 0
