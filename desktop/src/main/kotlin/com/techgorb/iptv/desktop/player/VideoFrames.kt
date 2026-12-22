@@ -4,16 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.sun.jna.Memory
 import com.sun.jna.Pointer
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.FilterTileMode
+import org.jetbrains.skia.Data
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.Matrix33
 import org.jetbrains.skia.Paint
-import org.jetbrains.skia.Pixmap
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
@@ -55,7 +54,8 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
     /** Receives the pictures of one title; a title that was closed can't draw over the next one. */
     internal inner class Receiver(private val realSize: () -> Pair<Int, Int>?) {
         private var format: Format? = null
-        private var memory: Memory? = null
+        /** The picture VLC is writing now. */
+        private var writing: Data? = null
         @Volatile var active = true
         private var failed = false
 
@@ -69,14 +69,17 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
             realSize()?.let { (w, h) -> if (width.getInt(0) - w in 1..64 || height.getInt(0) - h in 1..64) { width.setInt(0, w); height.setInt(0, h) } }
             val f = Format(width.getInt(0), height.getInt(0), tenBit, kind == "J420")
             format = f
-            memory = Memory(f.ySize + 2 * f.chromaSize + 64).apply { clear() }
             intArrayOf(f.pitch, f.chromaPitch, f.chromaPitch).forEachIndexed { i, value -> pitches.setInt(i * 4L, value) }
             intArrayOf(f.height, f.chromaHeight, f.chromaHeight).forEachIndexed { i, value -> lines.setInt(i * 4L, value) }
             1
         }
         val lock = LibVlc.LockCallback { _, planes ->
             val f = format!!
-            val start = start()
+            // VLC writes each picture into memory of its own. The images share it, and it goes away with the last one that uses it:
+            // the window can still be drawing a picture when VLC is already closing.
+            val room = Data.makeUninitialized((f.ySize + 2 * f.chromaSize + 64).toInt())
+            writing?.close(); writing = room
+            val start = Pointer(room.writableData() + offset(room))
             planes.setPointer(0, start)
             planes.setPointer(POINTER, start.share(f.ySize))
             planes.setPointer(2 * POINTER, start.share(f.ySize + f.chromaSize))
@@ -84,21 +87,28 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
         }
         val unlock = LibVlc.UnlockCallback { _, _, _ -> if (active) try { take() } catch (error: Throwable) { if (!failed) onError(error); failed = true } }
 
-        private fun start(): Pointer = memory!!.let { it.share((64 - Pointer.nativeValue(it) % 64) % 64) }
+        /** VLC copies fastest to addresses that are a multiple of 64. */
+        private fun offset(room: Data) = (64 - room.writableData() % 64) % 64
 
-        /** Copies the picture, so VLC can go on with the next one while this one is drawn. */
+        /** Shows the picture that VLC has just finished. */
         private fun take() {
             val f = format ?: return
-            val start = Pointer.nativeValue(start())
+            val room = writing ?: return
+            writing = null
             // Skiko 0.9 numbers its formats one too low from here on: this name is really "A16_UNORM", one 16-bit value.
             val type = if (f.tenBit) ColorType.R16G16_UNORM else ColorType.ALPHA_8
-            fun layer(address: Long, width: Int, height: Int, pitch: Int) =
-                Pixmap.make(ImageInfo(width, height, type, ColorAlphaType.PREMUL), address, pitch).use(Image::makeFromPixmap)
-            val next = Layers(listOf(
-                layer(start, f.width, f.height, f.pitch),
-                layer(start + f.ySize, f.chromaWidth, f.chromaHeight, f.chromaPitch),
-                layer(start + f.ySize + f.chromaSize, f.chromaWidth, f.chromaHeight, f.chromaPitch),
-            ), f)
+            var at = offset(room)
+            fun layer(width: Int, height: Int, pitch: Int, size: Long) = room.makeSubset(at.toInt(), pitch * height).use {
+                at += size
+                Image.makeRaster(ImageInfo(width, height, type, ColorAlphaType.PREMUL), it, pitch)
+            }
+            val next = room.use {
+                Layers(listOf(
+                    layer(f.width, f.height, f.pitch, f.ySize),
+                    layer(f.chromaWidth, f.chromaHeight, f.chromaPitch, f.chromaSize),
+                    layer(f.chromaWidth, f.chromaHeight, f.chromaPitch, f.chromaSize),
+                ), f)
+            }
             synchronized(this@VideoFrames.lock) {
                 if (!active) return next.images.forEach { it.close() }
                 layers?.images?.forEach { it.close() }
