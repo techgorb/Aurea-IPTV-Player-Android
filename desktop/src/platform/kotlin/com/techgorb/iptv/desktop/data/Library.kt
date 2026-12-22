@@ -149,7 +149,7 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
                sort: TitleSort = TitleSort.NAME, search: String = ""): List<MediaEntry> = read {
         val words = search.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(8)
         val filter = NOT_AN_EPISODE + " AND m.name LIKE ? ESCAPE '\\'".repeat(words.size)
-        val args = words.map { "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" } + listOf(limit, offset)
+        val args = words.map { "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" } + listOf<Any>(limit, offset)
         val order = if (asLoaded) (if (categoryId == null) "m.rowid" else "c.rowid") else sort.sql
         if (categoryId == null) list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind=? AND $filter ORDER BY $order LIMIT ? OFFSET ?",
             sourceId, kind.name, *args.toTypedArray(), row = ::entry)
@@ -184,6 +184,43 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
     /** The show that an episode belongs to. */
     fun show(sourceId: Long, id: String): MediaEntry? =
         read { list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind='SERIES' AND id=? AND $NOT_AN_EPISODE LIMIT 1", sourceId, id, row = ::entry) }.firstOrNull()
+
+    // ---- Favourites ----
+
+    fun favourites(): Set<String> = read { list("SELECT source_id,kind,id FROM favorites") { favouriteKey(it.getLong(1), Kind.valueOf(it.getString(2)), it.getString(3)) } }.toSet()
+
+    fun favourites(kind: Kind, sourceIds: List<Long>): List<MediaEntry> = read {
+        list("SELECT $COLUMNS FROM favorites f JOIN media m ON m.source_id=f.source_id AND m.kind=f.kind AND m.uid=f.id WHERE f.kind=? ORDER BY m.name COLLATE NOCASE,m.rowid", kind.name, row = ::entry)
+    }.filter { it.sourceId in sourceIds }
+
+    fun setFavourite(item: MediaEntry, on: Boolean) { write {
+        run(if (on) "INSERT OR IGNORE INTO favorites(source_id,kind,id) VALUES(?,?,?)" else "DELETE FROM favorites WHERE source_id=? AND kind=? AND id=?", item.sourceId, item.kind.name, item.uid)
+    } }
+
+    // ---- TV guide ----
+
+    /** Programmes that overlap the time from [from] to [to]. */
+    fun programmes(sourceId: Long, channelId: String, from: Long, to: Long): List<EpgProgram> = read {
+        list("SELECT start_ms,end_ms,title,description FROM epg_programs WHERE source_id=? AND channel_id=? AND end_ms>? AND start_ms<? ORDER BY start_ms LIMIT 400", sourceId, channelId, from, to) {
+            EpgProgram(channelId, it.getLong(1), it.getLong(2), it.getString(3).orEmpty(), it.getString(4).orEmpty())
+        }
+    }
+
+    /** Asked within the last ten minutes. */
+    fun guideFresh(sourceId: Long, channelId: String): Boolean = read {
+        System.currentTimeMillis() - number("SELECT checked_ms FROM epg_checks WHERE source_id=? AND channel_id=?", sourceId, channelId) in 0..600_000
+    }
+
+    /** What the provider says about one channel. Nothing doesn't replace something. */
+    fun putGuide(sourceId: Long, channelId: String, programmes: List<EpgProgram>) { write {
+        if (programmes.isNotEmpty()) run("DELETE FROM epg_programs WHERE source_id=? AND channel_id=?", sourceId, channelId)
+        programmes.take(150).forEach { run("INSERT OR REPLACE INTO epg_programs(source_id,channel_id,start_ms,end_ms,title,description) VALUES(?,?,?,?,?,?)", sourceId, channelId, it.startMs, it.endMs, it.title, it.description) }
+        run("INSERT OR REPLACE INTO epg_checks(source_id,channel_id,checked_ms) VALUES(?,?,?)", sourceId, channelId, System.currentTimeMillis())
+    } }
+
+    /** For private text kept outside the library, such as a guide's address. */
+    fun seal(text: String): String = secrets.encrypt(text)
+    fun unseal(text: String): String = runCatching { secrets.decrypt(text) }.getOrDefault("")
 
     // ---- Stalker portals: categories first, titles as they are looked at ----
 
@@ -373,9 +410,10 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
         }
     }
 
-    private companion object {
-        const val DATA_COLUMNS = "id,kind,category_id,category_name,name,url,artwork,extension,parent_id,subtitle,stalker_meta,epg_id,uid,provider_added_at"
-        const val COLUMNS = "m.source_id,m.id,m.kind,m.category_id,m.category_name,m.name,m.url,m.artwork,m.extension,m.parent_id,m.subtitle,m.stalker_meta,m.epg_id,m.uid"
-        const val NOT_AN_EPISODE = "(parent_id IS NULL OR parent_id='')"
+    companion object {
+        fun favouriteKey(sourceId: Long, kind: Kind, uid: String) = "$sourceId:$kind:$uid"
+        private const val DATA_COLUMNS = "id,kind,category_id,category_name,name,url,artwork,extension,parent_id,subtitle,stalker_meta,epg_id,uid,provider_added_at"
+        private const val COLUMNS = "m.source_id,m.id,m.kind,m.category_id,m.category_name,m.name,m.url,m.artwork,m.extension,m.parent_id,m.subtitle,m.stalker_meta,m.epg_id,m.uid"
+        private const val NOT_AN_EPISODE = "(parent_id IS NULL OR parent_id='')"
     }
 }

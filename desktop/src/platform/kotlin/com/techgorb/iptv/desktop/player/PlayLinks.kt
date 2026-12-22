@@ -26,8 +26,10 @@ class PlayLinks(private val settings: KeyValueStore) {
 
     /** The addresses to try, best first. [refresh] asks the provider again instead of using what is known. */
     suspend fun find(source: Source, item: MediaEntry, refresh: Boolean = false): List<Link> {
+        // Catch-up brings its own address.
+        val again = item.uid.startsWith(CATCH_UP)
         // A playlist's own address is always right; only entries without one come from the linked account.
-        val own = item.url.takeIf { source.type == SourceType.M3U && it.isNotBlank() }
+        val own = item.url.takeIf { (again || source.type == SourceType.M3U) && it.isNotBlank() }
         val url = own ?: if (source.type == SourceType.STALKER) portalLink(source, item, refresh)
             else XtreamProvider(provider(source) ?: throw IOException("No playable link for this title")).resolvePlaybackUrl(item, refresh)
         val type = if (source.type == SourceType.STALKER) source.type else if (own == null) SourceType.XTREAM else SourceType.M3U
@@ -37,6 +39,8 @@ class PlayLinks(private val settings: KeyValueStore) {
             Link(request.url, request.headers.filterKeys { !it.equals("User-Agent", true) } + ("User-Agent" to agent))
         }
     }
+
+    companion object { const val CATCH_UP = "catchup:" }
 
     /** A portal makes a new link for every start, often one that works only once. */
     private suspend fun portalLink(source: Source, item: MediaEntry, refresh: Boolean): String {

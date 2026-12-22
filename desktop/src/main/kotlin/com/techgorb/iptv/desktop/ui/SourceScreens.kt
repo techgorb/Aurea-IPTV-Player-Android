@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.techgorb.iptv.desktop.data.SourceForm
 import com.techgorb.iptv.desktop.data.SourceState
 import com.techgorb.iptv.nativeapp.data.SourceType
+import com.techgorb.iptv.nativeapp.provider.ProviderUrlNormalizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ fun SourceCard(state: AppState, item: SourceState) {
                     item.progress != null -> Label(item.progress!!, size = 13.sp, color = Colors.Accent)
                     item.source.credentialRecoveryNeeded -> Label("The saved login can't be read on this PC. Select Edit and enter it again.", size = 13.sp, color = Colors.Danger)
                     item.error != null -> Label(item.error + if (item.isEmpty) "" else " Your saved library is still here.", size = 13.sp, color = Colors.Danger)
-                    item.refreshedAt > 0 -> Label("Updated ${remember(item.refreshedAt) { date(item.refreshedAt) }}", size = 13.sp, color = Colors.Muted)
+                    item.refreshedAt > 0 -> Label("Updated ${remember(item.refreshedAt) { date(item.refreshedAt) }}${item.guide?.let { "  ·  $it" }.orEmpty()}", size = 13.sp, color = Colors.Muted)
                 }
             }
             if (item.progress != null) TextButton("Stop") { state.sources.cancel(id) }
@@ -58,7 +59,7 @@ fun SourceCard(state: AppState, item: SourceState) {
         }
     }
     if (removing) Question("Remove ${item.source.name}?", "Its channels, movies, series and saved login are deleted from this PC. Your subscription isn't affected.",
-        "Remove", { removing = false }, danger = true) { removing = false; state.player.sourceRemoved(id); state.scope.launch { state.sources.remove(id) } }
+        "Remove", { removing = false }, danger = true) { removing = false; state.removeSource(id) }
 }
 
 private fun date(time: Long) =
@@ -70,20 +71,24 @@ fun SourcePanel(state: AppState, start: SourceForm) {
     var form by remember(start) { mutableStateOf(start) }
     var message by remember(start) { mutableStateOf("") }
     var busy by remember(start) { mutableStateOf(false) }
+    var guide by remember(start) { mutableStateOf("") }
+    LaunchedEffect(start) { if (start.id != 0L) guide = withContext(Dispatchers.IO) { state.sources.typedGuide(start.id) } }
     var pickedName by remember(start) { mutableStateOf("") }
-    LaunchedEffect(form) { message = "" }
+    LaunchedEffect(form, guide) { message = "" }
     val xtream = form.type == SourceType.XTREAM
     val portal = form.type == SourceType.STALKER
 
     fun save() {
         if (busy) return
+        val guideLink = if (form.type == SourceType.STALKER) "" else guide.trim()
+        if (guideLink.isNotEmpty() && !ProviderUrlNormalizer.isValidHttpEndpoint(guideLink)) { message = "The TV guide link must start with http:// or https://"; return }
         when (val result = form.check()) {
             is SourceForm.Problem -> message = result.message
             is SourceForm.Ready -> {
                 busy = true; message = ""
                 state.scope.launch {
                     try {
-                        state.sources.save(result.source)
+                        state.sources.save(result.source, guideLink)
                         state.form = null
                         if (start.id == 0L) state.showSources()
                     } catch (error: Exception) {
@@ -141,6 +146,7 @@ fun SourcePanel(state: AppState, start: SourceForm) {
                     Choices(listOf("auto" to "Find out", "live" to "Live TV only", "vod" to "Movies & series"), form.content, !busy) { form = form.copy(content = it) }
                 }
             }
+            if (!portal) Field("TV guide link (optional)", guide, { guide = it }, hint = if (xtream) "Your provider's own guide is used" else "The playlist's own guide is used", enabled = !busy, onEnter = ::save)
             if (message.isNotEmpty()) Label(message, color = Colors.Danger)
             Button(if (busy) "One moment…" else "Save and load", Modifier.fillMaxWidth(), primary = true, enabled = !busy, onClick = ::save)
             Label(if (form.isFile) "Aurea keeps its own copy of the file on this PC." else "Your login is encrypted by Windows and stays on this PC.", size = 13.sp, color = Colors.Muted)

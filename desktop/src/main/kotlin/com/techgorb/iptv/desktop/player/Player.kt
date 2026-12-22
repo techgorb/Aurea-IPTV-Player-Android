@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class PlayerView { CLOSED, FULL, MINI }
+/** PREVIEW is the picture next to the channel list. */
+enum class PlayerView { CLOSED, PREVIEW, FULL, MINI }
 
 enum class PictureFit(val label: String, val ratio: Float? = null) {
     FIT("Best fit"), FILL("Fill screen"), STRETCH("Stretch"), WIDE("16:9", 16f / 9), CLASSIC("4:3", 4f / 3), CINEMA("21:9", 21f / 9)
@@ -70,6 +71,14 @@ class Player(
     var autoNext by mutableStateOf(settings.getBoolean("player.auto_next", true)); private set
     var hardware by mutableStateOf(settings.getBoolean("player.hardware")); private set
 
+    /** The channel before this one, for going back and forth. */
+    var lastChannel by mutableStateOf<MediaEntry?>(null); private set
+    /** The channel number being typed. */
+    var typedNumber by mutableStateOf(""); private set
+    private var typing: Job? = null
+    /** Full screen came from the preview, and goes back to it. */
+    private var previewed = false
+
     val live get() = item?.kind == Kind.LIVE
     val next: Episode? get() = item?.let { episodeList?.next(it.uid) }
     val previous: Episode? get() = item?.let { episodeList?.previous(it.uid) }
@@ -104,6 +113,8 @@ class Player(
     /** Plays a channel, a film or an episode. [channels] is the list that next and previous go through. */
     fun play(title: MediaEntry, channels: List<MediaEntry> = emptyList(), fromStart: Boolean = false) {
         remember()
+        item?.takeIf { live && title.kind == Kind.LIVE && !same(it, title) }?.let { lastChannel = it }
+        if (title.kind != Kind.LIVE) { previewed = false; if (view == PlayerView.PREVIEW) view = PlayerView.FULL }
         val sameShow = item?.let { it.parentId.isNotBlank() && it.parentId == title.parentId && it.sourceId == title.sourceId } == true
         stopWaiting()
         if (!sameShow) { rate = 1f; episodeList = null; audioDelay = 0; subtitleDelay = 0; engine.setDelays(0, 0) }
@@ -123,6 +134,36 @@ class Player(
             } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) { log.recordError("PLAYBACK", "EPISODES_FAILED", error) }
         }
     }
+
+    /** A channel next to the list. Choosing the one that already plays there makes it big. */
+    fun preview(channel: MediaEntry, channels: List<MediaEntry>) {
+        val again = view == PlayerView.PREVIEW && item?.let { same(it, channel) } == true && error == null
+        previewed = true
+        if (again) return showFull()
+        view = PlayerView.PREVIEW
+        play(channel, channels)
+    }
+    /** The channel list was left. */
+    fun previewGone() { previewed = false; if (view == PlayerView.PREVIEW) close() }
+
+    /** Back: from full screen to the preview, if that is where it came from. */
+    fun leave() { if (previewed && live && view == PlayerView.FULL) { fullScreen = false; view = PlayerView.PREVIEW } else close() }
+
+    fun backToLastChannel() { lastChannel?.let { play(it, channels) } }
+
+    /** Number keys: the channel comes a moment after the last digit, as on a TV. */
+    fun digit(number: Int, list: List<MediaEntry> = channels, choose: (MediaEntry) -> Unit = { play(it, list) }) {
+        if (list.isEmpty() || typedNumber.isEmpty() && number == 0) return
+        typedNumber = (typedNumber + number).takeLast(5)
+        typing?.cancel()
+        typing = scope.launch {
+            delay(1500)
+            val at = typedNumber.toInt(); typedNumber = ""
+            list.getOrNull(at - 1)?.let(choose) ?: say("There is no channel $at")
+        }
+    }
+
+    private fun same(a: MediaEntry, b: MediaEntry) = a.uid == b.uid && a.sourceId == b.sourceId
 
     private suspend fun findAndOpen(title: MediaEntry, from: Long, refresh: Boolean) {
         try {
@@ -290,6 +331,7 @@ class Player(
 
     fun changeRate(to: Float) { rate = to; engine.setRate(to) }
     fun changeFit(to: PictureFit) { fit = to; settings.put("player.fit", to.name); say(to.label) }
+    fun nextFit() = changeFit(PictureFit.entries[(fit.ordinal + 1) % PictureFit.entries.size])
     fun changeDelays(audio: Long = audioDelay, subtitle: Long = subtitleDelay) { audioDelay = audio; subtitleDelay = subtitle; engine.setDelays(audio, subtitle) }
     fun changeAutoNext(on: Boolean) { autoNext = on; settings.put("player.auto_next", on) }
     fun changeHardware(on: Boolean) { hardware = on; settings.put("player.hardware", on) }
@@ -344,7 +386,7 @@ class Player(
     }
 
     /** Stops if it plays something of this source, which is being removed. */
-    fun sourceRemoved(id: Long) { if (item?.sourceId == id) close(); memory.removeSource(id); historyVersion++ }
+    fun sourceRemoved(id: Long) { if (lastChannel?.sourceId == id) lastChannel = null; if (item?.sourceId == id) close(); memory.removeSource(id); historyVersion++ }
 
     private fun stopWaiting() { opening?.cancel(); listing?.takeIf { episodeList == null }?.cancel(); cancelCountdown() }
 }

@@ -1349,6 +1349,14 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.6.0
+
+- **Live TV as on Android.** Categories, channels and a live preview side by side. Select a channel to watch it beside the list, select it again for full screen; Esc goes back to the list. Each channel shows what is on now, with its number and logo.
+- **TV guide.** The channel's programmes under the preview, and a full guide (G) with all channels and the coming day. Xtream and Stalker providers are asked for the channels on screen; playlists use their own guide or a link you enter with the source. Guides are loaded again twice a day while Aurea is open.
+- **Catch-up:** watch past programmes or start the current one over, where the provider offers it. **Remind me** tells you two minutes before a programme starts, while Aurea is open.
+- Favourite channels (the heart or a right-click), Recently played, back to the last channel (Backspace) and number keys to go to a channel.
+- **Picture size changes with every click** on its button in the player, or with Z, instead of a list.
+
 ## Windows 0.5.0
 
 - **Posters.** Movies and series are a wall of posters that fills the window, channels have their logo, and series and episodes show their pictures. Pictures are kept small on the PC, so scrolling back is instant.

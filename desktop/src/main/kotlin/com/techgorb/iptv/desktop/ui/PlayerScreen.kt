@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,7 +91,10 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-private enum class Panel(val title: String) { TRACKS("Sound and subtitles"), PICTURE("Picture and speed"), EPISODES("Episodes"), CHANNELS("Channels") }
+internal val numberKeys = listOf(listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine),
+    listOf(Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6, Key.NumPad7, Key.NumPad8, Key.NumPad9)).flatMap { it.mapIndexed { n, key -> key to n } }.toMap()
+
+private enum class Panel(val title: String) { TRACKS("Sound and subtitles"), PICTURE("Speed and volume"), EPISODES("Episodes"), CHANNELS("Channels") }
 
 private val noPointer by lazy {
     // Not every computer can hide it, such as one without a screen.
@@ -158,6 +162,9 @@ fun PlayerScreen(state: AppState) {
                 Key.DirectionRight -> player.skip(step)
                 Key.DirectionUp -> if (player.live) player.step(-1) else player.changeVolume(player.volume + 5)
                 Key.DirectionDown -> if (player.live) player.step(1) else player.changeVolume(player.volume - 5)
+                Key.Z -> player.nextFit()
+                Key.Backspace -> player.backToLastChannel()
+                in numberKeys -> player.digit(numberKeys.getValue(event.key))
                 Key.PageUp -> if (player.live) player.step(-1)
                 Key.PageDown -> if (player.live) player.step(1)
                 Key.N -> player.step(1)
@@ -168,7 +175,7 @@ fun PlayerScreen(state: AppState) {
                 Key.F -> player.fullScreen = !player.fullScreen
                 Key.I -> player.showMini()
                 Key.S -> screenshot(state)
-                Key.Escape -> if (player.countdown != null) player.cancelCountdown() else if (player.fullScreen) player.fullScreen = false else player.close()
+                Key.Escape -> if (player.countdown != null) player.cancelCountdown() else if (player.fullScreen) player.fullScreen = false else player.leave()
                 else -> return@onPreviewKeyEvent false
             }
             true
@@ -182,6 +189,7 @@ fun PlayerScreen(state: AppState) {
         AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) { TopBar(state) }
         AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), fadeIn(), fadeOut()) { BottomBar(state, panel) { panel = if (panel == it) null else it } }
         Extras(player, raised = shown)
+        TypedNumber(player)
         panel?.let { open -> SidePanelInPlayer(open.title, { panel = null }) { PanelContent(state, open) { panel = null } } }
     }
 }
@@ -197,7 +205,7 @@ private fun BoxScope.Message(player: Player) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button("Try again", primary = true, onClick = player::retry)
                     if (player.canStep) Button("Next channel") { player.step(1) }
-                    Button("Close", onClick = player::close)
+                    Button("Close", onClick = player::leave)
                 }
             }
         } else if (status != null) Pill(status)
@@ -208,6 +216,11 @@ private fun BoxScope.Message(player: Player) {
 @Composable
 private fun Pill(text: String, modifier: Modifier = Modifier) =
     Box(modifier.background(Color.Black.copy(alpha = 0.62f), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp)) { Label(text, size = 15.sp, maxLines = 1) }
+
+@Composable
+internal fun BoxScope.TypedNumber(player: Player) {
+    if (player.typedNumber.isNotEmpty()) Label(player.typedNumber, Modifier.align(Alignment.TopEnd).padding(24.dp).background(Color(0xD90B0D10), RoundedCornerShape(16.dp)).padding(horizontal = 28.dp, vertical = 12.dp), 34.sp, weight = FontWeight.SemiBold)
+}
 
 /** "Start again" after going on somewhere, and the next episode's countdown. */
 @Composable
@@ -235,10 +248,12 @@ private fun TopBar(state: AppState) = Row(
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     val player = state.player
-    IconButton(Icons.Back, "Close player (Esc)", tint = Color.White, onClick = player::close)
+    IconButton(Icons.Back, "Close player (Esc)", tint = Color.White, onClick = player::leave)
     Column(Modifier.weight(1f)) {
         Label(player.item?.name.orEmpty(), size = 20.sp, weight = FontWeight.SemiBold, maxLines = 1)
-        player.item?.categoryName?.takeIf { it.isNotBlank() }?.let { Label(it, size = 13.sp, color = Colors.Muted, maxLines = 1) }
+        val on = player.item?.takeIf { player.live }?.let { nowAndNext(state, it) }
+        if (on?.first != null) Label("${on.first!!.title}  ·  until ${time(on.first!!.endMs)}" + (on.second?.let { "    Next ${time(it.startMs)}  ${it.title}" } ?: ""), size = 13.sp, color = Colors.Muted, maxLines = 1)
+        else player.item?.categoryName?.takeIf { it.isNotBlank() }?.let { Label(it, size = 13.sp, color = Colors.Muted, maxLines = 1) }
     }
     IconButton(Icons.Camera, "Screenshot (S)", tint = Color.White) { screenshot(state) }
     IconButton(Icons.Mini, "Mini player (I)", tint = Color.White, onClick = player::showMini)
@@ -278,6 +293,12 @@ private fun BottomBar(state: AppState, open: Panel?, toggle: (Panel) -> Unit) = 
         @Composable fun panelButton(panel: Panel, icon: ImageVector) = IconButton(icon, panel.title, tint = if (open == panel) Colors.Accent else Color.White) { toggle(panel) }
         if (player.live && player.canStep) panelButton(Panel.CHANNELS, Icons.List)
         if (!player.live && player.episodeList?.episodes?.isNotEmpty() == true) panelButton(Panel.EPISODES, Icons.List)
+        if (player.live && player.lastChannel != null) IconButton(Icons.Swap, "Back to ${player.lastChannel?.name} (Backspace)", tint = Color.White, onClick = player::backToLastChannel)
+        Tooltip("Picture size: select again for the next one (Z)") {
+            Row(Modifier.pressable(CircleShape, onClick = player::nextFit).height(44.dp).padding(horizontal = 12.dp).semantics { contentDescription = "Picture size" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Icon(Icons.Size, Color.White); Label(player.fit.label, size = 13.sp, maxLines = 1)
+            }
+        }
         panelButton(Panel.TRACKS, Icons.Subtitles)
         panelButton(Panel.PICTURE, Icons.Tune)
     }
@@ -362,8 +383,6 @@ private fun PanelContent(state: AppState, panel: Panel, close: () -> Unit) {
             Delay("Subtitles", player.subtitleDelay) { player.changeDelays(subtitle = it) }
         }
         Panel.PICTURE -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 8.dp, bottom = 24.dp), Arrangement.spacedBy(4.dp)) {
-            Section("Picture size")
-            PictureFit.entries.forEach { fit -> Option(fit.label, player.fit == fit) { player.changeFit(fit) } }
             if (!player.live) {
                 Section("Speed")
                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { rate -> Option(if (rate == 1f) "Normal" else "${rate.toString().removeSuffix(".0")}×", player.rate == rate) { player.changeRate(rate) } }
@@ -393,7 +412,7 @@ private fun PanelContent(state: AppState, panel: Panel, close: () -> Unit) {
         }
         Panel.CHANNELS -> {
             val scroll = remember { LazyListState((player.channels.indexOfFirst { it.uid == player.item?.uid } - 5).coerceAtLeast(0)) }
-            ScrollList(scroll) { items(player.channels, key = { it.uid }) { channel -> Option(channel.name, channel.uid == player.item?.uid) { player.play(channel) } } }
+            ScrollList(scroll) { itemsIndexed(player.channels, key = { _, it -> it.sourceId to it.uid }) { at, channel -> ChannelLine(state, at + 1, channel, Modifier.pressable(RoundedCornerShape(10.dp)) { player.play(channel) }) } }
         }
     }
 }

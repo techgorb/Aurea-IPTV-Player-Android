@@ -78,6 +78,7 @@ fun AureaApp(state: AppState) = CompositionLocalProvider(LocalContextMenuReprese
             }
         }
         if (playing) PlayerScreen(state)
+        ReminderNote(state)
     }
     state.form?.let { SourcePanel(state, it) }
     if (!state.disclaimerSeen) Question("Media player only", AppInfo.DISCLAIMER, "I understand", onDismiss = null,

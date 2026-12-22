@@ -30,6 +30,7 @@ class WindowsPc(private val window: Frame) : PcServices {
         files.firstOrNull().also { dispose() }
     }
 
+    override fun callAttention() { runCatching { java.awt.Taskbar.getTaskbar().requestWindowUserAttention(window) } }
     override fun openFolder(folder: File) { runCatching { folder.mkdirs(); Desktop.getDesktop().open(folder) } }
     override fun copy(text: String) { runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) } }
     override fun paste(): String =

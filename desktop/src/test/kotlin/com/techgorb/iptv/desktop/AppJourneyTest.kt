@@ -81,9 +81,16 @@ class AppJourneyTest {
         "get_series_categories" to """[{"category_id":"3","category_name":"Shows"}]""",
         "get_live_streams" to channels,
         "get_vod_streams" to """[{"stream_id":10,"name":"Example Story","category_id":"2","container_extension":"mkv","added":"1700000000","stream_icon":"HOST/pic/0"}${(1..60).joinToString("") { """,{"stream_id":${100 + it},"name":"Made-up Film $it with a rather long title","category_id":"2","container_extension":"mkv","added":"${1600000000 + it}","stream_icon":"HOST/pic/$it"}""" }}]""",
+        "get_short_epg" to guide(-1..8), "get_simple_data_table" to guide(-30..8),
         "get_series_info" to """{"episodes":{"1":[${(1..12).joinToString(",") { """{"id":"${100 + it}","title":"Example Show - S01E${"%02d".format(it)}","season":1,"episode_num":$it,"container_extension":"mkv"}""" }}],"2":[{"id":"201","title":"Example Show - S02E01","season":2,"episode_num":1,"container_extension":"mkv"}]}}""",
         "get_series" to """[{"series_id":20,"name":"Example Show","category_id":"3","cover":"HOST/pic/7"}]""",
     )
+
+    private fun guide(hours: IntRange): String {
+        val start = System.currentTimeMillis() / 3_600_000 * 3600
+        fun b64(text: String) = java.util.Base64.getEncoder().encodeToString(text.toByteArray())
+        return hours.joinToString(",", """{"epg_listings":[""", "]}") { """{"title":"${b64("Programme ${it + 31}")}","description":"${b64("What happens in it.")}","start_timestamp":"${start + it * 3600}","stop_timestamp":"${start + (it + 1) * 3600}","start":"2026-01-02 03:00:00","has_archive":${if (it < 0) 1 else 0}}""" }
+    }
 
     private fun madeUpPicture(number: Int): ByteArray {
         val image = java.awt.image.BufferedImage(600, 900, java.awt.image.BufferedImage.TYPE_INT_RGB)
@@ -111,7 +118,7 @@ class AppJourneyTest {
                     runCatching { exchange.responseBody.use { if (picture != null) it.write(picture) } }
                     return@createContext
                 }
-                if (path.startsWith("/movie/") || path.startsWith("/series/") || path.startsWith("/live/")) {
+                if (path.startsWith("/movie/") || path.startsWith("/series/") || path.startsWith("/live/") || path.startsWith("/timeshift/")) {
                     val file = File("src/test/resources/samples", if (path.startsWith("/live/")) "slow.ts" else "slow.mkv").readBytes()
                     val from = exchange.requestHeaders.getFirst("Range")?.substringAfter('=')?.substringBefore('-')?.toInt() ?: 0
                     if (from > 0) exchange.responseHeaders.add("Content-Range", "bytes $from-${file.size - 1}/${file.size}")
@@ -251,7 +258,7 @@ class AppJourneyTest {
         onNodeWithContentDescription("Live, selected").assertDoesNotExist()
         onNodeWithContentDescription("Live").performClick()
         waitForText("Example News")
-        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("All channels").fetchSemanticsNodes().size == 2 }
+        waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("All channels").fetchSemanticsNodes().size == 1 }
         picture("12-small-live")
         onNodeWithContentDescription("Movies").performClick()
         waitForText("No movies in your sources")
@@ -291,7 +298,7 @@ class AppJourneyTest {
             waitForText("Hindi", part = true)
             picture("21-tracks")
             key(Key.Escape)
-            onNodeWithContentDescription("Picture and speed").performClick()
+            onNodeWithContentDescription("Speed and volume").performClick()
             picture("22-picture")
             key(Key.Escape)
             key(Key.S)
@@ -331,17 +338,61 @@ class AppJourneyTest {
             waitForText("Example Channel 001")
             onNodeWithText("Example Channel 001").performClick()
             playing("the channel plays")
+            assertEquals(PlayerView.PREVIEW, player.view)
             waitUntil("the whole list is there", 10_000) { player.channels.size == 700 }
+            waitForText("min left", part = true); waitForText("Programme 32")
+            onNodeWithContentDescription("Add this channel to favourites").performClick()
+            picture("50-live")
+            // The same channel again: full screen, and back to the list.
+            onAllNodesWithText("Example Channel 001").onFirst().performClick()
+            assertEquals(PlayerView.FULL, player.view)
+            playing("the same picture goes on")
+            waitForText("until", part = true)
+            onNodeWithContentDescription("Picture size").performClick(); assertEquals(PictureFit.FILL, player.fit)
+            waitForText("Fill screen"); picture("51-size")
+            repeat(5) { key(Key.Z) }; assertEquals(PictureFit.FIT, player.fit)
             val zapped = System.nanoTime()
             key(Key.DirectionDown)
             waitUntil("zaps", 10_000) { player.item?.name == "Example Channel 002" }
             playing("the next channel plays")
             println("Next channel plays after ${(System.nanoTime() - zapped) / 1_000_000} ms")
-            key(Key.M) // any key brings the buttons back
+            key(Key.Backspace); waitUntil("the one before", 5_000) { player.item?.name == "Example Channel 001" }
+            key(Key.One); key(Key.Five); waitForText("15")
+            waitUntil("goes to the number", 5_000) { player.item?.name == "Example Channel 015" }
+            playing("channel 15 plays")
+            key(Key.M); key(Key.M) // any key brings the buttons back
             onNodeWithContentDescription("Channels").performClick()
-            picture("26-channels")
+            waitForText("Programme 32"); picture("26-channels")
             key(Key.Escape); key(Key.Escape)
+            assertEquals(PlayerView.PREVIEW, player.view)
+            onNodeWithText("Favourites").performClick()
+            waitUntil("only the favourite", 5_000) { onAllNodesWithText("Example Channel 002").fetchSemanticsNodes().isEmpty() }
+            waitForText("Example Channel 001")
+            onAllNodesWithText("Sports").onFirst().performClick(); waitForText("Example Channel 001")
+            onNodeWithContentDescription("TV guide (G)").performClick()
+            waitForText("Programme 33")
+            waitUntil("every row is filled", 10_000) { onAllNodesWithText("Programme 31").fetchSemanticsNodes().size >= 10 }
+            picture("52-guide")
+            onNodeWithText("2 h ›").performClick(); onNodeWithText("2 h ›").performClick(); waitForText("Programme 36"); onNodeWithText("Now").performClick(); waitForText("Programme 33")
+            onAllNodesWithText("Programme 33").onFirst().performClick()
+            waitForText("What happens in it."); picture("53-programme")
+            onNodeWithText("Remind me").performClick()
+            assertEquals("Programme 33", state.reminders.single().title)
+            state.guideOpen = false
+            // Something from the past plays like a film.
+            waitForText("Programme 32")
+            onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Programme 32")) and hasAnyDescendant(hasText("Programme 34"))).performScrollToIndex(28)
+            waitForText("Programme 30"); onNodeWithText("Programme 30").performClick()
+            onNodeWithText("Watch").performClick()
+            waitUntil("the past opens", 10_000) { player.item?.name?.endsWith("Programme 30") == true }
+            playing("the past plays"); assertEquals(PlayerView.FULL, player.view)
+            key(Key.Escape)
             assertEquals(PlayerView.CLOSED, player.view)
+            // Leaving Live TV stops the preview.
+            onAllNodesWithText("Example Channel 004").onFirst().performClick()
+            playing("plays beside the list")
+            onNodeWithContentDescription("Home").performClick()
+            waitUntil("stops", 5_000) { player.view == PlayerView.CLOSED }
             assertEquals(emptyList<Throwable>(), problems.toList())
         }
     }
@@ -401,6 +452,7 @@ class AppJourneyTest {
                 waitForText("Portal Channel 1")
                 onNodeWithText("Portal Channel 1").performClick()
                 playing("the channel plays")
+                onAllNodesWithText("Portal Channel 1").onFirst().performClick()
                 screen().performKeyInput { pressKey(Key.DirectionDown) }
                 waitUntil("zaps", 10_000) { player.item?.name == "Portal Channel 10" }
                 playing("the next channel plays")
@@ -420,7 +472,7 @@ class AppJourneyTest {
             waitForText("Live channels")
             state.screen = com.techgorb.iptv.desktop.ui.Screen.LIVE
             waitForText("Example Channel 001")
-            if (runCatching { waitUntil(timeoutMillis = 1_000) { onAllNodesWithText("All channels").fetchSemanticsNodes().size == 2 } }.isFailure) missing++
+            if (runCatching { waitUntil(timeoutMillis = 1_000) { onAllNodesWithText("All channels").fetchSemanticsNodes().size == 1 } }.isFailure) missing++
         }
         assertEquals("times the categories were missing", 0, missing)
     }

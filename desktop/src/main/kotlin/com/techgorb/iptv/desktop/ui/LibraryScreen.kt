@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,9 +70,11 @@ import kotlinx.coroutines.withContext
 private const val PAGE = 300
 
 /** One line in the category pane: a source's name, "All" of a source, or a category. */
-private data class Shelf(val sourceId: Long, val name: String, val count: Int = 0, val category: Category? = null, val heading: Boolean = false,
+internal data class Shelf(val sourceId: Long, val name: String, val count: Int = 0, val category: Category? = null, val heading: Boolean = false,
     /** Its titles come from the portal while scrolling. */
-    val portal: Source? = null)
+    val portal: Source? = null, val special: Special? = null)
+
+internal enum class Special(val label: String) { FAVOURITES("Favourites"), RECENT("Recently played") }
 
 /** Categories on the left, posters or channels on the right. Only what is on screen is drawn, and more is read while scrolling. */
 @Composable
@@ -88,7 +91,7 @@ fun LibraryScreen(state: AppState, screen: Screen) {
         var shelves by remember { mutableStateOf<List<Shelf>>(emptyList()) }
         var selected by remember { mutableStateOf<Shelf?>(null) }
         LaunchedEffect(version) {
-            shelves = withContext(Dispatchers.IO) {
+            shelves = (if (kind == Kind.LIVE) Special.entries.map { Shelf(0, it.label, special = it) } else emptyList()) + withContext(Dispatchers.IO) {
                 shown.flatMap { item ->
                     val id = item.source.id
                     val portal = item.source.takeIf { it.type == SourceType.STALKER && kind != Kind.LIVE }
@@ -96,10 +99,14 @@ fun LibraryScreen(state: AppState, screen: Screen) {
                         (if (portal != null) state.library.portalCategories(id, kind) else state.library.categories(id, kind)).map { (category, count) -> Shelf(id, category.name, count, category, portal = portal) }
                 }
             }
-            selected = shelves.firstOrNull { it.sourceId == selected?.sourceId && it.category?.id == selected?.category?.id && !it.heading } ?: shelves.firstOrNull { !it.heading }
+            selected = shelves.firstOrNull { it.sourceId == selected?.sourceId && it.category?.id == selected?.category?.id && it.special == selected?.special && !it.heading } ?: shelves.firstOrNull { !it.heading && it.special == null }
         }
-        Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 28.dp, end = 12.dp), Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.width(270.dp).fillMaxHeight(), Arrangement.spacedBy(14.dp)) {
+        val live = kind == Kind.LIVE
+        if (live) DisposableEffect(Unit) { onDispose { state.player.previewGone() } }
+        val shelfNow = selected
+        if (live && state.guideOpen && shelfNow != null) GuideGrid(state, shelfNow, shown.map { it.source.id })
+        else Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 28.dp, end = 12.dp), Arrangement.spacedBy(if (live) 14.dp else 20.dp)) {
+            Column(Modifier.width(if (live) 210.dp else 270.dp).fillMaxHeight(), Arrangement.spacedBy(14.dp)) {
                 Heading(if (kind == Kind.LIVE) "Live TV" else screen.label)
                 // Read here, not only inside the list: a list that starts empty can miss a change made at that very moment.
                 val lines = shelves
@@ -117,14 +124,15 @@ fun LibraryScreen(state: AppState, screen: Screen) {
                     }
                 }
             }
-            selected?.let { shelf -> key(shelf.sourceId, shelf.category?.id, version) { Titles(state, kind, shelf) } }
+            if (live) LivePanes(state, shelfNow, shown.map { it.source.id }, version)
+            else shelfNow?.let { shelf -> key(shelf.sourceId, shelf.category?.id, version) { Titles(state, kind, shelf) } }
         }
     }
 }
 
 @Composable
 private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
-    var sort by remember { mutableStateOf(TitleSort.entries.firstOrNull { it.name == state.settings.getString("library.sort") && kind != Kind.LIVE } ?: TitleSort.NAME) }
+    var sort by remember { mutableStateOf(TitleSort.entries.firstOrNull { it.name == state.settings.getString("library.sort") } ?: TitleSort.NAME) }
     var typed by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     LaunchedEffect(typed) { if (typed.isNotBlank()) delay(220); search = typed.trim() }
@@ -133,7 +141,7 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf) {
             Label(shelf.name, Modifier.weight(1f), 19.sp, weight = FontWeight.SemiBold, maxLines = 1)
             SearchBox(typed, Modifier.width(230.dp)) { typed = it }
             // A portal hands out its titles in its own order only.
-            if (kind != Kind.LIVE && shelf.portal == null) Pick(TitleSort.entries.map { it to it.label }, sort) { sort = it; state.settings.put("library.sort", it.name) }
+            if (shelf.portal == null) Pick(TitleSort.entries.map { it to it.label }, sort) { sort = it; state.settings.put("library.sort", it.name) }
         }
         key(sort, search) { if (search.isEmpty()) TitleList(state, kind, shelf, sort) else Found(state, kind, shelf, sort, search) }
     }
@@ -160,14 +168,13 @@ private fun Found(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort, se
     }
     val now = titles ?: return
     if (now.isEmpty()) Label(if (asking) "Searching the portal…" else "Nothing found for “$search”", color = Colors.Muted)
-    else TitleItems(state, kind, now, shelf.category == null, remember { LazyListState() }, remember { LazyGridState() }, { state.player.play(it, now) },
+    else Posters(state, kind, now, remember { LazyGridState() },
         if (asking) { { Label("Searching the portal…", Modifier.padding(12.dp), color = Colors.Muted) } } else null)
 }
 
 @Composable
 private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort) {
     val titles = remember { mutableStateListOf<MediaEntry>() }
-    val scroll = remember { LazyListState() }
     val grid = remember { LazyGridState() }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf(false) }
@@ -175,7 +182,7 @@ private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort
     LaunchedEffect(attempt) {
         loading = true; problem = false
         suspend fun nearTheEnd(left: Int) = snapshotFlow {
-            maxOf(scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0, grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > titles.size - left
+            (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > titles.size - left
         }.first { it }
         var more = true
         while (true) {
@@ -192,21 +199,13 @@ private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort
     }
     val waiting = shelf.portal != null && (loading || problem)
     if (titles.isEmpty()) { if (waiting) LoadingRow(problem) { attempt++ } else if (shelf.portal != null) Label("Nothing in this category", color = Colors.Muted) }
-    else TitleItems(state, kind, titles, shelf.category == null, scroll, grid, { item ->
-        // The channel starts at once; the list to zap through follows.
-        state.player.play(item, titles.toList())
-        state.scope.launch {
-            val all = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, Int.MAX_VALUE) }
-            state.player.useChannels(item, all)
-        }
-    }, if (waiting) { { LoadingRow(problem) { attempt++ } } } else null)
+    else Posters(state, kind, titles, grid, if (waiting) { { LoadingRow(problem) { attempt++ } } } else null)
 }
 
-/** Channels as rows with their logo, movies and series as a wall of posters. [last] comes after the last one. */
+/** A wall of posters. [last] comes after the last one. */
 @Composable
-private fun TitleItems(state: AppState, kind: Kind, titles: List<MediaEntry>, category: Boolean, scroll: LazyListState, grid: LazyGridState, watch: (MediaEntry) -> Unit, last: (@Composable () -> Unit)?) {
-    if (kind == Kind.LIVE) ScrollList(scroll) { items(titles, key = { it.uid }) { item -> ChannelRow(state, item, category) { watch(item) } } }
-    else Box(Modifier.fillMaxSize()) {
+private fun Posters(state: AppState, kind: Kind, titles: List<MediaEntry>, grid: LazyGridState, last: (@Composable () -> Unit)?) =
+    Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().padding(end = 14.dp), grid, PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(titles, key = { it.uid }) { item -> Poster(state, item) { if (kind == Kind.SERIES) state.show = item else state.player.play(item) } }
@@ -214,17 +213,6 @@ private fun TitleItems(state: AppState, kind: Kind, titles: List<MediaEntry>, ca
         }
         VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight(), style = scrollbarLook())
     }
-}
-
-@Composable
-private fun ChannelRow(state: AppState, item: MediaEntry, category: Boolean, play: () -> Unit) {
-    val playing = state.player.item?.let { it.uid == item.uid && it.sourceId == item.sourceId } == true
-    Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp), onClick = play).height(58.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Picture(state.pictures, item.artwork, item.name, 64.dp, RoundedCornerShape(8.dp), Modifier.size(64.dp, 42.dp), whole = true)
-        Label(item.name, Modifier.weight(1f), 15.sp, color = if (playing) Colors.Accent else Colors.Text, maxLines = 1)
-        if (category) Label(item.categoryName, Modifier.padding(start = 16.dp), 13.sp, Colors.Muted, maxLines = 1)
-    }
-}
 
 @Composable
 private fun Poster(state: AppState, item: MediaEntry, open: () -> Unit) {

@@ -1,5 +1,8 @@
 package com.techgorb.iptv.desktop.data
 
+import kotlinx.coroutines.delay
+import com.techgorb.iptv.nativeapp.provider.XmltvImporter
+import com.techgorb.iptv.nativeapp.provider.M3uProvider
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.nativeapp.data.CatalogImporter
@@ -38,6 +41,8 @@ data class SourceState(
     val error: String? = null,
     /** What a portal has categories of, also when nothing in them has been looked at yet. */
     val offers: Set<Kind> = emptySet(),
+    /** About its TV guide, if there is something to say. */
+    val guide: String? = null,
 ) {
     fun has(kind: Kind) = count(kind) > 0 || kind in offers
     val isEmpty get() = live + movies + series == 0
@@ -60,11 +65,47 @@ class SourceManager(
     /** What a source was before it was edited, until the new details have worked once. */
     private val replaced = ConcurrentHashMap<Long, Source>()
 
+    /** Goes up when a guide was imported. */
+    val guideVersion = MutableStateFlow(0)
+    private val guides = Mutex()
+
+    /** The guide's address that the user typed, or else the one named by the playlist. */
+    fun guideLink(id: Long): String = typedGuide(id).ifEmpty { library.unseal(settings.getString("source.$id.guide_found")) }
+    fun typedGuide(id: Long): String = library.unseal(settings.getString("source.$id.guide"))
+
+    /** Reads the whole guide file of a source again. A failure keeps the one from before. */
+    suspend fun importGuide(source: Source) = withContext(Dispatchers.IO) { guides.withLock {
+        val typed = typedGuide(source.id)
+        val link = guideLink(source.id)
+        // As on Android: an unencrypted address only when the user chose one.
+        if (link.isEmpty() || typed.isEmpty() && link.startsWith("http://", true) && !source.allowInsecureHttp) return@withLock
+        change(source.id) { it.copy(guide = "Loading the TV guide…") }
+        try {
+            val count = XmltvImporter.import(source.copy(allowInsecureHttp = true), library, link)
+            settings.put("source.${source.id}.guide_at", System.currentTimeMillis())
+            log.record("GUIDE", "GUIDE_IMPORTED", "entries=$count")
+            change(source.id) { it.copy(guide = if (count > 0) "TV guide loaded" else "The TV guide has nothing for these channels") }
+            guideVersion.update { it + 1 }
+        } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) {
+            log.recordError("GUIDE", "GUIDE_IMPORT_FAILED", error)
+            change(source.id) { it.copy(guide = "The TV guide couldn't be loaded") }
+        }
+    } }
+
+    /** A guide file covers about two days: it is read again twice a day while Aurea is open. */
+    private suspend fun keepGuides() { while (true) {
+        delay(60_000)
+        states.value.orEmpty().filter { it.enabled && it.progress == null && System.currentTimeMillis() - settings.getLong("source.${it.source.id}.guide_at") > 12 * 3_600_000L }.forEach { importGuide(it.source) }
+        delay(3_600_000)
+    } }
+
     suspend fun open() = withContext(Dispatchers.IO) {
         val saved = library.sources()
         states.value = saved.map(::counted)
         // An address that can't be read on this PC may be one of the files.
         if (saved.none { it.credentialRecoveryNeeded }) folder.removeUnusedPlaylists(saved.map { it.server })
+        if (warmUp) scope.launch(Dispatchers.IO) { keepGuides() }
+        Unit
     }
 
     private fun counted(source: Source): SourceState {
@@ -81,11 +122,13 @@ class SourceManager(
         states.update { list -> list?.map { if (it.source.id == id) edit(it) else it } }
 
     /** Saves the source (new or edited) and starts loading it. */
-    suspend fun save(source: Source): Long = withContext(Dispatchers.IO) {
+    /** [guide] is the typed address of a guide file; null leaves it as it is. */
+    suspend fun save(source: Source, guide: String? = null): Long = withContext(Dispatchers.IO) {
         val before = library.sources().firstOrNull { it.id == source.id }
         jobs.remove(source.id)?.cancelAndJoin()
         change(source.id) { it.copy(progress = null) }
         val saved = library.save(source)
+        if (guide != null) { if (guide.isBlank()) settings.remove("source.${saved.id}.guide") else settings.put("source.${saved.id}.guide", library.seal(guide.trim())) }
         log.record("SOURCE", if (before == null) "SOURCE_ADDED" else "SOURCE_EDITED", "type=${saved.type.name}")
         states.update { list ->
             if (before == null) list.orEmpty() + SourceState(saved)
@@ -148,6 +191,8 @@ class SourceManager(
             try { portal.warmUp(source) } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) { log.recordError("SOURCE", "WARM_UP_FAILED", error) }
         }
         change(source.id) { counted(source) }
+        if (source.type == SourceType.M3U) M3uProvider.headerGuides.remove(source.id)?.let { settings.put("source.${source.id}.guide_found", library.seal(it)) }
+        if (guideLink(source.id).isNotEmpty()) scope.launch(Dispatchers.IO) { importGuide(source) }
         log.record("SOURCE", "REFRESH_FINISHED", "source=\"${source.name.take(40)}\" items=$count tookSec=${(System.currentTimeMillis() - started) / 1000}")
     }
 
@@ -167,7 +212,7 @@ class SourceManager(
         library.sources().firstOrNull { it.id == id }?.let(::deleteFile)
         library.remove(id)
         StalkerProvider.forget(id)
-        listOf("enabled", "refreshed_at", "linked_api").forEach { settings.remove("source.$id.$it") }
+        listOf("enabled", "refreshed_at", "linked_api", "guide", "guide_found", "guide_at").forEach { settings.remove("source.$id.$it") }
         states.update { list -> list?.filter { it.source.id != id } }
         log.record("SOURCE", "SOURCE_REMOVED")
     }

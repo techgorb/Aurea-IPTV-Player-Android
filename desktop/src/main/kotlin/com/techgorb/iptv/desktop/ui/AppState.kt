@@ -14,7 +14,16 @@ import com.techgorb.iptv.desktop.data.Episodes
 import com.techgorb.iptv.desktop.player.Player
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.desktop.data.Guide
+import com.techgorb.iptv.desktop.data.Programme
+import com.techgorb.iptv.desktop.data.Reminder
+import com.techgorb.iptv.desktop.data.Reminders
+import com.techgorb.iptv.desktop.player.PlayLinks
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class Screen(val label: String, val icon: ImageVector, val kind: Kind? = null) {
@@ -34,6 +43,8 @@ interface PcServices {
     fun pickSubtitle(): File?
     /** The folder for screenshots. */
     val pictures: File
+    /** Makes Aurea's button in the taskbar blink. */
+    fun callAttention() = Unit
 }
 
 class AppState(
@@ -42,10 +53,43 @@ class AppState(
     val player: Player, val episodes: Episodes,
 ) {
     val pictures = Pictures(folder.pictures)
+    val guide = Guide(library, PlayLinks(settings), log)
+    private val reminding = Reminders(settings)
+    var reminders by mutableStateOf(reminding.list); private set
+    /** The programme that is about to start. */
+    var ringing by mutableStateOf<Reminder?>(null)
+    /** The time, by the minute: what is on now follows it. */
+    var minute by mutableStateOf(System.currentTimeMillis() / 60_000 * 60_000); private set
+    var favourites by mutableStateOf<Set<String>>(emptySet()); private set
+    /** The guide with all channels is open in Live TV. */
+    var guideOpen by mutableStateOf(false)
+
+    init {
+        scope.launch { readFavourites() }
+        scope.launch { while (true) {
+            minute = System.currentTimeMillis() / 60_000 * 60_000
+            reminding.due().firstOrNull()?.let { ringing = it; reminders = reminding.list; pc.callAttention() }
+            delay(5_000)
+        } }
+    }
+
+    /** A refresh can give favourites of a playlist another id. */
+    suspend fun readFavourites() { favourites = withContext(Dispatchers.IO) { library.favourites() } }
+    fun isFavourite(item: MediaEntry) = Library.favouriteKey(item.sourceId, item.kind, item.uid) in favourites
+    fun toggleFavourite(item: MediaEntry) {
+        val key = Library.favouriteKey(item.sourceId, item.kind, item.uid)
+        val on = key !in favourites
+        favourites = if (on) favourites + key else favourites - key
+        scope.launch(Dispatchers.IO) { library.setFavourite(item, on) }
+    }
+    fun toggleReminder(channel: MediaEntry, programme: Programme) { reminding.toggle(channel, programme); reminders = reminding.list }
+    fun source(id: Long) = sources.sources.value?.firstOrNull { it.source.id == id }?.source
+    fun removeSource(id: Long) { player.sourceRemoved(id); reminding.removeSource(id); reminders = reminding.list; scope.launch { sources.remove(id); readFavourites() } }
+
     private var opened by mutableStateOf(Screen.HOME)
     var screen: Screen
         get() = opened
-        set(value) { opened = value; show = null }
+        set(value) { opened = value; show = null; guideOpen = false }
     /** The series whose page is open, on top of the list it was chosen from. */
     var show by mutableStateOf<MediaEntry?>(null)
     var settingsPage by mutableStateOf(SettingsPage.SOURCES)
