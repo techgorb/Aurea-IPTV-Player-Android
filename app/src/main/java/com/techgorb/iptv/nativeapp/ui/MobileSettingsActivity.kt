@@ -457,6 +457,8 @@ class MobileSettingsActivity : AppCompatActivity() {
             addBackgroundSwitch(page, "Movies", Kind.MOVIE)
             addBackgroundSwitch(page, "Series", Kind.SERIES)
         }
+        section(page, "CLOCK & TIME ON THE PICTURE")
+        PlayerInfoChoices.addSettingsRows(this, page)
         section(page, "SERIES PLAYBACK")
         val autoNextCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

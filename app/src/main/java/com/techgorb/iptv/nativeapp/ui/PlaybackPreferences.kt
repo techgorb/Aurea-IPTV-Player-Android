@@ -23,6 +23,13 @@ object PlaybackPreferences {
     fun playerInfoSize(context: Context): Int = prefs(context).getInt("player_info_size", 1).coerceIn(1, 3)
     fun setPlayerInfoSize(context: Context, value: Int) { prefs(context).edit().putInt("player_info_size", value).apply() }
 
+    /** Corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
+    fun playerClockCorner(context: Context): Int = prefs(context).getInt("player_clock_corner", 1).coerceIn(0, 3)
+    fun setPlayerClockCorner(context: Context, value: Int) { prefs(context).edit().putInt("player_clock_corner", value).apply() }
+    fun playerTimeCorner(context: Context): Int = prefs(context).getInt("player_time_corner", 3).coerceIn(0, 3)
+    fun setPlayerTimeCorner(context: Context, value: Int) { prefs(context).edit().putInt("player_time_corner", value).apply() }
+    val CORNER_LABELS = listOf("Top left", "Top right", "Bottom left", "Bottom right")
+
     val CLOCK_LABELS = listOf("Off", "Small", "Medium", "Large")
     val TIME_LABELS = listOf("Off", "Elapsed / total  (01:14:15 / 02:25:46)", "Time left  (−01:11:31)", "Ends at  (10:42 PM)")
 }

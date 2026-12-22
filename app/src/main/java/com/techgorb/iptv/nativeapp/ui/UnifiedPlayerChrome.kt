@@ -339,22 +339,44 @@ class UnifiedPlayerChrome(
     fun applyInfoOverlays() {
         clockSize = PlaybackPreferences.playerClock(infoContext)
         timeMode = PlaybackPreferences.playerTime(infoContext)
+        clockCorner = PlaybackPreferences.playerClockCorner(infoContext)
+        val timeCorner = PlaybackPreferences.playerTimeCorner(infoContext)
         val tv = TvFocus.isTvContextPublic(infoContext)
+        val d = infoContext.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d + 0.5f).toInt()
         val size = PlaybackPreferences.playerInfoSize(infoContext)
         clockView.textSize = (if (tv) floatArrayOf(0f, 16f, 22f, 30f) else floatArrayOf(0f, 13f, 17f, 23f))[clockSize]
             .takeIf { it > 0f } ?: 16f
         timeView.textSize = (if (tv) floatArrayOf(14f, 18f, 24f) else floatArrayOf(12f, 15f, 19f))[size - 1]
-        // TV: a long title in the top bar never runs under the clock.
-        if (tv && ::topControlsRef.isInitialized) topControlsRef.setPadding(topControlsRef.paddingLeft, topControlsRef.paddingTop,
-            if (clockSize > 0) (clockView.textSize * 5f).toInt() else 0, topControlsRef.paddingBottom)
+        val edge = dp(if (tv) 28 else 12)
+        val vertical = dp(if (tv) 22 else 10)
+        fun place(view: View, corner: Int, extra: Int) {
+            val lp = (view.layoutParams as? FrameLayout.LayoutParams) ?: return
+            lp.gravity = (if (corner < 2) Gravity.TOP else Gravity.BOTTOM) or (if (corner % 2 == 0) Gravity.START else Gravity.END)
+            lp.topMargin = if (corner < 2) vertical + extra else 0
+            lp.bottomMargin = if (corner >= 2) vertical + extra else 0
+            lp.marginStart = edge; lp.marginEnd = edge
+            view.layoutParams = lp
+        }
+        place(clockView, clockCorner, 0)
+        // Same corner: the time sits just inside the clock instead of on top of it.
+        place(timeView, timeCorner, if (clockSize > 0 && timeCorner == clockCorner) (clockView.textSize * 1.5f).toInt() else 0)
+        // TV: a long title in the top bar never runs under a clock in a top corner.
+        if (tv && ::topControlsRef.isInitialized) {
+            val room = if (clockSize > 0 && clockCorner < 2) (clockView.textSize * 5f).toInt() else 0
+            topControlsRef.setPadding(if (clockCorner == 0) room else 0, topControlsRef.paddingTop,
+                if (clockCorner == 1) room else 0, topControlsRef.paddingBottom)
+        }
         updateInfoVisibility()
     }
 
+    private var clockCorner = 1
+
     private fun updateInfoVisibility() {
-        // TV: the clock stays up with the controls (the top bar's right side is free there).
-        // Phone: the cast and rotation buttons use that corner, so it steps aside.
+        // TV, top corner: the clock stays up with the controls (the top bar has room for it).
+        // Phone, or a bottom corner: it steps aside for the buttons and the timeline.
         val tv = TvFocus.isTvContextPublic(infoContext)
-        val clock = if (clockSize > 0 && (tv || !controlsShown)) View.VISIBLE else View.GONE
+        val clock = if (clockSize > 0 && ((tv && clockCorner < 2) || !controlsShown)) View.VISIBLE else View.GONE
         if (clockView.visibility != clock) clockView.visibility = clock
         val time = if (timeMode > 0 && !isLive && !controlsShown && !timeView.text.isNullOrEmpty()) View.VISIBLE else View.GONE
         if (timeView.visibility != time) timeView.visibility = time
