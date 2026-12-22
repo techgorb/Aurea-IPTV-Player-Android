@@ -30,6 +30,7 @@ import com.techgorb.iptv.desktop.player.*
 import com.techgorb.iptv.desktop.data.SourceManager
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
+import com.techgorb.iptv.desktop.platform.Updates
 import com.techgorb.iptv.desktop.platform.DesktopCorePlatform
 import com.techgorb.iptv.desktop.platform.FileSettings
 import com.techgorb.iptv.desktop.ui.AppState
@@ -75,6 +76,7 @@ class AppJourneyTest {
     }
     private val channels = (1..700).joinToString(",", "[", "]") { """{"stream_id":$it,"name":"Example Channel ${"%03d".format(it)}","category_id":"${1 + it % 3}"}""" }
     private val replies = mapOf(
+        "releases" to """[{"tag_name":"windows-v0.0.2","body":"- **Something new.** It works like this.\n- Something else is better too.","assets":[{"name":"Aurea-Windows-0.0.2.zip","size":9,"digest":"sha256:${"0".repeat(64)}","browser_download_url":"https://example/a.zip"}]}]""",
         "login" to """{"user_info":{"auth":1},"server_info":{}}""",
         "get_live_categories" to """[{"category_id":"1","category_name":"News"},{"category_id":"2","category_name":"Sports"},{"category_id":"3","category_name":"Music"}]""",
         "get_vod_categories" to """[{"category_id":"2","category_name":"Drama"}]""",
@@ -144,7 +146,8 @@ class AppJourneyTest {
                 val links = PlayLinks(settings)
                 val episodes = Episodes(library, links)
                 val player = Player(engine, library, links, episodes, WatchMemory(FileSettings(folder.history)), settings, log, scope)
-                val state = AppState("Version 0", folder, settings, log, library, sources, scope, pc, player, episodes)
+                val state = AppState("Version 0", folder, settings, log, library, sources, scope, pc, player, episodes,
+                    Updates("0.0.1", temp.newFolder(), folder, settings, log, "http://${server.address.hostString}:${server.address.port}/releases?action=releases", "https://example/"))
                 val slow = whenSlow { "${player.item?.name} ${player.view} ${player.status} ${player.error} ${engine.playback.value.copy(audio = emptyList(), subtitles = emptyList())} pictures=${engine.frames.count}" }
                 runDesktopComposeUiTest(width, height) {
                     setContent { AureaApp(state) }
@@ -236,6 +239,9 @@ class AppJourneyTest {
         assertTrue("REFRESH_FAILED" in clipboard && "Living room" in clipboard)
         onNodeWithText("About & disclaimer").performClick()
         picture("9-about")
+        onNodeWithText("Check for updates").performClick()
+        waitForText("Aurea 0.0.2 is available"); picture("9-update")
+        onNodeWithText("Skip this version").performClick()
         onNodeWithText("Sources").performClick()
         onNodeWithContentDescription("Remove").performClick()
         picture("10-remove")

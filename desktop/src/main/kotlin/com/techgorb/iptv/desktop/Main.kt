@@ -51,6 +51,8 @@ import com.techgorb.iptv.desktop.platform.LibraryFile
 import com.techgorb.iptv.desktop.platform.LibraryProblem
 import com.techgorb.iptv.desktop.platform.SelfCheck
 import com.techgorb.iptv.desktop.platform.SingleInstance
+import com.techgorb.iptv.desktop.platform.UpdateInstall
+import com.techgorb.iptv.desktop.platform.Updates
 import com.techgorb.iptv.desktop.platform.WindowsSecretStore
 import com.techgorb.iptv.desktop.ui.AppState
 import com.techgorb.iptv.desktop.ui.AureaApp
@@ -70,12 +72,16 @@ import java.awt.Dimension
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
 import java.io.File
+import javax.swing.JLabel
 import javax.swing.JOptionPane
+import javax.swing.JWindow
+import javax.swing.SwingConstants
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     CorePlatform.install(DesktopCorePlatform)
     if (args.firstOrNull() == "--self-check") exitProcess(if (SelfCheck.run(File(args.getOrElse(1) { "self-check.txt" }), PlayerCheck.of(args.getOrNull(2)?.let(::File)))) 0 else 1)
+    if (args.firstOrNull() == "--install" && args.size > 1) return installUpdate(File(args[1]))
     val folder = try { DataFolder.forThisPc() } catch (error: Exception) {
         tell(if (error is DataFolder.InUse) "An older Aurea is still open. Close it first, then open this one: it takes over your sources and settings."
             else "Aurea can't write to its data folder. Put the Aurea folder somewhere you can save files.")
@@ -83,12 +89,25 @@ fun main(args: Array<String>) {
     }
     val instance = SingleInstance(folder.root)
     if (!instance.isFirst) return instance.askFirstToShow()
-    Start(folder, instance).run()
+    Start(folder, instance, args.toSet()).run()
+}
+
+/** This is the new version, started by the old one: takes its place and opens it again. */
+private fun installUpdate(target: File) {
+    val note = runCatching { JWindow().apply {
+        contentPane.add(JLabel("Updating Aurea…", SwingConstants.CENTER).apply { foreground = java.awt.Color.WHITE; font = font.deriveFont(16f); preferredSize = Dimension(320, 96) })
+        contentPane.background = java.awt.Color(0x14, 0x19, 0x20)
+        pack(); setLocationRelativeTo(null); isAlwaysOnTop = true; isVisible = true
+    } }.getOrNull()
+    val done = UpdateInstall.replace(File(System.getProperty("jpackage.app-path")).absoluteFile.parentFile, target)
+    runCatching { UpdateInstall.start(File(target, "Aurea.exe"), listOf(if (done) "--updated" else "--update-failed"), target) }
+    note?.dispose()
+    exitProcess(if (done) 0 else 1)
 }
 
 private fun tell(message: String) = JOptionPane.showMessageDialog(null, message, AppInfo.NAME, JOptionPane.ERROR_MESSAGE)
 
-private class Start(private val folder: DataFolder, private val instance: SingleInstance) {
+private class Start(private val folder: DataFolder, private val instance: SingleInstance, private val arguments: Set<String>) {
     private val settings = FileSettings(folder.settings)
     private val history = FileSettings(folder.history)
     private val log = AppLog(folder.logs, settings)
@@ -97,10 +116,15 @@ private class Start(private val folder: DataFolder, private val instance: Single
     // The packaged Aurea.exe passes its version in; there is none when run from the code.
     private val version = AppInfo.versionLabel(System.getProperty("jpackage.app-version"))
     @Volatile private var state: AppState? = null
+    private val updates = System.getProperty("jpackage.app-version")?.let { number ->
+        Updates(number, System.getProperty("jpackage.app-path")?.takeIf { folder.portable }?.let { File(it).absoluteFile.parentFile }, folder, settings, log)
+    }
 
     fun run() {
         Thread.setDefaultUncaughtExceptionHandler { thread, error -> crash(thread.name, error) }
         log.record("APP", "APP_STARTED", "version=$version windows=${System.getProperty("os.version")} portable=${folder.portable}")
+        if ("--updated" in arguments) log.record("UPDATE", "INSTALLED", "version=$version")
+        if ("--update-failed" in arguments) updates?.failed()
         lastRun.started()
         application { AureaWindow { close(); exitApplication() } }
     }
@@ -149,7 +173,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
                     problem = null
                     try {
                         if (fresh) { fresh = false; withContext(Dispatchers.IO) { LibraryProblem.putAside(folder, settings) }; log.record("APP", "LIBRARY_PUT_ASIDE") }
-                        app = open(WindowsPc(this@Window.window))
+                        app = open(WindowsPc(this@Window.window, onClose))
                     } catch (cancel: CancellationException) { throw cancel } catch (error: Throwable) { // also a part that can't be loaded
                         problem = withContext(Dispatchers.IO) { LibraryProblem.of(error, folder) }.also { log.recordError("APP", "LIBRARY_OPEN_FAILED", error, it.details) }
                     }
@@ -190,7 +214,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
                     }
                 }
                 app?.let { AureaApp(it) } ?: Box(Modifier.fillMaxSize().background(Colors.Background), Alignment.Center) {
-                    problem?.let { what -> LibraryProblemScreen(what, { attempt++ }, { fresh = true; attempt++ }) { WindowsPc(this@Window.window).copy("Aurea $version ${what.details}\n${log.read().takeLast(4000)}") } }
+                    problem?.let { what -> LibraryProblemScreen(what, { attempt++ }, { fresh = true; attempt++ }) { WindowsPc(this@Window.window, onClose).copy("Aurea $version ${what.details}\n${log.read().takeLast(4000)}") } }
                 }
                 app?.player?.takeIf { it.view == PlayerView.MINI }?.let { MiniWindow(it) { this@Window.window.toFront() } }
             }
@@ -251,6 +275,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
         engine.prepare()
         scope.launch(Dispatchers.IO) { delay(20_000); state?.pictures?.tidy() }
         scope.launch(Dispatchers.IO) { log.record("PLAYBACK", "PLAYER_READY", "vlc=\"${engine.version}\" graphics=${engine.graphics}") }
-        return AppState(version, folder, settings, log, library, sources, scope, pc, player, episodes).also { state = it }
+        updates?.let { scope.launch { it.tidy(); it.watch() } }
+        return AppState(version, folder, settings, log, library, sources, scope, pc, player, episodes, updates).also { state = it }
     }
 }

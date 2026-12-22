@@ -13,7 +13,9 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 
 /** Windows' own file windows, folders and clipboard. */
-class WindowsPc(private val window: Frame) : PcServices {
+class WindowsPc(private val window: Frame, private val close: () -> Unit) : PcServices {
+    override fun quit() = close()
+    override fun openPage(address: String) { runCatching { Desktop.getDesktop().browse(java.net.URI(address)) } }
     override fun pickPlaylist() = pick("Choose a playlist file", FileDialog.LOAD, "*.m3u;*.m3u8")
     override fun pickSaveFile(name: String) = pick("Save", FileDialog.SAVE, name)
 

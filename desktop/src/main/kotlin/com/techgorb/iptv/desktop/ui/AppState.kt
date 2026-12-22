@@ -9,6 +9,7 @@ import com.techgorb.iptv.desktop.data.SourceForm
 import com.techgorb.iptv.desktop.data.SourceManager
 import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
+import com.techgorb.iptv.desktop.platform.Updates
 import com.techgorb.iptv.nativeapp.data.KeyValueStore
 import com.techgorb.iptv.desktop.data.Episodes
 import com.techgorb.iptv.desktop.player.Player
@@ -45,12 +46,15 @@ interface PcServices {
     val pictures: File
     /** Makes Aurea's button in the taskbar blink. */
     fun callAttention() = Unit
+    /** Closes Aurea as its window's cross does. */
+    fun quit() = Unit
+    fun openPage(address: String) = Unit
 }
 
 class AppState(
     val version: String, val folder: DataFolder, val settings: KeyValueStore, val log: AppLog,
     val library: Library, val sources: SourceManager, val scope: CoroutineScope, val pc: PcServices,
-    val player: Player, val episodes: Episodes,
+    val player: Player, val episodes: Episodes, val updates: Updates? = null,
 ) {
     val pictures = Pictures(folder.pictures)
     val guide = Guide(library, PlayLinks(settings), log)

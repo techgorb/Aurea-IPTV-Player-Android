@@ -76,7 +76,7 @@ fun AureaApp(state: AppState) = CompositionLocalProvider(LocalContextMenuReprese
                 }
             }
         }
-        if (playing) PlayerScreen(state)
+        if (playing) PlayerScreen(state) else UpdateNote(state)
         ReminderNote(state)
     }
     state.form?.let { SourcePanel(state, it) }

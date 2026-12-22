@@ -1,6 +1,8 @@
 name: Build Aurea for Windows
 # Builds the portable Windows folder, opens Aurea.exe once to check it starts, and checks that
-# the Android apps still build. Publishes nothing: the zip is kept as a download on the run's page.
+# the Android apps still build. The zip is kept as a download on the run's page. A version number that
+# wasn't published yet becomes a pre-release "windows-v<version>", where the Windows app looks for updates.
+# The Android apps only look at the latest full release, so they never see it.
 "on":
   push:
     branches: [windows]
@@ -17,6 +19,8 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 40
+    outputs:
+      name: ${{ steps.package.outputs.name }}
     steps:
       - uses: actions/checkout@v5
 
@@ -112,6 +116,37 @@ jobs:
           if (-not (Test-Path (Join-Path $app 'data\library.db'))) { Write-Output '::error::The portable data folder has no library.'; exit 1 }
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'Aurea')) { Write-Output '::error::The portable app also wrote to the user folder.'; exit 1 }
 
+      # The packaged app replaces an older one that is still open, as an update does.
+      - name: Update Aurea.exe
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'My Apps\Aurea'
+          $new = Join-Path $app 'data\update\new\Aurea'
+          New-Item -ItemType Directory -Force (Split-Path $new) | Out-Null
+          Copy-Item -Recurse dist/Aurea $new
+          Set-Content (Join-Path $new 'app\new-part.txt') 'new'
+          Set-Content (Join-Path $app 'app\old-part.txt') 'old'
+          $env:JAVA_HOME = ''
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          function AureaWindow { Get-Process Aurea -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Aurea IPTV Player' } }
+          function WaitFor($what, $test) { $end = (Get-Date).AddSeconds(100); while (-not (& $test)) { if ((Get-Date) -gt $end) { Write-Output "::error::$what"; if (Test-Path "$app\data\logs\app.log") { Get-Content "$app\data\logs\app.log" -Tail 30 }; Get-ChildItem $app, "$app\data\update" -ErrorAction SilentlyContinue; exit 1 }; Start-Sleep -Milliseconds 300 } }
+          Start-Process (Join-Path $app 'Aurea.exe')
+          WaitFor 'The old version did not open.' { AureaWindow }
+          Start-Sleep -Seconds 4
+          Start-Process (Join-Path $new 'Aurea.exe') -ArgumentList '--install', "`"$app`"" -WorkingDirectory $env:TEMP
+          Start-Sleep -Seconds 8
+          if (-not (Test-Path (Join-Path $app 'app\old-part.txt'))) { Write-Output '::error::Files were replaced while Aurea was open.'; exit 1 }
+          AureaWindow | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+          $closed = Get-Date
+          WaitFor 'The new version is not in place.' { (Test-Path (Join-Path $app 'app\new-part.txt')) -and -not (Test-Path (Join-Path $app 'app\old-part.txt')) }
+          WaitFor 'The new version did not open.' { AureaWindow }
+          Write-Output ("Updated and open again after {0:N1} s" -f ((Get-Date) - $closed).TotalSeconds)
+          WaitFor 'What the update left behind is still there.' { -not (Test-Path (Join-Path $app 'data\update')) }
+          Get-Content (Join-Path $app 'data\logs\app.log') -Tail 12
+          if (-not (Select-String -Path (Join-Path $app 'data\logs\app.log') -Pattern 'INSTALLED' -Quiet)) { Write-Output '::error::The new version was not told about the update.'; exit 1 }
+          if (-not (Test-Path (Join-Path $app 'data\library.db'))) { Write-Output '::error::The library is gone after the update.'; exit 1 }
+          AureaWindow | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+
       # GitHub zips the folder itself, so the download is Aurea-Windows-<version>.zip.
       - uses: actions/upload-artifact@v5
         with:
@@ -129,6 +164,39 @@ jobs:
             desktop/build/screens/
           if-no-files-found: ignore
           retention-days: 14
+
+  # Only after the packaged app passed its checks on Windows. The same version is never published twice.
+  publish:
+    needs: windows
+    if: github.ref == 'refs/heads/windows'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: windows-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.windows.outputs.name }}
+          path: dist
+
+      - name: Publish the Windows version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.windows.outputs.name }}
+        run: |
+          VERSION="${NAME#Aurea-Windows-}"
+          TAG="windows-v$VERSION"
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already published."; exit 0; fi
+          (cd dist && test -f Aurea/Aurea.exe && zip -qr "../$NAME.zip" Aurea)
+          # This version's "## Windows <version>" section of CHANGELOG.md.
+          awk -v head="## Windows $VERSION" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "$TAG" "$NAME.zip" --prerelease --target "$GITHUB_SHA" --title "Aurea for Windows $VERSION" --notes-file notes.md
 
   # The same build command as the APK release, with a throwaway key and nothing published.
   android-still-builds:

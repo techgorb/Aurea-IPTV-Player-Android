@@ -116,8 +116,9 @@ protected your PC" the first time, because the app isn't signed with a paid cert
 downloaded it from this repository, select **More info**, then **Run anyway**.
 
 Every push to `windows` is built and started once on a Windows machine
-([workflow](.github/workflows/windows-build.yml)). The zip is under **Artifacts** on the run's page
-(you need to be signed in to GitHub).
+([workflow](.github/workflows/windows-build.yml)). Each new version is a pre-release called
+"Aurea for Windows" under [Releases](https://github.com/techgorb/Aurea-IPTV-Player-Android/releases),
+and the app updates itself from there.
 
 To build it yourself on Windows with JDK 17 (no Android SDK needed):
 

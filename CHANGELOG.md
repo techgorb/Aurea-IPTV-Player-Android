@@ -1349,6 +1349,10 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.6.4
+
+- **Updates inside the app.** Aurea looks for a new version when it opens, at most every 6 hours, and in Settings › About. Select Update, then Restart and update: Aurea replaces itself and opens again. Your sources, logins and settings stay. If something goes wrong, the earlier version comes back.
+
 ## Windows 0.6.3
 
 - **Copy the Aurea folder to another PC and it's ready,** with your logins. They stay encrypted, but the key is now in the folder too: don't share your folder.

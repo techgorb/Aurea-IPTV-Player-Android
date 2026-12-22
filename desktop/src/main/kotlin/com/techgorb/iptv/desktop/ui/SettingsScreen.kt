@@ -159,6 +159,7 @@ private fun LogPage(state: AppState) {
 private fun AboutPage(state: AppState) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), Arrangement.spacedBy(16.dp)) {
     Label("About Aurea IPTV Player", size = 19.sp, weight = FontWeight.SemiBold)
     if (state.version.isNotEmpty()) Label(state.version, color = Colors.Accent)
+    UpdateSettings(state)
     SelectionContainer { Label(AppInfo.DISCLAIMER, Modifier.widthIn(max = 720.dp), color = Colors.Muted, lineHeight = 21.sp) }
     Label("Open source: github.com/techgorb/Aurea-IPTV-Player-Android\nThe licences of the parts it's built with are in the \"licenses\" folder next to Aurea.exe.",
         Modifier.widthIn(max = 720.dp), color = Colors.Muted, lineHeight = 21.sp)

@@ -17,7 +17,8 @@ Aurea folder to another PC and it's ready to use, with your logins. Close Aurea 
 Your logins are encrypted, but the key is in that folder too: anyone who has the folder can
 use them. Don't share it. To give Aurea to someone else, give them the original download.
 
-A new version in a new folder takes over your settings and library when it first opens.
+Aurea tells you when there is a new version and can update itself: select Update. If you unzip
+a new version yourself, a new folder takes over your settings and library when it first opens.
 If this folder can't be written, such as in Program Files, they are kept in
 AppData\Local\Aurea instead. A small note there also remembers where this folder is; with
 an empty file called portable.txt next to Aurea.exe, Aurea leaves that note out.
