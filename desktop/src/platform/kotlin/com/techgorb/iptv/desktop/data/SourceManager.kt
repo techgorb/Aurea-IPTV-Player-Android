@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.text.NumberFormat
 import java.util.concurrent.ConcurrentHashMap
 
 /** One saved source as the screens show it. */
@@ -43,9 +44,16 @@ data class SourceState(
     val offers: Set<Kind> = emptySet(),
     /** About its TV guide, if there is something to say. */
     val guide: String? = null,
+    /** Added up from the categories of a portal that gives no total. */
+    val estimated: Set<Kind> = emptySet(),
 ) {
     fun has(kind: Kind) = count(kind) > 0 || kind in offers
     val isEmpty get() = live + movies + series == 0
+    /** The number as it is shown: "~" for an estimate, "counting…" instead of a number that is far too low, as on Android. */
+    fun words(kind: Kind): String = when {
+        kind in estimated && count(kind) == 0 -> "counting…"
+        else -> (if (kind in estimated) "~" else "") + NumberFormat.getIntegerInstance().format(count(kind))
+    }
     fun count(kind: Kind) = when (kind) { Kind.LIVE -> live; Kind.MOVIE -> movies; Kind.SERIES -> series }
 }
 
@@ -105,16 +113,25 @@ class SourceManager(
         // An address that can't be read on this PC may be one of the files.
         if (saved.none { it.credentialRecoveryNeeded }) folder.removeUnusedPlaylists(saved.map { it.server })
         if (warmUp) scope.launch(Dispatchers.IO) { keepGuides() }
+        // Aurea may have been closed before everything was counted.
+        if (warmUp) saved.filter { it.type == SourceType.STALKER && !it.credentialRecoveryNeeded && settings.getLong("source.${it.id}.refreshed_at") > 0 && settings.getBoolean("source.${it.id}.enabled", true) }.forEach(::countCategories)
         Unit
     }
 
     private fun counted(source: Source): SourceState {
         val portal = source.type == SourceType.STALKER
-        fun count(kind: Kind) = library.countTitles(source.id, kind).let { if (portal) maxOf(it, library.portalTotal(source.id, kind, Portal.ALL)) else it }
+        val offers = if (portal) setOf(Kind.MOVIE, Kind.SERIES).filter { library.portalCategories(source.id, it).isNotEmpty() }.toSet() else emptySet()
+        val totals = offers.associateWith { library.portalTotal(source.id, it, Portal.ALL) }
+        fun count(kind: Kind): Int {
+            val saved = library.countTitles(source.id, kind)
+            val total = totals[kind] ?: return saved
+            // The few titles that were looked at so far say nothing about how many there are.
+            return if (total > 0) maxOf(saved, total) else library.portalEstimate(source.id, kind).let { if (it > 0) maxOf(saved, it) else 0 }
+        }
         return SourceState(
             source, settings.getBoolean("source.${source.id}.enabled", true), count(Kind.LIVE), count(Kind.MOVIE), count(Kind.SERIES),
             settings.getLong("source.${source.id}.refreshed_at"),
-            offers = if (portal) setOf(Kind.MOVIE, Kind.SERIES).filter { library.portalCategories(source.id, it).isNotEmpty() }.toSet() else emptySet(),
+            offers = offers, estimated = totals.filterValues { it <= 0 }.keys,
         )
     }
 
@@ -184,12 +201,20 @@ class SourceManager(
         }
     }
 
+    /** Goes through a portal's categories in the background; a portal that doesn't answer is asked again later. */
+    private fun countCategories(source: Source) {
+        fun show() { val now = counted(source); change(source.id) { it.copy(movies = now.movies, series = now.series, estimated = now.estimated) } }
+        warming.put(source.id, scope.launch(Dispatchers.IO) {
+            try {
+                for (wait in listOf(0L, 30_000L, 180_000L, 900_000L)) { delay(wait); val all = portal.warmUp(source, ::show); show(); if (all) break }
+            } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) { log.recordError("SOURCE", "WARM_UP_FAILED", error) }
+        })?.cancel()
+    }
+
     private fun finished(source: Source, count: Int, started: Long) {
         settings.put("source.${source.id}.refreshed_at", System.currentTimeMillis())
         replaced.remove(source.id)?.let { if (it.server != source.server) deleteFile(it) }
-        if (source.type == SourceType.STALKER && warmUp) warming[source.id] = scope.launch(Dispatchers.IO) {
-            try { portal.warmUp(source) } catch (cancel: CancellationException) { throw cancel } catch (error: Exception) { log.recordError("SOURCE", "WARM_UP_FAILED", error) }
-        }
+        if (source.type == SourceType.STALKER && warmUp) countCategories(source)
         change(source.id) { counted(source) }
         if (source.type == SourceType.M3U) M3uProvider.headerGuides.remove(source.id)?.let { settings.put("source.${source.id}.guide_found", library.seal(it)) }
         if (guideLink(source.id).isNotEmpty()) scope.launch(Dispatchers.IO) { importGuide(source) }

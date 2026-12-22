@@ -92,6 +92,12 @@ class AppState(
         set(value) { opened = value; show = null; guideOpen = false }
     /** The series whose page is open, on top of the list it was chosen from. */
     var show by mutableStateOf<MediaEntry?>(null)
+    /** What is typed in Home's search, which looks through everything. */
+    var homeSearch by mutableStateOf("")
+    var recentSearches by mutableStateOf(settings.getString("search.recent").split('\n').filter { it.isNotBlank() }); private set
+    fun rememberSearch(term: String) = keepSearches((listOf(term) + recentSearches.filterNot { it.equals(term, true) }).take(10))
+    fun forgetSearch(term: String?) = keepSearches(if (term == null) emptyList() else recentSearches - term)
+    private fun keepSearches(list: List<String>) { recentSearches = list; settings.put("search.recent", list.joinToString("\n")) }
     var settingsPage by mutableStateOf(SettingsPage.SOURCES)
     /** The open "Add source" or "Edit source" form. */
     var form by mutableStateOf<SourceForm?>(null)

@@ -125,7 +125,7 @@ fun LibraryScreen(state: AppState, screen: Screen) {
                 }
             }
             if (live) LivePanes(state, shelfNow, shown.map { it.source.id }, version)
-            else shelfNow?.let { shelf -> key(shelf.sourceId, shelf.category?.id, version) { Titles(state, kind, shelf) } }
+            else shelfNow?.let { shelf -> key(shelf.sourceId, shelf.category?.id, shown.map { it.source.id to it.refreshedAt }) { Titles(state, kind, shelf) } }
         }
     }
 }
@@ -215,7 +215,7 @@ private fun Posters(state: AppState, kind: Kind, titles: List<MediaEntry>, grid:
     }
 
 @Composable
-private fun Poster(state: AppState, item: MediaEntry, open: () -> Unit) {
+internal fun Poster(state: AppState, item: MediaEntry, open: () -> Unit) {
     val playing = state.player.item?.let { it.sourceId == item.sourceId && (it.uid == item.uid || item.kind == Kind.SERIES && it.parentId.isNotEmpty() && it.parentId == item.id) } == true
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
@@ -258,7 +258,7 @@ fun ScrollList(scroll: LazyListState, content: androidx.compose.foundation.lazy.
 }
 
 @Composable
-private fun scrollbarLook() = defaultScrollbarStyle().copy(unhoverColor = Color.White.copy(alpha = 0.14f), hoverColor = Color.White.copy(alpha = 0.35f))
+internal fun scrollbarLook() = defaultScrollbarStyle().copy(unhoverColor = Color.White.copy(alpha = 0.14f), hoverColor = Color.White.copy(alpha = 0.35f))
 
 @Composable
 private fun Nothing(state: AppState, screen: Screen, sources: List<SourceState>) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

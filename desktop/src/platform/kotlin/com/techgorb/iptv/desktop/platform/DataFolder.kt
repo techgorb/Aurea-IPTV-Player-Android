@@ -1,10 +1,15 @@
 package com.techgorb.iptv.desktop.platform
 
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
- * Where Aurea keeps its settings, library and log: %LOCALAPPDATA%\Aurea, or the `data` folder
- * beside Aurea.exe when a file called portable.txt is there (for a USB stick).
+ * Where Aurea keeps its settings, library and log: the `data` folder beside Aurea.exe, so the whole folder can be
+ * moved. Only where nothing can be saved there, such as in Program Files, it is %LOCALAPPDATA%\Aurea.
  */
 class DataFolder(val root: File, val portable: Boolean) {
     val settings = File(root, "settings.json")
@@ -46,15 +51,51 @@ class DataFolder(val root: File, val portable: Boolean) {
         playlists.listFiles()?.filter { PLAYLIST_PREFIX + it.name !in used }?.forEach { it.delete() }
     }
 
+    /** The data to go on with belongs to a copy of Aurea that is open. */
+    class InUse : Exception()
+
     companion object {
         const val PLAYLIST_PREFIX = "file://aurea-playlists/"
 
         /** [exe] is Aurea.exe, or null when the app is run from its code. */
         fun choose(exe: File?, localAppData: String?, home: String): DataFolder {
             val beside = exe?.absoluteFile?.parentFile
-            if (beside != null && File(beside, "portable.txt").isFile) return DataFolder(File(beside, "data"), portable = true)
-            val local = localAppData?.takeIf { it.isNotBlank() }?.let(::File) ?: File(home, "AppData/Local")
-            return DataFolder(File(local, "Aurea"), portable = false)
+            val local = File(localAppData?.takeIf { it.isNotBlank() }?.let(::File) ?: File(home, "AppData/Local"), "Aurea")
+            if (beside == null) return DataFolder(local, portable = false)
+            val data = File(beside, "data")
+            // With portable.txt nothing is read from or written to this PC outside the folder.
+            if (File(beside, "portable.txt").isFile) return DataFolder(data, portable = true)
+            if (!canSave(data)) return DataFolder(local, portable = false)
+            val pointer = File(local, LAST_FOLDER)
+            if (!hasData(data)) {
+                // A new version in a new folder goes on with what the last one had.
+                val last = runCatching { File(pointer.readText().trim()) }.getOrNull()?.takeIf { it.isAbsolute && it != data }
+                listOfNotNull(last, local).firstOrNull(::hasData)?.let { bringOver(it, data) }
+            }
+            runCatching { if (!pointer.isFile || pointer.readText() != data.path) { local.mkdirs(); pointer.writeText(data.path) } }
+            return DataFolder(data, portable = true)
+        }
+
+        private const val LAST_FOLDER = "last-folder.txt"
+        private fun hasData(folder: File) = File(folder, "library.db").isFile || File(folder, "settings.json").isFile
+        private fun canSave(folder: File) = runCatching { folder.mkdirs(); File.createTempFile("check", null, folder).delete() }.getOrDefault(false)
+
+        /** Copies sources, settings and history; the old folder stays as it is. All or nothing: a half copy would look like a new start. */
+        private fun bringOver(from: File, to: File) {
+            RandomAccessFile(File(from, "aurea.lock"), "rw").use { file ->
+                val free = try { file.channel.tryLock() != null } catch (_: OverlappingFileLockException) { false } catch (_: IOException) { true }
+                if (!free) throw InUse()
+                val part = File(to.parentFile, "data.part")
+                part.deleteRecursively(); check(part.mkdirs())
+                try {
+                    for (name in listOf("library.db", "library.db-wal", "settings.json", "history.json")) File(from, name).takeIf { it.isFile }?.let { old ->
+                        // Without the old file's marks and rights: it is Aurea's own file here.
+                        old.inputStream().use { input -> File(part, name).outputStream().use(input::copyTo) }
+                    }
+                    File(from, "playlists").takeIf { it.isDirectory }?.copyRecursively(File(part, "playlists"))
+                    part.listFiles()!!.sortedBy { it.name == "library.db" || it.name == "settings.json" }.forEach { Files.move(it.toPath(), File(to, it.name).toPath(), StandardCopyOption.REPLACE_EXISTING) }
+                } finally { part.deleteRecursively() }
+            }
         }
 
         fun forThisPc() = choose(

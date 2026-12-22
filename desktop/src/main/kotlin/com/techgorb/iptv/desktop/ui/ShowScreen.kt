@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.techgorb.iptv.desktop.data.Episode
 import com.techgorb.iptv.desktop.data.EpisodeList
 import com.techgorb.iptv.nativeapp.data.MediaEntry
+import com.techgorb.iptv.nativeapp.data.SourceType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,6 +50,10 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
     var problem by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     var season by remember { mutableStateOf<Int?>(null) }
+    // As on Android: kept for each series, and portals start with the newest.
+    val sortKey = "episodes.newest.${show.sourceId}.${show.uid}"
+    var newestFirst by remember { mutableStateOf(state.settings.getBoolean(sortKey, state.sources.sources.value.orEmpty().any { it.source.id == show.sourceId && it.source.type == SourceType.STALKER })) }
+    var sorted by remember { mutableStateOf(false) }
     val wanted = remember { AtomicReference(emptyList<Int>()) }
     LaunchedEffect(attempt) {
         loading = true; problem = false
@@ -79,7 +85,8 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                 Button("Try again") { attempt++ }
             }
             else -> {
-                if (now.seasons.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(end = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                if (now.seasons.size > 1) LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(now.seasons) { number ->
                         val active = number == chosen
                         Box(Modifier.background(if (active) Colors.AccentSoft else Colors.PanelAlt, CircleShape).pressable(CircleShape) { season = number }
@@ -87,13 +94,15 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                             Label(if (number > 0) "Season $number" else "Other", color = if (active) Colors.Text else Colors.Muted)
                         }
                     }
+                } else Spacer(Modifier.weight(1f))
+                Button(if (newestFirst) "Newest → Oldest" else "Oldest → Newest") { newestFirst = !newestFirst; sorted = true; state.settings.put(sortKey, newestFirst) }
                 }
                 // Only when episodes have pictures of their own, not the poster of the series again and again.
                 val pictures = remember(now) { now.episodes.any { it.entry.artwork.isNotBlank() && it.entry.artwork != show.artwork } }
-                val shown = remember(now, chosen) { now.episodes.filter { it.season == chosen } }
-                key(chosen) {
-                    val scroll = remember { LazyListState((shown.indexOfFirst { it.entry.uid == resume?.first?.entry?.uid } - 2).coerceAtLeast(0)) }
-                    val slots = now.slots[chosen]
+                val shown = remember(now, chosen, newestFirst) { now.of(chosen, newestFirst) }
+                key(chosen, newestFirst) {
+                    val scroll = remember { LazyListState(if (sorted) 0 else (shown.indexOfFirst { it.entry.uid == resume?.first?.entry?.uid && resume.second != "Play" } - 2).coerceAtLeast(0)) }
+                    val slots = now.slots[chosen]?.let { if (newestFirst) it.reversed() else it }
                     val latest by rememberUpdatedState(slots)
                     LaunchedEffect(Unit) {
                         snapshotFlow { scroll.layoutInfo.visibleItemsInfo.mapNotNull { latest?.getOrNull(it.index)?.page }.distinct() }.collect(wanted::set)

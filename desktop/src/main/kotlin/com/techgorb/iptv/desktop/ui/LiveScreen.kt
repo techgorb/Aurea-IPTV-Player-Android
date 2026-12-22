@@ -108,11 +108,11 @@ private fun Progress(now: EpgProgram, time: Long, modifier: Modifier = Modifier)
 
 /** Number, logo, name and what is on now. */
 @Composable
-internal fun ChannelLine(state: AppState, number: Int, item: MediaEntry, modifier: Modifier, end: @Composable () -> Unit = {}) {
+internal fun ChannelLine(state: AppState, number: Int?, item: MediaEntry, modifier: Modifier, end: @Composable () -> Unit = {}) {
     val playing = state.player.item?.let { it.uid == item.uid && it.sourceId == item.sourceId } == true
     val now = nowAndNext(state, item)?.first
     Row(Modifier.fillMaxWidth().background(if (playing) Colors.AccentSoft else Color.Transparent, RoundedCornerShape(10.dp)).then(modifier).height(64.dp).padding(start = 8.dp, end = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Label("$number", Modifier.width(34.dp), 12.sp, Colors.Muted, maxLines = 1)
+        if (number != null) Label("$number", Modifier.width(34.dp), 12.sp, Colors.Muted, maxLines = 1)
         Picture(state.pictures, item.artwork, item.name, 56.dp, RoundedCornerShape(8.dp), Modifier.size(56.dp, 38.dp), whole = true)
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Label(item.name, size = 14.sp, color = if (playing) Colors.Accent else Colors.Text, maxLines = 1)

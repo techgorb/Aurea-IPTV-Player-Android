@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +37,13 @@ fun HomeScreen(state: AppState) {
     val list = sources ?: return
     if (list.isEmpty()) return Welcome(state)
     val shown = list.filter { it.enabled }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), Arrangement.spacedBy(22.dp)) {
+    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.padding(start = 32.dp, top = 28.dp, end = 32.dp), Arrangement.spacedBy(12.dp)) {
+        SearchBox(state.homeSearch, Modifier.widthIn(max = 900.dp).fillMaxWidth(), "Search movies, series and channels…") { state.homeSearch = it }
+        if (state.homeSearch.isBlank() && state.recentSearches.isNotEmpty()) RecentSearches(state)
+    }
+    if (state.homeSearch.isNotBlank()) Everything(state, shown.map { it.source })
+    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), Arrangement.spacedBy(22.dp)) {
         Heading("Your library")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Screen.entries.forEach { screen ->
@@ -47,7 +54,7 @@ fun HomeScreen(state: AppState) {
                     Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(screen.icon, Colors.Accent, 28.dp)
-                    Label(NumberFormat.getIntegerInstance().format(shown.sumOf { it.count(kind) }), size = 28.sp, weight = FontWeight.SemiBold)
+                    Label(shown.sumOf { it.count(kind) }.let { sum -> (if (shown.any { kind in it.estimated }) "~" else "") + NumberFormat.getIntegerInstance().format(sum) }.let { if (it == "~0") "counting…" else it }, size = 28.sp, weight = FontWeight.SemiBold)
                     Label(if (screen == Screen.LIVE) "Live channels" else screen.label, color = Colors.Muted)
                 }
             }
@@ -55,6 +62,7 @@ fun HomeScreen(state: AppState) {
         Label("Sources", Modifier.padding(top = 10.dp), 19.sp, weight = FontWeight.SemiBold)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { list.forEach { SourceCard(state, it) } }
         Button("Add source") { state.form = SourceForm() }
+    }
     }
 }
 

@@ -12,13 +12,17 @@ Aurea page on GitHub, select "More info", then "Run anyway".
 While watching: Space pauses, F is full screen, the arrow keys skip and change the volume.
 All keys are listed in Settings > Playback.
 
-Your settings and library are kept in your Windows user folder (AppData\Local\Aurea).
-To keep them in this folder instead, for example on a USB stick, put an empty file
-called portable.txt next to Aurea.exe before the first start. Logins are encrypted for
-your Windows account: on another PC, Aurea asks you to enter them again.
+Your settings and library are kept in the "data" folder next to Aurea.exe. Copy the whole
+Aurea folder to move them. Close Aurea first. Logins are encrypted for your Windows
+account: on another PC, Aurea asks you to enter them again.
 
-To remove Aurea, delete this folder. To remove your settings and library too, delete
-the Aurea folder in AppData\Local.
+A new version in a new folder takes over your settings and library when it first opens.
+If this folder can't be written, such as in Program Files, they are kept in
+AppData\Local\Aurea instead. A small note there also remembers where this folder is; with
+an empty file called portable.txt next to Aurea.exe, Aurea leaves that note out.
+
+To remove Aurea with your settings and library, delete this folder, and the Aurea folder
+in AppData\Local if there is one.
 
 Aurea is a media player only. No channels, playlists or providers are included.
 Licences of the software Aurea is built with are in the "licenses" folder.

@@ -164,7 +164,7 @@ private fun AboutPage(state: AppState) = Column(Modifier.fillMaxSize().verticalS
         Modifier.widthIn(max = 720.dp), color = Colors.Muted, lineHeight = 21.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Button("Open data folder") { state.pc.openFolder(state.folder.root) }
-        Label(if (state.folder.portable) "Portable: everything is kept in the data folder next to Aurea.exe." else "Your settings and library are kept in your Windows user folder.",
+        Label(if (state.folder.portable) "Everything is kept in the data folder next to Aurea.exe, so you can move the whole Aurea folder." else "Your settings and library are kept in your Windows user folder.",
             size = 13.sp, color = Colors.Muted)
     }
 }

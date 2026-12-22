@@ -22,6 +22,11 @@ class PretendPortal(private val mixed: Boolean = false, private val media: File?
     val broken: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile var delay = 0L
     @Volatile var episodes = 1330
+    /** Gives the number of pages where the number of titles belongs. */
+    @Volatile var countsPages = false
+    /** Says nothing about how much there is in total. */
+    @Volatile var noTotal = false
+    @Volatile var films = 30
     @Volatile var token = "TOKEN1"
     /** Every request is turned away, whatever the MAC address. */
     @Volatile var closed = false
@@ -30,11 +35,11 @@ class PretendPortal(private val mixed: Boolean = false, private val media: File?
 
     private fun rows(vararg rows: Map<String, Any>) = rows.map(::JSONObject)
     private val channels = (1..12).map { JSONObject(mapOf("id" to "${100 + it}", "name" to "Portal Channel $it", "cmd" to "ffrt http://localhost/ch/$it", "tv_genre_id" to if (it <= 6) "1" else "2")) }
-    private val movies = (1..30).map { JSONObject(mapOf("id" to "${500 + it}", "name" to "Portal Movie $it", "cmd" to "/media/file_${500 + it}.mpg", "category_id" to if (it <= 28) "10" else "11")) }
+    private val movies get() = (1..films).map { JSONObject(mapOf("id" to "${500 + it}", "name" to "Portal Movie $it", "cmd" to "/media/file_${500 + it}.mpg", "category_id" to if (it <= 28) "10" else "11")) }
     private val shows = rows(mapOf("id" to "7001", "name" to "Long Daily Show", "category_id" to "20", "is_series" to "1"), mapOf("id" to "7002", "name" to "Short Portal Show", "category_id" to "20", "is_series" to "1"))
 
     private fun paged(rows: List<JSONObject>, page: Int) =
-        JSONObject().put("total_items", rows.size).put("max_page_items", PAGE).put("data", JSONArray(rows.drop((page - 1) * PAGE).take(PAGE)))
+        JSONObject().put("total_items", if (countsPages) (rows.size + PAGE - 1) / PAGE else rows.size).put("max_page_items", PAGE).put("data", JSONArray(rows.drop((page - 1) * PAGE).take(PAGE)))
     private fun season(show: String, n: Int) = JSONObject(mapOf("id" to "$show:$n", "name" to "Season $n", "is_season" to true, "season_number" to n, "series_id" to show, "cmd" to ""))
     private fun episode(season: String, n: Int) = JSONObject(mapOf("id" to "$season:$n", "name" to "Episode $n", "is_episode" to true, "episode_number" to n, "series_number" to n,
         "season_id" to season, "episode_id" to "$n", "cmd" to "/media/file_${season.replace(":", "")}$n.mpg"))
@@ -62,7 +67,7 @@ class PretendPortal(private val mixed: Boolean = false, private val media: File?
             }
             else -> {
                 val all = if (mixed) (if (type == "vod") movies + shows else return false) else when (type) { "vod" -> movies; "series" -> shows; else -> return false }
-                paged(all.filter { q["category"] in setOf(null, "", "0", "*", it.getString("category_id")) && q["search"].orEmpty().lowercase() in it.getString("name").lowercase() }, page)
+                paged(all.filter { q["category"] in setOf(null, "", "0", "*", it.getString("category_id")) && q["search"].orEmpty().lowercase() in it.getString("name").lowercase() }, page).also { if (noTotal && q["category"] in setOf(null, "", "0", "*")) it.put("total_items", 0) }
             }
         }
     }

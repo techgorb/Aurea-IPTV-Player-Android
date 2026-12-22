@@ -52,9 +52,14 @@ object PlayerCheck {
                             val rate = (engine.frames.count - before) / 2
                             // The green bar is in the middle of every sample.
                             val at = window.locationOnScreen
-                            val color = Robot().getPixelColor(((at.x + window.width / 2)), at.y + window.height * 3 / 10)
-                            lines += "$name hardware=$hardware first picture ${start} ms, $rate pictures/s, green bar ${color.red},${color.green},${color.blue}"
-                            check(color.green > 150 && color.red < 70 && color.blue < 70) { lines.joinToString("\n") }
+                            fun look() = Robot().getPixelColor(((at.x + window.width / 2)), at.y + window.height * 3 / 10)
+                            fun java.awt.Color.isGreen() = green > 150 && red < 70 && blue < 70
+                            var color = look(); val first = color; val looked = System.nanoTime()
+                            // A busy build machine can paint late, or have something in front for a moment.
+                            while (!color.isGreen() && ms(looked) < 8000) { delay(200); color = look() }
+                            lines += "$name hardware=$hardware first picture ${start} ms, $rate pictures/s, green bar ${color.red},${color.green},${color.blue}" +
+                                if (first == color) "" else " after ${ms(looked)} ms, before that ${first.red},${first.green},${first.blue}"
+                            check(color.isGreen()) { lines.joinToString("\n") }
                             engine.stop()
                             while (engine.frames.picture != null) delay(10)
                         }

@@ -393,6 +393,13 @@ class AppJourneyTest {
             playing("plays beside the list")
             onNodeWithContentDescription("Home").performClick()
             waitUntil("stops", 5_000) { player.view == PlayerView.CLOSED }
+            // One search for everything.
+            type("Search", "example"); waitForText("Series  ·", part = true); waitForText("Channels  ·", part = true)
+            waitUntil("remembered", 5_000) { state.recentSearches == listOf("example") }
+            picture("54-search")
+            onNodeWithText("Example Show").performClick(); waitForText("Season 2")
+            onNodeWithContentDescription("Back").performClick(); waitForText("Series  ·", part = true)
+            onNodeWithContentDescription("Clear search").performClick(); waitForText("Clear all"); picture("55-recent")
             assertEquals(emptyList<Throwable>(), problems.toList())
         }
     }
@@ -434,6 +441,8 @@ class AppJourneyTest {
                 onNodeWithContentDescription("Back").performClick()
                 portal.delay = 600
                 onNodeWithText("Long Daily Show").performClick()
+                waitForText("Newest → Oldest"); waitForText("Episode 1330"); picture("35-newest-first")
+                onNodeWithText("Newest → Oldest").performClick()
                 waitForText("Episode 3")
                 onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Episode 3"))).performScrollToIndex(1195)
                 val asked = System.currentTimeMillis()

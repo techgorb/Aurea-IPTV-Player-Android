@@ -1349,6 +1349,13 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.6.2
+
+- **Search everything from Home:** movies, series and channels of all sources, with your recent searches. Portals are asked too.
+- **Episodes can be sorted** oldest or newest first, remembered for each series. Portals start with the newest, as on Android.
+- **Stalker counts fixed.** A portal that counts pages instead of titles is recognised. Without a total from the portal, Aurea adds up the categories and shows it with "~".
+- **Your data is in the Aurea folder** (`data`, next to Aurea.exe), so you can move the whole folder. What you had before is taken over. On another PC you enter your logins again.
+
 ## Windows 0.6.1
 
 - **"Your library can't be opened" fixed for a file that Windows won't let Aurea write.** Aurea takes away a read-only mark, waits for a program that holds the file, and otherwise goes on with a copy. Your sources and favourites stay, and the old file is kept beside it.

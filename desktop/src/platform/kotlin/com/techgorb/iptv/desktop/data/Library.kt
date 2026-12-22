@@ -241,6 +241,10 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
     fun portalTotal(sourceId: Long, kind: Kind, category: String): Int =
         read { list("SELECT total FROM vod_category_totals WHERE source_id=? AND module=? AND category_id=?", sourceId, kind.name, category) { it.getInt(1) } }.firstOrNull() ?: 0
 
+    /** All categories together: a title can be in several of them, so this is an estimate. */
+    fun portalEstimate(sourceId: Long, kind: Kind): Int =
+        read { number("SELECT COALESCE(SUM(t.total),0) FROM vod_category_totals t JOIN vod_categories v ON v.source_id=t.source_id AND v.kind=t.module AND v.id=t.category_id WHERE t.source_id=? AND t.module=? AND t.category_id NOT IN ('*','0')", sourceId, kind.name).toInt() }
+
     fun putPortalTotal(sourceId: Long, kind: Kind, category: String, total: Int) {
         if (total > 0) write { run("INSERT OR REPLACE INTO vod_category_totals(source_id,module,category_id,total,kind_hint) VALUES(?,?,?,?,?)", sourceId, kind.name, category, total, kind.name) }
     }

@@ -10,7 +10,7 @@ plugins {
 }
 
 // The Windows app has its own version number, separate from the Android apps.
-val windowsVersion = "0.6.1"
+val windowsVersion = "0.6.2"
 
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }

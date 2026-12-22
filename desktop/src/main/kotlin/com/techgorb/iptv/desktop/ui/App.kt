@@ -67,11 +67,10 @@ fun AureaApp(state: AppState) = CompositionLocalProvider(LocalContextMenuReprese
             SideMenu(state, wide)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when (val screen = state.screen) {
-                    Screen.HOME -> HomeScreen(state)
                     Screen.SETTINGS -> SettingsScreen(state)
                     else -> {
                         val show = state.show
-                        Box(Modifier.layout { content, limits -> content.measure(limits).let { layout(it.width, it.height) { if (show == null) it.place(0, 0) } } }) { LibraryScreen(state, screen) }
+                        Box(Modifier.layout { content, limits -> content.measure(limits).let { layout(it.width, it.height) { if (show == null) it.place(0, 0) } } }) { if (screen == Screen.HOME) HomeScreen(state) else LibraryScreen(state, screen) }
                         if (show != null) ShowScreen(state, show)
                     }
                 }

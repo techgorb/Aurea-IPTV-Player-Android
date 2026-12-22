@@ -118,6 +118,36 @@ class PortalTest {
         assertEquals(listOf(28, 2), library.portalCategories(source.id, Kind.MOVIE).map { it.second })
     }
 
+    @Test fun countsLikeThePortalMeansIt() {
+        // 400 movies on 29 pages: more than a page and than the categories, so it looks like a number of titles.
+        PretendPortal().use { portal ->
+            portal.films = 400; portal.countsPages = true
+            val state = add(portal)
+            assertEquals(listOf(400, 2), listOf(state.movies, state.series)); assertEquals("400", state.words(Kind.MOVIE))
+            runBlocking { manager.portal.warmUp(state.source) }
+            assertEquals(28, library.portalCategories(state.source.id, Kind.MOVIE).first().second)
+        }
+        PretendPortal().use { portal ->
+            portal.films = 400
+            assertEquals(400, add(portal).movies)
+            // No total: nothing is claimed until the categories were counted.
+            portal.noTotal = true
+            val state = add(portal)
+            assertEquals("counting…", state.words(Kind.MOVIE)); assertTrue(state.has(Kind.MOVIE))
+            runBlocking { assertTrue(manager.portal.warmUp(state.source)) }
+            manager.sources.value!!.let { assertEquals(400, library.portalEstimate(state.source.id, Kind.MOVIE)) }
+            portal.broken += "vod/get_ordered_list"
+            manager.refresh(state.source.id); done(state.source.id)
+            assertFalse(runBlocking { manager.portal.warmUp(state.source) })
+        }
+    }
+
+    @Test fun ordersTheEpisodes() {
+        fun episode(uid: String, number: Int) = Episode(MediaEntry(1, uid, Kind.SERIES, "", "", uid), 1, number)
+        val list = EpisodeList(listOf(episode("a", 1), episode("b", 2), episode("c", 3), episode("x", 0)), true)
+        assertEquals(listOf("a", "b", "c", "x"), list.of(1, false).map { it.entry.name }); assertEquals(listOf("c", "b", "a", "x"), list.of(1, true).map { it.entry.name })
+    }
+
     @Test fun aVeryLongSeries() = PretendPortal().use { portal ->
         val source = add(portal).source
         all(source, Kind.SERIES, null)

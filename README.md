@@ -111,7 +111,7 @@ A Windows version is being built on the `windows` branch. It's **portable**: unz
 and double-click `Aurea.exe`. There is no installer, and it doesn't need admin rights.
 
 So far you can add M3U, Xtream and Stalker sources, look through their channels, movies and series, and play them.
-The TV guide, search and the other features arrive in stages. Windows may show "Windows
+There is a TV guide and a search through everything. The other features arrive in stages. Windows may show "Windows
 protected your PC" the first time, because the app isn't signed with a paid certificate. If you
 downloaded it from this repository, select **More info**, then **Run anyway**.
 

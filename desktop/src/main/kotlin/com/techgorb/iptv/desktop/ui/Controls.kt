@@ -218,14 +218,14 @@ fun Field(
 
 /** Search in a list: no label above it, × or Esc empties it. */
 @Composable
-fun SearchBox(value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+fun SearchBox(value: String, modifier: Modifier = Modifier, hint: String = "Search", onChange: (String) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(modifier.height(40.dp).background(Colors.PanelAlt, CircleShape).border(1.dp, if (focused) Colors.Accent else Colors.Line, CircleShape).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = "Search" }
             .onPreviewKeyEvent { if (it.key == Key.Escape && value.isNotEmpty()) { if (it.type == KeyEventType.KeyDown) onChange(""); true } else false },
             textStyle = TextStyle(Colors.Text, 14.sp), singleLine = true, cursorBrush = SolidColor(Colors.Accent), interactionSource = source,
-            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Label("Search", color = Color(0xFF7F8A96), maxLines = 1); inner() } })
+            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Label(hint, color = Color(0xFF7F8A96), maxLines = 1); inner() } })
         if (value.isNotEmpty()) Box(Modifier.size(32.dp).pressable(CircleShape) { onChange("") }.semantics { contentDescription = "Clear search" }, contentAlignment = Alignment.Center) { Icon(Icons.Close, Colors.Muted, 14.dp) }
     }
 }

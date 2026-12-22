@@ -41,6 +41,12 @@ data class EpisodeSlot(val page: Int, val number: Int, val episode: Episode?)
 data class EpisodeList(val episodes: List<Episode>, val complete: Boolean, val slots: Map<Int, List<EpisodeSlot>> = emptyMap()) {
     val seasons: List<Int> = episodes.map { it.season }.distinct()
 
+    /** A season's episodes as they are listed. Ones without a number stay last, as on Android. */
+    fun of(season: Int?, newestFirst: Boolean): List<Episode> {
+        val (numbered, others) = episodes.filter { it.season == season }.partition { it.number > 0 }
+        return (if (newestFirst) numbered.sortedByDescending { it.number } else numbered) + others
+    }
+
     fun next(uid: String): Episode? {
         val index = episodes.indexOfFirst { it.entry.uid == uid }
         val here = episodes.getOrNull(index)?.takeIf { it.number > 0 } ?: return null

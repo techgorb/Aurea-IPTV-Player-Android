@@ -76,7 +76,8 @@ fun main(args: Array<String>) {
     CorePlatform.install(DesktopCorePlatform)
     if (args.firstOrNull() == "--self-check") exitProcess(if (SelfCheck.run(File(args.getOrElse(1) { "self-check.txt" }), PlayerCheck.of(args.getOrNull(2)?.let(::File)))) 0 else 1)
     val folder = try { DataFolder.forThisPc() } catch (error: Exception) {
-        tell("Aurea can't write to its data folder. If you use portable.txt, put the Aurea folder somewhere you can save files.")
+        tell(if (error is DataFolder.InUse) "An older Aurea is still open. Close it first, then open this one: it takes over your sources and settings."
+            else "Aurea can't write to its data folder. Put the Aurea folder somewhere you can save files.")
         exitProcess(1)
     }
     val instance = SingleInstance(folder.root)

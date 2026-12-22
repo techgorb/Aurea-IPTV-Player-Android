@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techgorb.iptv.desktop.data.SourceForm
 import com.techgorb.iptv.desktop.data.SourceState
+import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.SourceType
 import com.techgorb.iptv.nativeapp.provider.ProviderUrlNormalizer
 import kotlinx.coroutines.CancellationException
@@ -42,7 +43,7 @@ fun SourceCard(state: AppState, item: SourceState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                 Label(item.source.name, size = 16.sp, weight = FontWeight.SemiBold, maxLines = 1)
-                Label("${when (item.source.type) { SourceType.XTREAM -> "Xtream"; SourceType.STALKER -> "Stalker portal"; SourceType.M3U -> "M3U playlist" }}  ·  ${number(item.live)} live  ·  ${number(item.movies)} ${if (item.movies == 1) "movie" else "movies"}  ·  ${number(item.series)} series",
+                Label("${when (item.source.type) { SourceType.XTREAM -> "Xtream"; SourceType.STALKER -> "Stalker portal"; SourceType.M3U -> "M3U playlist" }}  ·  ${number(item.live)} live  ·  ${item.words(Kind.MOVIE)} ${if (item.movies == 1) "movie" else "movies"}  ·  ${item.words(Kind.SERIES)} series",
                     size = 13.sp, color = Colors.Muted)
                 when {
                     item.progress != null -> Label(item.progress!!, size = 13.sp, color = Colors.Accent)

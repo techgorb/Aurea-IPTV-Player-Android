@@ -22,13 +22,27 @@ class StorageTest {
 
     @Test fun dataGoesToTheUsersFolderOrBesideAPortableApp() {
         val app = temp.newFolder("My Apps", "Aurea"); val exe = File(app, "Aurea.exe"); val local = temp.newFolder("Local")
-        val normal = DataFolder.choose(exe, local.path, "home")
-        assertEquals(File(local, "Aurea"), normal.root)
-        assertFalse(normal.portable)
-        File(app, "portable.txt").writeText("")
-        val portable = DataFolder.choose(exe, local.path, "home")
-        assertEquals(File(app, "data"), portable.root)
-        assertTrue(portable.portable && portable.root.isDirectory)
+        fun choose(exe: File?) = DataFolder.choose(exe, local.path, "home")
+        // What an earlier version kept in the user's folder comes along, also from a file that is marked read-only.
+        val old = File(local, "Aurea/playlists").apply { mkdirs() }.parentFile
+        File(old, "library.db").apply { writeText("old library"); setReadOnly() }; File(old, "settings.json").writeText("{}"); File(old, "playlists/a.m3u").writeText("list"); File(old, "logs").mkdirs()
+        val first = choose(exe)
+        assertEquals(File(app, "data"), first.root); assertTrue(first.portable)
+        assertEquals("old library", first.database.readText()); assertTrue(first.database.canWrite()); assertEquals("list", File(first.root, "playlists/a.m3u").readText())
+        assertTrue(File(old, "library.db").exists()); assertEquals(listOf("Aurea.exe", "data").minus("Aurea.exe"), app.list()!!.toList())
+        // Its own data is never replaced, and the next version takes the newest.
+        first.database.writeText("newer"); assertEquals("newer", choose(exe).database.readText())
+        val next = File(temp.newFolder("Next"), "Aurea.exe")
+        java.io.RandomAccessFile(File(first.root, "aurea.lock"), "rw").use { file -> file.channel.lock(); assertThrows(DataFolder.InUse::class.java) { choose(next) } }
+        assertEquals("newer", choose(next).database.readText())
+        // portable.txt leaves this PC alone.
+        val stick = temp.newFolder("Stick"); File(stick, "portable.txt").writeText("")
+        val note = File(old, "last-folder.txt").readText()
+        choose(File(stick, "Aurea.exe")).let { assertEquals(File(stick, "data"), it.root); assertFalse(it.database.exists()) }
+        assertEquals(note, File(old, "last-folder.txt").readText())
+        // Where nothing can be saved, and when run from its code.
+        val blocked = temp.newFolder("Blocked"); File(blocked, "data").writeText("a file is in the way")
+        assertEquals(old, choose(File(blocked, "Aurea.exe")).root); assertEquals(old, choose(null).root)
     }
 
     @Test fun keepsItsOwnCopyOfAPlaylistFile() {
