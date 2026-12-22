@@ -28,7 +28,12 @@ jobs:
 
       - name: Tests and portable folder
         shell: bash
-        run: ./gradlew.bat --no-daemon --console=plain --stacktrace -PaureaWindows :core:test :desktop:test :desktop:createDistributable
+        run: |
+          ./gradlew.bat --no-daemon --console=plain --stacktrace --continue -PaureaWindows :core:test :desktop:createDistributable :desktop:test || {
+            # A crash inside VLC or the drawing library ends the tests without a word; Java's report says where.
+            for f in desktop/hs_err_pid*.log; do [ -f "$f" ] && sed -n '1,130p' "$f"; done
+            exit 1
+          }
 
       - name: Add the read-me and licences
         id: package
