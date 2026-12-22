@@ -231,7 +231,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             text = if (db.favorite(item)) "♥\uFE0E" else "♡"
             textSize = 19f; gravity = Gravity.CENTER
             setTextColor(if (db.favorite(item)) MobileUi.ACCENT else Color.WHITE)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileVodDetailsActivity, 1), 0x88707B85.toInt()) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC141920.toInt()); setStroke(MobileUi.dp(this@MobileVodDetailsActivity, 1), 0x88707B85.toInt()) }
             elevation = MobileUi.dp(this@MobileVodDetailsActivity, 5).toFloat()
             contentDescription = if (db.favorite(item)) "Remove from favourites" else "Add to favourites"
             setOnClickListener {
@@ -248,7 +248,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         // ✓ Watched: counts as seen and teaches recommendations what you like.
         val watchedButton = TextView(this).apply {
             textSize = 17f; gravity = Gravity.CENTER
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileVodDetailsActivity, 1), 0x88707B85.toInt()) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC141920.toInt()); setStroke(MobileUi.dp(this@MobileVodDetailsActivity, 1), 0x88707B85.toInt()) }
             elevation = MobileUi.dp(this@MobileVodDetailsActivity, 5).toFloat()
         }
         fun showWatched(watched: Boolean) {

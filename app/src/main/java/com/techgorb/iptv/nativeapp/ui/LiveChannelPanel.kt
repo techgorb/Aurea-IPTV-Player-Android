@@ -188,7 +188,7 @@ object LiveChannelPanel {
                     gravity = android.view.Gravity.CENTER_VERTICAL
                     setPadding(dp(10), dp(8), dp(10), dp(8))
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(if (now) 0x44253747 else 0x22FFFFFF); cornerRadius = dp(10).toFloat()
+                        setColor(if (now) 0x44F2B640 else 0x22FFFFFF); cornerRadius = dp(10).toFloat()
                     }
                     alpha = if (past && !catchup) 0.55f else 1f
                     isFocusable = true; isClickable = true; isLongClickable = true

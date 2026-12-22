@@ -988,7 +988,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             val poster = ImageView(this@MobileAllLibraryActivity).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(MobileUi.PANEL_ALT); contentDescription = "Title artwork" }
             val favorite = TextView(this@MobileAllLibraryActivity).apply {
                 text = "♡"; textSize = 19f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileAllLibraryActivity, 1), 0x88707B85.toInt()) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC141920.toInt()); setStroke(MobileUi.dp(this@MobileAllLibraryActivity, 1), 0x88707B85.toInt()) }
                 elevation = MobileUi.dp(this@MobileAllLibraryActivity, 5).toFloat(); isClickable = true; isFocusable = !TvFocus.isTvContextPublic(context)
             }
             posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))

@@ -389,7 +389,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             setTextColor(MobileUi.TEXT)
             gravity = Gravity.CENTER
             setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = roundedBackground(0xCC11151A.toInt(), dp(12))
+            background = roundedBackground(0xCC141920.toInt(), dp(12))
         }
         videoHost.addView(statusLabel, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         gestureHint = TextView(this).apply {
@@ -397,7 +397,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             setTextColor(MobileUi.TEXT)
             gravity = Gravity.CENTER
             setPadding(dp(15), dp(9), dp(15), dp(9))
-            background = roundedBackground(0xEE11151A.toInt(), dp(12))
+            background = roundedBackground(0xEE141920.toInt(), dp(12))
             visibility = View.GONE
             isClickable = false
         }

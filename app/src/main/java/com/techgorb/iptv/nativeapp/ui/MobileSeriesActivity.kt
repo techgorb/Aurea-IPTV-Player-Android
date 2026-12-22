@@ -492,8 +492,8 @@ class MobileSeriesActivity : AppCompatActivity() {
                 isFocusable = true
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(0xE611151A.toInt())
-                    setStroke(MobileUi.dp(this@MobileSeriesActivity, 1), 0x6628313A)
+                    setColor(0xE6141920.toInt())
+                    setStroke(MobileUi.dp(this@MobileSeriesActivity, 1), 0x6626303B)
                 }
                 elevation = MobileUi.dp(this@MobileSeriesActivity, 6).toFloat()
                 setOnClickListener { action() }
@@ -1303,7 +1303,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                 return Holder(row,row,artwork,number,title,subtitle,play,external,download,progress,watched,tmdbName,tmdbOverview)
             }
             root.addView(row,LinearLayout.LayoutParams(-1,-2))
-            root.addView(View(this@MobileSeriesActivity).apply {setBackgroundColor(0x2228313A)},LinearLayout.LayoutParams(-1,MobileUi.dp(activityContext,1)).apply {
+            root.addView(View(this@MobileSeriesActivity).apply {setBackgroundColor(0x2226303B)},LinearLayout.LayoutParams(-1,MobileUi.dp(activityContext,1)).apply {
                 topMargin=MobileUi.dp(this@MobileSeriesActivity,6)
             })
             return Holder(root,row,artwork,number,title,subtitle,play,external,download,progress,watched,tmdbName,tmdbOverview)

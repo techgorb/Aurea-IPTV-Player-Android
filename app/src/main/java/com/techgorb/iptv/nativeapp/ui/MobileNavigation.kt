@@ -170,9 +170,9 @@ object MobileNavigation {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     background = GradientDrawable().apply {
-                        setColor(0xF511151A.toInt())
+                        setColor(0xF5141920.toInt())
                         cornerRadius = MobileUi.dp(activity, 16).toFloat()
-                        setStroke(MobileUi.dp(activity, 1), 0x5528313A)
+                        setStroke(MobileUi.dp(activity, 1), 0x5526303B)
                     }
                     elevation = MobileUi.dp(activity, 7).toFloat()
                     setPadding(MobileUi.dp(activity, 12), 0, MobileUi.dp(activity, 8), 0)

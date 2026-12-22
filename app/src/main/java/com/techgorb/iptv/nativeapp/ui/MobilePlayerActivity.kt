@@ -932,7 +932,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private fun chromeBackground(color: Int): GradientDrawable = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(15).toFloat()
-        setStroke(dp(1), 0x2828313A)
+        setStroke(dp(1), 0x2826303B)
     }
 
     private fun togglePlayerControls() {

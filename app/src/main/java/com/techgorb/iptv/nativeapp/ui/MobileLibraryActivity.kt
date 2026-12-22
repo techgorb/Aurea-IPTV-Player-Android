@@ -274,9 +274,9 @@ class MobileLibraryActivity : AppCompatActivity() {
             setPadding(MobileUi.dp(this@MobileLibraryActivity, 8), MobileUi.dp(this@MobileLibraryActivity, 8),
                 MobileUi.dp(this@MobileLibraryActivity, 8), MobileUi.dp(this@MobileLibraryActivity, 8))
             background = GradientDrawable().apply {
-                setColor(0xF511151A.toInt())
+                setColor(0xF5141920.toInt())
                 cornerRadius = MobileUi.dp(this@MobileLibraryActivity, 16).toFloat()
-                setStroke(MobileUi.dp(this@MobileLibraryActivity, 1), 0x5528313A)
+                setStroke(MobileUi.dp(this@MobileLibraryActivity, 1), 0x5526303B)
             }
         }
         val scroll = ScrollView(this).apply { isFillViewport = false; overScrollMode = View.OVER_SCROLL_NEVER }
@@ -295,7 +295,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 minHeight = MobileUi.dp(this@MobileLibraryActivity, 46)
                 isClickable = true; isFocusable = true
                 background = GradientDrawable().apply {
-                    setColor(if (selected) 0x33253747 else Color.TRANSPARENT)
+                    setColor(if (selected) 0x33F2B640 else Color.TRANSPARENT)
                     cornerRadius = MobileUi.dp(this@MobileLibraryActivity, 10).toFloat()
                 }
                 setOnClickListener {
@@ -325,7 +325,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 }
             }
             items.addView(row, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 46)))
-            if (index != options.lastIndex) items.addView(View(this).apply { setBackgroundColor(0x2228313A) }, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 1)))
+            if (index != options.lastIndex) items.addView(View(this).apply { setBackgroundColor(0x2226303B) }, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 1)))
         }
         scroll.addView(items)
         content.addView(scroll, LinearLayout.LayoutParams(-1, -2))
@@ -546,7 +546,7 @@ class MobileLibraryActivity : AppCompatActivity() {
                 textSize = 19f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileLibraryActivity, 1), 0x88707B85.toInt()) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC141920.toInt()); setStroke(MobileUi.dp(this@MobileLibraryActivity, 1), 0x88707B85.toInt()) }
                 elevation = MobileUi.dp(this@MobileLibraryActivity, 5).toFloat()
                 isClickable = true; isFocusable = !TvFocus.isTvContextPublic(context)
             }

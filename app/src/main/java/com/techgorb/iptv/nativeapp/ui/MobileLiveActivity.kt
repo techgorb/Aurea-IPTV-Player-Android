@@ -311,7 +311,7 @@ class MobileLiveActivity : AppCompatActivity() {
         } else preview.addView(previewStatus, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         // ⛶ always opens the full player (brightness/volume gestures, track menus).
         val fullscreen = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_fullscreen, "Open full-screen player",
-            fill = 0xCC11151A.toInt(), stroke = false) { openFullScreenPlayer() }
+            fill = 0xCC141920.toInt(), stroke = false) { openFullScreenPlayer() }
         // ‹ › step through the channel list shown below, like channel up / down.
         fun stepButton(res: Int, description: String, direction: Int) =
             MobileUi.iconButton(this, res, description, Color.WHITE, 11) { stepPreviewChannel(direction) }.apply {
@@ -339,7 +339,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 topMargin = MobileUi.dp(this@MobileLiveActivity, 58); rightMargin = MobileUi.dp(this@MobileLiveActivity, 112)
             })
             val paneToggle = MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_list, "Show or hide channel list",
-                fill = 0xCC11151A.toInt(), stroke = false) { toggleChannelPane() }
+                fill = 0xCC141920.toInt(), stroke = false) { toggleChannelPane() }
             preview.addView(paneToggle, FrameLayout.LayoutParams(MobileUi.dp(this, 46), MobileUi.dp(this, 44), Gravity.TOP or Gravity.END).apply {
                 topMargin = MobileUi.dp(this@MobileLiveActivity, 58); rightMargin = MobileUi.dp(this@MobileLiveActivity, 60)
             })
@@ -411,9 +411,9 @@ class MobileLiveActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(MobileUi.dp(this@MobileLiveActivity, 10), MobileUi.dp(this@MobileLiveActivity, 8), MobileUi.dp(this@MobileLiveActivity, 10), MobileUi.dp(this@MobileLiveActivity, 8))
                 background = GradientDrawable().apply {
-                    setColor(0xE611151A.toInt())
+                    setColor(0xE6141920.toInt())
                     cornerRadius = MobileUi.dp(this@MobileLiveActivity, 14).toFloat()
-                    setStroke(MobileUi.dp(this@MobileLiveActivity, 1), 0x88A6C5DA.toInt())
+                    setStroke(MobileUi.dp(this@MobileLiveActivity, 1), 0x88F5C668.toInt())
                 }
                 elevation = MobileUi.dp(this@MobileLiveActivity, 12).toFloat()
             }
@@ -468,7 +468,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 (preview.background as? GradientDrawable)?.apply {
                     cornerRadius = MobileUi.dp(this@MobileLiveActivity, 12).toFloat()
                     setColor(0xFF06080A.toInt())
-                    setStroke(MobileUi.dp(this@MobileLiveActivity, 1), 0x66A6C5DA)
+                    setStroke(MobileUi.dp(this@MobileLiveActivity, 1), 0x66F5C668)
                 }
                 preview.clipToOutline = true
                 landscapeRoot.addView(preview, FrameLayout.LayoutParams(MobileUi.dp(this, width), MobileUi.dp(this, height), Gravity.TOP or Gravity.START).apply {
@@ -700,7 +700,7 @@ class MobileLiveActivity : AppCompatActivity() {
         val previewW = (screenDp * 0.34f).toInt().coerceIn(240, 500)
         val previewH = previewW * 9 / 16
         (preview.background as? GradientDrawable)?.apply {
-            cornerRadius = dp(12).toFloat(); setColor(0xFF06080A.toInt()); setStroke(dp(1), 0x66A6C5DA)
+            cornerRadius = dp(12).toFloat(); setColor(0xFF06080A.toInt()); setStroke(dp(1), 0x66F5C668)
         }
         preview.clipToOutline = true
         root.addView(preview, FrameLayout.LayoutParams(dp(previewW), dp(previewH), Gravity.TOP or Gravity.START).apply {

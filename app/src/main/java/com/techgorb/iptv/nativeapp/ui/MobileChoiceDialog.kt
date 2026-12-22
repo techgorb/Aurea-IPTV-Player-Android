@@ -25,7 +25,7 @@ object MobileChoiceDialog {
             orientation = LinearLayout.VERTICAL
             setPadding(MobileUi.dp(context, 16), MobileUi.dp(context, 14), MobileUi.dp(context, 16), MobileUi.dp(context, 14))
             background = GradientDrawable().apply {
-                setColor(0xF511151A.toInt())
+                setColor(0xF5141920.toInt())
                 cornerRadius = MobileUi.dp(context, 20).toFloat()
                 setStroke(MobileUi.dp(context, 1), MobileUi.STROKE)
             }
@@ -46,7 +46,7 @@ object MobileChoiceDialog {
             }
         }, LinearLayout.LayoutParams(MobileUi.dp(context, 36), MobileUi.dp(context, 34)))
         card.addView(heading)
-        card.addView(View(context).apply { setBackgroundColor(0x3328313A) },
+        card.addView(View(context).apply { setBackgroundColor(0x3326303B) },
             LinearLayout.LayoutParams(-1, MobileUi.dp(context, 1)).apply {
                 topMargin = MobileUi.dp(context, 12); bottomMargin = MobileUi.dp(context, 8)
             })
@@ -58,7 +58,7 @@ object MobileChoiceDialog {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(MobileUi.dp(context, 13), MobileUi.dp(context, 12), MobileUi.dp(context, 12), MobileUi.dp(context, 12))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) 0x33253747 else MobileUi.PANEL_ALT)
+                    setColor(if (selected) 0x33F2B640 else MobileUi.PANEL_ALT)
                     cornerRadius = MobileUi.dp(context, 12).toFloat()
                     setStroke(MobileUi.dp(context, 1), if (selected) MobileUi.ACCENT else MobileUi.STROKE)
                 }

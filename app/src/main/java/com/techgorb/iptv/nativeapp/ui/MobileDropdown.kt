@@ -39,7 +39,7 @@ object MobileDropdown {
             background = GradientDrawable().apply {
                 setColor(MobileUi.PANEL)
                 cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), 0x5528313A)
+                setStroke(dp(1), 0x5526303B)
             }
         }
         shell.addView(TextView(activity).apply {
@@ -59,7 +59,7 @@ object MobileDropdown {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(7), dp(10), dp(7))
                 background = GradientDrawable().apply {
-                    setColor(if (option.selected) 0x33253747 else Color.TRANSPARENT)
+                    setColor(if (option.selected) 0x33F2B640 else Color.TRANSPARENT)
                     cornerRadius = dp(10).toFloat()
                 }
                 isClickable = true
@@ -105,7 +105,7 @@ object MobileDropdown {
             }, LinearLayout.LayoutParams(dp(26), -1))
             rows.addView(row, LinearLayout.LayoutParams(-1, -2))
             if (index != options.lastIndex) rows.addView(View(activity).apply {
-                setBackgroundColor(0x3328313A)
+                setBackgroundColor(0x3326303B)
             }, LinearLayout.LayoutParams(-1, dp(1)))
         }
         val scroll = ScrollView(activity).apply {

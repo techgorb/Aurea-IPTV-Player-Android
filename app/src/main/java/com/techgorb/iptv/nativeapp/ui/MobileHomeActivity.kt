@@ -1051,7 +1051,7 @@ class MobileHomeActivity : AppCompatActivity() {
             textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(if (isFav) MobileUi.ACCENT else Color.WHITE)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC11151A.toInt()); setStroke(MobileUi.dp(this@MobileHomeActivity, 1), 0x88707B85.toInt()) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC141920.toInt()); setStroke(MobileUi.dp(this@MobileHomeActivity, 1), 0x88707B85.toInt()) }
             elevation = MobileUi.dp(this@MobileHomeActivity, 5).toFloat()
             contentDescription = if (isFav) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             // TV: the remote selects the poster, not this small button (favourites are in the OK-hold menu).
@@ -1234,7 +1234,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 max = 100
                 progress = watched
                 progressTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT)
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xCC202830.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xCC222A34.toInt())
             }
             posterFrame.addView(progressTrack, android.widget.FrameLayout.LayoutParams(
                 -1, MobileUi.dp(this, 5), Gravity.BOTTOM

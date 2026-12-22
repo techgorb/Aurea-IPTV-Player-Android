@@ -65,7 +65,7 @@ class PlayerActionSheet(
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = GradientDrawable().apply {
                 // See-through (the channel's schedule over the picture, like a TV guide).
-                setColor(if (seeThrough) 0xB30B0F13.toInt() else MobileUi.PANEL_OVERLAY); cornerRadius = dp(18).toFloat(); setStroke(dp(1), MobileUi.STROKE.toInt())
+                setColor(if (seeThrough) 0xB30A0D12.toInt() else MobileUi.PANEL_OVERLAY); cornerRadius = dp(18).toFloat(); setStroke(dp(1), MobileUi.STROKE.toInt())
             }
             elevation = dp(22).toFloat()
             (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -198,7 +198,7 @@ class PlayerActionSheet(
         }
         header.addView(close, LinearLayout.LayoutParams(dp(36), dp(34)))
         card.addView(header)
-        card.addView(View(context).apply { setBackgroundColor(0x3328313A) },
+        card.addView(View(context).apply { setBackgroundColor(0x3326303B) },
             LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(10); bottomMargin = dp(8) })
 
         val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -246,7 +246,7 @@ class PlayerActionSheet(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(MobileUi.dp(context, 11), MobileUi.dp(context, 9), MobileUi.dp(context, 10), MobileUi.dp(context, 9))
                 background = GradientDrawable().apply {
-                    setColor(if (item.selected) 0x33253747 else MobileUi.PANEL_ALT)
+                    setColor(if (item.selected) 0x33F2B640 else MobileUi.PANEL_ALT)
                     cornerRadius = MobileUi.dp(context, 11).toFloat()
                     setStroke(MobileUi.dp(context, 1), if (item.selected) MobileUi.ACCENT else MobileUi.STROKE)
                 }
@@ -298,7 +298,7 @@ class PlayerActionSheet(
                 setTextColor(MobileUi.CYAN)
                 gravity = Gravity.CENTER
                 background = if (item.selected) GradientDrawable().apply {
-                    setColor(0x33253747)
+                    setColor(0x33F2B640)
                     shape = GradientDrawable.OVAL
                     setStroke(MobileUi.dp(context, 1), MobileUi.CYAN)
                 } else null
