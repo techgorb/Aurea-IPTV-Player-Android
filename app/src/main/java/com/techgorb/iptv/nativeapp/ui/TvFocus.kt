@@ -47,6 +47,12 @@ object TvFocus {
         val decor = activity.window?.decorView ?: return
         if (decor.getTag(TAG_ATTACHED) == true) { ensureInitialFocus(activity); return }
         decor.setTag(TAG_ATTACHED, true)
+        // The keyboard floats over the full screen (the screen is not shrunk above it, which left
+        // an empty dark area beside the keyboard); it only slides up if the field would be covered.
+        activity.window?.let { w ->
+            val state = w.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
+            w.setSoftInputMode(state or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+        }
         addClock(activity)
         // Left/right stay in the same row: never jump up to the header or down to the menu bar.
         activity.window?.let { window ->
