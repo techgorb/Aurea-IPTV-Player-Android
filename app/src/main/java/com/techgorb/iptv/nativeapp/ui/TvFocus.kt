@@ -536,9 +536,14 @@ object TvFocus {
         repeat(4) {
             val p = parent
             if (p is ScrollView && p.getTag(TAG_CENTRED) == true) {
-                val top = run { var y = 0; var v: View? = view; while (v != null && v !== p) { y += v.top; v = v.parent as? View }; y }
-                val y = (top + view.height / 2 - p.height / 2).coerceAtLeast(0)
-                if (quick) p.scrollTo(0, y) else p.smoothScrollTo(0, y)
+                // After the ScrollView's own scrolling for this key press (moving Up, it scrolls
+                // the new row just into view first), so the row always ends in the middle.
+                p.post {
+                    if (!view.isFocused) return@post
+                    val top = run { var y = 0; var v: View? = view; while (v != null && v !== p) { y += v.top; v = v.parent as? View }; y }
+                    val y = (top + view.height / 2 - p.height / 2).coerceAtLeast(0)
+                    if (y != p.scrollY) { if (quick) p.scrollTo(0, y) else p.smoothScrollTo(0, y) }
+                }
                 return true
             }
             child = p as? View ?: return false

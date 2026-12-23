@@ -64,6 +64,7 @@ class MobileHomeActivity : AppCompatActivity() {
         shell.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(shell)
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
+        onBackPressedDispatcher.addCallback(this, tvSearchBack)
         render()
         AppDisclaimer.showOnce(this)
         ProfileStartup.onAppStart(this, onChanged = { render() }, onReady = { handleAutostart(intent); handleSearchTab(intent) })
@@ -106,8 +107,18 @@ class MobileHomeActivity : AppCompatActivity() {
     private fun closeTvSearch() {
         if (!TvFocus.isTvContextPublic(this) || !tvSearchOpen) return
         tvSearchOpen = false
+        tvSearchBack.isEnabled = false
         homeSearch.visibility = View.GONE
-        spotlightFrame?.visibility = View.VISIBLE
+        if (spotlightShown != null) spotlightFrame?.visibility = View.VISIBLE
+    }
+
+    /** TV: Back while searching clears the search and returns to Home (not the menu). */
+    private val tvSearchBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (homeSearch.text.isNullOrBlank()) { closeTvSearch(); homeScroll.scrollTo(0, 0); body.post { TvFocus.ensureInitialFocus(this@MobileHomeActivity) }; return }
+            homeSearch.setText("")   // the results go; the box stays, ready for a new search
+            homeSearch.requestFocus()
+        }
     }
 
     fun focusSearchBox() {
@@ -115,6 +126,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (TvFocus.isTvContextPublic(this) && homeSearch.visibility != View.VISIBLE) {
             // From the menu's magnifying glass: the box slides in at the top (a short, cheap fade).
             tvSearchOpen = true
+            tvSearchBack.isEnabled = true
             spotlightFrame?.visibility = View.GONE
             homeSearch.visibility = View.VISIBLE
             homeSearch.alpha = 0f; homeSearch.translationY = -MobileUi.dp(this, 24).toFloat()
@@ -270,10 +282,11 @@ class MobileHomeActivity : AppCompatActivity() {
 
     /** Shows a title in the spotlight: saved details at once, looked up after a short pause if missing. */
     private fun showSpotlight(item: MediaEntry) {
+        if (!tvSearchOpen && spotlightShown != null) spotlightFrame?.visibility = View.VISIBLE
         if (spotlightShown?.let { it.sourceId == item.sourceId && it.uid == item.uid } == true) return
         spotlightShown = item
         spotlightTitle?.text = item.name
-        spotlightFrame?.visibility = View.VISIBLE
+        if (!tvSearchOpen) spotlightFrame?.visibility = View.VISIBLE
         spotlightJob?.cancel()
         spotlightJob = lifecycleScope.launch {
             kotlinx.coroutines.delay(120)   // moving quickly along a row: only the title changes
@@ -356,9 +369,15 @@ class MobileHomeActivity : AppCompatActivity() {
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(MobileUi.label(this, "AUREA  ·  IPTV"))
         brand.addView(MobileUi.text(this, if (ProfileStore.isKids(this)) "Hi, ${ProfileStore.active(this).name}" else "Discover", 24f, true))
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val tvHeader = TvFocus.isTvContextPublic(this)
+        // TV: the spotlight above already says where you are; no brand/"Discover" heading, and
+        // "What should I watch?" is a small pill at the start of the row instead of a lone icon.
+        if (tvHeader && !ProfileStore.isKids(this)) {
+            header.addView(MobileUi.button(this, "✦  What should I watch?") { askWhatToWatch() }.apply { textSize = 13f }, LinearLayout.LayoutParams(-2, MobileUi.dp(this, 40)))
+            header.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        } else if (!tvHeader || ProfileStore.isKids(this)) header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         // ✨ What should I watch? (mood → type → language) and 🎤 voice search.
-        if (!ProfileStore.isKids(this)) header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_sparkle, "What should I watch?") { askWhatToWatch() },
+        if (!tvHeader && !ProfileStore.isKids(this)) header.addView(MobileUi.cardIconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_sparkle, "What should I watch?") { askWhatToWatch() },
             LinearLayout.LayoutParams(MobileUi.dp(this, 42), MobileUi.dp(this, 42)).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 7) })
         val tvHome = TvFocus.isTvContextPublic(this)
         // TV: fewer buttons up top. Voice search is on the remote's own mic button (the search

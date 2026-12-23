@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.29
+
+- **TV: moving Up in a list keeps the selection in the middle.** In the Movies/Series category lists (and the other centred lists), pressing Up used to let the selection creep towards the top; the list now re-centres after its own scrolling, so Up behaves like Down.
+- **TV Home tidied.** The "AUREA · IPTV / Discover" heading is gone on TV (the spotlight already shows where you are); "What should I watch?" is a small pill at the start of the row.
+- **TV Home: the spotlight no longer disappears.** After a search, the spotlight stayed hidden and the rows slid up under the clock. Back while searching now clears the search (a second Back closes it), and the spotlight returns as soon as you're browsing again.
+
 ## 0.26.28
 
 - **Player: changing the clock or time options stays on the same row.** In Player options › Clock & time on screen, OK now changes that row's value in place (shown in gold) and the selection stays there, instead of the list rebuilding and jumping back to the first option. Changing several options no longer stacks copies of the panel behind Back.
