@@ -208,6 +208,7 @@ class PlayerActionSheet(
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(content)
         }
+        TvFocus.centred(scroll)   // TV: the selected option stays in the middle
         card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // TV: whatever the panel holds, the remote starts on its first option (not on the
         // control behind it, and not on the close button).

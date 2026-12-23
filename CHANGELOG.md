@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.27
+
+- **TV: the selection stays in the middle of the lists.** In the Movies and Series category lists, the Live TV category list and the player's option panels, the selected row now stays in the middle and the list moves under it (the Live channel list already did). Going back from the posters (or channels) to the categories no longer makes the list jump: the category returns to the same middle spot it had while browsing. Near the top and bottom of a list the selection moves to the edge, since the list can't move further.
+
 ## 0.26.26
 
 - **TV: the clock has its own space.** Every TV screen now keeps a slim strip along the top for the clock, so nothing on any screen can sit under it. This replaces 0.26.25's check that moved a screen down after it opened: no checking, no shifting, every screen lines up the same way. On Live TV the strip goes away while a channel fills the screen.

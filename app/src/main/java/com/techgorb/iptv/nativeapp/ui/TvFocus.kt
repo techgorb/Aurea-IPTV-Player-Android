@@ -522,6 +522,18 @@ object TvFocus {
      * A menu (dialog or pop-up) built as a ScrollView of rows: the selection stays in the
      * middle, and Up on the first row goes to the last one (Down on the last, to the first).
      */
+    /** A list (ScrollView of rows) whose selection stays in the middle while the list moves under it. */
+    fun centred(scroll: ScrollView) {
+        if (isTvContext(scroll.context)) scroll.setTag(TAG_CENTRED, true)
+    }
+
+    /** Scroll [scroll] so [row] (inside it) sits in the middle, at once. */
+    fun centreNow(scroll: ScrollView, row: View) {
+        var y = 0; var v: View? = row
+        while (v != null && v !== scroll) { y += v.top; v = v.parent as? View }
+        scroll.scrollTo(0, (y + row.height / 2 - scroll.height / 2).coerceAtLeast(0))
+    }
+
     fun centredMenu(scroll: ScrollView) {
         if (!isTvContext(scroll.context)) return
         scroll.setTag(TAG_CENTRED, true)

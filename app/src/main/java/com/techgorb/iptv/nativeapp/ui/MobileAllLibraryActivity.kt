@@ -224,6 +224,8 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         })
         tvCategories = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(16)) }
         tvCategoryScroll = android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(tvCategories) }
+        // The selected category stays in the middle; the list moves under it.
+        TvFocus.centred(tvCategoryScroll)
         catPanel.addView(tvCategoryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(catPanel, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START))
 
@@ -446,7 +448,8 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         val entries = tvCategoryEntries()
         val index = entries.indexOfFirst { isSelected(it) }.coerceAtLeast(0)
         tvCategories.getChildAt(index)?.let { row ->
-            tvCategoryScroll.scrollTo(0, (row.top - tvCategoryScroll.height / 2).coerceAtLeast(0))
+            // Back from the posters: the category returns to the middle, where it was while browsing.
+            TvFocus.centreNow(tvCategoryScroll, row)
             row.requestFocus()
         }
     }

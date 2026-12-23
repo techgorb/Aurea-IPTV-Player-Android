@@ -437,6 +437,7 @@ class MobileLiveActivity : AppCompatActivity() {
                     elevation = MobileUi.dp(this@MobileLiveActivity, 12).toFloat()
                 }
                 // (No wrap-round here: Up from the first category goes to the header.)
+                TvFocus.centred(catScroll)
                 categoryPaneList = list
                 categoryPaneScroll = catScroll
                 landscapeRoot.addView(catScroll, FrameLayout.LayoutParams(MobileUi.dp(this, 210), -1, Gravity.START).apply {
@@ -689,6 +690,7 @@ class MobileLiveActivity : AppCompatActivity() {
             addView(list, FrameLayout.LayoutParams(-1, -2))
             background = GradientDrawable().apply { setColor(0xF00E1216.toInt()); cornerRadius = dp(14).toFloat() }
         }
+        TvFocus.centred(catScroll)
         categoryPaneList = list
         categoryPaneScroll = catScroll
         root.addView(catScroll, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START).apply {
@@ -1056,6 +1058,8 @@ class MobileLiveActivity : AppCompatActivity() {
         val list = categoryPaneList ?: return
         val target = (0 until list.childCount).map { list.getChildAt(it) }
             .firstOrNull { it.isFocusable && it.tag == "selected" } ?: (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocusable }
+        // In the middle at once (where it stays while browsing), then select it: no jump.
+        target?.let { t -> categoryPaneScroll?.let { TvFocus.centreNow(it, t) } }
         target?.requestFocus()
     }
 
@@ -1417,7 +1421,7 @@ class MobileLiveActivity : AppCompatActivity() {
             if (myRevision != revision || isFinishing) return@launch
             val last = adapter.itemCount - 1
             if (last < 0) return@launch
-            (channels.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(last, channels.height / 3)
+            (channels.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(last, channels.height / 2 - MobileUi.dp(this@MobileLiveActivity, 30))
             channels.post { channels.findViewHolderForAdapterPosition(last)?.itemView?.requestFocus() }
         }
     }
