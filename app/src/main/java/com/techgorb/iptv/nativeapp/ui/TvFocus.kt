@@ -465,8 +465,26 @@ object TvFocus {
         // Pictures grow a little (3%, short and consistent); the ring is drawn inside the item's
         // own edges so a row or screen edge can't cut it off. Text rows and buttons don't grow.
         if (isPicture(view) && !inRail(view)) {
+            unclip(view)
             view.animate().scaleX(FOCUS_SCALE).scaleY(FOCUS_SCALE).setDuration(FOCUS_MS).start()
             view.translationZ = 6 * view.resources.displayMetrics.density
+        }
+    }
+
+    /**
+     * A selected picture grows a little and has an outline: its row (and the row's holders) must
+     * not cut it off at their edges. Set once per container; nothing changes while scrolling.
+     */
+    private fun unclip(view: View) {
+        var p = view.parent as? ViewGroup
+        var depth = 0
+        while (p != null && depth < 4 && p.id != android.R.id.content) {
+            if (p.getTag(R.id.tv_unclipped) == true) break
+            p.clipChildren = false
+            if (p is RecyclerView || p is HorizontalScrollView) p.clipToPadding = false
+            p.setTag(R.id.tv_unclipped, true)
+            p = p.parent as? ViewGroup
+            depth++
         }
     }
 

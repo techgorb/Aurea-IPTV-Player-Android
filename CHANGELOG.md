@@ -5,6 +5,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 ## 0.26.28
 
 - **Player: changing the clock or time options stays on the same row.** In Player options › Clock & time on screen, OK now changes that row's value in place (shown in gold) and the selection stays there, instead of the list rebuilding and jumping back to the first option. Changing several options no longer stacks copies of the panel behind Back.
+- **TV: the outline around a selected poster is no longer cut off.** The selected poster (or thumbnail) grows slightly; its row used to clip it at the top, bottom and ends. Rows now let it show in full, everywhere posters and thumbnails are selected (Home, Movies, Series, title pages, episode rows, search).
 
 ## 0.26.27
 
