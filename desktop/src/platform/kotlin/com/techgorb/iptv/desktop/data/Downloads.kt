@@ -124,6 +124,9 @@ class Downloads(
     fun pauseAll() = all.value.filter { it.state == Download.State.WAITING || it.state == Download.State.RUNNING }.map { it.id }.asReversed().forEach(::pause)
     fun resumeAll() = all.value.filter { it.state == Download.State.PAUSED || it.state == Download.State.FAILED }.forEach { resume(it.id) }
 
+    /** For tests: runs between looking at a download and taking it off the list. */
+    internal var beforeRemoving: () -> Unit = {}
+
     /** Cancels a download, or deletes a finished one. False when Windows doesn't let the file go. */
     suspend fun remove(id: String): Boolean = withContext(Dispatchers.IO) {
         val it = all.value.firstOrNull { it.id == id } ?: return@withContext true
@@ -135,8 +138,12 @@ class Downloads(
             file.parentFile?.takeIf { dir -> dir != folderOf(it) }?.delete()
             partsOf(it).delete()
         }
-        edit { list -> list.filterNot { it.id == id } }
+        beforeRemoving()
+        var last = it
+        edit { list -> last = list.firstOrNull { it.id == id } ?: last; list.filterNot { it.id == id } }
         val busy = stopRunning(id)
+        // It finished while it was being cancelled: then it has a finished file.
+        if (it.state != Download.State.DONE && last.state == Download.State.DONE) { runCatching { Files.deleteIfExists(fileOf(last).toPath()) }; partsOf(last).delete() }
         // A running one cleans up when it has let go of its files.
         if (it.state != Download.State.DONE && !busy) clean(it)
         log.record("DOWNLOAD", if (it.state == Download.State.DONE) "DELETED" else "CANCELLED")

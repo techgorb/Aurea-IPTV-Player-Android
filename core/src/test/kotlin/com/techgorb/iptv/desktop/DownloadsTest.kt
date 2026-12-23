@@ -207,6 +207,17 @@ class DownloadsTest {
         ready(item); assertArrayEquals("goes on after closing Aurea", film, bytes(item))
     }
 
+    @Test fun cancellingInTheVeryLastMomentLeavesNothing() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        answer = { gate.await(); it.whole(film.copyOf(200_000)) }
+        val item = title("1"); downloads!!.add(listOf(item)); until("it runs") { state(item) == Download.State.RUNNING }
+        // It finishes between the moment the user cancels and the moment that is dealt with.
+        downloads!!.beforeRemoving = { gate.countDown(); until("it is ready") { state(item) == Download.State.DONE } }
+        runBlocking { downloads!!.remove(Download.keyOf(item)) }
+        until("files are gone", 4) { place.downloads.listFiles()!!.isEmpty() }
+        assertEquals(emptyList<Download>(), downloads!!.list.value)
+    }
+
     @Test fun ordinaryFilesHaveOrdinaryNames() {
         answer = { it.ranged(film) }
         downloads!!.encrypt = false

@@ -1349,6 +1349,10 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows, next version
+
+- Cancelling a download at the very moment it finishes no longer leaves its file behind.
+
 ## Windows 0.9.3
 
 - Sources refresh by themselves while Aurea is open: every 24 hours, or every 6 or 12 hours or only by hand, chosen for each source in Settings › Sources. It waits while something plays or downloads from that source, and your place in the list stays.
