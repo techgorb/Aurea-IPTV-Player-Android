@@ -173,6 +173,36 @@ class LibraryTest {
         done(id).let { assertEquals(listOf("Name 19", null, 2), listOf(it.source.name, it.error, it.live)) }
     }
 
+    @Test fun refreshesByItself() {
+        fillServer()
+        val first = add(xtream); val id = first.source.id
+        val hour = 3_600_000L
+        // The last load may still be writing its last line.
+        fun due(hours: Double): Long? { Thread.sleep(300); return manager.refreshDue(first.refreshedAt + (hours * hour).toLong()) }
+        fun now() = manager.sources.value!!.single { it.source.id == id }
+        assertEquals(24, first.refreshHours)
+        assertEquals(null, due(23.0))
+        manager.inUse = { it == id }; assertEquals(null, due(25.0)); manager.inUse = { false }
+        replies["get_vod_streams"] = """[{"stream_id":10,"name":"Example Story","category_id":"2"},{"stream_id":11,"name":"New One","category_id":"2"}]"""
+        assertEquals(id, due(25.0)); assertEquals(2, done(id).movies)
+        manager.setRefreshHours(id, 6); assertEquals(6, now().refreshHours); assertEquals(null, due(5.0))
+        // A failure keeps what is there and isn't repeated every minute.
+        replies.remove("login"); replies.keys.filter { it.startsWith("get_") }.forEach(replies::remove)
+        assertEquals(id, due(7.0)); done(id).let { assertNotNull(it.error); assertEquals(2, it.movies) }
+        assertEquals(id, due(48.0)); done(id)
+        manager.setRefreshHours(id, 0); assertEquals(null, due(1000.0))
+        manager.setRefreshHours(id, 12); manager.setEnabled(id, false); assertEquals(null, due(1000.0))
+        assertEquals("12", settings.getString("source.$id.refresh_hours"))
+        // Aurea starts again, long after the last good load, and the provider still doesn't answer.
+        settings.put("source.$id.enabled", true); settings.put("source.$id.refreshed_at", System.currentTimeMillis() - 13 * hour)
+        val again = SourceManager(library, settings, log, folder, scope, warmUp = false)
+        runBlocking { again.open() }
+        val start = System.currentTimeMillis()
+        assertEquals(id, again.refreshDue(start))
+        runBlocking { withTimeout(20_000) { again.sources.first { it!!.single { s -> s.source.id == id }.error != null } } }; Thread.sleep(300)
+        assertEquals(null, again.refreshDue(start + 60_000)); assertEquals(id, again.refreshDue(start + hour))
+    }
+
     @Test fun sortsAndSearchesLikeAndroid() {
         fillServer()
         replies["get_vod_streams"] = """[{"stream_id":1,"name":"Pathaan (2023)","category_id":"2","added":"1700000000","rating":"6.1"},{"stream_id":2,"name":"Example 100% Story (1999)","category_id":"2","added":"1800000000","rating":"8.4"},{"stream_id":3,"name":"Zebra","category_id":"2"}]"""

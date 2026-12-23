@@ -10,6 +10,7 @@ import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.SecretStore
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceType
+import com.techgorb.iptv.nativeapp.provider.StalkerVodRoute
 import com.techgorb.iptv.nativeapp.data.SpellingMatch
 import org.sqlite.SQLiteConfig
 import java.io.File
@@ -299,9 +300,9 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
     } }
 
     /** Adds or updates titles without changing their place in the list. Returns the kinds of the new ones. */
-    fun putPortalTitles(items: List<MediaEntry>): List<Kind> = if (items.isEmpty()) emptyList() else write {
+    fun putPortalTitles(items: List<MediaEntry>): List<Kind> = if (items.isEmpty()) emptyList() else withCategoryNames(items).let { named -> write {
         val fresh = mutableListOf<Kind>()
-        for (m in items) {
+        for (m in named) {
             val changed = run("""UPDATE media SET id=?,category_id=?,category_name=?,name=?,url=?,artwork=?,stalker_meta=? WHERE source_id=? AND kind=? AND uid=?""",
                 m.id, m.categoryId, m.categoryName, m.name, addresses.seal(m.url), m.artwork, m.stalkerMeta, m.sourceId, m.kind.name, m.uid)
             if (changed == 0) {
@@ -316,6 +317,23 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
             if (changed == 0 || placed > 0) fresh += m.kind
         }
         fresh
+    } }
+
+    /** A portal's search gives only the number of a category, which then reads "Group 93". */
+    fun withCategoryNames(items: List<MediaEntry>): List<MediaEntry> {
+        fun number(m: MediaEntry) = StalkerVodRoute.decode(m.categoryId).second
+        fun nameless(m: MediaEntry) = m.categoryName == "Group ${number(m)}"
+        val names = items.filter(::nameless).map { it.sourceId }.distinct().associateWith { id -> categoryNames(id).let { all -> all to all.entries.associate { StalkerVodRoute.decode(it.key).second to it.value } } }
+        return items.map { m -> if (!nameless(m)) m else names.getValue(m.sourceId).let { (exact, byNumber) -> m.copy(categoryName = exact[m.categoryId] ?: byNumber[number(m)] ?: "") } }
+    }
+
+    /** Names the titles that were saved with only a number. */
+    fun repairCategoryNames(sourceId: Long) {
+        val wrong = read { list("SELECT DISTINCT category_id,category_name FROM media WHERE source_id=? AND kind<>'LIVE' AND category_name LIKE 'Group %'", sourceId) { MediaEntry(sourceId, "", Kind.MOVIE, it.getString(1), it.getString(2), "") } }
+        val right = withCategoryNames(wrong)
+        if (right != wrong) write { wrong.zip(right).forEach { (old, new) ->
+            if (old != new) run("UPDATE media SET category_name=? WHERE source_id=? AND kind<>'LIVE' AND category_id=? AND category_name=?", new.categoryName, sourceId, old.categoryId, old.categoryName)
+        } }
     }
 
     /** Replaces the saved episodes of one show by the provider's list. */

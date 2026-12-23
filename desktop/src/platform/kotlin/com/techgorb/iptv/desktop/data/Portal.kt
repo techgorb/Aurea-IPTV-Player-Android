@@ -199,7 +199,7 @@ class Portal(private val library: Library, private val log: AppLog) {
                 if (unmatched >= 2 || !batch.hasMore) break
             }
             rows
-        } }.awaitAll().flatten().distinctBy { it.kind to it.uid } }
+        } }.awaitAll().flatten().distinctBy { it.kind to it.uid } }.let(library::withCategoryNames)
         library.putPortalTitles(found)
         log.record("SEARCH", "PROVIDER_SEARCH", "source=STALKER results=${found.size}")
         found

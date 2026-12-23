@@ -1349,6 +1349,11 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.9.3
+
+- Sources refresh by themselves while Aurea is open: every 24 hours, or every 6 or 12 hours or only by hand, chosen for each source in Settings › Sources. It waits while something plays or downloads from that source, and your place in the list stays.
+- Titles found with a portal's search show their category's name instead of "Group 93".
+
 ## Windows 0.9.2
 
 - Movies and Series can be sorted by "Oldest added" and Z–A too, and "Newest" is now called "Newly added", as on Android. The order is remembered for each category.

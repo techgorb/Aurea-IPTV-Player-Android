@@ -62,6 +62,7 @@ class Downloads(
     private val states0 = MutableStateFlow(statesOf(all.value))
     /** Only what lists of titles need: it changes seldom, [list] twice a second. */
     val states: StateFlow<Map<String, Download.State>> = states0
+    fun busy(sourceId: Long) = all.value.any { it.item.sourceId == sourceId && it.state == Download.State.RUNNING }
     private val gone = MutableStateFlow<Set<String>>(emptySet())
     /** Finished ones whose file isn't there, such as on a drive that isn't connected. */
     val missing: StateFlow<Set<String>> = gone

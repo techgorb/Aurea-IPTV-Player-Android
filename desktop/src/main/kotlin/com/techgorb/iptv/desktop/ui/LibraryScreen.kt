@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -143,13 +144,13 @@ fun LibraryScreen(state: AppState, screen: Screen) {
                 }
             }
             if (live) LivePanes(state, shelfNow, shown.map { it.source.id }, version)
-            else shelfNow?.let { shelf -> key(shelf.sourceId, shelf.category?.id, shelf.special, shown.map { it.source.id to it.refreshedAt }) { Titles(state, kind, shelf, shown.map { it.source.id }) } }
+            else shelfNow?.let { shelf -> key(shelf.sourceId, shelf.category?.id, shelf.special, shown.map { it.source.id }) { Titles(state, kind, shelf, shown.map { it.source.id }, shown.map { it.refreshedAt }) } }
         }
     }
 }
 
 @Composable
-private fun Titles(state: AppState, kind: Kind, shelf: Shelf, sources: List<Long>) {
+private fun Titles(state: AppState, kind: Kind, shelf: Shelf, sources: List<Long>, loads: List<Long>) {
     // Remembered for each category, as on Android.
     val saved = "library.sort.${shelf.sourceId}.${kind.name}.${Integer.toHexString((shelf.category?.id ?: "all").hashCode())}"
     var sort by remember { mutableStateOf(listOf(saved, "library.sort").firstNotNullOfOrNull { key -> TitleSort.entries.firstOrNull { it.name == state.settings.getString(key) } } ?: TitleSort.NAME) }
@@ -162,21 +163,21 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf, sources: List<Long
             SearchBox(typed, Modifier.width(230.dp)) { typed = it }
             if (shelf.special == null) Pick(TitleSort.entries.map { it to it.label }, sort) { sort = it; state.settings.put(saved, it.name) }
         }
-        if (shelf.special != null) Kept(state, kind, shelf.special, sources, search)
+        if (shelf.special != null) Kept(state, kind, shelf.special, sources, loads, search)
         else key(sort, search) {
-            if (search.isNotEmpty()) Found(state, kind, shelf, sort, search)
-            else if (shelf.portal != null) PortalTitles(state, kind, shelf, shelf.portal, sort)
-            else TitleList(state, kind, shelf, sort)
+            if (search.isNotEmpty()) Found(state, kind, shelf, loads, sort, search)
+            else if (shelf.portal != null) PortalTitles(state, kind, shelf, loads, shelf.portal, sort)
+            else TitleList(state, kind, shelf, loads, sort)
         }
     }
 }
 
 /** The user's own lists: favourites and what is to be watched later. */
 @Composable
-private fun Kept(state: AppState, kind: Kind, special: Special, sources: List<Long>, search: String) {
+private fun Kept(state: AppState, kind: Kind, special: Special, sources: List<Long>, loads: List<Long>, search: String) {
     var all by remember { mutableStateOf<List<MediaEntry>?>(null) }
     val downloads by state.downloads.states.collectAsState()
-    LaunchedEffect(when (special) { Special.LATER -> state.later; Special.DOWNLOADED -> downloads; else -> state.favourites }) {
+    LaunchedEffect(loads, when (special) { Special.LATER -> state.later; Special.DOWNLOADED -> downloads; else -> state.favourites }) {
         all = withContext(Dispatchers.IO) { if (special == Special.DOWNLOADED) state.downloaded(kind) else if (special == Special.LATER) state.laterTitles(sources).filter { it.kind == kind } else state.library.favourites(kind, sources) }
     }
     val words = search.split(Regex("\\s+"))
@@ -187,10 +188,10 @@ private fun Kept(state: AppState, kind: Kind, special: Special, sources: List<Lo
 
 /** What matches the typed words: saved titles at once, then the portal's own search. */
 @Composable
-private fun Found(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort, search: String) {
+private fun Found(state: AppState, kind: Kind, shelf: Shelf, loads: List<Long>, sort: TitleSort, search: String) {
     var titles by remember { mutableStateOf<List<MediaEntry>?>(null) }
     var asking by remember { mutableStateOf(shelf.portal != null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(loads) {
         suspend fun saved() = withContext(Dispatchers.IO) {
             val exact = state.library.titles(shelf.sourceId, kind, shelf.category?.id, 500, sort = sort, search = search)
             if (exact.size >= 8) exact else (exact + state.library.similar(shelf.sourceId, kind, shelf.category?.id, search)).distinctBy { it.uid }
@@ -211,15 +212,19 @@ private fun Found(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort, se
 }
 
 @Composable
-private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort) {
+private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, loads: List<Long>, sort: TitleSort) {
     val titles = remember { mutableStateListOf<MediaEntry>() }
     val shown by remember { derivedStateOf { state.visible.of(titles) } }
     val grid = remember { LazyGridState() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(loads) {
+        // After a refresh as much as was there is read again and swapped in at once, so that the wall stays where it is.
+        var from = 0
         while (true) {
-            val page = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, PAGE, titles.size, sort = sort) }
-            titles.addAll(page)
-            if (page.size < PAGE) break
+            val wanted = if (from == 0) maxOf(PAGE, titles.size) else PAGE
+            val page = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, wanted, from, sort = sort) }
+            Snapshot.withMutableSnapshot { if (from == 0) titles.clear(); titles.addAll(page) }
+            from += page.size
+            if (page.size < wanted) break
             snapshotFlow { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > shown.size - PAGE / 2 }.first { it }
         }
     }
@@ -232,7 +237,7 @@ private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort
  * the user looks through them. Only a few pages come by themselves: a big portal has thousands of pages, and asking for all of them at once can get an account blocked.
  */
 @Composable
-private fun PortalTitles(state: AppState, kind: Kind, shelf: Shelf, portal: Source, sort: TitleSort) {
+private fun PortalTitles(state: AppState, kind: Kind, shelf: Shelf, loads: List<Long>, portal: Source, sort: TitleSort) {
     val category = shelf.category?.id
     var titles by remember { mutableStateOf<List<MediaEntry>?>(null) }
     var loaded by remember { mutableStateOf(0) }
@@ -244,7 +249,7 @@ private fun PortalTitles(state: AppState, kind: Kind, shelf: Shelf, portal: Sour
     var complete by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf(false) }
     val grid = remember { LazyGridState() }
-    LaunchedEffect(limit, pages) {
+    LaunchedEffect(limit, pages, loads) {
         val atTop = grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0
         withContext(Dispatchers.IO) {
             val library = state.library
@@ -254,8 +259,8 @@ private fun PortalTitles(state: AppState, kind: Kind, shelf: Shelf, portal: Sour
         // The list holds on to the first poster; at the top, what comes before it has to show.
         if (atTop) grid.requestScrollToItem(0)
     }
-    LaunchedEffect(round) {
-        loading = true; problem = false
+    LaunchedEffect(round, loads) {
+        loading = true; problem = false; complete = false
         try {
             for (page in 1..if (round == 0) FIRST_PAGES else PAGES_AT_ONCE) {
                 if (!state.sources.portal.more(portal, kind, category ?: Portal.ALL)) { complete = true; break }

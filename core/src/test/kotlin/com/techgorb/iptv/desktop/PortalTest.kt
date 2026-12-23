@@ -113,6 +113,13 @@ class PortalTest {
         val source = add(portal).source
         assertEquals(listOf("Portal Movie 27"), runBlocking { manager.portal.search(source, Kind.MOVIE, "movie 27") }.map { it.name })
         assertEquals(listOf("Long Daily Show"), runBlocking { manager.portal.search(source, Kind.SERIES, "daily") }.map { it.name })
+        // The search itself gives only the number of a category.
+        fun category() = library.titles(source.id, Kind.MOVIE, search = "27 portal").single().categoryName
+        assertEquals("Portal Films", category()); assertEquals("Portal Films", runBlocking { manager.portal.search(source, Kind.MOVIE, "movie 27") }.single().categoryName)
+        val film = library.titles(source.id, Kind.MOVIE, search = "27 portal").single()
+        assertEquals("", library.withCategoryNames(listOf(film.copy(categoryId = "vod::93", categoryName = "Group 93"))).single().categoryName)
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${folder.database.path}").use { it.createStatement().use { s -> s.executeUpdate("UPDATE media SET category_name='Group 10' WHERE uid='${film.uid}'") } }
+        assertEquals("Group 10", category()); library.repairCategoryNames(source.id); assertEquals("Portal Films", category())
         assertEquals(listOf("Portal Movie 27"), library.titles(source.id, Kind.MOVIE, search = "27 portal").map { it.name })
         runBlocking { manager.portal.warmUp(source) }
         assertEquals(listOf(28, 2), library.portalCategories(source.id, Kind.MOVIE).map { it.second })

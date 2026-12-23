@@ -204,6 +204,7 @@ class AppState(
         private set
 
     init {
+        sources.inUse = { id -> player.item?.sourceId == id || downloads.busy(id) }
         scope.launch { readFavourites() }
         scope.launch { sources.sources.map { all -> all?.map { it.source.id to it.refreshedAt } }.distinctUntilChanged().collect { if (it != null && hidden.isNotEmpty()) readHidden() } }
         scope.launch(Dispatchers.IO) { delay(25_000); answers.tidy() }

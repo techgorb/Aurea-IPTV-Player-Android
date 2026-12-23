@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techgorb.iptv.desktop.data.SourceForm
+import com.techgorb.iptv.desktop.data.SourceManager
 import com.techgorb.iptv.desktop.data.SourceState
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.SourceType
@@ -51,6 +52,9 @@ fun SourceCard(state: AppState, item: SourceState) {
                     item.error != null -> Label(item.error + if (item.isEmpty) "" else " Your saved library is still here.", size = 13.sp, color = Colors.Danger)
                     item.refreshedAt > 0 -> Label("Updated ${remember(item.refreshedAt) { date(item.refreshedAt) }}${item.guide?.let { "  ·  $it" }.orEmpty()}", size = 13.sp, color = Colors.Muted)
                 }
+            }
+            if (!item.isFile) Tooltip("How often this source is refreshed by itself while Aurea is open") {
+                Pick(SourceManager.REFRESH_CHOICES.map { it to if (it == 0) "Refresh by hand" else "Refresh every $it h" }, item.refreshHours) { state.sources.setRefreshHours(id, it) }
             }
             if (item.progress != null) TextButton("Stop") { state.sources.cancel(id) }
             else IconButton(Icons.Refresh, "Refresh", enabled = !item.source.credentialRecoveryNeeded) { state.sources.refresh(id) }

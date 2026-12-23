@@ -10,6 +10,7 @@ import com.techgorb.iptv.nativeapp.data.KeyValueStore
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.data.SourceType
+import com.techgorb.iptv.nativeapp.provider.ProviderFailurePolicy
 import com.techgorb.iptv.nativeapp.provider.StalkerProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,10 @@ data class SourceState(
     val guide: String? = null,
     /** Added up from the categories of a portal that gives no total. */
     val estimated: Set<Kind> = emptySet(),
+    /** It is loaded again by itself after this many hours; 0 = only when the user asks. */
+    val refreshHours: Int = SourceManager.DAILY,
+    /** Its playlist is a file that was copied, so there is nothing new to fetch. */
+    val isFile: Boolean = false,
 ) {
     fun has(kind: Kind) = count(kind) > 0 || kind in offers
     val isEmpty get() = live + movies + series == 0
@@ -76,6 +81,10 @@ class SourceManager(
     /** Goes up when a guide was imported. */
     val guideVersion = MutableStateFlow(0)
     private val guides = Mutex()
+    /** Something plays or downloads from this source: a portal would be signed in anew under it. */
+    @Volatile var inUse: (Long) -> Boolean = { false }
+    /** After a failure or a Stop, the time before which a source isn't loaded by itself, and how often it failed. */
+    private val waiting = ConcurrentHashMap<Long, Pair<Long, Int>>()
 
     /** The guide's address that the user typed, or else the one named by the playlist. */
     fun guideLink(id: Long): String = typedGuide(id).ifEmpty { library.unseal(settings.getString("source.$id.guide_found")) }
@@ -107,12 +116,42 @@ class SourceManager(
         delay(3_600_000)
     } }
 
+    fun setRefreshHours(id: Long, hours: Int) {
+        settings.put("source.$id.refresh_hours", hours.toString())
+        waiting.remove(id)
+        change(id) { it.copy(refreshHours = hours) }
+    }
+
+    /** Loads the source that has waited longest for its next refresh, one at a time. Returns its id. */
+    fun refreshDue(now: Long = System.currentTimeMillis()): Long? {
+        if (queue.isLocked || states.value.orEmpty().any { it.progress != null }) return null
+        val due = states.value.orEmpty().filter {
+            val id = it.source.id
+            // A clock that was set back must not stop it for good.
+            it.enabled && it.refreshHours > 0 && !it.isFile && !it.source.credentialRecoveryNeeded && now - it.refreshedAt !in 0 until it.refreshHours * HOUR &&
+                now >= (waiting[id]?.first ?: 0) && !inUse(id)
+        }.minByOrNull { it.refreshedAt } ?: return null
+        log.record("SOURCE", "REFRESH_AUTOMATIC", "hours=${due.refreshHours}")
+        refresh(due.source.id)
+        return due.source.id
+    }
+
+    private suspend fun keepFresh() { delay(30_000); while (true) { refreshDue(); delay(60_000) } }
+
+    /** A failed load is tried again after 30 minutes, then less and less often; a refused login only at the next regular time. */
+    private fun failed(id: Long, error: Exception) {
+        val times = (waiting[id]?.second ?: 0) + 1
+        val hours = states.value.orEmpty().firstOrNull { it.source.id == id }?.refreshHours?.takeIf { it > 0 } ?: DAILY
+        waiting[id] = System.currentTimeMillis() + (if (ProviderFailurePolicy.isPermanent(error) || error is PortalRefused) hours * HOUR else minOf(HOUR / 2 shl minOf(times - 1, 4), 5 * HOUR)) to times
+    }
+
     suspend fun open() = withContext(Dispatchers.IO) {
         val saved = library.sources()
         states.value = saved.map(::counted)
         // An address that can't be read on this PC may be one of the files.
         if (saved.none { it.credentialRecoveryNeeded }) folder.removeUnusedPlaylists(saved.map { it.server })
         if (warmUp) scope.launch(Dispatchers.IO) { keepGuides() }
+        if (warmUp) scope.launch(Dispatchers.IO) { saved.filter { it.type == SourceType.STALKER }.forEach { library.repairCategoryNames(it.id) }; keepFresh() }
         // Aurea may have been closed before everything was counted.
         if (warmUp) saved.filter { it.type == SourceType.STALKER && !it.credentialRecoveryNeeded && settings.getLong("source.${it.id}.refreshed_at") > 0 && settings.getBoolean("source.${it.id}.enabled", true) }.forEach(::countCategories)
         Unit
@@ -132,6 +171,7 @@ class SourceManager(
             source, settings.getBoolean("source.${source.id}.enabled", true), count(Kind.LIVE), count(Kind.MOVIE), count(Kind.SERIES),
             settings.getLong("source.${source.id}.refreshed_at"),
             offers = offers, estimated = totals.filterValues { it <= 0 }.keys,
+            refreshHours = settings.getString("source.${source.id}.refresh_hours").toIntOrNull() ?: DAILY, isFile = folder.playlist(source.server) != null,
         )
     }
 
@@ -148,8 +188,8 @@ class SourceManager(
         if (guide != null) { if (guide.isBlank()) settings.remove("source.${saved.id}.guide") else settings.put("source.${saved.id}.guide", library.seal(guide.trim())) }
         log.record("SOURCE", if (before == null) "SOURCE_ADDED" else "SOURCE_EDITED", "type=${saved.type.name}")
         states.update { list ->
-            if (before == null) list.orEmpty() + SourceState(saved)
-            else list?.map { if (it.source.id == saved.id) it.copy(source = saved, error = null) else it }
+            if (before == null) list.orEmpty() + SourceState(saved, isFile = folder.playlist(saved.server) != null)
+            else list?.map { if (it.source.id == saved.id) it.copy(source = saved, error = null, isFile = folder.playlist(saved.server) != null) else it }
         }
         if (before != null) replaced.putIfAbsent(saved.id, before)
         refresh(saved.id)
@@ -189,6 +229,7 @@ class SourceManager(
         } catch (error: Exception) {
             log.recordError("SOURCE", "REFRESH_FAILED", error, "source=\"${source.name.take(40)}\" type=${source.type.name}")
             library.abortScan(session)
+            failed(id, error)
             val old = replaced.remove(id)
             // As on Android: details that don't work don't replace ones that did.
             if (old != null && old != source && settings.getLong("source.$id.refreshed_at") > 0) {
@@ -213,6 +254,7 @@ class SourceManager(
 
     private fun finished(source: Source, count: Int, started: Long) {
         settings.put("source.${source.id}.refreshed_at", System.currentTimeMillis())
+        waiting.remove(source.id)
         replaced.remove(source.id)?.let { if (it.server != source.server) deleteFile(it) }
         if (source.type == SourceType.STALKER && warmUp) countCategories(source)
         change(source.id) { counted(source) }
@@ -222,12 +264,16 @@ class SourceManager(
     }
 
     /** Stops loading; what was saved before stays. */
-    fun cancel(id: Long) { jobs.remove(id)?.cancel(); change(id) { it.copy(progress = null) } }
+    fun cancel(id: Long) { waiting[id] = System.currentTimeMillis() + 6 * HOUR to 0; jobs.remove(id)?.cancel(); change(id) { it.copy(progress = null) } }
 
     /** Switching a source off only hides it. */
     fun setEnabled(id: Long, on: Boolean) {
         settings.put("source.$id.enabled", on)
         change(id) { it.copy(enabled = on) }
+        // As on Android: switched on again after more than a day, it is brought up to date also when that is left to the user.
+        if (on) states.value.orEmpty().firstOrNull { it.source.id == id }?.let {
+            if (it.refreshHours == 0 && !it.isFile && it.refreshedAt > 0 && !it.source.credentialRecoveryNeeded && System.currentTimeMillis() - it.refreshedAt > DAILY * HOUR) refresh(id)
+        }
     }
 
     suspend fun remove(id: Long) = withContext(Dispatchers.IO) {
@@ -237,10 +283,17 @@ class SourceManager(
         library.sources().firstOrNull { it.id == id }?.let(::deleteFile)
         library.remove(id)
         StalkerProvider.forget(id)
-        listOf("enabled", "refreshed_at", "linked_api", "guide", "guide_found", "guide_at").forEach { settings.remove("source.$id.$it") }
+        listOf("enabled", "refreshed_at", "linked_api", "guide", "guide_found", "guide_at", "refresh_hours").forEach { settings.remove("source.$id.$it") }
         states.update { list -> list?.filter { it.source.id != id } }
         log.record("SOURCE", "SOURCE_REMOVED")
     }
 
     private fun deleteFile(source: Source) { folder.playlist(source.server)?.delete() }
+
+    companion object {
+        const val DAILY = 24
+        /** As on Android; 0 = only when the user asks. */
+        val REFRESH_CHOICES = listOf(6, 12, DAILY, 0)
+        private const val HOUR = 3_600_000L
+    }
 }
