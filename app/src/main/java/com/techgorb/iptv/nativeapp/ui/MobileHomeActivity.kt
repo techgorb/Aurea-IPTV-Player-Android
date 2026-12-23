@@ -99,8 +99,27 @@ class MobileHomeActivity : AppCompatActivity() {
     }
 
     /** Selects the search box and opens the keyboard (TV menu's Search tab). */
+    private var homeSearchAvailable = false
+    private var tvSearchOpen = false
+
+    /** TV: the empty search box slides away again and the spotlight returns. */
+    private fun closeTvSearch() {
+        if (!TvFocus.isTvContextPublic(this) || !tvSearchOpen) return
+        tvSearchOpen = false
+        homeSearch.visibility = View.GONE
+        spotlightFrame?.visibility = View.VISIBLE
+    }
+
     fun focusSearchBox() {
-        if (!::homeSearch.isInitialized || homeSearch.visibility != View.VISIBLE) return
+        if (!::homeSearch.isInitialized || !homeSearchAvailable) return
+        if (TvFocus.isTvContextPublic(this) && homeSearch.visibility != View.VISIBLE) {
+            // From the menu's magnifying glass: the box slides in at the top (a short, cheap fade).
+            tvSearchOpen = true
+            spotlightFrame?.visibility = View.GONE
+            homeSearch.visibility = View.VISIBLE
+            homeSearch.alpha = 0f; homeSearch.translationY = -MobileUi.dp(this, 24).toFloat()
+            homeSearch.animate().alpha(1f).translationY(0f).setDuration(160).start()
+        }
         TvFocus.noFullscreenKeyboard(homeSearch)
         homeSearch.requestFocus()
         homeSearch.post {
@@ -354,7 +373,9 @@ class MobileHomeActivity : AppCompatActivity() {
         body.addView(header)
         homeSearch = MobileUi.input(this, "Search movies, series and channels…")
         homeSearch.setSingleLine(true)
-        homeSearch.visibility = if (sources.isEmpty()) View.GONE else View.VISIBLE
+        homeSearchAvailable = sources.isNotEmpty()
+        // TV: search lives in the top menu; the box only appears (at the top) while searching.
+        homeSearch.visibility = if (sources.isEmpty() || (tvHome && !tvSearchOpen)) View.GONE else View.VISIBLE
         body.addView(homeSearch, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 48)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 12) })
         RecentSearches.attach(homeSearch, "home")
         // TV: Down from the top buttons lands on the search box (not past it), Up from below returns to it.
@@ -367,7 +388,7 @@ class MobileHomeActivity : AppCompatActivity() {
         }
         // TV: while typing, the search box goes to the top of the screen (the spotlight steps
         // aside) so the results fill the space beside and above the keyboard.
-        if (TvFocus.isTvContextPublic(this) && homeSearch.visibility == View.VISIBLE) {
+        if (TvFocus.isTvContextPublic(this) && homeSearchAvailable) {
             val earlier = homeSearch.onFocusChangeListener
             homeSearch.setOnFocusChangeListener { v, has ->
                 earlier?.onFocusChange(v, has)
@@ -375,7 +396,7 @@ class MobileHomeActivity : AppCompatActivity() {
                     spotlightFrame?.visibility = View.GONE
                     homeScroll.post { homeScroll.scrollTo(0, (homeSearch.top - MobileUi.dp(this, 8)).coerceAtLeast(0)) }
                 } else if (homeSearch.text.isNullOrBlank()) {
-                    spotlightFrame?.visibility = View.VISIBLE
+                    closeTvSearch()
                 }
             }
         }
