@@ -101,7 +101,6 @@ class MobileHomeActivity : AppCompatActivity() {
     /** Selects the search box and opens the keyboard (TV menu's Search tab). */
     fun focusSearchBox() {
         if (!::homeSearch.isInitialized || homeSearch.visibility != View.VISIBLE) return
-        homeScroll.scrollTo(0, 0)
         TvFocus.noFullscreenKeyboard(homeSearch)
         homeSearch.requestFocus()
         homeSearch.post {
@@ -364,6 +363,20 @@ class MobileHomeActivity : AppCompatActivity() {
             for (i in 0 until header.childCount) header.getChildAt(i).nextFocusDownId = homeSearch.id
             header.getChildAt(header.childCount - 1)?.takeIf { it.isFocusable }?.let { last ->
                 homeSearch.nextFocusUpId = last.id.takeIf { it != View.NO_ID } ?: View.generateViewId().also { last.id = it }
+            }
+        }
+        // TV: while typing, the search box goes to the top of the screen (the spotlight steps
+        // aside) so the results fill the space beside and above the keyboard.
+        if (TvFocus.isTvContextPublic(this) && homeSearch.visibility == View.VISIBLE) {
+            val earlier = homeSearch.onFocusChangeListener
+            homeSearch.setOnFocusChangeListener { v, has ->
+                earlier?.onFocusChange(v, has)
+                if (has) {
+                    spotlightFrame?.visibility = View.GONE
+                    homeScroll.post { homeScroll.scrollTo(0, (homeSearch.top - MobileUi.dp(this, 8)).coerceAtLeast(0)) }
+                } else if (homeSearch.text.isNullOrBlank()) {
+                    spotlightFrame?.visibility = View.VISIBLE
+                }
             }
         }
         homeSearch.addTextChangedListener(object : TextWatcher {
