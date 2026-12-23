@@ -6,6 +6,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 
 - **Player: changing the clock or time options stays on the same row.** In Player options › Clock & time on screen, OK now changes that row's value in place (shown in gold) and the selection stays there, instead of the list rebuilding and jumping back to the first option. Changing several options no longer stacks copies of the panel behind Back.
 - **TV: the outline around a selected poster is no longer cut off.** The selected poster (or thumbnail) grows slightly; its row used to clip it at the top, bottom and ends. Rows now let it show in full, everywhere posters, thumbnails and buttons are selected (Home, Movies, Series, title pages, episode rows, search). Home rows also have a little room at their ends, and Recently played's Clear all button sits inside the edge.
+- **TV: no more black edges.** The Movies, Series and Live TV screens still had a pure black background and black fades at their left and bottom edges, which looked like black bars beside the app's own dark blue-grey. They now use the app's background colour, and the category panes use the shared panel colour. Videos keep their black background.
 
 ## 0.26.27
 

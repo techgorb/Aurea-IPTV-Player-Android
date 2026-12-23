@@ -203,22 +203,22 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     private fun dp(v: Int) = MobileUi.dp(this, v)
 
     private fun buildTvUi() {
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val root = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
         // Backdrop of the selected title, top right, fading into the page.
         tvBackdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.55f }
         root.addView(tvBackdrop, FrameLayout.LayoutParams((screenW * 0.62f).toInt(), (screenH * 0.62f).toInt(), Gravity.TOP or Gravity.END))
         root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.BLACK, 0xCC000000.toInt(), 0x00000000))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xCC0A0D12.toInt(), 0x000A0D12))
         }, FrameLayout.LayoutParams((screenW * 0.62f).toInt(), (screenH * 0.62f).toInt(), Gravity.TOP or Gravity.END))
         root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.BLACK, 0x00000000))
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000A0D12))
         }, FrameLayout.LayoutParams((screenW * 0.62f).toInt(), dp(120), Gravity.TOP or Gravity.END).apply { topMargin = (screenH * 0.62f).toInt() - dp(120) })
 
         // Categories: full height on the left.
         val catW = 236
-        val catPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF101418.toInt()) }
+        val catPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.PANEL) }
         catPanel.addView(MobileUi.text(this, if (kind == Kind.MOVIE) "Movies" else "Series", 18f, true).apply {
             setPadding(dp(18), dp(16), dp(12), dp(8))
         })
@@ -288,7 +288,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         // Hidden on TV (the category list and the menu do their jobs), kept for shared code.
         sourceTabs = LinearLayout(this)
         categoryButton = MobileUi.button(this, "") { }.apply { visibility = View.GONE; id = View.generateViewId() }
-        val shell = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val shell = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
         shell.addView(root, FrameLayout.LayoutParams(-1, -1))
         bottomNavigation = MobileNavigation.create(this, if (kind == Kind.MOVIE) "Movies" else "Series")
         shell.addView(bottomNavigation, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))

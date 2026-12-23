@@ -404,7 +404,7 @@ class MobileLiveActivity : AppCompatActivity() {
             // In landscape the selected channel fills the display. The channel list
             // is a translucent left drawer; its search and category controls remain
             // fixed while only the channel/EPG collection scrolls.
-            val landscapeRoot = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+            val landscapeRoot = FrameLayout(this).apply { setBackgroundColor(MobileUi.BG) }
             if (!TvFocus.isTv(this)) landscapeRoot.addView(preview, FrameLayout.LayoutParams(-1, -1))
             landscapeRoot.addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             val pane = LinearLayout(this).apply {
@@ -431,7 +431,7 @@ class MobileLiveActivity : AppCompatActivity() {
                     isVerticalScrollBarEnabled = false
                     addView(list, FrameLayout.LayoutParams(-1, -2))
                     background = GradientDrawable().apply {
-                        setColor(0xF00E1216.toInt())
+                        setColor(MobileUi.PANEL_OVERLAY)
                         cornerRadius = MobileUi.dp(this@MobileLiveActivity, 14).toFloat()
                     }
                     elevation = MobileUi.dp(this@MobileLiveActivity, 12).toFloat()
@@ -688,7 +688,7 @@ class MobileLiveActivity : AppCompatActivity() {
         val catScroll = android.widget.ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             addView(list, FrameLayout.LayoutParams(-1, -2))
-            background = GradientDrawable().apply { setColor(0xF00E1216.toInt()); cornerRadius = dp(14).toFloat() }
+            background = GradientDrawable().apply { setColor(MobileUi.PANEL_OVERLAY); cornerRadius = dp(14).toFloat() }
         }
         TvFocus.centred(catScroll)
         categoryPaneList = list
