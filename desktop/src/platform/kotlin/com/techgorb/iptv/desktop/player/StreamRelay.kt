@@ -62,6 +62,9 @@ class StreamRelay : AutoCloseable {
         }
     }
 
+    /** Providers whose last title was refused every time. */
+    private val refusing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     fun open(url: String, headers: Map<String, String>, saved: SavedMedia? = null) =
         Stream(UUID.randomUUID().toString().replace("-", ""), url, headers, saved).also { streams[it.id] = it }
 
@@ -104,9 +107,11 @@ class StreamRelay : AutoCloseable {
             if (!child) { stream.main?.cancel(); stream.main = call }
             val response = try { call.execute() } catch (error: IOException) { stream.calls -= call; throw error }
             // Right after skipping, a one-connection account can still count the connection that was just closed.
-            val tries = if (child || response.code in MISSING && !stream.worked) 1 else 4
+            // A provider that refused the title before as well is left alone: asking on and on can make a block last longer.
+            val host = stream.url.substringAfter("://").substringBefore('/')
+            val tries = if (child || response.code in MISSING && !stream.worked || !stream.worked && host in refusing) 1 else 4
             if (response.code !in BUSY || attempt >= tries || stream.closed) {
-                if (response.isSuccessful) stream.worked = true
+                if (response.isSuccessful) { stream.worked = true; refusing -= host } else if (!child && !stream.worked && !stream.closed && response.code in REFUSED) refusing += host
                 stream.refused = if (response.isSuccessful) 0 else response.code
                 return response
             }
@@ -212,6 +217,7 @@ class StreamRelay : AutoCloseable {
     private companion object {
         val BUSY = setOf(401, 403, 404, 410, 429, 458, 502, 503, 509)
         val MISSING = setOf(404, 410)
+        val REFUSED = setOf(401, 403)
         const val MAX_PLAYLIST = 4 * 1024 * 1024
         const val HDR_SEARCH = 4 * 1024 * 1024
         val pathPattern = Regex("^/([sc])/([a-f0-9]{32})/([A-Za-z0-9_-]+)")

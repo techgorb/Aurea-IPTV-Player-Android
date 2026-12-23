@@ -140,4 +140,20 @@ class PlaybackDataTest {
         val part = list.copy(complete = false)
         assertEquals("s1e2", part.next("s1e1")!!.entry.uid); assertNull(part.next("s1e2"))
     }
+
+    /** A provider that refuses everything isn't asked over and over, and works at once when it answers again. */
+    @Test fun aRefusingProviderIsLeftAlone() {
+        val asked = java.util.concurrent.atomic.AtomicInteger(); var code = 403
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { asked.incrementAndGet(); it.sendResponseHeaders(code, -1); it.close() }; start()
+        }
+        val relay = StreamRelay()
+        fun opened(): Pair<Int, Int> { val before = asked.get(); return relay.open("http://127.0.0.1:${server.address.port}/a.mkv", emptyMap()).use { stream ->
+            (java.net.URI(stream.address).toURL().openConnection() as java.net.HttpURLConnection).responseCode to asked.get() - before } }
+        try {
+            assertEquals(403 to 5, opened()); assertEquals(403 to 2, opened()); assertEquals(403 to 2, opened())
+            code = 204; assertEquals(204 to 1, opened())
+            code = 403; assertEquals(403 to 5, opened())
+        } finally { relay.close(); server.stop(0) }
+    }
 }
