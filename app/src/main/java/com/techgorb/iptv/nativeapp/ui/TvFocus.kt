@@ -34,7 +34,6 @@ object TvFocus {
     private const val TAG_CENTRED = R.id.tv_focus_centred
     /** One focus motion for the whole TV app: short, consistent. */
     const val FOCUS_MS = 160L
-    private const val FOCUS_SCALE = 1.04f
     private var lastMove = 0L
     /** When the remote last moved (uptime ms): automatic selections never override a viewer who is browsing. */
     @Volatile var lastUserKeyAt = 0L
@@ -440,7 +439,7 @@ object TvFocus {
         val ring = GradientDrawable().apply {
             setColor(if (picture) 0x0FFFFFFF else 0x2EFFFFFF)
             // White outline on everything (redesign): the selection reads the same on every screen.
-            setStroke(((if (picture) 3f else 2.5f) * d).toInt(), 0xFFFFFFFF.toInt())
+            setStroke(((if (picture) 3.5f else 2.5f) * d).toInt(), 0xFFFFFFFF.toInt())
             // Chips and short buttons are pills: the highlight follows their round ends.
             cornerRadius = if (view.height in 1..(44 * d).toInt() || isRound(view)) view.height / 2f else 12 * d
         }
@@ -477,12 +476,8 @@ object TvFocus {
         if (view.getTag(TAG_FOREGROUND) == null) view.setTag(TAG_FOREGROUND, view.foreground ?: NONE)
         view.foreground = outline(view)
         if (!inRail(view)) unclip(view)
-        // Pictures grow a little (3%, short and consistent); the ring is drawn inside the item's
-        // own edges so a row or screen edge can't cut it off. Text rows and buttons don't grow.
-        if (isPicture(view) && !inRail(view)) {
-            view.animate().scaleX(FOCUS_SCALE).scaleY(FOCUS_SCALE).setDuration(FOCUS_MS).start()
-            view.translationZ = 6 * view.resources.displayMetrics.density
-        }
+        // Nothing grows: the outline is drawn inside the item's own edges, so no row, list or
+        // screen edge can ever cut it off (a grown poster was clipped at its row's top and bottom).
     }
 
     /**

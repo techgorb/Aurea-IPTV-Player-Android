@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.32
+
+- **TV: the outline round a selected poster is never cut off.** A selected poster used to grow slightly, and the part that grew past its row was cut off at the top and bottom of the outline. Posters no longer grow; the white outline (slightly thicker) is drawn inside the poster's own edges, so no row, list or screen edge can cut it. Also a little lighter on the TV: nothing animates on selection.
+
 ## 0.26.31
 
 - **TV Home: Up from the top goes into the menu.** With the menu showing above, Up on "What should I watch?" (or the top item of any screen) stopped there; it now goes into the menu.
