@@ -119,8 +119,8 @@ internal fun Everything(state: AppState, sources: List<Source>) {
                         }
                         content(if (title in open) list else list.take(few))
                     }
-                    part("Movies", now.movies, 12) { list -> items(list, key = { "m${it.sourceId}:${it.uid}" }) { item -> Found(several, names, item) { Poster(state, item) { state.player.play(item) } } } }
-                    part("Series", now.series, 12) { list -> items(list, key = { "s${it.sourceId}:${it.uid}" }) { item -> Found(several, names, item) { Poster(state, item) { state.show = item } } } }
+                    part("Movies", now.movies, 12) { list -> items(list, key = { "m${it.sourceId}:${it.uid}" }) { item -> Found(several, names, item) { Poster(state, item) { state.open(TitlePage(item)) } } } }
+                    part("Series", now.series, 12) { list -> items(list, key = { "s${it.sourceId}:${it.uid}" }) { item -> Found(several, names, item) { Poster(state, item) { state.open(TitlePage(item)) } } } }
                     part("Channels", now.channels, 6) { list -> items(list, key = { "c${it.sourceId}:${it.uid}" }, span = { GridItemSpan(maxLineSpan) }) { item ->
                         val watch = { state.player.play(item, now.channels) }
                         MenuArea({ titleActions(state, item, open = watch) }) { ChannelLine(state, null, item, Modifier.pressable(RoundedCornerShape(10.dp), onClick = watch)) { if (several) Label(names[item.sourceId].orEmpty(), Modifier.padding(end = 8.dp), 12.sp, Colors.Muted, maxLines = 1) } }

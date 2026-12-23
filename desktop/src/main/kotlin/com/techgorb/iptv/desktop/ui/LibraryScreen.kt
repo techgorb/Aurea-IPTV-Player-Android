@@ -1,5 +1,6 @@
 package com.techgorb.iptv.desktop.ui
 
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.VerticalScrollbar
@@ -234,21 +235,21 @@ private fun Posters(state: AppState, kind: Kind, titles: List<MediaEntry>, grid:
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().padding(end = 14.dp), grid, PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(titles, key = { "${it.sourceId}:${it.uid}" }) { item -> Poster(state, item) { if (kind == Kind.SERIES) state.show = item else state.player.play(item) } }
+            items(titles, key = { "${it.sourceId}:${it.uid}" }) { item -> Poster(state, item) { if (kind == Kind.LIVE) state.player.play(item) else state.open(TitlePage(item)) } }
             if (last != null) item(key = "more", span = { GridItemSpan(maxLineSpan) }) { last() }
         }
         VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight(), style = scrollbarLook())
     }
 
 @Composable
-internal fun Poster(state: AppState, item: MediaEntry, recent: Boolean = false, note: String? = null, open: () -> Unit) = MenuArea({ titleActions(state, item, recent, open) }) { menu ->
+internal fun Poster(state: AppState, item: MediaEntry, recent: Boolean = false, note: String? = null, art: String = "", open: () -> Unit) = MenuArea({ titleActions(state, item, recent, open) }) { menu ->
     val playing = state.player.item?.let { it.sourceId == item.sourceId && (it.uid == item.uid || item.kind == Kind.SERIES && it.parentId.isNotEmpty() && it.parentId == item.id) } == true
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val shape = RoundedCornerShape(12.dp)
     Column(Modifier.hoverable(source).pressable(shape, onClick = open).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            Picture(state.pictures, item.artwork, item.name, 190.dp, shape, Modifier.fillMaxSize(), whole = item.kind == Kind.LIVE)
+            Picture(state.pictures, posterOf(state, item, art), item.name, 190.dp, shape, Modifier.fillMaxSize(), whole = item.kind == Kind.LIVE)
             if (hovered || playing) Box(Modifier.fillMaxSize().border(2.dp, if (playing) Colors.Accent else Colors.Ring.copy(alpha = 0.75f), shape))
             if (item.kind != Kind.LIVE) PosterMark(state, item)
             if (hovered) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(32.dp).background(Color(0xCC0A0D12), CircleShape).pressable(CircleShape, onClick = menu).semantics { contentDescription = "More for ${item.name}" }, contentAlignment = Alignment.Center) { Icon(Icons.More, Color.White, 18.dp) }
@@ -257,6 +258,15 @@ internal fun Poster(state: AppState, item: MediaEntry, recent: Boolean = false, 
         Label(item.name, Modifier.fillMaxWidth().height(if (note == null) 36.dp else 18.dp).padding(horizontal = 4.dp), 13.sp, if (playing) Colors.Accent else Colors.Text, maxLines = if (note == null) 2 else 1, lineHeight = 17.sp)
         if (note != null) Label(note, Modifier.padding(horizontal = 4.dp), 12.sp, Colors.Muted, maxLines = 1)
     }
+}
+
+/** The provider's poster, or TMDB's when there is none: [other], or the one of a match that is saved. */
+@Composable
+internal fun posterOf(state: AppState, item: MediaEntry, other: String = ""): String {
+    if (item.artwork.isNotBlank() || other.isNotBlank() || item.kind == Kind.LIVE) return item.artwork.ifBlank { other }
+    val changed by state.tmdb.changed.collectAsState()
+    val saved by produceState("", item.sourceId, item.uid, changed) { value = withContext(Dispatchers.IO) { state.tmdb.saved(item)?.posterUrl.orEmpty() } }
+    return saved
 }
 
 /** A tick on what was watched, and a bar for what was started. */

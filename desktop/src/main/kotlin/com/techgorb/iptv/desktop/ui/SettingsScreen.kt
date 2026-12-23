@@ -59,6 +59,7 @@ fun SettingsScreen(state: AppState) = Row(Modifier.fillMaxSize().padding(start =
     when (state.settingsPage) {
         SettingsPage.SOURCES -> SourcesPage(state)
         SettingsPage.PLAYBACK -> PlaybackPage(state)
+        SettingsPage.TMDB -> TmdbSettings(state)
         SettingsPage.HIDDEN -> HiddenPage(state)
         SettingsPage.LOG -> LogPage(state)
         SettingsPage.ABOUT -> AboutPage(state)

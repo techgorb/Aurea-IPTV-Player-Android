@@ -1,5 +1,10 @@
 package com.techgorb.iptv.desktop.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.DarkDefaultContextMenuRepresentation
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalContextMenuRepresentation
@@ -40,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techgorb.iptv.core.AppInfo
+import com.techgorb.iptv.nativeapp.data.Kind
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.techgorb.iptv.desktop.AureaLogo
 
 private val digits = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five)
@@ -54,6 +61,7 @@ fun AureaApp(state: AppState) = CompositionLocalProvider(LocalContextMenuReprese
         val digit = digits.indexOf(event.key)
         when {
             event.isCtrlPressed && digit >= 0 -> { state.screen = Screen.entries[digit]; true }
+            event.key == Key.Escape && !playing && state.pages.isNotEmpty() -> { state.back(); true }
             event.key == Key.DirectionUp -> focus.moveFocus(FocusDirection.Up)
             event.key == Key.DirectionDown -> focus.moveFocus(FocusDirection.Down)
             event.key == Key.DirectionLeft -> focus.moveFocus(FocusDirection.Left)
@@ -69,9 +77,18 @@ fun AureaApp(state: AppState) = CompositionLocalProvider(LocalContextMenuReprese
                 when (val screen = state.screen) {
                     Screen.SETTINGS -> SettingsScreen(state)
                     else -> {
-                        val show = state.show
-                        Box(Modifier.layout { content, limits -> content.measure(limits).let { layout(it.width, it.height) { if (show == null) it.place(0, 0) } } }) { if (screen == Screen.HOME) HomeScreen(state) else LibraryScreen(state, screen) }
-                        if (show != null) ShowScreen(state, show)
+                        val page = state.pages.lastOrNull()
+                        Box(Modifier.layout { content, limits -> content.measure(limits).let { layout(it.width, it.height) { if (page == null) it.place(0, 0) } } }) { if (screen == Screen.HOME) HomeScreen(state) else LibraryScreen(state, screen) }
+                        // Going back shows a page as it was left.
+                        val kept = rememberSaveableStateHolder()
+                        // The keyboard belongs to the page, also after the player closes: Esc goes back.
+                        val keys = remember { FocusRequester() }
+                        LaunchedEffect(page, playing) { if (page != null && !playing) runCatching { keys.requestFocus() } }
+                        if (page != null) Box(Modifier.fillMaxSize().focusRequester(keys).focusable()) { kept.SaveableStateProvider("${state.pages.size}:$page".hashCode()) { when {
+                            page is PersonPage -> PersonScreen(state, page)
+                            page is TitlePage && page.item.kind == Kind.SERIES -> ShowScreen(state, page.item)
+                            page is TitlePage -> MovieScreen(state, page.item)
+                        } } }
                     }
                 }
             }

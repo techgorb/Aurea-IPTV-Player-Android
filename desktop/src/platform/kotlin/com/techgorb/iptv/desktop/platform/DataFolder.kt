@@ -20,6 +20,8 @@ class DataFolder(val root: File, val portable: Boolean) {
     val key = File(root, "logins.key")
     /** Small copies of posters and logos; can be deleted at any time. */
     val pictures = File(root, "pictures")
+    /** What TMDB told about titles. */
+    val titles = File(root, "titles")
     private val playlists = File(root, "playlists")
 
     init {
@@ -95,6 +97,8 @@ class DataFolder(val root: File, val portable: Boolean) {
                         old.inputStream().use { input -> File(part, name).outputStream().use(input::copyTo) }
                     }
                     File(from, "playlists").takeIf { it.isDirectory }?.copyRecursively(File(part, "playlists"))
+                    // The matches the user chose; everything else is asked for again.
+                    File(from, "titles").listFiles { file -> file.name.startsWith("chosen-") }?.forEach { it.copyTo(File(part, "titles/${it.name}")) }
                     part.listFiles()!!.sortedBy { it.name == "library.db" || it.name == "settings.json" }.forEach { Files.move(it.toPath(), File(to, it.name).toPath(), StandardCopyOption.REPLACE_EXISTING) }
                 } finally { part.deleteRecursively() }
             }

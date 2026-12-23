@@ -121,7 +121,7 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
             val new = old.map(::again)
             if (new.any { it != null }) { write { run("UPDATE sources SET server=?,username=?,password=?,mac=? WHERE id=?", *new.mapIndexed { i, text -> text ?: old[i] }.toTypedArray(), id) }; moved++ }
         }
-        for (name in rows.flatMap { (id, _) -> listOf("source.$id.guide", "source.$id.guide_found") } + AddressCipher.SETTING)
+        for (name in rows.flatMap { (id, _) -> listOf("source.$id.guide", "source.$id.guide_found") } + AddressCipher.SETTING + Tmdb.KEY)
             again(settings.getString(name))?.let { settings.put(name, it); moved++ }
         if (moved > 0) saved = null
         return moved
@@ -133,6 +133,7 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
             CatalogSchema.SOURCE_TABLES.forEach { run("DELETE FROM $it WHERE source_id=?", sourceId) }
             run("DELETE FROM sources WHERE id=?", sourceId)
         }
+        scans.incrementAndGet()
         saved = null
     }
 
@@ -199,6 +200,16 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
     /** The show that an episode belongs to. */
     fun show(sourceId: Long, id: String): MediaEntry? =
         read { list("SELECT $COLUMNS FROM media m WHERE source_id=? AND kind='SERIES' AND id=? AND $NOT_AN_EPISODE LIMIT 1", sourceId, id, row = ::entry) }.firstOrNull()
+
+    /** Counts up when a source was loaded again or removed: ids and rows can be others then. */
+    val scans = java.util.concurrent.atomic.AtomicInteger()
+    class NameRow(val row: Long, val sourceId: Long, val kind: String, val uid: String, val name: String, val meta: String)
+    /** Movies and series in the order they came, for an index of their names. */
+    fun names(after: Long, limit: Int): List<NameRow> = read {
+        list("SELECT rowid,source_id,kind,uid,name,stalker_meta FROM media WHERE rowid>? AND kind<>'LIVE' AND $NOT_AN_EPISODE ORDER BY rowid LIMIT ?", after, limit) {
+            NameRow(it.getLong(1), it.getLong(2), it.getString(3), it.getString(4) ?: "", it.getString(5), it.getString(6).orEmpty())
+        }
+    }
 
     // ---- Favourites ----
 
@@ -396,6 +407,7 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
             }
             clearScan(session)
         }
+        scans.incrementAndGet()
     }
 
     /** A playlist entry's id can change between refreshes: favourites follow the entry with the same name and address. */

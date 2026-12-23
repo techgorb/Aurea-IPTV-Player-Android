@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import com.techgorb.iptv.desktop.data.TmdbLists
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techgorb.iptv.desktop.data.Watched
@@ -30,14 +33,15 @@ import kotlinx.coroutines.withContext
 
 /** A started title: its poster (for a series the one of the series) and what is played. */
 private class Started(val shown: MediaEntry, val plays: MediaEntry?, val at: Watched, val finished: Boolean)
-private class Rows(val started: List<Started>, val later: List<MediaEntry>, val favourites: List<MediaEntry>, val recent: List<MediaEntry>)
+private class Rows(val started: List<Started>, val later: List<MediaEntry>, val favourites: List<MediaEntry>, val recent: List<MediaEntry>, val tmdb: List<TmdbLists.Row>)
 
 /** The user's own rows on Home, in Android's order. */
 @Composable
 internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
     var rows by remember { mutableStateOf<Rows?>(null) }
     val visible = state.visible
-    LaunchedEffect(version, state.player.historyVersion, state.later, state.favourites, visible) {
+    val fresh by state.tmdbLists.changed.collectAsState(); val info by state.tmdb.changed.collectAsState()
+    LaunchedEffect(version, state.player.historyVersion, state.later, state.favourites, visible, fresh, info) {
         rows = withContext(Dispatchers.IO) {
             val memory = state.player.memory
             val played = memory.latestTitles().filter { it.sourceId in sources }
@@ -54,23 +58,26 @@ internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
                 visible.of(state.laterTitles(sources)),
                 visible.of(Kind.entries.filter { it != Kind.LIVE }.plus(Kind.LIVE).flatMap { state.library.favourites(it, sources) }).take(40),
                 played.asSequence().mapNotNull(::whole).filter(visible).distinctBy { Triple(it.sourceId, it.kind, it.uid) }.take(20).toList(),
+                state.tmdbLists.rows(sources, visible),
             )
         }
     }
     val now = rows ?: return
     var clearing by remember { mutableStateOf(false) }
     fun open(item: MediaEntry, among: List<MediaEntry>) = when {
-        item.kind == Kind.SERIES && item.parentId.isBlank() -> state.show = item
+        item.kind != Kind.LIVE && item.parentId.isBlank() -> state.open(TitlePage(item))
         else -> state.player.play(item, if (item.kind == Kind.LIVE) among.filter { it.kind == Kind.LIVE } else emptyList())
     }
-    PosterRow("Continue watching", now.started, { it.shown }) { one ->
+    PosterRow("Continue watching", now.started, { keyOf(it.shown) }) { one ->
         val left = if (one.finished) "Episode watched" else if (one.at.duration > 0) "${((one.at.duration - one.at.position) / 60_000).coerceAtLeast(1)} min left" else "Resume"
         // After a finished episode the page of the series knows the next one.
-        Poster(state, one.shown, recent = true, note = if (one.at.parentId.isBlank()) left else "${episodeName(one.at.title)}  ·  $left") { if (one.finished || one.plays == null) state.show = one.shown else state.player.play(one.plays) }
+        Poster(state, one.shown, recent = true, note = if (one.at.parentId.isBlank()) left else "${episodeName(one.at.title)}  ·  $left") { if (one.finished || one.plays == null) state.open(TitlePage(one.shown)) else state.player.play(one.plays) }
     }
-    PosterRow("Watch later", now.later, { it }) { Poster(state, it) { open(it, now.later) } }
-    PosterRow("Favourites", now.favourites, { it }) { Poster(state, it) { open(it, now.favourites) } }
-    PosterRow("Recently played", now.recent, { it }, { TextButton("Clear all") { clearing = true } }) { Poster(state, it, recent = true) { open(it, now.recent) } }
+    PosterRow("Watch later", now.later, ::keyOf) { Poster(state, it) { open(it, now.later) } }
+    PosterRow("Favourites", now.favourites, ::keyOf) { Poster(state, it) { open(it, now.favourites) } }
+    PosterRow("Recently played", now.recent, ::keyOf, end = { TextButton("Clear all") { clearing = true } }) { Poster(state, it, recent = true) { open(it, now.recent) } }
+    now.tmdb.forEach { row -> PosterRow(row.title, row.items, ::keyOf) { Poster(state, it) { open(it, row.items) } } }
+    if (now.tmdb.isNotEmpty()) Label("Metadata and images provided by TMDB", size = 11.sp, color = Colors.Muted)
     if (clearing) Question("Clear Recently played?", "This removes what you played and where you stopped. Favourites and Watch later stay.", "Clear all", { clearing = false }, danger = true) {
         state.player.edit { clearHistory() }; clearing = false
     }
@@ -79,9 +86,11 @@ internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
 /** "Example Show - S01E03" is only "S01E03" under the poster of the show. */
 private fun episodeName(name: String) = Regex("(?i)s\\d{1,2}\\s?e\\d{1,3}").find(name)?.value?.uppercase() ?: name
 
+private fun keyOf(item: MediaEntry): Any = "${item.sourceId}:${item.kind}:${item.uid}"
+
 /** Posters side by side, with arrows for the mouse where they don't all fit. */
 @Composable
-private fun <T> PosterRow(title: String, list: List<T>, of: (T) -> MediaEntry, end: @Composable () -> Unit = {}, poster: @Composable (T) -> Unit) {
+internal fun <T> PosterRow(title: String, list: List<T>, id: (T) -> Any, width: Dp = 150.dp, end: @Composable () -> Unit = {}, poster: @Composable (T) -> Unit) {
     if (list.isEmpty()) return
     val row = remember { LazyListState() }
     val scope = rememberCoroutineScope()
@@ -96,7 +105,7 @@ private fun <T> PosterRow(title: String, list: List<T>, of: (T) -> MediaEntry, e
             }
         }
         LazyRow(Modifier.fillMaxWidth(), row, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(list, key = { of(it).let { item -> "${item.sourceId}:${item.kind}:${item.uid}" } }) { Box(Modifier.width(150.dp)) { poster(it) } }
+            items(list, key = { id(it).toString() }) { Box(Modifier.width(width)) { poster(it) } }
         }
     }
 }

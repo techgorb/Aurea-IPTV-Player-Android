@@ -1349,6 +1349,16 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.7.0
+
+- **Movie info from TMDB, with your own free key** (Settings › Movie info). Ratings, plots, cast with photos, trailers and "More like this" from your own sources. The key is tested before it is saved and kept encrypted.
+- **Every movie has its own page now:** Play or Resume, Start over, Favourite, Watch later and Watched in one place. Selecting a movie opens it. To play at once, right-click it and choose Play.
+- **Select an actor** to see everything of theirs that your sources have.
+- **New rows on Home:** trending, new and top rated movies and series that you really have. They change order once a day, so nothing moves under your mouse.
+- **Series:** episodes that are only numbered get their name, story and picture.
+- **Wrong movie?** "Fix match" lets you choose the right one, and it stays.
+- Titles without a poster get one from TMDB once they were matched. Esc goes back from a page.
+
 ## Windows 0.6.6
 
 - **Full screen is really full screen.** The title bar and the taskbar go away, also when the window was maximized before. Leaving it brings the window back as it was.

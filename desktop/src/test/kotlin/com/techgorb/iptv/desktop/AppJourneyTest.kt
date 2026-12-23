@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
@@ -63,8 +65,10 @@ class AppJourneyTest {
     @get:Rule val temp = TemporaryFolder()
     private var clipboard = ""
     private var picked: File? = null
+    private var page = ""
     private val pc = object : PcServices {
         override fun pickPlaylist() = picked
+        override fun openPage(address: String) { page = address }
         override fun pickSaveFile(name: String) = File(temp.root, name)
         override fun openFolder(folder: File) = Unit
         override fun copy(text: String) { clipboard = text }
@@ -105,7 +109,7 @@ class AppJourneyTest {
         return java.io.ByteArrayOutputStream().also { ImageIO.write(image, "jpg", it) }.toByteArray()
     }
 
-    private fun journey(width: Int = 1280, height: Int = 760, engine: PlaybackEngine = FakeEngine(), test: DesktopComposeUiTest.(AppState, String) -> Unit) {
+    private fun journey(width: Int = 1280, height: Int = 760, engine: PlaybackEngine = FakeEngine(), tmdb: PretendTmdb? = null, test: DesktopComposeUiTest.(AppState, String) -> Unit) {
         CorePlatform.install(DesktopCorePlatform)
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
             createContext("/") { exchange ->
@@ -149,7 +153,7 @@ class AppJourneyTest {
                 val episodes = Episodes(library, links)
                 val player = Player(engine, library, links, episodes, WatchMemory(FileSettings(folder.history)), settings, log, scope)
                 val state = AppState("Version 0", folder, settings, log, library, sources, scope, pc, player, episodes,
-                    Updates("0.0.1", temp.newFolder(), folder, settings, log, "http://${server.address.hostString}:${server.address.port}/releases?action=releases", "https://example/"))
+                    Updates("0.0.1", temp.newFolder(), folder, settings, log, "http://${server.address.hostString}:${server.address.port}/releases?action=releases", "https://example/"), tmdb?.address ?: "http://127.0.0.1:9", tmdb?.images ?: "http://127.0.0.1:9")
                 val slow = whenSlow { "${player.item?.name} ${player.view} ${player.status} ${player.error} ${engine.playback.value.copy(audio = emptyList(), subtitles = emptyList())} pictures=${engine.frames.count}" }
                 runDesktopComposeUiTest(width, height) {
                     setContent { AureaApp(state) }
@@ -295,7 +299,8 @@ class AppJourneyTest {
             waitForText("Example Story")
             onNodeWithText("A–Z", substring = true).performClick(); waitForText("Top rated"); picture("42-sort")
             onNodeWithText("Newest").performClick(); waitForText("Example Story")
-            onNodeWithText("Example Story").performClick()
+            onNodeWithText("Example Story").performClick(); waitForText("Play"); picture("43-movie")
+            onNodeWithText("Play").performClick()
             playing("the film plays")
             picture("20-film")
             key(Key.DirectionRight)
@@ -313,8 +318,11 @@ class AppJourneyTest {
             waitUntil("screenshot", 10_000) { pc.pictures.listFiles()?.size == 1 }
             key(Key.Escape)
             assertEquals(PlayerView.CLOSED, player.view)
+            onNodeWithText("Resume at", substring = true).assertIsDisplayed()
+            key(Key.Escape)
             waitUntil("the bar is shown", 15_000) { onAllNodes(androidx.compose.ui.test.hasContentDescription("min left", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            onNodeWithText("Example Story").performClick()
+            onNodeWithText("Example Story").performClick(); waitForText("Resume at", part = true)
+            onNodeWithText("Resume at", substring = true).performClick()
             playing("the film goes on")
             assertTrue("${player.engine.playback.value.position}", player.engine.playback.value.position > 8_000)
             waitForText("Resumed at", part = true)
@@ -434,7 +442,7 @@ class AppJourneyTest {
                 picture("32-stalker-movies")
                 onNodeWithText("Portal Classics").performClick()
                 waitForText("Portal Movie 30")
-                onNodeWithText("Portal Movie 30").performClick()
+                onNodeWithText("Portal Movie 30").performClick(); waitForText("Play"); onNodeWithText("Play").performClick()
                 playing("the film plays")
                 // By now its link has run out.
                 Thread.sleep(3500)
@@ -530,6 +538,44 @@ class AppJourneyTest {
         onNodeWithText("Show everything again").performClick()
         state.screen = com.techgorb.iptv.desktop.ui.Screen.LIVE; waitForText("Example Channel 001"); waitForText("Sports")
     }
+
+    /** The key, a movie's page, an actor's, a wrong match put right, rows on Home and names of episodes. */
+    @Test fun movieInfo() = PretendTmdb(::madeUpPicture).use { tmdb -> journey(tmdb = tmdb) { state, address ->
+        tmdb.lists["trending/movie/week"] = (103..112).toList(); tmdb.lists["movie/top_rated"] = listOf(120, 119, 118, 117)
+        fun shown(picture: String, width: Int) = waitUntil("$picture is there", 10_000) { (1..40).any { state.pictures.ready("${tmdb.images}/$picture", it * 80) != null } }
+        onNodeWithText("I understand").performClick()
+        runBlocking { state.sources.save(com.techgorb.iptv.nativeapp.data.Source(0, "Home", com.techgorb.iptv.nativeapp.data.SourceType.XTREAM, address, "me", "pw")) }
+        waitUntil("loaded", 20_000) { state.sources.sources.value?.singleOrNull()?.let { it.progress == null && it.live == 700 } == true }
+        onNodeWithContentDescription("Movies").performClick(); waitForText("Example Story")
+        onNodeWithText("Example Story").performClick()
+        waitForText("Add your free TMDB key", part = true); picture("60-no-key")
+        onNodeWithText("Open settings").performClick()
+        type("Your TMDB key", "wrong"); onNodeWithText("Save and test").performClick(); waitForText("TMDB doesn't accept this key.")
+        onNodeWithContentDescription("Your TMDB key").performTextReplacement(PretendTmdb.KEY)
+        onNodeWithText("Save and test").performClick(); waitForText("The key works. TMDB is on."); picture("61-key")
+
+        onNodeWithContentDescription("Home").performClick()
+        waitForText("Trending movies this week"); waitForText("Top rated movies"); picture("62-home")
+        onNodeWithContentDescription("Movies").performClick(); waitForText("Example Story")
+        onNodeWithText("Example Story").performClick()
+        waitForText("★ 7.8", part = true); waitForText("Mira Example"); waitForText("More like this"); shown("w1280/b1.jpg", 1100); shown("w185/p1.jpg", 92)
+        picture("63-movie")
+        onNodeWithText("Watch trailer").performClick(); assertEquals("https://www.youtube.com/watch?v=trailer1234", page)
+        onNodeWithText("Mira Example").performClick()
+        waitForText("Movies in your sources", part = true); waitForText("Series in your sources", part = true); shown("h632/p1.jpg", 120); picture("64-person")
+        onNodeWithContentDescription("Back").performClick()
+        waitForText("Wrong? Fix match"); onNodeWithText("Wrong? Fix match").performScrollTo().performClick()
+        waitForText("Another Example Story"); waitForText("1984"); picture("65-fix")
+        onNodeWithText("Another Example Story").performClick()
+        waitForText("TMDB: Another Example Story (1984)")
+        screen().performKeyInput { pressKey(Key.Escape) }
+        assertTrue(state.pages.isEmpty())
+
+        onNodeWithContentDescription("Series").performClick(); waitForText("Example Show"); onNodeWithText("Example Show").performClick()
+        waitForText("The Chapter of 3"); shown("w300/s3.jpg", 112); picture("66-series")
+        onNodeWithText("Cast & more").performClick(); waitForText("Mira Example"); picture("67-series-more")
+        assertFalse(PretendTmdb.KEY in state.log.run { flush(); read() })
+    } }
 
     /** Opening a list often and quickly: the categories must be there every time. */
     @Test fun categoriesAreAlwaysThere() = journey { state, address ->

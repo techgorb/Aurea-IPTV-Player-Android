@@ -58,9 +58,10 @@ internal fun titleActions(state: AppState, item: MediaEntry, recent: Boolean = f
     when {
         live -> add("Watch full screen", open)
         item.kind == Kind.SERIES && !episode -> add("Open", open)
-        memory.resume(item) > 0 -> { add("Resume", open); add("Play from the beginning") { state.player.play(item, fromStart = true) } }
-        else -> add("Play", open)
+        memory.resume(item) > 0 -> { add("Resume") { state.player.play(item) }; add("Play from the beginning") { state.player.play(item, fromStart = true) } }
+        else -> add("Play") { state.player.play(item) }
     }
+    if (item.kind == Kind.MOVIE && TitlePage(item) !in state.pages) add("Details") { state.open(TitlePage(item)) }
     if (!episode) add(if (state.isFavourite(item)) "Remove from favourites" else "Add to favourites") { state.toggleFavourite(item) }
     if (!live && !episode) add(if (state.isLater(item)) "Remove from Watch later" else "Add to Watch later") { state.toggleLater(item) }
     if (!live) memory.isWatched(item).let { add(if (it) "Mark as not watched" else "Mark as watched") { state.setWatched(item, !it) } }

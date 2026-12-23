@@ -17,7 +17,14 @@ import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.Updates
 import com.techgorb.iptv.nativeapp.data.KeyValueStore
 import com.techgorb.iptv.desktop.data.Episodes
+import com.techgorb.iptv.desktop.player.Phase
 import com.techgorb.iptv.desktop.player.Player
+import com.techgorb.iptv.desktop.player.PlayerView
+import com.techgorb.iptv.desktop.data.JsonShelf
+import com.techgorb.iptv.desktop.data.Tmdb
+import com.techgorb.iptv.desktop.data.TmdbLists
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.desktop.data.Guide
@@ -37,7 +44,7 @@ enum class Screen(val label: String, val icon: ImageVector, val kind: Kind? = nu
     SERIES("Series", Icons.Series, Kind.SERIES), SETTINGS("Settings", Icons.Settings)
 }
 
-enum class SettingsPage(val label: String) { SOURCES("Sources"), PLAYBACK("Playback"), HIDDEN("Hidden content"), LOG("App log"), ABOUT("About & disclaimer") }
+enum class SettingsPage(val label: String) { SOURCES("Sources"), PLAYBACK("Playback"), TMDB("Movie info (TMDB)"), HIDDEN("Hidden content"), LOG("App log"), ABOUT("About & disclaimer") }
 
 /** The parts of Windows the screens ask for, so tests can stand in for them. */
 interface PcServices {
@@ -59,11 +66,20 @@ interface PcServices {
 /** [undo] takes back what the message is about. */
 class Notice(val text: String, val undo: (() -> Unit)? = null)
 
+/** A page on top of the list it was opened from. */
+sealed interface Page
+data class TitlePage(val item: MediaEntry) : Page
+data class PersonPage(val id: Long, val name: String, val photo: String) : Page
+
 class AppState(
     val version: String, val folder: DataFolder, val settings: KeyValueStore, val log: AppLog,
     val library: Library, val sources: SourceManager, val scope: CoroutineScope, val pc: PcServices,
     val player: Player, val episodes: Episodes, val updates: Updates? = null,
+    tmdbServer: String = "https://api.themoviedb.org/3", tmdbImages: String = "https://image.tmdb.org/t/p",
 ) {
+    private val answers = JsonShelf(folder.titles)
+    val tmdb = Tmdb(library, settings, answers, log, tmdbServer, tmdbImages)
+    val tmdbLists = TmdbLists(tmdb, library, sources.portal, answers, log) { player.view != PlayerView.CLOSED && player.engine.playback.value.phase == Phase.PLAYING }
     val pictures = Pictures(folder.pictures)
     val guide = Guide(library, PlayLinks(settings), log)
     private val reminding = Reminders(settings)
@@ -135,15 +151,19 @@ class AppState(
         scope.launch(Dispatchers.IO) { library.setFavourite(item, on) }
     }
     fun toggleReminder(channel: MediaEntry, programme: Programme) { reminding.toggle(channel, programme); reminders = reminding.list }
+    fun shownSources() = sources.sources.value.orEmpty().filter { it.enabled }.map { it.source }
     fun source(id: Long) = sources.sources.value?.firstOrNull { it.source.id == id }?.source
     fun removeSource(id: Long) { player.sourceRemoved(id); reminding.removeSource(id); reminders = reminding.list; hiding.removeSource(id); hiddenChanged(); later = player.memory.later(); scope.launch { sources.remove(id); readFavourites() } }
 
     private var opened by mutableStateOf(Screen.HOME)
     var screen: Screen
         get() = opened
-        set(value) { opened = value; show = null; guideOpen = false }
-    /** The series whose page is open, on top of the list it was chosen from. */
-    var show by mutableStateOf<MediaEntry?>(null)
+        set(value) { opened = value; pages = emptyList(); guideOpen = false }
+    /** The open pages, the visible one last: from a movie to an actor to another movie, and back the same way. */
+    var pages by mutableStateOf<List<Page>>(emptyList()); private set
+    fun open(page: Page) { if (pages.lastOrNull() != page) pages = (pages + page).takeLast(30) }
+    fun back() { pages = pages.dropLast(1) }
+    fun showInfoSettings() { settingsPage = SettingsPage.TMDB; screen = Screen.SETTINGS }
     /** What is typed in Home's search, which looks through everything. */
     var homeSearch by mutableStateOf("")
     var recentSearches by mutableStateOf(settings.getString("search.recent").split('\n').filter { it.isNotBlank() }); private set
@@ -159,6 +179,16 @@ class AppState(
     init {
         scope.launch { readFavourites() }
         scope.launch { sources.sources.map { all -> all?.map { it.source.id to it.refreshedAt } }.distinctUntilChanged().collect { if (it != null && hidden.isNotEmpty()) readHidden() } }
+        scope.launch(Dispatchers.IO) { delay(25_000); answers.tidy() }
+        // TMDB's rows on Home: a moment after the start or a change, so that they are never in the way.
+        scope.launch {
+            val ready = sources.sources.map { all -> all?.filter { it.enabled && it.progress == null }?.map { it.source to it.refreshedAt } }.distinctUntilChanged()
+            combine(ready, tmdb.changed) { list, _ -> list }.collectLatest { list ->
+                if (list.isNullOrEmpty()) return@collectLatest
+                delay(2_000)
+                while (true) { tmdbLists.refresh(list.map { it.first }, list.joinToString { "${it.first.id}:${it.second}" }); delay(1_860_000) }
+            }
+        }
         scope.launch { while (true) {
             minute = System.currentTimeMillis() / 60_000 * 60_000
             reminding.due().firstOrNull()?.let { ringing = it; reminders = reminding.list; pc.callAttention() }
