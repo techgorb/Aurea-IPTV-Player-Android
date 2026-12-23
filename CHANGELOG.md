@@ -1349,6 +1349,12 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.9.1
+
+- A provider that refuses everything is asked far less often, so a block doesn't last longer because of Aurea.
+- "Refused (403)" is no longer called a wrong login: Aurea says what it can be, such as a VPN or a blocked internet address.
+- Pressing back or forward on a channel, or on a title whose provider doesn't allow it, now says so.
+
 ## Windows 0.9.0
 
 The player works like VLC on a PC.
