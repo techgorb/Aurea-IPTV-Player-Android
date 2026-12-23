@@ -346,7 +346,15 @@ class Player(
         engine.seek(position.coerceIn(0, if (now.length > 0) (now.length - 2_000).coerceAtLeast(0) else Long.MAX_VALUE))
         lastMove = System.currentTimeMillis()
     }
-    fun skip(ms: Long) { val now = engine.playback.value; if (!live && now.seekable) { seekTo(now.position + ms); say(if (ms > 0) "+${ms / 1000} s" else "−${-ms / 1000} s") } }
+    fun skip(ms: Long) {
+        val now = engine.playback.value
+        when {
+            live -> say("Live TV can't go back or forward")
+            now.seekable -> { seekTo(now.position + ms); say(if (ms > 0) "+${ms / 1000} s" else "−${-ms / 1000} s") }
+            // Before it plays, nobody knows yet.
+            now.started -> say("The provider doesn't allow skipping in this title")
+        }
+    }
 
     fun changeVolume(to: Int) {
         volume = to.coerceIn(0, 100); muted = false

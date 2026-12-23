@@ -230,4 +230,15 @@ class PlayerTest {
     @Test fun readsTimes() {
         assertEquals(listOf(5_400_000L, 90_000L, 5_025_000L, null, null), listOf("90", "1:30", "1:23:45", "x", "").map { com.techgorb.iptv.desktop.ui.readTime(it) })
     }
+
+    @Test fun skipsInFilmsAndSaysSoOtherwise() {
+        on { play(film) }; waitFor("opens") { vlc.opened.size == 1 }
+        vlc.plays(600_000); waitFor("plays") { status == null }
+        on { skip(-10_000) }; assertEquals(590_000L, vlc.playback.value.position)
+        vlc.playback.value = vlc.playback.value.copy(seekable = false)
+        on { skip(-10_000) }; assertEquals(590_000L, vlc.playback.value.position); assertEquals("The provider doesn't allow skipping in this title", on { notice })
+        on { play(channel(1), listOf(channel(1))) }; waitFor("channel") { vlc.opened.size == 2 }
+        vlc.plays(50_000); on { skip(-10_000) }
+        assertEquals(50_000L, vlc.playback.value.position); assertEquals("Live TV can't go back or forward", on { notice })
+    }
 }
