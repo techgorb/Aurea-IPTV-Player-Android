@@ -317,4 +317,9 @@ class LibraryTest {
             assertEquals(listOf("http://a.example/list.m3u?x=1", "live"), listOf(it.server, it.m3uMode))
         }
     }
+
+    @Test fun aRefusalIsNotAWrongLogin() {
+        fun words(code: Int) = com.techgorb.iptv.desktop.data.PlainWords.error(java.io.IOException("Provider HTTP $code"))
+        assertTrue(words(403).startsWith("The provider refused the connection")); assertTrue(words(401).startsWith("The provider didn't accept the login"))
+    }
 }

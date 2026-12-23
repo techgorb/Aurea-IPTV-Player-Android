@@ -16,6 +16,8 @@ internal object PlainWords {
         fun says(vararg words: String) = chain.any { e -> words.any { e.message.orEmpty().contains(it, true) } }
         return when {
             error is PortalRefused -> error.message.orEmpty()
+            // 403 is also how providers turn away a VPN, a country or too many attempts; the login can be right.
+            says("HTTP 403") -> "The provider refused the connection (403). If you use a VPN, switch it off, or on if you normally need it, and try again in a few minutes. If it stays, ask your provider whether your account is active and your internet address is blocked."
             ProviderFailurePolicy.isPermanent(error) -> "The provider didn't accept the login. Check the details and that your subscription is active."
             chain.any { it is UnknownHostException } -> "That address wasn't found. Check the spelling and your internet connection."
             chain.any { it is ConnectException || it is NoRouteToHostException } -> "The provider isn't answering. It may be down, or the address or port is wrong."
