@@ -478,7 +478,7 @@ object TvFocus {
     private fun unclip(view: View) {
         var p = view.parent as? ViewGroup
         var depth = 0
-        while (p != null && depth < 4 && p.id != android.R.id.content) {
+        while (p != null && depth < 6 && p.id != android.R.id.content) {
             if (p.getTag(R.id.tv_unclipped) == true) break
             p.clipChildren = false
             if (p is RecyclerView || p is HorizontalScrollView) p.clipToPadding = false
