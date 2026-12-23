@@ -29,13 +29,13 @@ object PlayerInfoChoices {
     )
 
     /**
-     * Player options rows. Picking a row moves it to the next choice and re-opens the list
-     * ([reopen]) so the new value shows; [changed] updates the picture straight away.
+     * Player options rows. OK moves a row to its next choice in place (the panel stays open on
+     * that row); [changed] updates the picture straight away.
      */
-    fun items(context: Context, reopen: () -> Unit, changed: () -> Unit): List<PlayerActionSheet.Item> = settings.map { s ->
-        val now = s.get(context)
-        PlayerActionSheet.Item(s.title, s.labels[now.coerceIn(s.labels.indices)], action = {
-            s.set(context, (now + 1) % s.labels.size); changed(); reopen()
+    fun items(context: Context, changed: () -> Unit): List<PlayerActionSheet.Item> = settings.map { s ->
+        fun label() = s.labels[s.get(context).coerceIn(s.labels.indices)]
+        PlayerActionSheet.Item(s.title, label(), stepper = { label() }, action = {
+            s.set(context, (s.get(context) + 1) % s.labels.size); changed()
         })
     }
 

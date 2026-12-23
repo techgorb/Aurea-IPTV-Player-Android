@@ -25,6 +25,9 @@ class PlayerActionSheet(
         val onFocus: (() -> Unit)? = null,
         /** Remote keys on this row (key down); true when handled, e.g. Right into a side box. */
         val onKey: ((keyCode: Int) -> Boolean)? = null,
+        /** A setting that changes in place: OK runs [action], the panel stays open with this row
+         *  selected, and its value line shows what this returns. */
+        val stepper: (() -> String)? = null,
         val action: () -> Unit
     )
 
@@ -257,13 +260,19 @@ class PlayerActionSheet(
                 if (item.onKey != null) setOnKeyListener { _, code, event ->
                     event.action == android.view.KeyEvent.ACTION_DOWN && item.onKey.invoke(code)
                 }
-                setOnClickListener {
-                    // An option that opens another panel keeps this one underneath (Back returns
-                    // here); any other option closes the panels.
-                    val before = panel
+            }
+            var valueView: android.widget.TextView? = null
+            row.setOnClickListener {
+                if (item.stepper != null) {
                     item.action()
-                    if (panel === before) dismiss()
+                    valueView?.text = item.stepper.invoke()
+                    return@setOnClickListener
                 }
+                // An option that opens another panel keeps this one underneath (Back returns
+                // here); any other option closes the panels.
+                val before = panel
+                item.action()
+                if (panel === before) dismiss()
             }
             val labels = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             labels.addView(MobileUi.text(context, item.title, 13f, true).apply {
@@ -274,9 +283,10 @@ class PlayerActionSheet(
                 })
                 maxLines = 2
             })
-            if (item.detail.isNotBlank()) labels.addView(MobileUi.text(context, item.detail, 10f).apply {
-                setTextColor(MobileUi.MUTED)
+            if (item.detail.isNotBlank() || item.stepper != null) labels.addView(MobileUi.text(context, item.detail, 10f).apply {
+                setTextColor(if (item.stepper != null) MobileUi.ACCENT else MobileUi.MUTED)
                 maxLines = 2
+                valueView = this
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(context, 2) })
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             if (item.trailingAction != null) {

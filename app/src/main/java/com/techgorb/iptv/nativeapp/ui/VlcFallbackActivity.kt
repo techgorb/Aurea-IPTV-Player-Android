@@ -1960,7 +1960,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun showPlayerInfoChoices() {
         showPlayerSheet("Clock & time on screen", "Shown while the controls are hidden")
-        playerActionSheet.addItems(PlayerInfoChoices.items(this, { showPlayerInfoChoices() }) {
+        playerActionSheet.addItems(PlayerInfoChoices.items(this) {
             playerChrome.applyInfoOverlays(); updateTimeline()
         })
     }

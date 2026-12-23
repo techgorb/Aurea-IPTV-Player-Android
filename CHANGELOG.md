@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.28
+
+- **Player: changing the clock or time options stays on the same row.** In Player options › Clock & time on screen, OK now changes that row's value in place (shown in gold) and the selection stays there, instead of the list rebuilding and jumping back to the first option. Changing several options no longer stacks copies of the panel behind Back.
+
 ## 0.26.27
 
 - **TV: the selection stays in the middle of the lists.** In the Movies and Series category lists, the Live TV category list and the player's option panels, the selected row now stays in the middle and the list moves under it (the Live channel list already did). Going back from the posters (or channels) to the categories no longer makes the list jump: the category returns to the same middle spot it had while browsing. Near the top and bottom of a list the selection moves to the edge, since the list can't move further.

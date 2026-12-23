@@ -881,7 +881,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun showPlayerInfoChoices() {
         showSharedPlayerSheet("Clock & time on screen", "Shown while the controls are hidden")
-        playerActionSheet.addItems(PlayerInfoChoices.items(this, { showPlayerInfoChoices() }) {
+        playerActionSheet.addItems(PlayerInfoChoices.items(this) {
             playerChrome.applyInfoOverlays(); updateTimeline()
         })
     }
