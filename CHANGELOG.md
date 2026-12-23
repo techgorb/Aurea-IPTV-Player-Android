@@ -1349,6 +1349,11 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.9.2
+
+- Movies and Series can be sorted by "Oldest added" and Z–A too, and "Newest" is now called "Newly added", as on Android. The order is remembered for each category.
+- Stalker portals have the same sorting as every other source: A–Z, Z–A, newly added, oldest added, top rated and release year. What is loaded is sorted, more titles follow as you scroll, and "Load more" fetches further ones of a big portal.
+
 ## Windows 0.9.1
 
 - A provider that refuses everything is asked far less often, so a block doesn't last longer because of Aurea.

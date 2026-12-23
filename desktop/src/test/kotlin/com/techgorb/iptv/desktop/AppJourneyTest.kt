@@ -306,7 +306,8 @@ class AppJourneyTest {
             onNodeWithContentDescription("Clear search").performClick()
             waitForText("Example Story")
             onNodeWithText("A–Z", substring = true).performClick(); waitForText("Top rated"); picture("42-sort")
-            onNodeWithText("Newest").performClick(); waitForText("Example Story")
+            onNodeWithText("Oldest added").performClick(); waitForText("Made-up Film 1 ", part = true); picture("42-oldest")
+            onNodeWithText("Oldest added", substring = true).performClick(); onNodeWithText("Newly added").performClick(); waitForText("Example Story")
             onNodeWithText("Example Story").performClick(); waitForText("Play"); picture("43-movie")
             onNodeWithText("Play").performClick()
             playing("the film plays")
@@ -471,6 +472,15 @@ class AppJourneyTest {
                 onNodeWithContentDescription("Movies").performClick()
                 waitForText("Portal Classics"); waitForText("Portal Movie 1")
                 picture("32-stalker-movies")
+                // Every order is there for a portal too: the newest film is not on its first page, nor the last one it has.
+                fun first() = onAllNodesWithText("Portal Movie", substring = true).fetchSemanticsNodes().minByOrNull { it.boundsInRoot.top * 10_000 + it.boundsInRoot.left }?.config?.get(androidx.compose.ui.semantics.SemanticsProperties.Text)?.last()?.text
+                onNodeWithText("A–Z", substring = true).performClick(); waitForText("Release year"); picture("32-stalker-sort")
+                onNodeWithText("Newly added").performClick()
+                waitUntil("the newest first", 20_000) { first() == "Portal Movie 22" }
+                waitUntil("all of them", 20_000) { onAllNodesWithText("Sorted:", substring = true).fetchSemanticsNodes().isEmpty() }; picture("32-stalker-latest")
+                onNodeWithText("Newly added", substring = true).performClick(); onNodeWithText("Oldest added").performClick()
+                waitUntil("the oldest first", 20_000) { first() == "Portal Movie 9" }
+                onNodeWithText("Oldest added", substring = true).performClick(); onNodeWithText("A–Z").performClick(); waitForText("Portal Movie 1")
                 onNodeWithText("Portal Classics").performClick()
                 waitForText("Portal Movie 30")
                 onNodeWithText("Portal Movie 30").performClick(); waitForText("Play"); onNodeWithText("Play").performClick()

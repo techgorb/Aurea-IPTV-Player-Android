@@ -35,7 +35,7 @@ class PretendPortal(private val mixed: Boolean = false, private val media: File?
 
     private fun rows(vararg rows: Map<String, Any>) = rows.map(::JSONObject)
     private val channels = (1..12).map { JSONObject(mapOf("id" to "${100 + it}", "name" to "Portal Channel $it", "cmd" to "ffrt http://localhost/ch/$it", "tv_genre_id" to if (it <= 6) "1" else "2")) }
-    private val movies get() = (1..films).map { JSONObject(mapOf("id" to "${500 + it}", "name" to "Portal Movie $it", "cmd" to "/media/file_${500 + it}.mpg", "category_id" to if (it <= 28) "10" else "11")) }
+    private val movies get() = (1..films).map { JSONObject(mapOf("id" to "${500 + it}", "name" to "Portal Movie $it", "added" to "${java.time.LocalDate.of(2024, 1, 1).plusDays(it * 7L % 31)} 10:00:00", "cmd" to "/media/file_${500 + it}.mpg", "category_id" to if (it <= 28) "10" else "11")) }
     private val shows = rows(mapOf("id" to "7001", "name" to "Long Daily Show", "category_id" to "20", "is_series" to "1"), mapOf("id" to "7002", "name" to "Short Portal Show", "category_id" to "20", "is_series" to "1"))
 
     private fun paged(rows: List<JSONObject>, page: Int) =

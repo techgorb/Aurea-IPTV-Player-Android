@@ -73,6 +73,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val PAGE = 300
+/** How many of a portal's pages are fetched at first, and when more are wanted. */
+private const val FIRST_PAGES = 12
+private const val PAGES_AT_ONCE = 40
 
 /** One line in the category pane: a source's name, "All" of a source, or a category. */
 internal data class Shelf(val sourceId: Long, val name: String, val count: Int = 0, val category: Category? = null, val heading: Boolean = false,
@@ -147,7 +150,9 @@ fun LibraryScreen(state: AppState, screen: Screen) {
 
 @Composable
 private fun Titles(state: AppState, kind: Kind, shelf: Shelf, sources: List<Long>) {
-    var sort by remember { mutableStateOf(TitleSort.entries.firstOrNull { it.name == state.settings.getString("library.sort") } ?: TitleSort.NAME) }
+    // Remembered for each category, as on Android.
+    val saved = "library.sort.${shelf.sourceId}.${kind.name}.${Integer.toHexString((shelf.category?.id ?: "all").hashCode())}"
+    var sort by remember { mutableStateOf(listOf(saved, "library.sort").firstNotNullOfOrNull { key -> TitleSort.entries.firstOrNull { it.name == state.settings.getString(key) } } ?: TitleSort.NAME) }
     var typed by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     LaunchedEffect(typed) { if (typed.isNotBlank()) delay(220); search = typed.trim() }
@@ -155,11 +160,14 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf, sources: List<Long
         Row(Modifier.fillMaxWidth().height(40.dp).padding(end = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Label(shelf.name, Modifier.weight(1f), 19.sp, weight = FontWeight.SemiBold, maxLines = 1)
             SearchBox(typed, Modifier.width(230.dp)) { typed = it }
-            // A portal hands out its titles in its own order only.
-            if (shelf.portal == null && shelf.special == null) Pick(TitleSort.entries.map { it to it.label }, sort) { sort = it; state.settings.put("library.sort", it.name) }
+            if (shelf.special == null) Pick(TitleSort.entries.map { it to it.label }, sort) { sort = it; state.settings.put(saved, it.name) }
         }
         if (shelf.special != null) Kept(state, kind, shelf.special, sources, search)
-        else key(sort, search) { if (search.isEmpty()) TitleList(state, kind, shelf, sort) else Found(state, kind, shelf, sort, search) }
+        else key(sort, search) {
+            if (search.isNotEmpty()) Found(state, kind, shelf, sort, search)
+            else if (shelf.portal != null) PortalTitles(state, kind, shelf, shelf.portal, sort)
+            else TitleList(state, kind, shelf, sort)
+        }
     }
 }
 
@@ -207,30 +215,77 @@ private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort
     val titles = remember { mutableStateListOf<MediaEntry>() }
     val shown by remember { derivedStateOf { state.visible.of(titles) } }
     val grid = remember { LazyGridState() }
-    var loading by remember { mutableStateOf(true) }
-    var problem by remember { mutableStateOf(false) }
-    var attempt by remember { mutableStateOf(0) }
-    LaunchedEffect(attempt) {
-        loading = true; problem = false
-        suspend fun nearTheEnd(left: Int) = snapshotFlow {
-            (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > shown.size - left
-        }.first { it }
-        var more = true
+    LaunchedEffect(Unit) {
         while (true) {
-            val page = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, PAGE, titles.size, asLoaded = shelf.portal != null, sort = sort) }
+            val page = withContext(Dispatchers.IO) { state.library.titles(shelf.sourceId, kind, shelf.category?.id, PAGE, titles.size, sort = sort) }
             titles.addAll(page)
-            if (page.size == PAGE) { nearTheEnd(PAGE / 2); continue }
-            if (shelf.portal == null || !more) break
-            if (titles.size > 0) nearTheEnd(40)
-            more = try { state.sources.portal.more(shelf.portal, kind, shelf.category?.id ?: Portal.ALL) }
-            catch (cancel: CancellationException) { throw cancel }
-            catch (error: Exception) { state.log.recordError("SOURCE", "PORTAL_PAGE_FAILED", error); problem = true; break }
+            if (page.size < PAGE) break
+            snapshotFlow { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > shown.size - PAGE / 2 }.first { it }
         }
-        loading = false
     }
-    val waiting = shelf.portal != null && (loading || problem)
-    if (shown.isEmpty()) { if (waiting) LoadingRow(problem) { attempt++ } else if (shelf.portal != null || titles.isNotEmpty()) Label("Nothing in this category", color = Colors.Muted) }
-    else Posters(state, kind, shown, grid, if (waiting) { { LoadingRow(problem) { attempt++ } } } else null)
+    if (shown.isNotEmpty()) Posters(state, kind, shown, grid, null)
+    else if (titles.isNotEmpty()) Label("Nothing in this category", color = Colors.Muted)
+}
+
+/**
+ * A portal's titles, which come page by page. As on Android, what is loaded is sorted, and the rest follows while
+ * the user looks through them. Only a few pages come by themselves: a big portal has thousands of pages, and asking for all of them at once can get an account blocked.
+ */
+@Composable
+private fun PortalTitles(state: AppState, kind: Kind, shelf: Shelf, portal: Source, sort: TitleSort) {
+    val category = shelf.category?.id
+    var titles by remember { mutableStateOf<List<MediaEntry>?>(null) }
+    var loaded by remember { mutableStateOf(0) }
+    var total by remember { mutableStateOf(0) }
+    var limit by remember { mutableStateOf(PAGE) }
+    var pages by remember { mutableStateOf(0) }
+    var round by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var complete by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf(false) }
+    val grid = remember { LazyGridState() }
+    LaunchedEffect(limit, pages) {
+        val atTop = grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0
+        withContext(Dispatchers.IO) {
+            val library = state.library
+            Triple(library.titles(shelf.sourceId, kind, category, limit, sort = sort), if (category == null) library.countTitles(shelf.sourceId, kind) else library.countTitles(shelf.sourceId, kind, category),
+                library.portalTotal(shelf.sourceId, kind, category ?: Portal.ALL).takeIf { it > 0 } ?: if (category == null) library.portalEstimate(shelf.sourceId, kind) else 0)
+        }.let { (list, now, all) -> titles = list; loaded = now; total = all }
+        // The list holds on to the first poster; at the top, what comes before it has to show.
+        if (atTop) grid.requestScrollToItem(0)
+    }
+    LaunchedEffect(round) {
+        loading = true; problem = false
+        try {
+            for (page in 1..if (round == 0) FIRST_PAGES else PAGES_AT_ONCE) {
+                if (!state.sources.portal.more(portal, kind, category ?: Portal.ALL)) { complete = true; break }
+                // Sorting again after every page would make the posters jump about.
+                if (page < 3 || page % 5 == 0) pages++
+                delay(150)
+            }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (error: Exception) { state.log.recordError("SOURCE", "PORTAL_PAGE_FAILED", error); problem = true }
+        pages++; loading = false
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > limit - PAGE / 2 && (titles?.size ?: 0) >= limit }.collect { if (it) limit += PAGE }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            val end = titles?.size ?: 0
+            !loading && !complete && !problem && end < limit && grid.firstVisibleItemIndex > 0 && (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > end - 40
+        }.collect { if (it) round++ }
+    }
+    val shown = titles?.let(state.visible::of) ?: return
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
+        if (!complete) Row(Modifier.fillMaxWidth().height(36.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            val of = if (total > loaded) "%,d of %,d titles".format(loaded, total) else "%,d titles".format(loaded)
+            Label(if (problem) "The portal didn't answer. Sorted: $of." else if (loading) "Sorted: $of. More are coming…" else "Sorted: $of loaded so far.", Modifier.weight(1f, false), 13.sp, Colors.Muted, maxLines = 1)
+            if (!loading) TextButton(if (problem) "Try again" else "Load more") { round++ }
+        }
+        if (shown.isNotEmpty()) Posters(state, kind, shown, grid, null)
+        else if (!loading) Label("Nothing in this category", color = Colors.Muted)
+    }
 }
 
 /** A wall of posters. [last] comes after the last one. */
@@ -318,12 +373,6 @@ private fun BoxScope.PosterMark(state: AppState, item: MediaEntry) {
         .semantics { contentDescription = "${((entry.duration - entry.position) / 60_000).coerceAtLeast(1)} min left" }.background(Color(0xCC0A0D12), CircleShape)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth((entry.position.toFloat() / entry.duration).coerceIn(0f, 1f)).background(Colors.Accent, CircleShape))
     }
-}
-
-@Composable
-private fun LoadingRow(problem: Boolean, retry: () -> Unit) = Row(Modifier.height(44.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    Label(if (problem) "The portal didn't answer." else "Loading…", color = Colors.Muted)
-    if (problem) TextButton("Try again", onClick = retry)
 }
 
 @Composable

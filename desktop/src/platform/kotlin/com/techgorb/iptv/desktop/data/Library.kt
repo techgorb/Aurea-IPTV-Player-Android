@@ -29,7 +29,10 @@ private const val YEAR_SQL = "(CASE WHEN instr(m.stalker_meta,'\"year\":\"')>0 T
 
 enum class TitleSort(val label: String, internal val sql: String) {
     NAME("A–Z", "m.name COLLATE NOCASE,m.rowid"),
-    NEWEST("Newest", "CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC,m.provider_added_at DESC,m.rowid DESC"),
+    NAME_DESC("Z–A", "m.name COLLATE NOCASE DESC,m.rowid DESC"),
+    NEWEST("Newly added", "CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC,m.provider_added_at DESC,m.rowid DESC"),
+    /** Titles without a date come last here too. */
+    OLDEST("Oldest added", "CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC,m.provider_added_at,m.rowid"),
     RATING("Top rated", "$RATING_SQL DESC,m.name COLLATE NOCASE"),
     YEAR("Release year", "$YEAR_SQL DESC,m.name COLLATE NOCASE"),
 }
@@ -145,6 +148,11 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
     /** Channels, movies or shows; the saved episodes of a show don't count. */
     fun countTitles(sourceId: Long, kind: Kind): Int =
         read { number("SELECT COUNT(*) FROM media WHERE source_id=? AND kind=? AND $NOT_AN_EPISODE", sourceId, kind.name).toInt() }
+
+    fun countTitles(sourceId: Long, kind: Kind, categoryId: String): Int = read {
+        number("""SELECT COUNT(*) FROM media_category_memberships c JOIN media m ON m.source_id=c.source_id AND m.kind=c.kind AND m.uid=c.uid
+            WHERE c.source_id=? AND c.kind=? AND c.category_id=? AND $NOT_AN_EPISODE""", sourceId, kind.name, categoryId).toInt()
+    }
 
     /** The categories that have something in them, with how many titles, in the provider's spelling. */
     fun categories(sourceId: Long, kind: Kind): List<Pair<Category, Int>> = read {

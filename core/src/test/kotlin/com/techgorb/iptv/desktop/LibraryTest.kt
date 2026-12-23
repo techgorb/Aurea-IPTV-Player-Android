@@ -178,7 +178,7 @@ class LibraryTest {
         replies["get_vod_streams"] = """[{"stream_id":1,"name":"Pathaan (2023)","category_id":"2","added":"1700000000","rating":"6.1"},{"stream_id":2,"name":"Example 100% Story (1999)","category_id":"2","added":"1800000000","rating":"8.4"},{"stream_id":3,"name":"Zebra","category_id":"2"}]"""
         val id = add(xtream).source.id
         fun names(sort: TitleSort) = library.titles(id, Kind.MOVIE, "2", sort = sort).map { it.name.first() }.joinToString("")
-        assertEquals("EPZ", names(TitleSort.NAME)); assertEquals("EPZ", names(TitleSort.NEWEST)); assertEquals("EPZ", names(TitleSort.RATING)); assertEquals("PEZ", names(TitleSort.YEAR))
+        assertEquals("EPZ", names(TitleSort.NAME)); assertEquals("ZPE", names(TitleSort.NAME_DESC)); assertEquals("EPZ", names(TitleSort.NEWEST)); assertEquals("PEZ", names(TitleSort.OLDEST)); assertEquals("EPZ", names(TitleSort.RATING)); assertEquals("PEZ", names(TitleSort.YEAR))
         fun search(term: String) = library.titles(id, Kind.MOVIE, search = term).map { it.name }
         assertEquals(1, search("story exam").size); assertEquals(1, search("100%").size); assertEquals(0, search("_").size); assertEquals(0, search("pathan").size)
         assertEquals(listOf("Pathaan (2023)"), library.similar(id, Kind.MOVIE, null, "pathan").map { it.name })
