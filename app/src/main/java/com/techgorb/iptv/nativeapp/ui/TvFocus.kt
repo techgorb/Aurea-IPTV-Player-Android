@@ -435,13 +435,16 @@ object TvFocus {
     private fun outline(view: View): Drawable {
         val d = view.resources.displayMetrics.density
         val picture = isPicture(view)
-        return GradientDrawable().apply {
+        // A row drawn as a tile with a gap above and below: the outline follows the tile, not the gap.
+        val inset = view.getTag(R.id.tv_outline_inset) as? Int ?: 0
+        val ring = GradientDrawable().apply {
             setColor(if (picture) 0x0FFFFFFF else 0x2EFFFFFF)
             // White outline on everything (redesign): the selection reads the same on every screen.
             setStroke(((if (picture) 3f else 2.5f) * d).toInt(), 0xFFFFFFFF.toInt())
             // Chips and short buttons are pills: the highlight follows their round ends.
             cornerRadius = if (view.height in 1..(44 * d).toInt() || isRound(view)) view.height / 2f else 12 * d
         }
+        return if (inset > 0) android.graphics.drawable.InsetDrawable(ring, 0, inset, 0, inset) else ring
     }
 
     /** A circle or a pill: its highlight follows the same shape. */
@@ -494,6 +497,7 @@ object TvFocus {
             p.clipChildren = false
             if (p is RecyclerView || p is HorizontalScrollView) p.clipToPadding = false
             p.setTag(R.id.tv_unclipped, true)
+            p.invalidate()   // redraw without the old clip, or the change shows only later
             p = p.parent as? ViewGroup
             depth++
         }

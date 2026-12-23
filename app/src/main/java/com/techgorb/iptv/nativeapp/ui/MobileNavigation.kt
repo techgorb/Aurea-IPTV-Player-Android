@@ -502,7 +502,12 @@ object MobileNavigation {
                             }
                             android.view.KeyEvent.KEYCODE_DPAD_UP -> if (inScreen && event.action == android.view.KeyEvent.ACTION_DOWN) {
                                 // The screen gets the key first (search box routes, guide rows, its own panes).
-                                if (original.dispatchKeyEvent(event)) return true
+                                if (original.dispatchKeyEvent(event)) {
+                                    // While the menu shows above, the row rules hold Up at the top
+                                    // item (they keep the selection out of the menu): go into the menu.
+                                    if (peeking && activity.currentFocus === focus && focus != null && atTop(focus) && event.repeatCount == 0) showMenu()
+                                    return true
+                                }
                                 val now = activity.currentFocus ?: focus
                                 if (now !== focus || now!!.focusSearch(View.FOCUS_UP).let { it != null && isInside(it, screen) }) return false
                                 // A held button stops at the top; a fresh press opens the menu.

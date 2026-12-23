@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.31
+
+- **TV Home: Up from the top goes into the menu.** With the menu showing above, Up on "What should I watch?" (or the top item of any screen) stopped there; it now goes into the menu.
+- **TV: selected posters really aren't clipped now.** Rows were told to let a selected poster draw past their edge, but weren't redrawn, so the old cut-off stayed until something else repainted them. They redraw at once now (Movies, Series and everywhere else).
+- **TV Settings: roomier, and the outline no longer covers the rows.** Rows are taller with more space at the sides and between them, the pages keep further from the screen edges, and the selection outline follows the row's tile instead of spilling over its neighbours and the icon at its edge.
+
 ## 0.26.30
 
 - **TV: the top menu is shown when you arrive, so you always know where it is.** On Home, Movies, Series and Settings the menu sits at the top when the screen opens (the screen below it moves down to make room). Moving Down into the rows slides it away to give the content the full screen; coming back Up to the top slides it back, and Up again (or Back from anywhere) goes into it. Live TV keeps the whole screen for the channels: there the menu appears on Back, as before. This follows how Google TV, Prime Video and Apple TV handle their top menus.

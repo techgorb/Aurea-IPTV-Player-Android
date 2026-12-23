@@ -39,7 +39,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val scroll = ScrollView(this).apply { setBackgroundColor(MobileUi.BG); isFillViewport = true }
         val pageStack = MobileUi.vertical(this, 0)
-        val homePage = MobileUi.vertical(this, 18)
+        val homePage = MobileUi.vertical(this, if (TvFocus.isTvContextPublic(this)) 32 else 18)   // TV: away from the screen edges
         pageStack.addView(homePage, LinearLayout.LayoutParams(-1, -2))
         scroll.addView(pageStack)
         val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.BG) }
@@ -64,7 +64,7 @@ class MobileSettingsActivity : AppCompatActivity() {
             }
         })
         fun createCategoryPage(title: String, description: String): Pair<LinearLayout, LinearLayout> {
-            val host = MobileUi.vertical(this, 16).apply { visibility = android.view.View.GONE }
+            val host = MobileUi.vertical(this, if (TvFocus.isTvContextPublic(this)) 32 else 16).apply { visibility = android.view.View.GONE }
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -93,7 +93,10 @@ class MobileSettingsActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, MobileUi.dp(this@MobileSettingsActivity, 12), 0, MobileUi.dp(this@MobileSettingsActivity, 12))
+                // TV: room inside the row so the selection outline never sits on the icon or text.
+                val side = if (TvFocus.isTvContextPublic(this@MobileSettingsActivity)) MobileUi.dp(this@MobileSettingsActivity, 16) else 0
+                val v = MobileUi.dp(this@MobileSettingsActivity, if (side > 0) 16 else 12)
+                setPadding(side, v, side, v)
                 isClickable = true
                 isFocusable = true
                 val selection = this@MobileSettingsActivity.obtainStyledAttributes(

@@ -191,12 +191,17 @@ object MobileUi {
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
+            // TV: roomier rows (read from across the room) with a clearer gap between them.
+            val tv = TvFocus.isTvContextPublic(context)
+            val gap = dp(context, if (tv) 5 else 3)
+            if (tv) setPadding(dp(context, 20), dp(context, 19), dp(context, 20), dp(context, 19))
+            else setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
             // The tile is inset top and bottom so stacked rows have a small gap between them.
             val tile = GradientDrawable().apply { setColor(0x0AFFFFFF); cornerRadius = dp(context, 14).toFloat() }
             background = android.graphics.drawable.LayerDrawable(arrayOf(
-                android.graphics.drawable.InsetDrawable(tile, 0, dp(context, 3), 0, dp(context, 3)),
-                android.graphics.drawable.InsetDrawable(ripple(context), 0, dp(context, 3), 0, dp(context, 3))))
+                android.graphics.drawable.InsetDrawable(tile, 0, gap, 0, gap),
+                android.graphics.drawable.InsetDrawable(ripple(context), 0, gap, 0, gap)))
+            setTag(com.techgorb.iptv.nativeapp.R.id.tv_outline_inset, gap)
             isClickable = true; isFocusable = true
             setOnClickListener { onClick() }
             addView(android.widget.ImageView(context).apply {
