@@ -66,6 +66,23 @@ class VlcEngineTest {
         assertTrue("one connection at a time", server.open.get() <= 1)
     }
 
+    /** Ten seconds back, once and three times quickly, in films with and without a length, and going on where a film stopped. */
+    @Test fun goesBack() {
+        for (name in listOf("slow.mkv", "slow.ts")) {
+            open(name, startAt = 45_000)
+            waitFor("$name goes on") { it.started && it.phase == Phase.PLAYING && it.position in 39_000..55_000 }
+            waitFor("$name has a length") { it.length > 50_000 }
+            Thread.sleep(600)
+            val from = engine.playback.value.position
+            engine.seek(from - 10_000)
+            waitFor("$name goes back") { it.phase == Phase.PLAYING && it.position in from - 15_000..from - 3_000 && it.position != from - 10_000 }
+            Thread.sleep(600)
+            val again = engine.playback.value.position
+            repeat(3) { engine.seek(engine.playback.value.position - 10_000); Thread.sleep(120) }
+            waitFor("$name goes back three times") { it.phase == Phase.PLAYING && it.position in again - 35_000..again - 22_000 && it.position != again - 30_000 }
+        }
+    }
+
     @Test fun saysWhenItCannotPlay() {
         open("missing.mkv")
         assertEquals(404, waitFor("fails") { it.phase == Phase.FAILED || it.phase == Phase.ENDED }.refused)

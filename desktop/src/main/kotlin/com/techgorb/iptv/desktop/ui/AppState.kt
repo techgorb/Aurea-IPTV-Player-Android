@@ -215,7 +215,8 @@ class AppState(
             combine(ready, tmdb.changed) { list, _ -> list }.collectLatest { list ->
                 if (list.isNullOrEmpty()) return@collectLatest
                 delay(2_000)
-                while (true) { tmdbLists.refresh(list.map { it.first }, list.joinToString { "${it.first.id}:${it.second}" }); delay(1_860_000) }
+                val version = list.joinToString { "${it.first.id}:${it.second}" }
+                while (true) { tmdbLists.refresh(list.map { it.first }, version); tmdbLists.refreshPicks(list.map { it.first }, version, player.memory); delay(1_860_000) }
             }
         }
         scope.launch { while (true) {

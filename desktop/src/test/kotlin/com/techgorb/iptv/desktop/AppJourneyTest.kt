@@ -223,9 +223,14 @@ class AppJourneyTest {
         picture("5-sources")
 
         onNodeWithContentDescription("Home").performClick()
-        onNodeWithText("Live channels").assertIsDisplayed()
-        picture("6-home")
-        onNodeWithText("Live channels").performClick()
+        waitForText("Recently added movies"); waitForText("Recently added series")
+        // Sources are in Settings once there is something to watch.
+        onNodeWithText("Living room").assertDoesNotExist(); onNodeWithText("Add source").assertDoesNotExist()
+        // The spotlight starts with the newest, and follows the mouse.
+        onNodeWithText("Details").assertIsDisplayed(); picture("6-home")
+        onAllNodesWithText("Example Show").onFirst().performMouseInput { moveTo(center) }
+        waitForText("Episodes"); picture("6-home-pointed")
+        onNodeWithContentDescription("Live").performClick()
         waitForText("Example Channel 001")
         val clicked = System.nanoTime()
         onAllNodesWithText("Sports")[0].performClick()
@@ -317,6 +322,12 @@ class AppJourneyTest {
             onNodeWithContentDescription("Speed and volume").performClick()
             picture("22-picture")
             key(Key.Escape)
+            // The keys go on working after a button was clicked and has faded away.
+            key(Key.Spacebar); playing("goes on"); onNodeWithContentDescription("10 seconds forward (→)").performClick()
+            mainClock.advanceTimeBy(4_000); waitUntil("the buttons fade", 10_000) { onAllNodesWithContentDescription("10 seconds forward (→)").fetchSemanticsNodes().isEmpty() }
+            val at = player.engine.playback.value.position
+            onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.DirectionLeft) }
+            waitUntil("the arrow goes back", 10_000) { player.engine.playback.value.let { it.phase == Phase.PLAYING && it.position < at - 4_000 } }
             key(Key.S)
             waitUntil("screenshot", 10_000) { pc.pictures.listFiles()?.size == 1 }
             key(Key.Escape)
@@ -413,12 +424,16 @@ class AppJourneyTest {
             onNodeWithContentDescription("Home").performClick()
             waitUntil("stops", 5_000) { player.view == PlayerView.CLOSED }
             // One search for everything.
-            type("Search", "example"); waitForText("Series  ·", part = true); waitForText("Channels  ·", part = true)
+            type("Search", "example"); waitForText("Series  ·", part = true); picture("54-search")
+            onNodeWithText("Series  ·", substring = true).performMouseInput { moveTo(center); scroll(10f) }
+            waitForText("Channels  ·", part = true)
+            onNodeWithText("Channels  ·", substring = true).performMouseInput { moveTo(center); scroll(-20f) }
+            waitForText("Series  ·", part = true)
             waitUntil("remembered", 5_000) { state.recentSearches == listOf("example") }
-            picture("54-search")
             onNodeWithText("Example Show").performClick(); waitForText("Season 2")
             onNodeWithContentDescription("Back").performClick(); waitForText("Series  ·", part = true)
-            onNodeWithContentDescription("Clear search").performClick(); waitForText("Clear all"); picture("55-recent")
+            onNodeWithContentDescription("Clear search").performClick()
+            onNodeWithContentDescription("Search").performClick(); waitForText("example"); picture("55-recent")
             assertEquals(emptyList<Throwable>(), problems.toList())
         }
     }
@@ -527,7 +542,8 @@ class AppJourneyTest {
 
         state.screen = com.techgorb.iptv.desktop.ui.Screen.HOME
         waitForText("Continue watching"); waitForText("S01E03  ·  30 min left"); waitForText("Recently played")
-        assertEquals("later and favourite", 2, onAllNodesWithText("Example Story").fetchSemanticsNodes().size)
+        assertTrue("later and favourite", onAllNodesWithText("Example Story").fetchSemanticsNodes().size >= 2)
+        waitForText("Favourites"); waitForText("Watch later")
         picture("51-home-rows")
         type("Search", "channel 00"); waitForText("Example Channel 002")
         onNodeWithText("Example Channel 001").assertDoesNotExist()
@@ -632,7 +648,7 @@ class AppJourneyTest {
         var missing = 0
         repeat(40) {
             state.screen = com.techgorb.iptv.desktop.ui.Screen.HOME
-            waitForText("Live channels")
+            waitForText("Recently added movies")
             state.screen = com.techgorb.iptv.desktop.ui.Screen.LIVE
             waitForText("Example Channel 001")
             if (runCatching { waitUntil(timeoutMillis = 1_000) { onAllNodesWithText("All channels").fetchSemanticsNodes().size == 1 } }.isFailure) missing++

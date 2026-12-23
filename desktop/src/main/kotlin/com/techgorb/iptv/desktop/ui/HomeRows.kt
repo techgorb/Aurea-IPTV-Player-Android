@@ -10,7 +10,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import com.techgorb.iptv.desktop.data.TitleSort
 import androidx.compose.runtime.collectAsState
 import com.techgorb.iptv.desktop.data.TmdbLists
 import androidx.compose.runtime.getValue
@@ -33,11 +35,13 @@ import kotlinx.coroutines.withContext
 
 /** A started title: its poster (for a series the one of the series) and what is played. */
 private class Started(val shown: MediaEntry, val plays: MediaEntry?, val at: Watched, val finished: Boolean)
-private class Rows(val started: List<Started>, val later: List<MediaEntry>, val favourites: List<MediaEntry>, val recent: List<MediaEntry>, val downloaded: List<MediaEntry>, val tmdb: List<TmdbLists.Row>)
+private class Rows(val started: List<Started>, val later: List<MediaEntry>, val favourites: List<MediaEntry>, val recent: List<MediaEntry>, val downloaded: List<MediaEntry>, val picks: List<TmdbLists.Row>, val tmdb: List<TmdbLists.Row>) {
+    val isEmpty get() = started.isEmpty() && later.isEmpty() && favourites.isEmpty() && recent.isEmpty() && downloaded.isEmpty() && tmdb.isEmpty()
+}
 
 /** The user's own rows on Home, in Android's order. */
 @Composable
-internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
+internal fun HomeRows(state: AppState, sources: List<Long>, version: Any, feature: (MediaEntry?) -> Unit, point: (MediaEntry) -> Unit) = CompositionLocalProvider(LocalSpotlight provides point) {
     var rows by remember { mutableStateOf<Rows?>(null) }
     val visible = state.visible
     val fresh by state.tmdbLists.changed.collectAsState(); val info by state.tmdb.changed.collectAsState()
@@ -61,11 +65,26 @@ internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
                 played.asSequence().mapNotNull(::whole).filter(visible).distinctBy { Triple(it.sourceId, it.kind, it.uid) }.take(20).toList(),
                 // Also of a source that is switched off: they are on this PC.
                 visible.of((state.downloaded(Kind.MOVIE) + state.downloaded(Kind.SERIES))).take(20),
+                state.tmdbLists.picks(sources, visible),
                 state.tmdbLists.rows(sources, visible),
             )
         }
     }
-    val now = rows ?: return
+    // The newest of the whole library: sorted once, and again when a source was loaded.
+    var added by remember { mutableStateOf<Map<Kind, List<MediaEntry>>?>(null) }
+    LaunchedEffect(version, visible) {
+        added = withContext(Dispatchers.IO) { Kind.entries.associateWith { kind ->
+            if (kind == Kind.LIVE) sources.flatMap { visible.of(state.library.titles(it, kind, limit = 40)) }.take(20)
+            else sources.flatMap { visible.of(state.library.titles(it, kind, limit = 40, sort = TitleSort.NEWEST)) }.sortedByDescending { it.providerAddedAt }.take(20)
+        } }
+    }
+    val now = rows ?: return@CompositionLocalProvider
+    val new = added ?: return@CompositionLocalProvider
+    // The spotlight starts with something new that has a wide picture, as on Android.
+    LaunchedEffect(new, now.isEmpty) { feature(withContext(Dispatchers.IO) {
+        val titles = new[Kind.MOVIE].orEmpty() + new[Kind.SERIES].orEmpty()
+        titles.firstOrNull { state.tmdb.saved(it)?.backdropUrl?.isNotBlank() == true } ?: titles.firstOrNull() ?: now.recent.firstOrNull() ?: new[Kind.LIVE]?.firstOrNull()
+    }) }
     var clearing by remember { mutableStateOf(false) }
     fun open(item: MediaEntry, among: List<MediaEntry>) = when {
         item.kind != Kind.LIVE && item.parentId.isBlank() -> state.open(TitlePage(item))
@@ -78,14 +97,26 @@ internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
     }
     PosterRow("Watch later", now.later, ::keyOf) { Poster(state, it) { open(it, now.later) } }
     PosterRow("Downloaded", now.downloaded, ::keyOf) { Poster(state, it) { state.open(TitlePage(it, offline = true)) } }
-    PosterRow("Favourites", now.favourites, ::keyOf) { Poster(state, it) { open(it, now.favourites) } }
-    PosterRow("Recently played", now.recent, ::keyOf, end = { TextButton("Clear all") { clearing = true } }) { Poster(state, it, recent = true) { open(it, now.recent) } }
+    now.picks.forEach { row -> PosterRow(row.title, row.items, ::keyOf) { Poster(state, it) { open(it, row.items) } } }
+    PosterRow("Recently added movies", new[Kind.MOVIE].orEmpty(), ::keyOf) { Poster(state, it) { open(it, emptyList()) } }
+    PosterRow("Recently added series", new[Kind.SERIES].orEmpty(), ::keyOf) { Poster(state, it) { open(it, emptyList()) } }
     now.tmdb.forEach { row -> PosterRow(row.title, row.items, ::keyOf) { Poster(state, it) { open(it, row.items) } } }
+    // Channels have logos, not posters: they get rows of their own.
+    val (channels, titles) = now.favourites.partition { it.kind == Kind.LIVE }
+    PosterRow("Favourites", titles, ::keyOf) { Poster(state, it) { open(it, titles) } }
+    PosterRow("Favourite channels", channels, ::keyOf, CHANNEL) { ChannelTile(state, it) { open(it, channels) } }
+    val (watched, played) = now.recent.partition { it.kind == Kind.LIVE }
+    PosterRow("Recent channels", watched, ::keyOf, CHANNEL, end = { TextButton("Clear all") { clearing = true } }) { ChannelTile(state, it, recent = true) { open(it, watched) } }
+    PosterRow("Recently played", played, ::keyOf, end = { TextButton("Clear all") { clearing = true } }) { Poster(state, it, recent = true) { open(it, played) } }
+    // A playlist with only channels: something to start with.
+    if (now.isEmpty && new[Kind.MOVIE].isNullOrEmpty() && new[Kind.SERIES].isNullOrEmpty()) PosterRow("Channels", new[Kind.LIVE].orEmpty(), ::keyOf, CHANNEL) { ChannelTile(state, it) { open(it, new[Kind.LIVE].orEmpty()) } }
     if (now.tmdb.isNotEmpty()) Label("Metadata and images provided by TMDB", size = 11.sp, color = Colors.Muted)
     if (clearing) Question("Clear Recently played?", "This removes what you played and where you stopped. Favourites and Watch later stay.", "Clear all", { clearing = false }, danger = true) {
         state.player.edit { clearHistory() }; clearing = false
     }
 }
+
+private val CHANNEL = 212.dp
 
 /** "Example Show - S01E03" is only "S01E03" under the poster of the show. */
 private fun episodeName(name: String) = Regex("(?i)s\\d{1,2}\\s?e\\d{1,3}").find(name)?.value?.uppercase() ?: name
@@ -94,7 +125,7 @@ private fun keyOf(item: MediaEntry): Any = "${item.sourceId}:${item.kind}:${item
 
 /** Posters side by side, with arrows for the mouse where they don't all fit. */
 @Composable
-internal fun <T> PosterRow(title: String, list: List<T>, id: (T) -> Any, width: Dp = 150.dp, end: @Composable () -> Unit = {}, poster: @Composable (T) -> Unit) {
+internal fun <T> PosterRow(title: String, list: List<T>, id: (T) -> Any, width: Dp = 146.dp, end: @Composable () -> Unit = {}, poster: @Composable (T) -> Unit) {
     if (list.isEmpty()) return
     val row = remember { LazyListState() }
     val scope = rememberCoroutineScope()

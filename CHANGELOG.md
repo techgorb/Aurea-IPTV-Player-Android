@@ -1349,6 +1349,13 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.8.1
+
+- **New Home.** Like the Android app: a large picture of one title at the top with its rating, year, length and story, and buttons to play it or open its page. It follows the mouse. Below it: Continue watching, Watch later, titles picked from what you watched (with a TMDB key), Recently added movies and series, trending rows, Favourites, and channels as wide tiles with their logos.
+- **Sources are gone from Home** once at least one is on and has titles. They are in Settings; Home only mentions them when something needs attention.
+- **10 seconds back and forward work again.** Several quick clicks count together, "Loading…" shows while the provider sends that part, and films that don't tell their length or have no index can be skipped in as well.
+- **The arrow keys keep working** in a normal window, in full screen, after clicking a button in the player, and now also in the mini player: left and right skip, up and down change the volume (on a channel: the channel).
+
 ## Windows 0.8.0
 
 - Downloads: save movies and episodes on the PC and watch them without internet. Select Download on a movie, the arrow beside an episode, "Download season…" on a series, or right-click a title.

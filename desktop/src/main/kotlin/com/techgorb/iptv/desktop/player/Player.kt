@@ -328,7 +328,7 @@ class Player(
     fun seekTo(position: Long) {
         val now = engine.playback.value
         if (live || !now.seekable || now.session != session) return
-        engine.seek(position.coerceIn(0, (now.length - 2_000).coerceAtLeast(0)))
+        engine.seek(position.coerceIn(0, if (now.length > 0) (now.length - 2_000).coerceAtLeast(0) else Long.MAX_VALUE))
         lastMove = System.currentTimeMillis()
     }
     fun skip(ms: Long) { val now = engine.playback.value; if (!live && now.seekable) { seekTo(now.position + ms); say(if (ms > 0) "+${ms / 1000} s" else "−${-ms / 1000} s") } }

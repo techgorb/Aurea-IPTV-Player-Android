@@ -46,6 +46,7 @@ import androidx.compose.ui.awt.awtEventOrNull
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -141,11 +142,14 @@ fun PlayerScreen(state: AppState) {
     val paused = now.phase == Phase.PAUSED || player.ended || player.error != null
     LaunchedEffect(moved, paused, panel) { active = true; if (!paused && panel == null) { delay(3000); active = false } }
     LaunchedEffect(panel) { if (panel == null) keys.requestFocus() }
+    // A button that fades away takes the keyboard with it: the player takes it back, also after full screen.
+    var held by remember { mutableStateOf(true) }
+    LaunchedEffect(held, player.fullScreen) { if (!held && panel == null) { delay(30); runCatching { keys.requestFocus() } } }
     // A panel belongs to one kind of title.
     LaunchedEffect(player.live) { panel = null }
     val shown = active || paused || panel != null
 
-    Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(keys).focusable()
+    Box(Modifier.fillMaxSize().background(Color.Black).onFocusChanged { held = it.hasFocus }.focusRequester(keys).focusable()
         .pointerHoverIcon(if (shown) PointerIcon.Default else noPointer)
         .onPointerEvent(PointerEventType.Move) { moved++ }
         .onPreviewKeyEvent { event ->

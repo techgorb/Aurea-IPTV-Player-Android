@@ -24,6 +24,8 @@ internal interface LibVlc : Library {
     fun libvlc_media_player_set_pause(player: Pointer, pause: Int)
     fun libvlc_media_player_stop(player: Pointer)
     fun libvlc_media_player_get_time(player: Pointer): Long
+    fun libvlc_media_player_get_position(player: Pointer): Float
+    fun libvlc_media_player_set_position(player: Pointer, position: Float)
     fun libvlc_media_player_set_time(player: Pointer, ms: Long)
     fun libvlc_media_player_get_length(player: Pointer): Long
     fun libvlc_media_player_is_seekable(player: Pointer): Int

@@ -92,10 +92,13 @@ class TmdbLists(private val tmdb: Tmdb, private val library: Library, private va
     }
 
     /** The saved rows, with at least three titles each. Not for the UI thread. */
-    fun rows(sources: List<Long>, allowed: (MediaEntry) -> Boolean): List<Row> = if (!tmdb.on) emptyList() else saved().mapNotNull { (title, keys) ->
+    fun rows(sources: List<Long>, allowed: (MediaEntry) -> Boolean): List<Row> = rows(ROWS, sources, allowed)
+    /** "Because you watched …" and "Top picks for you", as last put together. */
+    fun picks(sources: List<Long>, allowed: (MediaEntry) -> Boolean): List<Row> = rows(PICKS, sources, allowed)
+    private fun rows(key: String, sources: List<Long>, allowed: (MediaEntry) -> Boolean): List<Row> = if (!tmdb.on) emptyList() else saved(key).mapNotNull { (title, keys) ->
         Row(title, keys.filter { it.first in sources }.mapNotNull { (source, kind, uid) -> library.title(source, kind, uid) }.filter(allowed)).takeIf { it.items.size >= 3 }
     }
-    private fun saved(): List<Pair<String, List<Triple<Long, Kind, String>>>> = shelf.get(ROWS)?.optJSONArray("rows").rows().map { row ->
+    private fun saved(key: String = ROWS): List<Pair<String, List<Triple<Long, Kind, String>>>> = shelf.get(key)?.optJSONArray("rows").rows().map { row ->
         row.getString("t") to row.optJSONArray("items").rows().map { Triple(it.getLong("s"), Kind.valueOf(it.getString("k")), it.getString("u")) }
     }
 
@@ -115,7 +118,7 @@ class TmdbLists(private val tmdb: Tmdb, private val library: Library, private va
         fun keep(done: Boolean, all: Map<String, List<Triple<Long, Kind, String>>>) {
             shelf.put(ROWS, JSONObject().put("at", if (done && daily && answered) System.currentTimeMillis() else old?.optLong("at") ?: 0L).put("for", if (done) version else "")
                 .put("retry", if (complete) 0L else System.currentTimeMillis() + 1_800_000)
-                .put("rows", JSONArray().apply { all.forEach { (title, items) -> put(JSONObject().put("t", title).put("items", JSONArray().apply { items.forEach { put(JSONObject().put("s", it.first).put("k", it.second.name).put("u", it.third)) } })) } }))
+                .put("rows", written(all)))
             changes.value++
         }
         for (wish in wishes()) {
@@ -133,6 +136,39 @@ class TmdbLists(private val tmdb: Tmdb, private val library: Library, private va
         }
         withContext(Dispatchers.IO) { keep(true, fresh) }
         log.record("TMDB", "HOME_ROWS", "rows=${fresh.count { it.value.size >= 3 }} complete=$complete")
+    } finally { building.unlock() } }
+
+    private fun written(rows: Map<String, List<Triple<Long, Kind, String>>>) = JSONArray().apply { rows.forEach { (title, items) -> put(JSONObject().put("t", title).put("items", JSONArray().apply { items.forEach { put(JSONObject().put("s", it.first).put("k", it.second.name).put("u", it.third)) } })) } }
+
+    /**
+     * What people who liked your last titles also liked, as far as your sources have it and you haven't seen it:
+     * a row for each of the last two, and one mixed from up to eight. Put together again after six hours or another title.
+     */
+    suspend fun refreshPicks(sources: List<Source>, version: String, memory: WatchMemory) { if (tmdb.on && sources.isNotEmpty() && building.tryLock()) try {
+        val ids = sources.map { it.id }
+        val played = withContext(Dispatchers.IO) { memory.latestTitles().filter { it.kind != Kind.LIVE && it.sourceId in ids }.take(12).mapNotNull { at ->
+            if (at.parentId.isBlank()) library.title(at.sourceId, at.kind, at.id) else library.title(at.sourceId, at.kind, at.parentId) ?: library.show(at.sourceId, at.parentId)
+        } }
+        val stamp = version + "|" + played.take(2).joinToString { "${it.sourceId}:${it.uid}" }
+        val old = withContext(Dispatchers.IO) { shelf.get(PICKS) }
+        if (old?.optString("for") == stamp && System.currentTimeMillis() - old.optLong("at") in 0..6 * 3_600_000L) return
+        val seeds = ArrayList<Pair<MediaEntry, Tmdb.Metadata>>()
+        for (title in played) if (seeds.size < 8) tmdb.lookup(title)?.let { match -> if (seeds.none { it.second.tmdbId == match.tmdbId }) seeds += title to match }
+        val used = HashSet<String>().apply { played.forEach { add("${it.sourceId}:${it.uid}") } }
+        var searches = 40
+        suspend fun like(match: Tmdb.Metadata, most: Int): List<MediaEntry> {
+            val each = minOf(searches, 10); searches -= each
+            return find(tmdb.extras(match)?.similar.orEmpty(), sources, each, most, waiting = false, allowed = { "${it.sourceId}:${it.uid}" !in used && !memory.isWatched(it) }).map { it.second }
+        }
+        val rows = LinkedHashMap<String, List<Triple<Long, Kind, String>>>()
+        fun keep(title: String, items: List<MediaEntry>) { if (items.size >= 3) { rows[title] = items.map { Triple(it.sourceId, it.kind, it.uid) }; items.forEach { used += "${it.sourceId}:${it.uid}" } } }
+        seeds.take(2).forEach { (title, match) -> keep("Because you watched ${match.title.ifBlank { title.name }}", like(match, 14)) }
+        val mixed = LinkedHashMap<String, MediaEntry>()
+        for ((_, match) in seeds.drop(rows.size)) if (mixed.size < 16) like(match, 6).forEach { mixed.putIfAbsent("${it.sourceId}:${it.uid}", it) }
+        keep("Top picks for you", mixed.values.take(16))
+        withContext(Dispatchers.IO) { shelf.put(PICKS, JSONObject().put("at", System.currentTimeMillis()).put("for", stamp).put("rows", written(rows))) }
+        changes.value++
+        log.record("TMDB", "HOME_PICKS", "from=${seeds.size} rows=${rows.size}")
     } finally { building.unlock() } }
 
     // ---- Episodes ----
@@ -172,6 +208,7 @@ class TmdbLists(private val tmdb: Tmdb, private val library: Library, private va
 
     companion object {
         private const val ROWS = "home rows"
+        private const val PICKS = "home picks"
         private val NUMBERING = listOf(Regex("s\\s*\\d{1,3}\\s*[-.]?\\s*e\\s*\\d{1,6}"), Regex("\\d{1,3}\\s*x\\s*\\d{1,4}"), Regex("\\b(season|episode|series|ep|part|chapter|e|s)\\b\\.?"), Regex("\\d+"))
         /** "Episode 1", "S01E01", "Show Name - S01E01": nothing that tells what happens. */
         internal fun isOnlyANumber(name: String, show: String): Boolean {

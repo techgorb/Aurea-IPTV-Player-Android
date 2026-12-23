@@ -58,6 +58,7 @@ import com.techgorb.iptv.desktop.data.Portal
 import com.techgorb.iptv.desktop.data.SourceState
 import com.techgorb.iptv.desktop.data.TitleSort
 import com.techgorb.iptv.nativeapp.data.Category
+import androidx.compose.ui.focus.onFocusChanged
 import com.techgorb.iptv.desktop.data.ChannelLogo
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
@@ -250,7 +251,7 @@ internal fun Poster(state: AppState, item: MediaEntry, recent: Boolean = false, 
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.hoverable(source).pressable(shape, onClick = open).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.pointedAt(item, hovered).hoverable(source).pressable(shape, onClick = open).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
             Picture(state.pictures, posterOf(state, item, art), item.name, 190.dp, shape, Modifier.fillMaxSize(), whole = item.kind == Kind.LIVE)
             if (hovered || playing) Box(Modifier.fillMaxSize().border(2.dp, if (playing) Colors.Accent else Colors.Ring.copy(alpha = 0.75f), shape))
@@ -261,6 +262,33 @@ internal fun Poster(state: AppState, item: MediaEntry, recent: Boolean = false, 
         Label(item.name, Modifier.fillMaxWidth().height(if (note == null) 36.dp else 18.dp).padding(horizontal = 4.dp), 13.sp, if (playing) Colors.Accent else Colors.Text, maxLines = if (note == null) 2 else 1, lineHeight = 17.sp)
         if (note != null) Label(note, Modifier.padding(horizontal = 4.dp), 12.sp, Colors.Muted, maxLines = 1)
     }
+}
+
+/** A channel on Home: its logo, and what is on now. */
+@Composable
+internal fun ChannelTile(state: AppState, item: MediaEntry, recent: Boolean = false, open: () -> Unit) = MenuArea({ titleActions(state, item, recent, open) }) { menu ->
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val playing = state.player.item?.let { it.sourceId == item.sourceId && it.uid == item.uid } == true
+    val shape = RoundedCornerShape(12.dp)
+    val now = nowAndNext(state, item)?.first
+    Column(Modifier.pointedAt(item, hovered).hoverable(source).pressable(shape, onClick = open).padding(bottom = 6.dp), Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).background(Colors.PanelAlt, shape)) {
+            Picture(state.pictures, logoOf(state, item), item.name, 180.dp, RoundedCornerShape(6.dp), Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp), whole = true)
+            if (hovered || playing) Box(Modifier.fillMaxSize().border(2.dp, if (playing) Colors.Accent else Colors.Ring.copy(alpha = 0.75f), shape))
+            if (hovered) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(32.dp).background(Color(0xCC0A0D12), CircleShape).pressable(CircleShape, onClick = menu).semantics { contentDescription = "More for ${item.name}" }, contentAlignment = Alignment.Center) { Icon(Icons.More, Color.White, 18.dp) }
+        }
+        Label(item.name, Modifier.padding(horizontal = 4.dp), 13.sp, if (playing) Colors.Accent else Colors.Text, maxLines = 1)
+        Label(now?.title.orEmpty(), Modifier.padding(horizontal = 4.dp), 12.sp, Colors.Muted, maxLines = 1)
+    }
+}
+
+/** Home's spotlight follows the mouse and the keyboard. */
+@Composable
+private fun Modifier.pointedAt(item: MediaEntry, hovered: Boolean): Modifier {
+    val spotlight = LocalSpotlight.current ?: return this
+    LaunchedEffect(hovered) { if (hovered) spotlight(item) }
+    return onFocusChanged { if (it.isFocused) spotlight(item) }
 }
 
 @Composable

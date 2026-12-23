@@ -41,7 +41,7 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onC
     /** The graphics card's name and whether it decodes video, for the log. */
     val graphics: String get() = GraphicsCard.here.run { "\"$name\" decodes=$decodesVideo" }
 
-    private inner class Session(val number: Int, val player: Pointer, val stream: StreamRelay.Stream) {
+    private inner class Session(val number: Int, val player: Pointer, val stream: StreamRelay.Stream, val live: Boolean) {
         val receiver = frames.Receiver { video { it.getInt(4) to it.getInt(0) } }
         val tracksWaiting = AtomicBoolean()
         // VLC keeps only the address of this function, so it has to stay in memory as long as the player.
@@ -58,12 +58,57 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onC
                 LibVlc.PAUSED -> change { it.copy(phase = Phase.PAUSED) }
                 LibVlc.ENDED -> change { it.copy(phase = Phase.ENDED, refused = stream.refused) }
                 LibVlc.FAILED -> change { it.copy(phase = Phase.FAILED, refused = stream.refused) }
-                LibVlc.TIME -> { val time = event.getLong(16); change { it.copy(position = time, started = true, phase = if (it.phase == Phase.BUFFERING || it.phase == Phase.OPENING) Phase.PLAYING else it.phase) } }
-                LibVlc.LENGTH -> { val length = event.getLong(16); change { it.copy(length = length) } }
+                LibVlc.TIME -> { val time = event.getLong(16); measure(time); if (arrived(time)) change { it.copy(position = time, started = true, phase = if (it.phase == Phase.BUFFERING || it.phase == Phase.OPENING) Phase.PLAYING else it.phase) } }
+                LibVlc.LENGTH -> { val length = event.getLong(16); if (length > 0) change { it.copy(length = length) } }
                 LibVlc.SEEKABLE -> { val on = event.getInt(16) != 0; change { it.copy(seekable = on) } }
                 else -> if (type in LibVlc.TRACK_ADDED..LibVlc.TRACK_SELECTED && tracksWaiting.compareAndSet(false, true))
                     runCatching { work.schedule({ tracksWaiting.set(false); guarded { if (current === this) { readTracks(); readShape() } } }, 120, TimeUnit.MILLISECONDS) }
             }
+        }
+
+        /** Where it was told to go and isn't yet, or -1. */
+        @Volatile var goal = -1L
+        @Volatile var goalAt = 0L
+        private var tries = 0
+        fun head(to: Long) { goal = to; goalAt = System.currentTimeMillis(); tries = 0 }
+
+        /** Whether [time] counts. Right after a skip VLC still tells the old place; files without an index don't go there at all by time. */
+        private fun arrived(time: Long): Boolean {
+            val to = goal
+            if (to < 0) return true
+            if (time in to - 6_000..to + 6_000) { goal = -1; return true }
+            if (System.currentTimeMillis() - goalAt < 1_500) return false
+            if (tries >= 3) { goal = -1; return true }
+            if (time < 1_500 && state.value.length <= 0) return false
+            // The first guess in a film without a length can be far off; from there the next one is close.
+            tries++; goalAt = System.currentTimeMillis()
+            onVlc { if (goal == to) share(to)?.let { api.libvlc_media_player_set_position(player, it) } }
+            return false
+        }
+
+        /** [time] as a part of the whole file. TS films don't say how long they are: then it follows from how far it is now. */
+        private fun share(time: Long): Float? {
+            val length = state.value.length.takeIf { it > 0 } ?: guessLength() ?: return null
+            // From the first seconds the guess is rough: rather too early than past the end. The next try is close.
+            return (time.toFloat() / length).coerceIn(0f, if (tries <= 1) 0.8f else 0.99f)
+        }
+        private fun guessLength(): Long? {
+            val part = api.libvlc_media_player_get_position(player); val time = api.libvlc_media_player_get_time(player)
+            return if (part > 0.0001f && part < 1f && time > 1_000) ((time + CACHE) / part).toLong() else null // it has read a little ahead
+        }
+
+        private var guessedAt = 0L
+        /** Without a length there is no timeline, so it is worked out while playing. */
+        private fun measure(time: Long) {
+            if (live || time < 4_000 || state.value.length > 0 && guessedAt == 0L || !state.value.seekable || System.currentTimeMillis() - guessedAt < 20_000) return
+            guessedAt = System.currentTimeMillis()
+            onVlc { guessLength()?.let { guess -> change { if (kotlin.math.abs(it.length - guess) > guess / 20) it.copy(length = guess) else it } } }
+        }
+
+        fun go(to: Long) {
+            goalAt = System.currentTimeMillis()
+            if (api.libvlc_media_player_get_length(player) > 0) api.libvlc_media_player_set_time(player, to)
+            else share(to)?.let { api.libvlc_media_player_set_position(player, it) } ?: api.libvlc_media_player_set_time(player, to)
         }
 
         fun change(edit: (Playback) -> Playback) { if (current === this) state.update { if (it.session == number) edit(it) else it } }
@@ -76,7 +121,7 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onC
             readTracks(); readShape()
             val length = api.libvlc_media_player_get_length(player).coerceAtLeast(0)
             val seekable = api.libvlc_media_player_is_seekable(player) != 0
-            change { it.copy(length = length, seekable = seekable) }
+            change { it.copy(length = if (length > 0) length else it.length, seekable = seekable) }
         }
 
         fun readTracks() {
@@ -162,18 +207,20 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onC
         val stream = relay.open(request.link.url, request.link.headers, request.link.saved)
         val media = checkNotNull(api.libvlc_media_new_location(vlc, stream.address))
         listOfNotNull(
-            ":network-caching=1500", if (card) ":avcodec-hw=any" else ":avcodec-hw=none",
-            ":start-time=${request.startAt / 1000.0}".takeIf { request.startAt > 0 },
+            ":network-caching=$CACHE", if (card) ":avcodec-hw=any" else ":avcodec-hw=none",
+            // Not for TS films: without a length VLC looks for the place beyond their end. They are moved once they play.
+            ":start-time=${request.startAt / 1000.0}".takeIf { request.startAt > 0 && !stream.address.endsWith(".ts") },
         ).forEach { api.libvlc_media_add_option(media, it) }
         val player = checkNotNull(api.libvlc_media_player_new_from_media(media))
         api.libvlc_media_release(media)
-        val session = Session(number, player, stream)
+        val session = Session(number, player, stream, request.live)
         val receiver = session.receiver
         listOf(session.events, receiver.setup, receiver.lock, receiver.unlock).forEach { Native.setCallbackThreadInitializer(it, threads) }
         api.libvlc_video_set_format_callbacks(player, receiver.setup, null)
         api.libvlc_video_set_callbacks(player, receiver.lock, receiver.unlock, null, null)
         val events = api.libvlc_media_player_event_manager(player)
         LibVlc.EVENTS.forEach { api.libvlc_event_attach(events, it, session.events, null) }
+        if (request.startAt > 0) session.head(request.startAt)
         current = session
         if (request.rate != 1f) api.libvlc_media_player_set_rate(player, request.rate)
         check(api.libvlc_media_player_play(player) == 0) { "VLC could not play this" }
@@ -189,9 +236,20 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onC
     }
 
     override fun pause(on: Boolean) = onVlc { api.libvlc_media_player_set_pause(player, if (on) 1 else 0) }
+    @Volatile private var lastSeek = 0L
     override fun seek(position: Long) {
-        state.update { it.copy(position = position) }
-        onVlc { api.libvlc_media_player_set_time(player, position) }
+        val session = current ?: return
+        session.head(position)
+        session.change { it.copy(position = position) }
+        // Several clicks quickly are one skip: each one would ask the provider for another connection.
+        val now = System.currentTimeMillis()
+        val wait = if (now - lastSeek < 500) 300L else 0L
+        lastSeek = now
+        runCatching {
+            work.schedule({ guarded { if (current === session && session.goal == position) session.go(position) } }, wait, TimeUnit.MILLISECONDS)
+            // What isn't here yet has to come from the provider: say so.
+            work.schedule({ if (session.goal == position) session.change { if (it.phase == Phase.PLAYING) it.copy(phase = Phase.BUFFERING) else it } }, wait + 450, TimeUnit.MILLISECONDS)
+        }
     }
     override fun setRate(rate: Float) = onVlc { api.libvlc_media_player_set_rate(player, rate) }
     override fun setVolume(percent: Int, muted: Boolean) {
@@ -223,7 +281,7 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onC
         work.shutdownNow()
     }
 
-    companion object {
+    companion object { const val CACHE = 1_500;
         /** Whether VLC can be loaded on this PC. */
         val isHere: Boolean by lazy { runCatching { LibVlc.load().libvlc_get_version() }.isSuccess }
         // Only options of parts that are packaged (see build.gradle.kts): VLC refuses to start with one it doesn't know.

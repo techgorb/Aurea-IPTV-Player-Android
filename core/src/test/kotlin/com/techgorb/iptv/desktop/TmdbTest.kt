@@ -134,6 +134,21 @@ class TmdbTest {
         tmdb.on = false; assertEquals(emptyMap<String, Any>(), rows())
     }
 
+    @Test fun picksFromWhatYouWatched() = runBlocking {
+        useKey()
+        val films = (1..6).map { title(100 + it, "Made-up Film $it with a rather long title") }.toTypedArray()
+        val seen = title(1, "Example Story"); add(*films, seen)
+        val memory = com.techgorb.iptv.desktop.data.WatchMemory(com.techgorb.iptv.desktop.platform.FileSettings(java.io.File(temp.root, "memory.json")))
+        fun rows() = lists.picks(listOf(source.id)) { true }.associate { row -> row.title to row.items.map { it.id }.toSet() }
+        lists.refreshPicks(listOf(source), "a", memory); assertEquals(emptyMap<String, Any>(), rows())
+        memory.save(seen, 600_000, 6_000_000); memory.setWatched(films[1], true)
+        lists.refreshPicks(listOf(source), "a", memory)
+        // Neither the film itself nor one that was watched.
+        assertEquals(mapOf("Because you watched Example Story" to setOf("101", "103", "104", "105", "106")), rows())
+        val asked = server.asked.size
+        lists.refreshPicks(listOf(source), "a", memory); assertEquals(asked, server.asked.size)
+    }
+
     @Test fun asksAPortalForWhatIsNotHereYet() = PretendPortal().use { portal -> runBlocking {
         useKey()
         val box = library.save(Source(0, "Box", SourceType.STALKER, portal.address, mac = PretendPortal.MAC))
