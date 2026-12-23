@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 
 /** The build's test of the packaged player: real files in a real window, and a look at the colours on the screen. */
 object PlayerCheck {
-    fun of(samples: File?): List<Pair<String, () -> String>> = if (samples == null) emptyList() else listOf("player" to { play(samples) })
+    fun of(samples: File?): List<Pair<String, () -> String>> = if (samples == null) emptyList() else listOf("full screen" to { FullScreen.check() }, "player" to { play(samples) })
 
     private fun play(samples: File): String {
         val lines = mutableListOf<String>()

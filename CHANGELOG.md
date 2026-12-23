@@ -1349,6 +1349,10 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.6.6
+
+- **Full screen is really full screen.** The title bar and the taskbar go away, also when the window was maximized before. Leaving it brings the window back as it was.
+
 ## Windows 0.6.5
 
 - **Right-click menus** on movies, series, episodes and channels: play or resume, favourites, Watch later, mark as watched, and hide. The three dots on a poster and the keyboard's menu key open them too.

@@ -161,7 +161,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
         CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides onError) {
             Window(onClose, window, title = AppInfo.NAME, icon = rememberVectorPainter(AureaLogo)) {
                 var app by remember { mutableStateOf<AppState?>(null) }
-                var beforeFull by remember { mutableStateOf(window.placement) }
+                val full = remember { FullScreen(this@Window.window) }
                 var problem by remember { mutableStateOf<LibraryProblem?>(null) }
                 var attempt by remember { mutableStateOf(0) }
                 var fresh by remember { mutableStateOf(false) }
@@ -180,7 +180,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
                 }
                 LaunchedEffect(Unit) {
                     snapshotFlow { window.size to window.placement }.drop(1).collect { (size, placement) ->
-                        if (placement == WindowPlacement.Fullscreen) return@collect // belongs to the film, not to the window
+                        if (full.on || app?.player?.fullScreen == true) return@collect // belongs to the film, not to the window
                         settings.put("window.maximized", placement == WindowPlacement.Maximized)
                         if (placement == WindowPlacement.Floating) {
                             settings.put("window.width", size.width.value.toLong()); settings.put("window.height", size.height.value.toLong())
@@ -200,8 +200,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
                 }
                 app?.player?.let { player ->
                     LaunchedEffect(player.fullScreen) {
-                        if (player.fullScreen) { beforeFull = window.placement; window.placement = WindowPlacement.Fullscreen }
-                        else if (window.placement == WindowPlacement.Fullscreen) window.placement = beforeFull
+                        if (player.fullScreen) full.enter() else full.leave()
                     }
                     if (player.view != PlayerView.CLOSED) DisposableEffect(player) {
                         val keys = WindowsMedia.MediaKeys { key -> when (key) {
