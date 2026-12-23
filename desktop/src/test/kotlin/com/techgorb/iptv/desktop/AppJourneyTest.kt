@@ -425,7 +425,9 @@ class AppJourneyTest {
             state.guideOpen = false
             // Something from the past plays like a film.
             waitForText("Programme 32")
-            onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Programme 32")) and hasAnyDescendant(hasText("Programme 34"))).performScrollToIndex(28)
+            val list = hasScrollToIndexAction() and hasAnyDescendant(hasText("Programme 32")) and hasAnyDescendant(hasText("Programme 34"))
+            waitUntil("the channel's programmes", 10_000) { onAllNodes(list).fetchSemanticsNodes().size == 1 }
+            onNode(list).performScrollToIndex(28)
             waitForText("Programme 30"); onNodeWithText("Programme 30").performClick()
             onNodeWithText("Watch").performClick()
             waitUntil("the past opens", 10_000) { player.item?.name?.endsWith("Programme 30") == true }
