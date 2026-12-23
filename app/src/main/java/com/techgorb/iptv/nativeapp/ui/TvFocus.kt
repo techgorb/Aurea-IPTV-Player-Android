@@ -462,10 +462,10 @@ object TvFocus {
         if (!highlightable(view)) return
         if (view.getTag(TAG_FOREGROUND) == null) view.setTag(TAG_FOREGROUND, view.foreground ?: NONE)
         view.foreground = outline(view)
+        if (!inRail(view)) unclip(view)
         // Pictures grow a little (3%, short and consistent); the ring is drawn inside the item's
         // own edges so a row or screen edge can't cut it off. Text rows and buttons don't grow.
         if (isPicture(view) && !inRail(view)) {
-            unclip(view)
             view.animate().scaleX(FOCUS_SCALE).scaleY(FOCUS_SCALE).setDuration(FOCUS_MS).start()
             view.translationZ = 6 * view.resources.displayMetrics.density
         }

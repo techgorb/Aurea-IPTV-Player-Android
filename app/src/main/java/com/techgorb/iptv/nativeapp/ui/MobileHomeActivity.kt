@@ -1121,7 +1121,8 @@ class MobileHomeActivity : AppCompatActivity() {
         if (title == "Recently played") {
             val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             heading.addView(MobileUi.label(this, title), LinearLayout.LayoutParams(0, -2, 1f))
-            heading.addView(MobileUi.button(this, "Clear all") { ContentActions.clearRecentHistory(this) { render() } })
+            heading.addView(MobileUi.button(this, "Clear all") { ContentActions.clearRecentHistory(this) { render() } },
+                LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, if (TvFocus.isTvContextPublic(this@MobileHomeActivity)) 8 else 0) })
             (railTarget ?: body).addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
         } else {
             (railTarget ?: body).addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
@@ -1131,7 +1132,11 @@ class MobileHomeActivity : AppCompatActivity() {
             clipToPadding = false
             setOnScrollChangeListener { _, scrollX, _, _, _ -> homeRailScrollPositions[title] = scrollX }
         }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            // TV: room round the row for the selected poster's growth and outline.
+            if (TvFocus.isTvContextPublic(this@MobileHomeActivity)) MobileUi.dp(this@MobileHomeActivity, 8).let { setPadding(it, it, it, it) }
+        }
         val tileWidth = MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 112 else 126)
         // Search can match thousands of titles: draw a page at a time (a "More" tile adds the next),
         // never every poster at once (that froze and crashed TV boxes on a one-letter search).
@@ -1204,7 +1209,10 @@ class MobileHomeActivity : AppCompatActivity() {
             clipToPadding = false
             setOnScrollChangeListener { _, scrollX, _, _, _ -> homeRailScrollPositions[railTitle] = scrollX }
         }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            if (TvFocus.isTvContextPublic(this@MobileHomeActivity)) MobileUi.dp(this@MobileHomeActivity, 8).let { setPadding(it, it, it, it) }
+        }
         resolved.forEach { (history, item) ->
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
