@@ -43,6 +43,7 @@ class FullScreen(private val window: ComposeWindow) {
         user.SetWindowLong(handle, WinUser.GWL_STYLE, user.GetWindowLong(handle, WinUser.GWL_STYLE) and FRAME.inv())
         user.SetWindowLong(handle, WinUser.GWL_EXSTYLE, extended and EDGES.inv())
         user.SetWindowPos(handle, null, screen.left, screen.top, screen.right - screen.left, screen.bottom - screen.top, CHANGED)
+        keepKeys()
     }
 
     fun leave() {
@@ -54,7 +55,11 @@ class FullScreen(private val window: ComposeWindow) {
         user.SetWindowPlacement(handle, was.place)
         user.SetWindowPos(handle, null, 0, 0, 0, 0, CHANGED or WinUser.SWP_NOMOVE or WinUser.SWP_NOSIZE)
         before = null
+        keepKeys()
     }
+
+    /** The keys keep working in the window with its new shape. */
+    private fun keepKeys() { window.requestFocus(); window.mostRecentFocusOwner?.requestFocusInWindow() }
 
     private fun screen(): RECT = WinUser.MONITORINFO().also { user.GetMonitorInfo(user.MonitorFromWindow(handle, WinUser.MONITOR_DEFAULTTONEAREST), it) }.rcMonitor
     internal fun fills(): Boolean = RECT().also { user.GetWindowRect(handle, it) }.toRectangle() == screen().toRectangle()

@@ -66,6 +66,43 @@ class VlcEngineTest {
         assertTrue("one connection at a time", server.open.get() <= 1)
     }
 
+    @Test fun soundsAndLooksAsChosen() {
+        val presets = mutableListOf<com.techgorb.iptv.desktop.player.Preset>()
+        engine.presets { presets += it }
+        open("chapters.mkv", startAt = 5_000)
+        val now = waitFor("starts") { it.started && it.chapters.size == 3 && it.subtitles.size == 1 && engine.frames.picture != null }
+        assertEquals(listOf("Beginning" to 0L, "Middle" to 20_000L, "The end" to 40_000L), now.chapters.map { it.name to it.at })
+        assertTrue("$presets", presets.size > 10 && presets.all { it.values.size == 11 })
+        var details = emptyList<Pair<String, String>>()
+        engine.details { details = it }
+        engine.selectSubtitle(now.subtitles.single().id); waitFor("subtitle on") { it.subtitleId == now.subtitles.single().id }
+        engine.setEffects(com.techgorb.iptv.desktop.player.Effects(equalizer = presets.last().values, stereo = 3, deinterlace = true))
+        engine.nextFrame()
+        val still = waitFor("a single picture") { it.phase == Phase.PAUSED }.position
+        engine.nextFrame(); Thread.sleep(500)
+        assertTrue(engine.playback.value.phase == Phase.PAUSED && engine.playback.value.position in still..still + 1_500)
+        assertTrue("$details", details.first().let { it.first == "Picture" && "320 × 180" in it.second && "5 pictures" in it.second } && details.any { it.first == "Sound" })
+        // White letters, then yellow ones, which are bigger. A line shows a moment after its track was chosen: VLC has read ahead.
+        fun letters(yellow: Boolean): Int {
+            val ready = waitFor("plays on") { it.started && it.phase == Phase.PLAYING && it.subtitles.size == 1 }
+            if (ready.subtitleId < 0) engine.selectSubtitle(ready.subtitles.single().id)
+            var most = 0
+            for (n in 1..60) {
+                Thread.sleep(150)
+                val shot = engine.frames.screenshot(false) ?: continue
+                val bits = org.jetbrains.skia.Bitmap.makeFromImage(shot)
+                val count = (0 until shot.width).sumOf { x -> (0 until shot.height).count { y -> bits.getColor(x, y).let { c ->
+                    val (r, g, b) = Triple(c shr 16 and 255, c shr 8 and 255, c and 255); if (yellow) r > 190 && g > 170 && b < 140 else r > 200 && g > 200 && b > 200 } } }
+                if (count > most) { most = count; picture(if (yellow) "letters-yellow" else "letters") } else if (most > 0) break
+            }
+            return most
+        }
+        engine.setEffects(com.techgorb.iptv.desktop.player.Effects()); open("chapters.mkv", startAt = 22_000); val normal = letters(false)
+        engine.setEffects(com.techgorb.iptv.desktop.player.Effects(subtitleSize = 190, subtitleColour = 0xFFE14D, subtitleBox = true)); open("chapters.mkv", startAt = 22_000); val big = letters(true)
+        println("LETTERS $normal $big")
+        assertTrue("$normal $big", normal > 0 && big > normal * 2)
+    }
+
     /** Ten seconds back, once and three times quickly, in films with and without a length, and going on where a film stopped. */
     @Test fun goesBack() {
         for (name in listOf("slow.mkv", "slow.ts")) {

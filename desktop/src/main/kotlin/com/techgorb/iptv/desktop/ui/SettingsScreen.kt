@@ -113,7 +113,7 @@ private fun PlaybackPage(state: AppState) = Column(Modifier.fillMaxSize().vertic
         Switch(player.hardware, "Use the graphics card for video", player::changeHardware)
     }
     Label("Keys", Modifier.padding(top = 8.dp), 16.sp, weight = FontWeight.SemiBold)
-    KEYS.forEach { (key, what) -> Row { Label(key, Modifier.width(150.dp), color = Colors.Accent); Label(what, color = Colors.Muted) } }
+    KEYS.forEach { (key, what) -> KeyLine(key, what) }
 }
 
 @Composable
@@ -122,12 +122,6 @@ internal fun Setting(name: String, about: String, control: @Composable () -> Uni
         Column(Modifier.weight(1f)) { Label(name); Label(about, size = 13.sp, color = Colors.Muted) }
         control()
     }
-
-private val KEYS = listOf(
-    "Space or K" to "Play or pause", "← →" to "10 seconds back or forward (with Shift: 60)", "↑ ↓" to "Volume; on a channel: next or previous channel",
-    "N / P" to "Next or previous episode or channel", "F, double-click" to "Full screen", "M" to "Sound off or on", "C / A" to "Next subtitle / next sound track",
-    "I" to "Mini player", "S" to "Screenshot, saved in Pictures\\Aurea", "Esc" to "Leave full screen, then close the player",
-)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

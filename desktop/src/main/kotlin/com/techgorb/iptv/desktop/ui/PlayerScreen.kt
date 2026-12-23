@@ -59,7 +59,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -75,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.techgorb.iptv.desktop.player.Look
 import com.techgorb.iptv.desktop.player.Phase
 import com.techgorb.iptv.desktop.player.PictureFit
 import com.techgorb.iptv.desktop.player.Player
@@ -95,8 +95,6 @@ import java.time.format.DateTimeFormatter
 internal val numberKeys = listOf(listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine),
     listOf(Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6, Key.NumPad7, Key.NumPad8, Key.NumPad9)).flatMap { it.mapIndexed { n, key -> key to n } }.toMap()
 
-private enum class Panel(val title: String) { TRACKS("Sound and subtitles"), PICTURE("Speed and volume"), EPISODES("Episodes"), CHANNELS("Channels") }
-
 private val noPointer by lazy {
     // Not every computer can hide it, such as one without a screen.
     runCatching { PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "none")) }.getOrDefault(PointerIcon.Default)
@@ -104,28 +102,37 @@ private val noPointer by lazy {
 
 /** The picture, in the shape that was chosen. Redraws by itself with every new picture. */
 @Composable
-fun Video(player: Player, modifier: Modifier = Modifier) = Video(player.engine.frames, player.fit, { player.showHdr }, modifier)
+fun Video(player: Player, modifier: Modifier = Modifier) = Video(player.engine.frames, player.fit, { player.showHdr }, modifier, player.look, player.turns, player.mirrored)
 
 @Composable
-fun Video(frames: VideoFrames, fit: PictureFit, isHdr: () -> Boolean, modifier: Modifier = Modifier) {
+fun Video(frames: VideoFrames, fit: PictureFit, isHdr: () -> Boolean, modifier: Modifier = Modifier, look: Look = Look(), turns: Int = 0, mirrored: Boolean = false) {
     Canvas(modifier.clipToBounds()) {
         frames.count
         val picture = frames.picture ?: return@Canvas
         val aspect = fit.ratio ?: picture.aspect
-        val screen = size.width / size.height
-        val whole = Rect.makeWH(size.width, size.height)
-        drawIntoCanvas { canvas ->
+        drawIntoCanvas { compose ->
+            val canvas = compose.nativeCanvas
+            // Drawn around the middle; a picture on its side has the window's width as its height.
+            val (wide, high) = if (turns % 2 == 0) size.width to size.height else size.height to size.width
+            val screen = wide / high
+            canvas.save()
+            canvas.translate(size.width / 2, size.height / 2)
+            canvas.rotate(turns * 90f)
+            if (mirrored) canvas.scale(-1f, 1f)
+            canvas.translate(-wide / 2, -high / 2)
+            val whole = Rect.makeWH(wide, high)
             when (fit) {
-                PictureFit.STRETCH -> frames.draw(canvas.nativeCanvas, whole, hdr = isHdr())
+                PictureFit.STRETCH -> frames.draw(canvas, whole, hdr = isHdr(), look = look)
                 PictureFit.FILL -> {
                     val (w, h) = if (aspect > screen) screen / aspect to 1f else 1f to aspect / screen
-                    frames.draw(canvas.nativeCanvas, whole, Rect.makeXYWH((1 - w) / 2, (1 - h) / 2, w, h), isHdr())
+                    frames.draw(canvas, whole, Rect.makeXYWH((1 - w) / 2, (1 - h) / 2, w, h), isHdr(), look)
                 }
                 else -> {
-                    val (w, h) = if (aspect > screen) size.width to size.width / aspect else size.height * aspect to size.height
-                    frames.draw(canvas.nativeCanvas, Rect.makeXYWH((size.width - w) / 2, (size.height - h) / 2, w, h), hdr = isHdr())
+                    val (w, h) = if (aspect > screen) wide to wide / aspect else high * aspect to high
+                    frames.draw(canvas, Rect.makeXYWH((wide - w) / 2, (high - h) / 2, w, h), hdr = isHdr(), look = look)
                 }
             }
+            canvas.restore()
         }
     }
 }
@@ -144,7 +151,7 @@ fun PlayerScreen(state: AppState) {
     LaunchedEffect(panel) { if (panel == null) keys.requestFocus() }
     // A button that fades away takes the keyboard with it: the player takes it back, also after full screen.
     var held by remember { mutableStateOf(true) }
-    LaunchedEffect(held, player.fullScreen) { if (!held && panel == null) { delay(30); runCatching { keys.requestFocus() } } }
+    LaunchedEffect(held, player.fullScreen) { if (!held) { delay(30); runCatching { keys.requestFocus() } } }
     // A panel belongs to one kind of title.
     LaunchedEffect(player.live) { panel = null }
     val shown = active || paused || panel != null
@@ -153,48 +160,41 @@ fun PlayerScreen(state: AppState) {
         .pointerHoverIcon(if (shown) PointerIcon.Default else noPointer)
         .onPointerEvent(PointerEventType.Move) { moved++ }
         .onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed) return@onPreviewKeyEvent false
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             moved++
             if (panel != null) {
                 if (event.key == Key.Escape) panel = null
                 return@onPreviewKeyEvent event.key == Key.Escape
             }
-            val step = if (event.isShiftPressed) 60_000L else 10_000L
-            when (event.key) {
-                Key.Spacebar, Key.K, Key.MediaPlayPause -> player.togglePause()
-                Key.DirectionLeft -> player.skip(-step)
-                Key.DirectionRight -> player.skip(step)
-                Key.DirectionUp -> if (player.live) player.step(-1) else player.changeVolume(player.volume + 5)
-                Key.DirectionDown -> if (player.live) player.step(1) else player.changeVolume(player.volume - 5)
-                Key.Z -> player.nextFit()
-                Key.Backspace -> player.backToLastChannel()
-                in numberKeys -> player.digit(numberKeys.getValue(event.key))
-                Key.PageUp -> if (player.live) player.step(-1)
-                Key.PageDown -> if (player.live) player.step(1)
-                Key.N -> player.step(1)
-                Key.P -> player.step(-1)
-                Key.M -> player.toggleMute()
-                Key.C -> player.nextSubtitle()
-                Key.A -> player.nextAudio()
-                Key.F -> player.fullScreen = !player.fullScreen
-                Key.I -> player.showMini()
-                Key.S -> screenshot(state)
-                Key.Escape -> if (player.countdown != null) player.cancelCountdown() else if (player.fullScreen) player.fullScreen = false else player.leave()
-                else -> return@onPreviewKeyEvent false
+            val ctrl = event.isCtrlPressed || event.isAltPressed
+            when {
+                ctrl && event.key == Key.T -> if (!player.live) panel = Panel.JUMP
+                ctrl && event.key == Key.E -> panel = Panel.EQUALIZER
+                ctrl && (event.key == Key.I || event.key == Key.J) -> panel = Panel.INFO
+                event.key == Key.F1 -> panel = Panel.KEYS
+                !ctrl && event.key in numberKeys -> player.digit(numberKeys.getValue(event.key))
+                !ctrl && event.key == Key.Backspace -> player.backToLastChannel()
+                !ctrl && event.key == Key.PageUp -> if (player.live) player.step(-1)
+                !ctrl && event.key == Key.PageDown -> if (player.live) player.step(1)
+                !ctrl && (event.key == Key.F || event.key == Key.F11) -> player.fullScreen = !player.fullScreen
+                !ctrl && event.key == Key.I -> player.showMini()
+                !ctrl && event.key == Key.S -> screenshot(state)
+                event.key == Key.Escape -> if (player.countdown != null) player.cancelCountdown() else if (player.fullScreen) player.fullScreen = false else player.leave()
+                else -> return@onPreviewKeyEvent playerKey(player, event)
             }
             true
         }) {
-        Video(player, Modifier.fillMaxSize()
+        MenuArea({ playerMenu(state, { panel = it }) { screenshot(state) } }) { Video(player, Modifier.fillMaxSize()
             .onPointerEvent(PointerEventType.Scroll) { event -> player.changeVolume(player.volume - (event.changes.first().scrollDelta.y * 5).toInt().coerceIn(-10, 10)) }
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { player.fullScreen = !player.fullScreen }) { if (panel != null) panel = null else player.togglePause() }
-            })
+            }) }
         Message(player)
         AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) { TopBar(state) }
         AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), fadeIn(), fadeOut()) { BottomBar(state, panel) { panel = if (panel == it) null else it } }
         Extras(player, raised = shown)
         TypedNumber(player)
-        panel?.let { open -> SidePanelInPlayer(open.title, { panel = null }) { PanelContent(state, open) { panel = null } } }
+        panel?.let { open -> SidePanelInPlayer(open.title, { panel = null }) { PanelContent(state, open, { panel = it }) { panel = null } } }
     }
 }
 
@@ -274,7 +274,8 @@ private fun BottomBar(state: AppState, open: Panel?, toggle: (Panel) -> Unit) = 
     if (!player.live) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Label(clock(now.position), size = 13.sp)
         Timeline(now.position, now.length, now.seekable, Modifier.weight(1f), player::seekTo)
-        Label(clock(now.length), size = 13.sp, color = Colors.Muted)
+        var left by remember { mutableStateOf(false) }
+        Box(Modifier.pressable(RoundedCornerShape(6.dp)) { left = !left }) { Label(if (left) "−" + clock(now.length - now.position) else clock(now.length), size = 13.sp, color = Colors.Muted) }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         val steps = player.live && player.canStep || !player.live && player.episodeList != null
@@ -305,6 +306,7 @@ private fun BottomBar(state: AppState, open: Panel?, toggle: (Panel) -> Unit) = 
         }
         panelButton(Panel.TRACKS, Icons.Subtitles)
         panelButton(Panel.PICTURE, Icons.Tune)
+        panelButton(Panel.MORE, Icons.More)
     }
 }
 
@@ -315,7 +317,7 @@ private fun Timeline(position: Long, length: Long, enabled: Boolean, modifier: M
 /** A line to click or drag on. [live] reports while dragging, otherwise only at the end. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Bar(value: Float, name: String, modifier: Modifier, enabled: Boolean = true, live: Boolean = false, hint: ((Float) -> String)? = null, onChange: (Float) -> Unit) {
+internal fun Bar(value: Float, name: String, modifier: Modifier, enabled: Boolean = true, live: Boolean = false, hint: ((Float) -> String)? = null, onChange: (Float) -> Unit) {
     var hover by remember { mutableStateOf<Float?>(null) }
     var drag by remember { mutableStateOf<Float?>(null) }
     var width by remember { mutableFloatStateOf(1f) }
@@ -370,10 +372,18 @@ private fun BoxScope.SidePanelInPlayer(title: String, onClose: () -> Unit, conte
     }
 
 @Composable
-private fun PanelContent(state: AppState, panel: Panel, close: () -> Unit) {
+private fun PanelContent(state: AppState, panel: Panel, open: (Panel) -> Unit, close: () -> Unit) {
     val player = state.player
     val now by player.engine.playback.collectAsState()
     when (panel) {
+        Panel.MORE -> MorePanel(state, open)
+        Panel.CHAPTERS -> ChaptersPanel(player)
+        Panel.EQUALIZER -> EqualizerPanel(player)
+        Panel.LOOK -> LookPanel(player)
+        Panel.JUMP -> JumpPanel(player, close)
+        Panel.SLEEP -> SleepPanel(player)
+        Panel.INFO -> InfoPanel(player)
+        Panel.KEYS -> KeysPanel()
         Panel.TRACKS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 8.dp, bottom = 24.dp), Arrangement.spacedBy(4.dp)) {
             Section("Sound")
             if (now.audio.isEmpty()) Label("Nothing to choose here.", color = Colors.Muted)
@@ -385,6 +395,7 @@ private fun PanelContent(state: AppState, panel: Panel, close: () -> Unit) {
             Section("Timing")
             Delay("Sound", player.audioDelay) { player.changeDelays(audio = it) }
             Delay("Subtitles", player.subtitleDelay) { player.changeDelays(subtitle = it) }
+            TrackLooks(player)
         }
         Panel.PICTURE -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 8.dp, bottom = 24.dp), Arrangement.spacedBy(4.dp)) {
             if (!player.live) {
@@ -422,10 +433,10 @@ private fun PanelContent(state: AppState, panel: Panel, close: () -> Unit) {
 }
 
 @Composable
-private fun Section(name: String) = Label(name, Modifier.padding(top = 14.dp, bottom = 4.dp), 13.sp, Colors.Muted, FontWeight.SemiBold)
+internal fun Section(name: String) = Label(name, Modifier.padding(top = 14.dp, bottom = 4.dp), 13.sp, Colors.Muted, FontWeight.SemiBold)
 
 @Composable
-private fun Option(name: String, chosen: Boolean, onClick: () -> Unit) =
+internal fun Option(name: String, chosen: Boolean, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().background(if (chosen) Colors.AccentSoft else Color.Transparent, RoundedCornerShape(10.dp)).pressable(RoundedCornerShape(10.dp), onClick = onClick)
         .height(40.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Label(name, Modifier.weight(1f), maxLines = 1)

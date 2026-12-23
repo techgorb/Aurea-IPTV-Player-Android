@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
@@ -58,6 +57,7 @@ import com.techgorb.iptv.desktop.platform.Updates
 import com.techgorb.iptv.desktop.platform.WindowsSecretStore
 import com.techgorb.iptv.desktop.ui.AppState
 import com.techgorb.iptv.desktop.ui.AureaApp
+import com.techgorb.iptv.desktop.ui.playerKey
 import com.techgorb.iptv.desktop.ui.Colors
 import com.techgorb.iptv.desktop.ui.LibraryProblemScreen
 import com.techgorb.iptv.nativeapp.provider.CorePlatform
@@ -204,8 +204,6 @@ private class Start(private val folder: DataFolder, private val instance: Single
                 app?.player?.let { player ->
                     LaunchedEffect(player.fullScreen) {
                         if (player.fullScreen) full.enter() else full.leave()
-                        // The keys keep working in the window with its new shape.
-                        this@Window.window.requestFocus(); this@Window.window.mostRecentFocusOwner?.requestFocusInWindow()
                     }
                     if (player.view != PlayerView.CLOSED) DisposableEffect(player) {
                         val keys = WindowsMedia.MediaKeys { key -> when (key) {
@@ -238,16 +236,8 @@ private class Start(private val folder: DataFolder, private val instance: Single
         Window(player::close, state, title = "Aurea mini player", icon = rememberVectorPainter(AureaLogo), undecorated = true, alwaysOnTop = true,
             onPreviewKeyEvent = { event ->
                 if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-                    Key.Spacebar, Key.K -> { player.togglePause(); true }
-                    Key.DirectionLeft -> { player.skip(if (event.isShiftPressed) -60_000 else -10_000); true }
-                    Key.DirectionRight -> { player.skip(if (event.isShiftPressed) 60_000 else 10_000); true }
-                    Key.DirectionUp -> { if (player.live) player.step(-1) else player.changeVolume(player.volume + 5); true }
-                    Key.DirectionDown -> { if (player.live) player.step(1) else player.changeVolume(player.volume - 5); true }
-                    Key.M -> { player.toggleMute(); true }
-                    Key.N -> { player.step(1); true }
-                    Key.P -> { player.step(-1); true }
                     Key.I, Key.F, Key.Escape -> { back(); true }
-                    else -> false
+                    else -> playerKey(player, event)
                 }
             }) {
             LaunchedEffect(Unit) {

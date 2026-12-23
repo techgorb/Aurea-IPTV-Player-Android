@@ -137,13 +137,15 @@ internal fun LivePanes(state: AppState, shelf: Shelf?, sources: List<Long>, vers
     var channels by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     fun watch(item: MediaEntry, list: List<MediaEntry>) { if (!focused) keys.requestFocus(); player.preview(item, list) }
     Row(Modifier.fillMaxSize().onFocusChanged { focused = it.hasFocus }.focusRequester(keys).focusable().onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown || searching || event.isCtrlPressed || event.isAltPressed) return@onPreviewKeyEvent false
+        if (event.type != KeyEventType.KeyDown || searching) return@onPreviewKeyEvent false
         val shown = player.view == PlayerView.PREVIEW
+        if (event.isCtrlPressed || event.isAltPressed) return@onPreviewKeyEvent shown && (event.key == Key.DirectionUp || event.key == Key.DirectionDown) && playerKey(player, event)
         when (event.key) {
             in numberKeys -> player.digit(numberKeys.getValue(event.key), channels) { watch(it, channels) }
             Key.PageUp -> if (shown) player.step(-1) else return@onPreviewKeyEvent false
             Key.PageDown -> if (shown) player.step(1) else return@onPreviewKeyEvent false
             Key.Backspace -> player.backToLastChannel()
+            Key.V, Key.B, Key.Z, Key.J, Key.K, Key.D -> if (shown) playerKey(player, event) else return@onPreviewKeyEvent false
             Key.F -> if (shown) player.showFull()
             Key.M -> player.toggleMute()
             Key.I -> if (shown) player.showMini()

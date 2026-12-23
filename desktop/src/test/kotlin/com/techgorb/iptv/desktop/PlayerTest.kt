@@ -105,6 +105,21 @@ class PlayerTest {
         throw AssertionError("$what: ${vlc.playback.value} opened=${vlc.opened.map { it.startAt }} status=${player.status} error=${player.error}")
     }
 
+    @Test fun repeatsAPartAndTheWholeAndRemembersHowItLooks() {
+        on { play(film) }; waitFor("opens") { vlc.opened.size == 1 }
+        vlc.plays(600_000); waitFor("plays") { status == null }
+        on { loop() }; vlc.plays(620_000); on { loop() }
+        assertEquals(600_000L, vlc.playback.value.position)
+        vlc.plays(619_000); Thread.sleep(50); assertEquals(619_000L, vlc.playback.value.position)
+        vlc.plays(620_100); waitFor("goes back to the beginning of the part") { vlc.playback.value.position == 600_000L }
+        on { loop() }; vlc.plays(620_200); Thread.sleep(50); assertEquals(620_200L, vlc.playback.value.position)
+        on { changeRepeat() }; vlc.plays(2_399_900); Thread.sleep(50); vlc.ends()
+        waitFor("starts again") { vlc.opened.size == 2 }; assertEquals(0L, vlc.opened[1].startAt)
+        on { changeRepeat(); change { it.copy(equalizer = List(11) { n -> n.toFloat() }, subtitleSize = 140, deinterlace = false) }; change(com.techgorb.iptv.desktop.player.Look(1.2f, 0.9f, 1f, 1f)) }
+        val again = runBlocking(ui) { PlayLinks(settings).let { Player(FakeEngine(), library, it, Episodes(library, it), player.memory, settings, log, scope) } }
+        assertEquals(player.effects, again.effects); assertEquals(player.look, again.look)
+    }
+
     @Test fun goesOnWhereYouStoppedAndAfterACutConnection() {
         on { play(film) }
         waitFor("opens") { vlc.opened.size == 1 }
@@ -210,5 +225,9 @@ class PlayerTest {
         waitFor("pauses") { vlc.playback.value.phase == Phase.PAUSED }
         on { close() }
         assertEquals(PlayerView.CLOSED, player.view)
+    }
+
+    @Test fun readsTimes() {
+        assertEquals(listOf(5_400_000L, 90_000L, 5_025_000L, null, null), listOf("90", "1:30", "1:23:45", "x", "").map { com.techgorb.iptv.desktop.ui.readTime(it) })
     }
 }

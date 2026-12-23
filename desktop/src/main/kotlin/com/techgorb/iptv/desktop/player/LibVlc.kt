@@ -49,6 +49,25 @@ internal interface LibVlc : Library {
     fun libvlc_video_get_spu_description(player: Pointer): Pointer?
     fun libvlc_video_set_spu_delay(player: Pointer, micros: Long): Int
     fun libvlc_track_description_list_release(list: Pointer)
+    fun libvlc_media_player_next_frame(player: Pointer)
+    fun libvlc_media_player_get_full_chapter_descriptions(player: Pointer, title: Int, chapters: com.sun.jna.ptr.PointerByReference): Int
+    fun libvlc_chapter_descriptions_release(chapters: Pointer, count: Int)
+    fun libvlc_media_get_codec_description(type: Int, codec: Int): String?
+    fun libvlc_video_set_deinterlace(player: Pointer, mode: String?)
+    fun libvlc_audio_set_channel(player: Pointer, channel: Int): Int
+    fun libvlc_audio_output_device_enum(player: Pointer): Pointer?
+    fun libvlc_audio_output_device_list_release(list: Pointer)
+    fun libvlc_audio_output_device_set(player: Pointer, module: String?, device: String)
+    fun libvlc_audio_equalizer_get_preset_count(): Int
+    fun libvlc_audio_equalizer_get_preset_name(preset: Int): String?
+    fun libvlc_audio_equalizer_new(): Pointer?
+    fun libvlc_audio_equalizer_new_from_preset(preset: Int): Pointer?
+    fun libvlc_audio_equalizer_release(equalizer: Pointer)
+    fun libvlc_audio_equalizer_get_preamp(equalizer: Pointer): Float
+    fun libvlc_audio_equalizer_set_preamp(equalizer: Pointer, value: Float): Int
+    fun libvlc_audio_equalizer_get_amp_at_index(equalizer: Pointer, band: Int): Float
+    fun libvlc_audio_equalizer_set_amp_at_index(equalizer: Pointer, value: Float, band: Int): Int
+    fun libvlc_media_player_set_equalizer(player: Pointer, equalizer: Pointer?): Int
     fun libvlc_media_player_add_slave(player: Pointer, type: Int, address: String, select: Boolean): Int
 
     fun interface EventCallback : Callback { fun call(event: Pointer, data: Pointer?) }
@@ -76,6 +95,18 @@ internal interface LibVlc : Library {
         /** The bundled copy; a PC used for development can have VLC installed instead. */
         val folder: File? = listOfNotNull(System.getProperty("compose.application.resources.dir"), System.getProperty("aurea.vlc"))
             .map { File(it, "vlc") }.firstOrNull { File(it, "libvlc.dll").isFile }
+
+        /** LibVLC 3 has no function for how subtitles look; the player's own settings, read when the picture starts, do it. */
+        private val core by lazy { runCatching {
+            if (com.sun.jna.Platform.isWindows()) { folder?.let { NativeLibrary.addSearchPath("libvlccore", it.path) }; NativeLibrary.getInstance("libvlccore") } else NativeLibrary.getInstance("vlccore")
+        }.getOrNull() }
+        fun setting(player: Pointer, name: String, value: Long) {
+            val whole = 0x30
+            core?.run {
+                getFunction("var_Create").invokeInt(arrayOf(player, name, whole))
+                getFunction("var_SetChecked").invokeInt(arrayOf(player, name, whole, value))
+            }
+        }
 
         fun load(): LibVlc {
             val names = mapOf(Library.OPTION_STRING_ENCODING to "UTF-8")

@@ -19,6 +19,9 @@ import org.jetbrains.skia.RuntimeShaderBuilder
 import org.jetbrains.skia.SamplingMode
 import org.jetbrains.skia.Surface
 
+/** The picture as the viewer likes it; 1 = as it was made. */
+data class Look(val brightness: Float = 1f, val contrast: Float = 1f, val colour: Float = 1f, val gamma: Float = 1f)
+
 /** The size of the picture; [aspect] already counts pixels that aren't square, as many TV channels have. */
 data class Picture(val width: Int, val height: Int, val aspect: Float, val tenBit: Boolean = false)
 
@@ -145,7 +148,7 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
     }
 
     /** Draws the part [from] of the picture (0..1) into [to]. */
-    fun draw(canvas: org.jetbrains.skia.Canvas, to: Rect, from: Rect = Rect(0f, 0f, 1f, 1f), hdr: Boolean = false) = synchronized(lock) {
+    fun draw(canvas: org.jetbrains.skia.Canvas, to: Rect, from: Rect = Rect(0f, 0f, 1f, 1f), hdr: Boolean = false, look: Look = Look()) = synchronized(lock) {
         val current = layers ?: return
         val f = current.format
         fun child(image: Image): org.jetbrains.skia.Shader {
@@ -164,6 +167,7 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
             builder.uniform("range", if (f.fullRange) 0f else 16f / 255f, if (f.fullRange) 1f else 255f / 219f, if (f.fullRange) 1f else 255f / 224f)
             builder.uniform("matrix", 2 * (1 - kr), 2 * kb * (1 - kb) / (1 - kr - kb), 2 * kr * (1 - kr) / (1 - kr - kb), 2 * (1 - kb))
             builder.uniform("hdr", if (hdr) 1f else 0f)
+            builder.uniform("look", look.brightness, look.contrast, look.colour, look.gamma)
             builder.makeShader().use { shader -> Paint().use { paint -> paint.shader = shader; canvas.drawRect(to, paint) } }
         }
         shaders.forEach { it.close() }
@@ -187,7 +191,7 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
         val effect: RuntimeEffect by lazy {
             RuntimeEffect.makeForShader("""
                 uniform shader y; uniform shader u; uniform shader v;
-                uniform float scale; uniform float3 range; uniform float4 matrix; uniform float hdr;
+                uniform float scale; uniform float3 range; uniform float4 matrix; uniform float hdr; uniform float4 look;
                 float3 toLight(float3 c) { // the HDR10 curve; 1 = 10,000 nits
                     float3 p = pow(max(c, 0.0), float3(1.0 / 78.84375));
                     return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), float3(1.0 / 0.1593017578125));
@@ -206,6 +210,12 @@ class VideoFrames(private val onError: (Throwable) -> Unit = {}) {
                         float peak = max(max(light.r, light.g), max(light.b, 0.0001));
                         light *= (1.0 + peak / 25.0) / (1.0 + peak); // bright parts are eased down to what a screen can show
                         c = pow(light * 1.35, float3(1.0 / 2.2));
+                    }
+                    c = clamp(c, 0.0, 1.0);
+                    if (look != float4(1.0)) {
+                        c = (c - 0.5) * look.y + 0.5 + (look.x - 1.0) * 0.5;
+                        c = mix(float3(dot(c, float3(0.2126, 0.7152, 0.0722))), c, look.z);
+                        c = pow(clamp(c, 0.0, 1.0), float3(1.0 / look.w));
                     }
                     return half4(half3(clamp(c, 0.0, 1.0)), 1.0);
                 }

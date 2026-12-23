@@ -1349,6 +1349,18 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.9.0
+
+The player works like VLC on a PC.
+
+- **VLC's keys**, in the window, in full screen and in the mini player: arrows skip 10 seconds (Shift 3 seconds, Ctrl 1 minute, Ctrl+Alt 5 minutes), [ ] + − = change the speed, V and B the subtitle and sound track, G H J K the timing, E goes one picture further, Ctrl+T to a time. F1 shows them all. K no longer pauses, C and A now change the picture size.
+- **Right-click the picture** for a menu with everything.
+- **Equalizer** with ready-made sounds and ten bands; left and right swapped or only one of them; choose the loudspeakers or headphones.
+- **Picture**: brightness, contrast, colour, dark parts, turned or mirrored, and stripes of TV pictures taken away.
+- **Subtitles**: size, colour and a dark box behind them.
+- **Repeat** a title or a part of it (A–B), chapters, a sleep timer, and information about the picture and sound.
+- Select the length beside the timeline to see how much is left.
+
 ## Windows 0.8.1
 
 - **New Home.** Like the Android app: a large picture of one title at the top with its rating, year, length and story, and buttons to play it or open its page. It follows the mouse. Below it: Continue watching, Watch later, titles picked from what you watched (with a TMDB key), Recently added movies and series, trending rows, Favourites, and channels as wide tiles with their logos.

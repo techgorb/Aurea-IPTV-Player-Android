@@ -69,6 +69,17 @@ class Player(
     var subtitleDelay by mutableStateOf(0L); private set
     /** null = as the film says. */
     var hdr by mutableStateOf<Boolean?>(null)
+    var effects by mutableStateOf(readEffects()); private set
+    var look by mutableStateOf(Look()); private set
+    /** Quarter turns to the right, and mirrored; both only for this title. */
+    var turns by mutableStateOf(0)
+    var mirrored by mutableStateOf(false)
+    var repeat by mutableStateOf(false); private set
+    /** Playing between two moments again and again. */
+    var loopFrom by mutableStateOf<Long?>(null); private set
+    var loopTo by mutableStateOf<Long?>(null); private set
+    /** When it pauses by itself, or null. */
+    var sleepAt by mutableStateOf<Long?>(null); private set
     var autoNext by mutableStateOf(settings.getBoolean("player.auto_next", true)); private set
     var hardware by mutableStateOf(settings.getBoolean("player.hardware")); private set
 
@@ -106,7 +117,8 @@ class Player(
     private var lastSaved = 0L
 
     init {
-        applyVolume()
+        runCatching { settings.getString("player.look").split(';').map { it.toFloat().coerceIn(0f, 3f) }.let { (a, b, c, d) -> look = Look(a, b, c, d) } }
+        applyVolume(); engine.setEffects(effects)
         scope.launch { engine.playback.collect(::changed) }
         scope.launch { while (true) { delay(1000); everySecond() } }
     }
@@ -121,7 +133,7 @@ class Player(
         val sameShow = item?.let { it.parentId.isNotBlank() && it.parentId == title.parentId && it.sourceId == title.sourceId } == true
         stopWaiting()
         if (!sameShow) { rate = 1f; episodeList = null; audioDelay = 0; subtitleDelay = 0; engine.setDelays(0, 0) }
-        item = title; error = null; ended = false; hdr = null
+        item = title; error = null; ended = false; hdr = null; turns = 0; mirrored = false; loopFrom = null; loopTo = null
         if (title.kind == Kind.LIVE) { if (channels.isNotEmpty()) this.channels = channels } else this.channels = emptyList()
         if (view == PlayerView.CLOSED) view = PlayerView.FULL
         found = emptyList(); linkIndex = 0; refreshed = false; drops = 0; everStarted = false; tracksRestored = false; startedAt = 0; lastSaved = 0
@@ -228,6 +240,7 @@ class Player(
             if (live) remember()
         }
         if (now.started && !tracksRestored && now.audio.isNotEmpty()) { tracksRestored = true; restoreTracks(now) }
+        loopTo?.let { to -> if (now.phase == Phase.PLAYING && now.position in to..to + 5_000) loopFrom?.let(engine::seek) }
         when (now.phase) {
             Phase.PLAYING -> { status = null; pausedAt = 0 }
             Phase.PAUSED -> { status = null; if (pausedAt == 0L) { pausedAt = System.currentTimeMillis(); remember() } }
@@ -241,6 +254,7 @@ class Player(
     private fun finished(now: Playback) {
         val atEnd = now.started && (now.length <= 0 || now.position > now.length - 15_000)
         if (live || !atEnd) return broken(now)
+        if (repeat) { item?.let { play(it, fromStart = true) }; return }
         session = 0
         item?.let { memory.save(it, now.length.coerceAtLeast(now.position), now.length); historyVersion++ }
         ended = true; status = null
@@ -291,6 +305,7 @@ class Player(
         val now = engine.playback.value
         if (item == null || now.session != session || session == 0) return
         val time = System.currentTimeMillis()
+        if (sleepAt?.let { time >= it } == true) { sleepAt = null; engine.pause(true); say("Paused by the sleep timer") }
         if (now.position != lastPosition) { lastPosition = now.position; lastMove = time }
         when (now.phase) {
             Phase.PLAYING -> {
@@ -342,7 +357,49 @@ class Player(
     fun changeBoost(to: Int) { boost = to; settings.put("player.boost", to.toLong()); applyVolume() }
     private fun applyVolume() = engine.setVolume(volume * (100 + boost) / 100, muted)
 
-    fun changeRate(to: Float) { rate = to; engine.setRate(to) }
+    fun changeRate(to: Float) { rate = (Math.round(to * 100) / 100f).coerceIn(0.25f, 4f); engine.setRate(rate); say(if (rate == 1f) "Normal speed" else "Speed $rate×") }
+    fun nextFrame() { if (error == null && !ended) engine.nextFrame() }
+
+    fun change(edit: (Effects) -> Effects) {
+        val was = effects
+        effects = edit(was); engine.setEffects(effects); saveEffects()
+        // Some of it is only read when a title is opened.
+        val again = was.subtitleSize != effects.subtitleSize || was.subtitleColour != effects.subtitleColour || was.subtitleBox != effects.subtitleBox || was.deinterlace != null && effects.deinterlace == null
+        if (again && session != 0 && everStarted && !ended) open(if (live) 0 else engine.playback.value.position)
+    }
+    fun change(to: Look) { look = to; to.run { settings.put("player.look", "$brightness;$contrast;$colour;$gamma") } }
+    private fun saveEffects() = effects.run {
+        settings.put("player.effects", listOf(equalizer?.joinToString(",").orEmpty(), stereo, deinterlace?.toString().orEmpty(), subtitleSize, subtitleColour, subtitleBox).joinToString(";"))
+        settings.put("player.sound_device", device)
+    }
+    private fun readEffects(): Effects = runCatching {
+        val (equalizer, stereo, stripes, size, colour) = settings.getString("player.effects").split(';').also { require(it.size == 6) }
+        Effects(equalizer.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 11 }, stereo.toInt(), settings.getString("player.sound_device"), stripes.toBooleanStrictOrNull(),
+            size.toInt(), colour.toInt(), settings.getString("player.effects").endsWith("true"))
+    }.getOrDefault(Effects(device = settings.getString("player.sound_device")))
+
+    fun changeRepeat() { repeat = !repeat; say(if (repeat) "Repeats this title" else "Doesn't repeat") }
+    /** First the beginning, then the end, then off. */
+    fun loop() {
+        val now = engine.playback.value.position
+        if (live) return
+        when {
+            loopFrom == null -> { loopFrom = now; say("Repeats from ${time(now)}. Choose the end too.") }
+            loopTo == null && now > loopFrom!! + 1_000 -> { loopTo = now; say("Repeats ${time(loopFrom!!)} to ${time(now)}"); engine.seek(loopFrom!!) }
+            else -> { loopFrom = null; loopTo = null; say("Plays on normally") }
+        }
+    }
+    private fun time(ms: Long) = "%d:%02d:%02d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60)
+    fun sleep(minutes: Int) { sleepAt = if (minutes == 0) null else System.currentTimeMillis() + minutes * 60_000L; say(if (minutes == 0) "Sleep timer off" else "Pauses in $minutes minutes") }
+
+    fun stepChapter(by: Int) {
+        val now = engine.playback.value; if (now.chapters.isEmpty()) return
+        val here = now.chapters.indexOfLast { it.at <= now.position + 500 }
+        // Back goes to the beginning of this one first, unless it has just begun.
+        val to = if (by < 0 && here >= 0 && now.position - now.chapters[here].at > 4_000) here else here + by
+        now.chapters.getOrNull(to.coerceAtLeast(0))?.let(::goTo)
+    }
+    fun goTo(chapter: Chapter) { seekTo(chapter.at); say(chapter.name) }
     fun changeFit(to: PictureFit) { fit = to; settings.put("player.fit", to.name); say(to.label) }
     fun nextFit() = changeFit(PictureFit.entries[(fit.ordinal + 1) % PictureFit.entries.size])
     fun changeDelays(audio: Long = audioDelay, subtitle: Long = subtitleDelay) { audioDelay = audio; subtitleDelay = subtitle; engine.setDelays(audio, subtitle) }
@@ -356,6 +413,10 @@ class Player(
         say(if (track == null) "Subtitles off" else track.name)
     }
     fun addSubtitle(file: File) { engine.addSubtitle(file); say("Subtitles added") }
+    fun delaySound(by: Long) { changeDelays(audio = audioDelay + by); say("Sound ${audioDelay} ms") }
+    fun delaySubtitles(by: Long) { changeDelays(subtitle = subtitleDelay + by); say("Subtitles ${subtitleDelay} ms") }
+    fun toggleSubtitles() { val now = engine.playback.value
+        if (now.subtitles.isEmpty()) say("No subtitles in this title") else if (now.subtitles.any { it.id == now.subtitleId }) chooseSubtitle(null) else chooseSubtitle(now.subtitles.first()) }
     fun nextAudio() = engine.playback.value.let { now -> if (now.audio.size > 1) chooseAudio(now.audio[(now.audio.indexOfFirst { it.id == now.audioId } + 1) % now.audio.size]) }
     fun nextSubtitle() = engine.playback.value.let { now ->
         if (now.subtitles.isEmpty()) say("No subtitles in this title") else chooseSubtitle(now.subtitles.getOrNull(now.subtitles.indexOfFirst { it.id == now.subtitleId } + 1))

@@ -322,6 +322,19 @@ class AppJourneyTest {
             onNodeWithContentDescription("Speed and volume").performClick()
             picture("22-picture")
             key(Key.Escape)
+            onNodeWithContentDescription("More").performClick(); waitForText("Sleep timer"); picture("28-more")
+            onNodeWithText("Equalizer").performClick(); waitForText("Rock"); onNodeWithText("Rock").performScrollTo().performClick(); picture("28-equalizer")
+            assertEquals(11, player.effects.equalizer?.size); onNodeWithText("Off").performScrollTo().performClick(); assertEquals(null, player.effects.equalizer)
+            key(Key.Escape); onNodeWithContentDescription("More").performClick(); onNodeWithText("Picture and colours").performClick()
+            onNodeWithContentDescription("Colour").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(1f, height / 2f)); press(); release() }; onNodeWithText("Turn to the right").performClick(); picture("28-look")
+            assertTrue(player.look.colour < 0.1f && player.turns == 1); onNodeWithText("As it was made").performClick(); player.turns = 0; mainClock.advanceTimeBy(100)
+            key(Key.Escape)
+            screen().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.T) } }
+            type("Time", "0:40"); picture("28-jump"); onNodeWithText("Go there").performClick()
+            waitUntil("goes there", 10_000) { player.engine.playback.value.position in 39_000..45_000 }
+            key(Key.F1); waitForText("This list"); picture("28-keys"); key(Key.Escape)
+            screen().performMouseInput { rightClick(center) }; waitForText("Go to a time…"); picture("28-menu"); key(Key.Escape); waitForIdle()
+            key(Key.RightBracket); assertEquals(1.1f, player.rate); key(Key.Equals); assertEquals(1f, player.rate)
             // The keys go on working after a button was clicked and has faded away.
             key(Key.Spacebar); playing("goes on"); onNodeWithContentDescription("10 seconds forward (→)").performClick()
             mainClock.advanceTimeBy(4_000); waitUntil("the buttons fade", 10_000) { onAllNodesWithContentDescription("10 seconds forward (→)").fetchSemanticsNodes().isEmpty() }

@@ -3,12 +3,17 @@ package com.techgorb.iptv.desktop
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.techgorb.iptv.desktop.player.Effects
 import com.techgorb.iptv.desktop.player.OpenRequest
 import com.techgorb.iptv.desktop.player.PictureFit
 import com.techgorb.iptv.desktop.player.PlayLinks
@@ -17,7 +22,10 @@ import com.techgorb.iptv.desktop.ui.Video
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Bitmap
 import java.awt.Robot
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -31,12 +39,14 @@ object PlayerCheck {
     private fun play(samples: File): String {
         val lines = mutableListOf<String>()
         var problem: Throwable? = null
+        var arrows = 0
         val engine = VlcEngine { problem = problem ?: it }
         val begun = System.nanoTime()
         engine.prepare()
         val server = serve(samples)
         application(exitProcessOnExit = false) {
-            Window(::exitApplication, rememberWindowState(position = WindowPosition(40.dp, 40.dp), size = DpSize(800.dp, 480.dp)), title = "Aurea player check", undecorated = true, alwaysOnTop = true) {
+            Window(::exitApplication, rememberWindowState(position = WindowPosition(40.dp, 40.dp), size = DpSize(800.dp, 480.dp)), title = "Aurea player check", undecorated = true, alwaysOnTop = true,
+                onPreviewKeyEvent = { if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) arrows++; false }) {
                 Video(engine.frames, PictureFit.FIT, { engine.isHdr }, Modifier.fillMaxSize())
                 LaunchedEffect(Unit) {
                     try {
@@ -62,6 +72,36 @@ object PlayerCheck {
                             check(color.isGreen()) { lines.joinToString("\n") }
                             engine.stop()
                             while (engine.frames.picture != null) delay(10)
+                        }
+                        // How subtitles look and the equalizer: both need parts of VLC that are easily left out.
+                        var presets = 0
+                        engine.presets { presets = it.size; engine.setEffects(Effects(equalizer = it.last().values, subtitleSize = 190, subtitleColour = 0xFFE14D, subtitleBox = true)) }
+                        engine.soundDevices { }
+                        delay(500)
+                        engine.open(OpenRequest(PlayLinks.Link("http://127.0.0.1:${server.localPort}/chapters.mkv", emptyMap()), false, startAt = 10_000, hardware = false))
+                        fun yellow() = engine.frames.screenshot(false)?.let { shot -> Bitmap.makeFromImage(shot).let { bits -> (0 until shot.width).sumOf { x -> (0 until shot.height).count { y ->
+                            bits.getColor(x, y).let { c -> (c shr 16 and 255) > 190 && (c shr 8 and 255) > 170 && (c and 255) < 140 } } } } } ?: 0
+                        val asked = System.nanoTime(); var letters = 0
+                        while (letters < 60 && ms(asked) < 20_000) {
+                            delay(200)
+                            engine.playback.value.let { if (it.subtitleId < 0) it.subtitles.firstOrNull()?.let { track -> engine.selectSubtitle(track.id) } }
+                            letters = yellow()
+                        }
+                        lines += "subtitles: $letters yellow points, chapters=${engine.playback.value.chapters.size} presets=$presets"
+                        check(letters >= 60 && presets > 10 && engine.playback.value.chapters.size == 3) { "how it should look and sound: ${engine.playback.value}" }
+                        engine.stop()
+                        // The arrow keys arrive in the window, in full screen and after it.
+                        val full = FullScreen(window)
+                        window.toFront(); window.requestFocus(); delay(300)
+                        Robot().run { mouseMove(window.x + 60, window.y + 60); mousePress(InputEvent.BUTTON1_DOWN_MASK); mouseRelease(InputEvent.BUTTON1_DOWN_MASK) }
+                        for (where in listOf("window", "full screen", "window again")) {
+                            if (where == "full screen") full.enter() else if (full.on) full.leave()
+                            delay(500)
+                            val had = arrows
+                            Robot().run { keyPress(KeyEvent.VK_LEFT); keyRelease(KeyEvent.VK_LEFT) }
+                            delay(500)
+                            lines += "arrow key in the $where: ${arrows > had}"
+                            check(arrows > had) { "the arrow key doesn't arrive in the $where" }
                         }
                         // As people really use it: closed while still connecting, or in the middle, again and again, with the media keys on.
                         val names = listOf("stall/tv.ts", "tv.ts", "stall/movie.mkv", "sd.ts", "missing.ts")
