@@ -236,7 +236,8 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         tools.addView(search, LinearLayout.LayoutParams(dp(220), dp(40)))
         sortButton = MobileUi.button(this, sortLabel()) { showSortMenu() }.apply { textSize = 12f }
         tools.addView(sortButton, LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(8) })
-        root.addView(tools, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(14); rightMargin = dp(16) })
+        // Below the clock, which floats in the top-right corner over the picture.
+        root.addView(tools, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(14 + TvFocus.CLOCK_STRIP_DP); rightMargin = dp(16) })
         RecentSearches.attach(search, "library_${kind.name}")
 
         // Details of the selected title.

@@ -255,6 +255,9 @@ object TvFocus {
      * Android's own clock view redraws once a minute (no timer of ours). On Live TV it hides
      * while a channel fills the screen.
      */
+    /** Screens laid out with the clock's corner free, so the clock floats over their picture. */
+    private val CLOCK_OVER_PICTURE = setOf("MobileHomeActivity", "MobileAllLibraryActivity")
+
     private fun addClock(activity: Activity) {
         val name = activity.javaClass.simpleName
         if (name in setOf("MobilePlayerActivity", "VlcFallbackActivity", "TrailerActivity", "ContinueFromHomeActivity",
@@ -286,7 +289,9 @@ object TvFocus {
             val top = if (on) baseTop + strip else baseTop
             if (c.paddingTop != top) c.setPadding(c.paddingLeft, top, c.paddingRight, c.paddingBottom)
         }
-        reserve(true)
+        // Screens whose picture runs to the top: the clock sits on the picture (like a wallpaper
+        // clock) instead of above it in a plain band; their top-right corner is kept clear.
+        reserve(name !in CLOCK_OVER_PICTURE)
         if (name == "MobileLiveActivity") {
             val screen = activity.resources.displayMetrics
             val r = android.graphics.Rect()
