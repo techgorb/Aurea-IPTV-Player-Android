@@ -121,7 +121,7 @@ class Library(file: File, private val secrets: SecretStore, settings: KeyValueSt
             val new = old.map(::again)
             if (new.any { it != null }) { write { run("UPDATE sources SET server=?,username=?,password=?,mac=? WHERE id=?", *new.mapIndexed { i, text -> text ?: old[i] }.toTypedArray(), id) }; moved++ }
         }
-        for (name in rows.flatMap { (id, _) -> listOf("source.$id.guide", "source.$id.guide_found") } + AddressCipher.SETTING + Tmdb.KEY)
+        for (name in rows.flatMap { (id, _) -> listOf("source.$id.guide", "source.$id.guide_found") } + AddressCipher.SETTING + Tmdb.KEY + Downloads.KEY)
             again(settings.getString(name))?.let { settings.put(name, it); moved++ }
         if (moved > 0) saved = null
         return moved

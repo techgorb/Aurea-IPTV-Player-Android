@@ -137,7 +137,7 @@ internal fun GuideGrid(state: AppState, shelf: Shelf, sources: List<Long>) {
                         Row(Modifier.fillMaxWidth().height(58.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(Modifier.width(NAMES).fillMaxHeight().padding(end = 6.dp).pressable(RoundedCornerShape(8.dp)) { watch(channel) }.padding(horizontal = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                                 Label("${at + 1}", Modifier.width(34.dp), 12.sp, Colors.Muted, maxLines = 1)
-                                Picture(state.pictures, channel.artwork, channel.name, 48.dp, RoundedCornerShape(6.dp), Modifier.size(48.dp, 32.dp), whole = true)
+                                Picture(state.pictures, logoOf(state, channel), channel.name, 48.dp, RoundedCornerShape(6.dp), Modifier.size(48.dp, 32.dp), whole = true)
                                 Label(channel.name, Modifier.weight(1f), 13.sp, if (playing) Colors.Accent else Colors.Text, maxLines = 2, lineHeight = 16.sp)
                             }
                             val known = programmes(state, channel, start, start + HOURS * 2 * HALF)

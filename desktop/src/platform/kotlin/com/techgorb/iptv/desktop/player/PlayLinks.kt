@@ -1,5 +1,6 @@
 package com.techgorb.iptv.desktop.player
 
+import com.techgorb.iptv.desktop.data.SavedMedia
 import com.techgorb.iptv.nativeapp.data.KeyValueStore
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
@@ -15,7 +16,8 @@ import java.io.IOException
 
 /** Where a title plays from, by the rules of Android's SourceMediaResolver. */
 class PlayLinks(private val settings: KeyValueStore) {
-    data class Link(val url: String, val headers: Map<String, String>)
+    /** [saved] is a downloaded title, which needs no address. */
+    data class Link(val url: String, val headers: Map<String, String>, val saved: SavedMedia? = null)
 
     /** The Xtream login behind a source, if there is one. */
     fun provider(source: Source): Source? = when (source.type) {

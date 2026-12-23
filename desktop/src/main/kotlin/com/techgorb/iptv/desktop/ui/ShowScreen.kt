@@ -37,7 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.techgorb.iptv.desktop.data.Download
 import com.techgorb.iptv.desktop.data.Episode
+import com.techgorb.iptv.desktop.data.Episodes
+import androidx.compose.runtime.collectAsState
 import com.techgorb.iptv.desktop.data.EpisodeList
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.SourceType
@@ -48,8 +51,13 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** A series: its seasons and episodes, with one button that goes on where you stopped. */
 @Composable
-fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid) {
-    var list by remember { mutableStateOf<EpisodeList?>(null) }
+fun ShowScreen(state: AppState, show: MediaEntry, offline: Boolean = false) = key(show.sourceId, show.uid) {
+    var loaded by remember { mutableStateOf<EpisodeList?>(null) }
+    // The downloaded episodes need no provider, so they are there at once.
+    val downloads by state.downloads.states.collectAsState()
+    val kept = remember(downloads) { state.downloads.list.value.filter { it.state == Download.State.DONE && it.item.sourceId == show.sourceId && (it.show?.uid == show.uid || it.item.parentId == show.id) }.map { it.item }.takeIf { it.isNotEmpty() }?.let { Episodes.order(it, complete = false) } }
+    var onlyKept by rememberSaveable { mutableStateOf(offline) }
+    val list = if (onlyKept && kept != null) kept else loaded
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
@@ -62,8 +70,8 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
     LaunchedEffect(attempt) {
         loading = true; problem = false
         val source = withContext(Dispatchers.IO) { state.library.sources().firstOrNull { it.id == show.sourceId } } ?: return@LaunchedEffect
-        state.episodes.saved(source, show).takeIf { it.episodes.isNotEmpty() }?.let { list = it }
-        try { state.episodes.refresh(source, show, wanted::get) { list = it }?.let { list = it } }
+        state.episodes.saved(source, show).takeIf { it.episodes.isNotEmpty() }?.let { loaded = it }
+        try { state.episodes.refresh(source, show, wanted::get) { loaded = it }?.let { loaded = it } }
         catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) { state.log.recordError("SERIES", "EPISODES_FAILED", error); problem = true }
         loading = false
@@ -72,7 +80,7 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
     var about by rememberSaveable { mutableStateOf(false) }
     val history = state.player.historyVersion
     val resume = remember(list, history) { list?.let { nextUp(state, it) } }
-    val chosen = season ?: resume?.first?.season ?: list?.seasons?.firstOrNull()
+    val chosen = season?.takeIf { it in list?.seasons.orEmpty() } ?: resume?.first?.season ?: list?.seasons?.firstOrNull()
     Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 24.dp, end = 12.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(end = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             IconButton(Icons.Back, "Back") { state.back() }
@@ -110,6 +118,8 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                         }
                     }
                 } else Spacer(Modifier.weight(1f))
+                if (kept != null) Button(if (onlyKept) "Show all episodes" else "Downloaded (${kept.episodes.size})") { onlyKept = !onlyKept }
+                loaded?.takeIf { it.episodes.isNotEmpty() && !onlyKept }?.let { all -> SeasonDownload(state, show, all, chosen, ready = all.complete || !loading) }
                 Button(if (newestFirst) "Newest → Oldest" else "Oldest → Newest") { newestFirst = !newestFirst; sorted = true; state.settings.put(sortKey, newestFirst) }
                 }
                 // Only when episodes have pictures of their own, not the poster of the series again and again.
@@ -119,7 +129,7 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                 LaunchedEffect(now, chosen, info.meta) {
                     if (info.meta == null) info.episodes = emptyMap() else info.episodes += state.tmdbLists.episodes(show, now, setOfNotNull(chosen))
                 }
-                key(chosen, newestFirst) {
+                key(chosen, newestFirst, onlyKept) {
                     val scroll = remember { LazyListState(if (sorted) 0 else (shown.indexOfFirst { it.entry.uid == resume?.first?.entry?.uid && resume.second != "Play" } - 2).coerceAtLeast(0)) }
                     val slots = now.slots[chosen]?.let { if (newestFirst) it.reversed() else it }
                     val latest by rememberUpdatedState(slots)
@@ -127,10 +137,10 @@ fun ShowScreen(state: AppState, show: MediaEntry) = key(show.sourceId, show.uid)
                         snapshotFlow { scroll.layoutInfo.visibleItemsInfo.mapNotNull { latest?.getOrNull(it.index)?.page }.distinct() }.collect(wanted::set)
                     }
                     ScrollList(scroll) {
-                        if (slots == null) items(shown, key = { it.entry.uid }) { EpisodeRow(state, it, pictures, told[it.entry.uid], show.artwork) }
+                        if (slots == null) items(shown, key = { it.entry.uid }) { EpisodeRow(state, it, pictures, told[it.entry.uid], show) }
                         else items(slots.size) { index ->
                             val slot = slots[index]
-                            if (slot.episode != null) EpisodeRow(state, slot.episode, pictures, told[slot.episode.entry.uid], show.artwork)
+                            if (slot.episode != null) EpisodeRow(state, slot.episode, pictures, told[slot.episode.entry.uid], show)
                             else Row(Modifier.fillMaxWidth().height(if (pictures) 76.dp else 52.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                                 Label(if (slot.number > 0) "${slot.number}" else "·", Modifier.width(48.dp), 15.sp, Colors.Muted, FontWeight.SemiBold, 1)
                                 Label("Loading…", Modifier.weight(1f), 15.sp, Colors.Muted)
@@ -162,17 +172,18 @@ private fun name(episode: Episode) = when {
 }
 
 @Composable
-private fun EpisodeRow(state: AppState, episode: Episode, picture: Boolean, told: TmdbLists.EpisodeInfo?, poster: String) = MenuArea({ titleActions(state, episode.entry) { state.player.play(episode.entry) } }) {
+private fun EpisodeRow(state: AppState, episode: Episode, picture: Boolean, told: TmdbLists.EpisodeInfo?, show: MediaEntry) = MenuArea({ titleActions(state, episode.entry) { state.player.play(episode.entry) } }) {
     val playing = state.player.item?.let { it.uid == episode.entry.uid && it.sourceId == episode.entry.sourceId } == true
     Row(Modifier.fillMaxWidth().pressable(RoundedCornerShape(10.dp)) { state.player.play(episode.entry) }.height(if (picture) 76.dp else 52.dp).padding(horizontal = 12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Label(if (episode.number > 0) "${episode.number}" else "·", Modifier.width(48.dp), 15.sp, Colors.Muted, FontWeight.SemiBold, 1)
-        if (picture) Picture(state.pictures, episode.entry.artwork.takeIf { it.isNotBlank() && (it != poster || told?.picture.isNullOrEmpty()) } ?: told?.picture.orEmpty(), episode.entry.name, 112.dp, RoundedCornerShape(8.dp), Modifier.size(112.dp, 63.dp))
+        if (picture) Picture(state.pictures, episode.entry.artwork.takeIf { it.isNotBlank() && (it != show.artwork || told?.picture.isNullOrEmpty()) } ?: told?.picture.orEmpty(), episode.entry.name, 112.dp, RoundedCornerShape(8.dp), Modifier.size(112.dp, 63.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Label(told?.name.orEmpty().ifBlank { episode.entry.name }, size = 15.sp, color = if (playing) Colors.Accent else Colors.Text, maxLines = 1)
             told?.overview?.takeIf { it.isNotBlank() }?.let { Label(it, size = 12.sp, color = Colors.Muted, maxLines = if (picture) 2 else 1, lineHeight = 16.sp) }
         }
         Progress(state, episode.entry)
+        EpisodeDownload(state, episode.entry, show)
     }
 }
 

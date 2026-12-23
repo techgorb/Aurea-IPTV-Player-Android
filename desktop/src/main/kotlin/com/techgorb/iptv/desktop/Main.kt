@@ -32,6 +32,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.techgorb.iptv.core.AppInfo
 import com.techgorb.iptv.desktop.WindowsMedia.MediaKey
+import com.techgorb.iptv.desktop.data.Downloads
 import com.techgorb.iptv.desktop.data.Episodes
 import com.techgorb.iptv.desktop.data.Library
 import com.techgorb.iptv.desktop.data.WatchMemory
@@ -133,6 +134,7 @@ private class Start(private val folder: DataFolder, private val instance: Single
 
     private fun close() {
         state?.player?.close()
+        state?.downloads?.close()
         engine.close()
         log.record("APP", "APP_CLOSED")
         lastRun.ended()
@@ -263,7 +265,8 @@ private class Start(private val folder: DataFolder, private val instance: Single
         try { sources.open() } catch (error: Throwable) { library.close(); throw error }
         val links = PlayLinks(settings)
         val episodes = Episodes(library, links)
-        val player = Player(engine, library, links, episodes, WatchMemory(history), settings, log, scope, WindowsMedia::keepAwake)
+        val downloads = withContext(Dispatchers.IO) { Downloads(library, links, settings, folder, if (folder.portable) folder.downloads else WindowsPc.videos, log, scope, WindowsMedia::keepWorking) }
+        val player = Player(engine, library, links, episodes, WatchMemory(history), settings, log, scope, downloads, WindowsMedia::keepAwake)
         withContext(Dispatchers.IO) { lastRun.crash() }?.let { what ->
             log.record("CRASH", "LAST_RUN_CRASHED", what)
             if (lastRun.usedCard && player.hardware) {
@@ -275,6 +278,6 @@ private class Start(private val folder: DataFolder, private val instance: Single
         scope.launch(Dispatchers.IO) { delay(20_000); state?.pictures?.tidy() }
         scope.launch(Dispatchers.IO) { log.record("PLAYBACK", "PLAYER_READY", "vlc=\"${engine.version}\" graphics=${engine.graphics}") }
         updates?.let { scope.launch { it.tidy(); it.watch() } }
-        return AppState(version, folder, settings, log, library, sources, scope, pc, player, episodes, updates).also { state = it }
+        return AppState(version, folder, settings, log, library, sources, scope, pc, player, episodes, downloads, updates).also { state = it }
     }
 }

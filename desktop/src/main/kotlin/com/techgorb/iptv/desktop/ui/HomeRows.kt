@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 
 /** A started title: its poster (for a series the one of the series) and what is played. */
 private class Started(val shown: MediaEntry, val plays: MediaEntry?, val at: Watched, val finished: Boolean)
-private class Rows(val started: List<Started>, val later: List<MediaEntry>, val favourites: List<MediaEntry>, val recent: List<MediaEntry>, val tmdb: List<TmdbLists.Row>)
+private class Rows(val started: List<Started>, val later: List<MediaEntry>, val favourites: List<MediaEntry>, val recent: List<MediaEntry>, val downloaded: List<MediaEntry>, val tmdb: List<TmdbLists.Row>)
 
 /** The user's own rows on Home, in Android's order. */
 @Composable
@@ -41,7 +41,8 @@ internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
     var rows by remember { mutableStateOf<Rows?>(null) }
     val visible = state.visible
     val fresh by state.tmdbLists.changed.collectAsState(); val info by state.tmdb.changed.collectAsState()
-    LaunchedEffect(version, state.player.historyVersion, state.later, state.favourites, visible, fresh, info) {
+    val downloads by state.downloads.states.collectAsState()
+    LaunchedEffect(downloads, version, state.player.historyVersion, state.later, state.favourites, visible, fresh, info) {
         rows = withContext(Dispatchers.IO) {
             val memory = state.player.memory
             val played = memory.latestTitles().filter { it.sourceId in sources }
@@ -58,6 +59,8 @@ internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
                 visible.of(state.laterTitles(sources)),
                 visible.of(Kind.entries.filter { it != Kind.LIVE }.plus(Kind.LIVE).flatMap { state.library.favourites(it, sources) }).take(40),
                 played.asSequence().mapNotNull(::whole).filter(visible).distinctBy { Triple(it.sourceId, it.kind, it.uid) }.take(20).toList(),
+                // Also of a source that is switched off: they are on this PC.
+                visible.of((state.downloaded(Kind.MOVIE) + state.downloaded(Kind.SERIES))).take(20),
                 state.tmdbLists.rows(sources, visible),
             )
         }
@@ -74,6 +77,7 @@ internal fun HomeRows(state: AppState, sources: List<Long>, version: Any) {
         Poster(state, one.shown, recent = true, note = if (one.at.parentId.isBlank()) left else "${episodeName(one.at.title)}  ·  $left") { if (one.finished || one.plays == null) state.open(TitlePage(one.shown)) else state.player.play(one.plays) }
     }
     PosterRow("Watch later", now.later, ::keyOf) { Poster(state, it) { open(it, now.later) } }
+    PosterRow("Downloaded", now.downloaded, ::keyOf) { Poster(state, it) { state.open(TitlePage(it, offline = true)) } }
     PosterRow("Favourites", now.favourites, ::keyOf) { Poster(state, it) { open(it, now.favourites) } }
     PosterRow("Recently played", now.recent, ::keyOf, end = { TextButton("Clear all") { clearing = true } }) { Poster(state, it, recent = true) { open(it, now.recent) } }
     now.tmdb.forEach { row -> PosterRow(row.title, row.items, ::keyOf) { Poster(state, it) { open(it, row.items) } } }

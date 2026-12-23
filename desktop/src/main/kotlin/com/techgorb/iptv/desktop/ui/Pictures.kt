@@ -70,6 +70,11 @@ class Pictures(private val folder: File) {
     /** Null when there is no picture behind the link; it isn't asked for again for ten minutes. */
     suspend fun load(address: String, width: Int): ImageBitmap? {
         ready(address, width)?.let { return it }
+        if ('\n' in address) {
+            // Several places where it can be: the one that has it is remembered for the whole address.
+            for (one in address.lines()) load(one, width)?.let { found -> synchronized(memory) { memory["$width|$address"] = found }; return found }
+            return null
+        }
         val url = address.trim().toHttpUrlOrNull() ?: return null
         if ((failed[address] ?: 0) > System.currentTimeMillis()) return null
         return try {
@@ -84,7 +89,7 @@ class Pictures(private val folder: File) {
             synchronized(memory) {
                 if (memory.put("$width|$address", image) == null) bytes += image.width * image.height * 4L
                 val oldest = memory.entries.iterator()
-                while (bytes > MEMORY && oldest.hasNext()) { val old = oldest.next().value; bytes -= old.width * old.height * 4L; oldest.remove() }
+                while (bytes > MEMORY && oldest.hasNext()) { val (key, old) = oldest.next(); if ('\n' !in key) bytes -= old.width * old.height * 4L; oldest.remove() }
             }
             image
         } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) {

@@ -59,6 +59,7 @@ fun SettingsScreen(state: AppState) = Row(Modifier.fillMaxSize().padding(start =
     when (state.settingsPage) {
         SettingsPage.SOURCES -> SourcesPage(state)
         SettingsPage.PLAYBACK -> PlaybackPage(state)
+        SettingsPage.DOWNLOADS -> DownloadSettings(state)
         SettingsPage.TMDB -> TmdbSettings(state)
         SettingsPage.HIDDEN -> HiddenPage(state)
         SettingsPage.LOG -> LogPage(state)
@@ -116,7 +117,7 @@ private fun PlaybackPage(state: AppState) = Column(Modifier.fillMaxSize().vertic
 }
 
 @Composable
-private fun Setting(name: String, about: String, control: @Composable () -> Unit) =
+internal fun Setting(name: String, about: String, control: @Composable () -> Unit) =
     Row(Modifier.widthIn(max = 620.dp).fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Label(name); Label(about, size = 13.sp, color = Colors.Muted) }
         control()

@@ -26,6 +26,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import com.techgorb.iptv.desktop.data.Download
 import com.techgorb.iptv.desktop.data.HiddenEntry
 import com.techgorb.iptv.nativeapp.data.Category
 import com.techgorb.iptv.nativeapp.data.Kind
@@ -61,9 +62,14 @@ internal fun titleActions(state: AppState, item: MediaEntry, recent: Boolean = f
         memory.resume(item) > 0 -> { add("Resume") { state.player.play(item) }; add("Play from the beginning") { state.player.play(item, fromStart = true) } }
         else -> add("Play") { state.player.play(item) }
     }
-    if (item.kind == Kind.MOVIE && TitlePage(item) !in state.pages) add("Details") { state.open(TitlePage(item)) }
+    if (item.kind == Kind.MOVIE && state.pages.none { it is TitlePage && it.item == item }) add("Details") { state.open(TitlePage(item)) }
     if (!episode) add(if (state.isFavourite(item)) "Remove from favourites" else "Add to favourites") { state.toggleFavourite(item) }
     if (!live && !episode) add(if (state.isLater(item)) "Remove from Watch later" else "Add to Watch later") { state.toggleLater(item) }
+    if (item.kind == Kind.MOVIE || episode) state.downloads.of(item).let { when (it?.state) {
+        null -> add("Download") { state.download(item) }
+        Download.State.DONE -> add("Delete download") { state.deleting = it }
+        else -> add("Cancel download") { state.removeDownload(it) }
+    } }
     if (!live) memory.isWatched(item).let { add(if (it) "Mark as not watched" else "Mark as watched") { state.setWatched(item, !it) } }
     if (recent) add("Remove from Recently played") { state.removeRecent(item) }
     if (!episode) {
@@ -86,6 +92,6 @@ internal fun BoxScope.NoticeNote(state: AppState) {
     Row(Modifier.align(Alignment.BottomCenter).padding(24.dp).widthIn(max = 560.dp).background(Colors.PanelRaised, RoundedCornerShape(14.dp)).border(1.dp, Colors.Line, RoundedCornerShape(14.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Label(notice.text, Modifier.weight(1f, fill = false), maxLines = 2)
-        notice.undo?.let { undo -> TextButton("Undo") { state.notice = null; undo() } }
+        notice.undo?.let { undo -> TextButton(notice.button) { state.notice = null; undo() } }
     }
 }

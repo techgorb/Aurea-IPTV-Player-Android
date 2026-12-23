@@ -16,6 +16,8 @@ import com.techgorb.iptv.desktop.platform.AppLog
 import com.techgorb.iptv.desktop.platform.DataFolder
 import com.techgorb.iptv.desktop.platform.Updates
 import com.techgorb.iptv.nativeapp.data.KeyValueStore
+import com.techgorb.iptv.desktop.data.Download
+import com.techgorb.iptv.desktop.data.Downloads
 import com.techgorb.iptv.desktop.data.Episodes
 import com.techgorb.iptv.desktop.player.Phase
 import com.techgorb.iptv.desktop.player.Player
@@ -41,10 +43,10 @@ import java.io.File
 
 enum class Screen(val label: String, val icon: ImageVector, val kind: Kind? = null) {
     HOME("Home", Icons.Home), LIVE("Live", Icons.Live, Kind.LIVE), MOVIES("Movies", Icons.Movies, Kind.MOVIE),
-    SERIES("Series", Icons.Series, Kind.SERIES), SETTINGS("Settings", Icons.Settings)
+    SERIES("Series", Icons.Series, Kind.SERIES), DOWNLOADS("Downloads", Icons.Download), SETTINGS("Settings", Icons.Settings)
 }
 
-enum class SettingsPage(val label: String) { SOURCES("Sources"), PLAYBACK("Playback"), TMDB("Movie info (TMDB)"), HIDDEN("Hidden content"), LOG("App log"), ABOUT("About & disclaimer") }
+enum class SettingsPage(val label: String) { SOURCES("Sources"), PLAYBACK("Playback"), DOWNLOADS("Downloads"), TMDB("Movie info (TMDB)"), HIDDEN("Hidden content"), LOG("App log"), ABOUT("About & disclaimer") }
 
 /** The parts of Windows the screens ask for, so tests can stand in for them. */
 interface PcServices {
@@ -61,20 +63,22 @@ interface PcServices {
     /** Closes Aurea as its window's cross does. */
     fun quit() = Unit
     fun openPage(address: String) = Unit
+    fun pickFolder(now: File): File? = null
 }
 
-/** [undo] takes back what the message is about. */
-class Notice(val text: String, val undo: (() -> Unit)? = null)
+/** [undo] takes back what the message is about, or does what [button] says. */
+class Notice(val text: String, val button: String = "Undo", val undo: (() -> Unit)? = null)
 
 /** A page on top of the list it was opened from. */
 sealed interface Page
-data class TitlePage(val item: MediaEntry) : Page
+/** [offline]: opened from the downloads, so a series shows its downloaded episodes first. */
+data class TitlePage(val item: MediaEntry, val offline: Boolean = false) : Page
 data class PersonPage(val id: Long, val name: String, val photo: String) : Page
 
 class AppState(
     val version: String, val folder: DataFolder, val settings: KeyValueStore, val log: AppLog,
     val library: Library, val sources: SourceManager, val scope: CoroutineScope, val pc: PcServices,
-    val player: Player, val episodes: Episodes, val updates: Updates? = null,
+    val player: Player, val episodes: Episodes, val downloads: Downloads, val updates: Updates? = null,
     tmdbServer: String = "https://api.themoviedb.org/3", tmdbImages: String = "https://image.tmdb.org/t/p",
 ) {
     private val answers = JsonShelf(folder.titles)
@@ -153,7 +157,30 @@ class AppState(
     fun toggleReminder(channel: MediaEntry, programme: Programme) { reminding.toggle(channel, programme); reminders = reminding.list }
     fun shownSources() = sources.sources.value.orEmpty().filter { it.enabled }.map { it.source }
     fun source(id: Long) = sources.sources.value?.firstOrNull { it.source.id == id }?.source
-    fun removeSource(id: Long) { player.sourceRemoved(id); reminding.removeSource(id); reminders = reminding.list; hiding.removeSource(id); hiddenChanged(); later = player.memory.later(); scope.launch { sources.remove(id); readFavourites() } }
+    // ---- Downloads ----
+
+    /** The question "delete this download?" is open for it. */
+    var deleting by mutableStateOf<Download?>(null)
+    /** Movies or Series opens with this shelf. */
+    internal var shelf: Special? = null
+
+    fun download(item: MediaEntry, show: MediaEntry? = null) = download(listOf(item), show)
+    fun download(items: List<MediaEntry>, show: MediaEntry? = null) { scope.launch {
+        val of = show ?: items.firstOrNull()?.takeIf { it.parentId.isNotBlank() }?.let { episode -> withContext(Dispatchers.IO) { library.show(episode.sourceId, episode.parentId) ?: library.title(episode.sourceId, Kind.SERIES, episode.parentId) } ?:
+            MediaEntry(episode.sourceId, episode.parentId, Kind.SERIES, episode.categoryId, episode.categoryName, episode.parentId) }
+        val new = downloads.add(items, of)
+        notice = Notice(when { new == 0 && items.size == 1 -> "It is in Downloads already."; new == 0 -> "All these episodes are in Downloads already."; new == 1 -> "Added to Downloads."; else -> "$new episodes added to Downloads. They come one at a time." }, "View") { screen = Screen.DOWNLOADS }
+    } }
+    fun removeDownload(it: Download) {
+        if (player.item?.let(Download::keyOf) == it.id && player.offline) { notice = Notice("It is playing now. Stop it first."); return }
+        scope.launch { if (!downloads.remove(it.id)) notice = Notice("Windows is still using this file. Try again in a moment.") }
+    }
+
+    /** What is saved on this PC: films one by one, episodes as their series, the newest first. */
+    fun downloaded(kind: Kind): List<MediaEntry> = downloads.list.value.filter { it.state == Download.State.DONE && it.item.kind == kind }.sortedByDescending { it.finishedAt }
+        .map { it.show ?: it.item }.distinctBy { it.sourceId to it.uid }
+
+    fun removeSource(id: Long) { downloads.sourceRemoved(id); player.sourceRemoved(id); reminding.removeSource(id); reminders = reminding.list; hiding.removeSource(id); hiddenChanged(); later = player.memory.later(); scope.launch { sources.remove(id); readFavourites() } }
 
     private var opened by mutableStateOf(Screen.HOME)
     var screen: Screen
@@ -180,6 +207,8 @@ class AppState(
         scope.launch { readFavourites() }
         scope.launch { sources.sources.map { all -> all?.map { it.source.id to it.refreshedAt } }.distinctUntilChanged().collect { if (it != null && hidden.isNotEmpty()) readHidden() } }
         scope.launch(Dispatchers.IO) { delay(25_000); answers.tidy() }
+        scope.launch { downloads.finished.collect { if (screen != Screen.DOWNLOADS) notice = Notice("“${it.item.name}” is downloaded.", "View") { screen = Screen.DOWNLOADS } } }
+        scope.launch { delay(15_000); while (true) { downloads.sweep(player.memory, player.item); delay(3_600_000) } }
         // TMDB's rows on Home: a moment after the start or a change, so that they are never in the way.
         scope.launch {
             val ready = sources.sources.map { all -> all?.filter { it.enabled && it.progress == null }?.map { it.source to it.refreshedAt } }.distinctUntilChanged()

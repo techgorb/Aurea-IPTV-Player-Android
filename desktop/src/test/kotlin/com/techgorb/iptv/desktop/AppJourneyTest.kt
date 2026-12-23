@@ -10,6 +10,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -66,6 +67,7 @@ class AppJourneyTest {
     private var clipboard = ""
     private var picked: File? = null
     private var page = ""
+    private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val pc = object : PcServices {
         override fun pickPlaylist() = picked
         override fun openPage(address: String) { page = address }
@@ -117,7 +119,7 @@ class AppJourneyTest {
                 val action = Regex("action=([^&]+)").find(query)?.groupValues?.get(1) ?: "login"
                 val body = (if ("password=wrong" in query) """{"user_info":{"auth":0}}""" else replies[action].orEmpty().replace("HOST", "http://" + exchange.requestHeaders.getFirst("Host"))).toByteArray()
                 // Films, episodes and channels are real files. Two pictures a second: a test waits until the screen is still.
-                val path = exchange.requestURI.path
+                val path = exchange.requestURI.path; asked += path
                 if (path.startsWith("/pic/")) {
                     val number = path.substringAfterLast('/').toInt()
                     // Every fifth one is missing, as with real providers.
@@ -151,8 +153,9 @@ class AppJourneyTest {
                 runBlocking { sources.open() }
                 val links = PlayLinks(settings)
                 val episodes = Episodes(library, links)
-                val player = Player(engine, library, links, episodes, WatchMemory(FileSettings(folder.history)), settings, log, scope)
-                val state = AppState("Version 0", folder, settings, log, library, sources, scope, pc, player, episodes,
+                val downloads = com.techgorb.iptv.desktop.data.Downloads(library, links, settings, folder, folder.downloads, log, scope)
+                val player = Player(engine, library, links, episodes, WatchMemory(FileSettings(folder.history)), settings, log, scope, downloads)
+                val state = AppState("Version 0", folder, settings, log, library, sources, scope, pc, player, episodes, downloads,
                     Updates("0.0.1", temp.newFolder(), folder, settings, log, "http://${server.address.hostString}:${server.address.port}/releases?action=releases", "https://example/"), tmdb?.address ?: "http://127.0.0.1:9", tmdb?.images ?: "http://127.0.0.1:9")
                 val slow = whenSlow { "${player.item?.name} ${player.view} ${player.status} ${player.error} ${engine.playback.value.copy(audio = emptyList(), subtitles = emptyList())} pictures=${engine.frames.count}" }
                 runDesktopComposeUiTest(width, height) {
@@ -160,7 +163,7 @@ class AppJourneyTest {
                     test(state, "http://${server.address.hostString}:${server.address.port}")
                 }
                 slow.interrupt()
-                player.close(); engine.close()
+                player.close(); engine.close(); downloads.close()
                 scope.cancel()
             }
         } finally { server.stop(0); settings.close() }
@@ -576,6 +579,50 @@ class AppJourneyTest {
         onNodeWithText("Cast & more").performClick(); waitForText("Mira Example"); picture("67-series-more")
         assertFalse(PretendTmdb.KEY in state.log.run { flush(); read() })
     } }
+
+    /** A movie, an episode and a season for later: the buttons, the screen with the queue, playing without the provider, deleting. */
+    @Test fun downloads() {
+        assumeTrue("VLC is not here", VlcEngine.isHere)
+        journey(engine = VlcEngine(listOf("--aout=dummy")) { throw it }) { state, address ->
+            fun done(count: Int) = waitUntil("$count are done", 30_000) { state.downloads.list.value.count { it.state == com.techgorb.iptv.desktop.data.Download.State.DONE } == count }
+            fun playing(what: String) = waitUntil(what, 20_000) { state.player.engine.playback.value.let { it.started && it.phase == Phase.PLAYING } && state.player.engine.frames.picture != null && state.player.status == null }
+            onNodeWithText("I understand").performClick()
+            onNodeWithContentDescription("Downloads").performClick()
+            waitForText("Nothing is being downloaded", part = true); picture("70-no-downloads")
+            runBlocking { state.sources.save(com.techgorb.iptv.nativeapp.data.Source(0, "Home", com.techgorb.iptv.nativeapp.data.SourceType.XTREAM, address, "me", "pw")) }
+            waitUntil("loaded", 20_000) { state.sources.sources.value?.singleOrNull()?.let { it.progress == null && it.live == 700 } == true }
+            onNodeWithContentDescription("Movies").performClick(); waitForText("Example Story")
+            onNodeWithText("Example Story").performClick(); waitForText("Download")
+            onNodeWithText("Download").performClick(); waitForText("Downloaded  ✓"); picture("71-movie-saved")
+            onNodeWithContentDescription("Series").performClick(); waitForText("Example Show"); onNodeWithText("Example Show").performClick()
+            waitForText("Download season…"); waitForText("Example Show - S01E03")
+            onAllNodesWithContentDescription("Download").onFirst().performClick(); done(2)
+            state.downloads.pauseWhileWatching = true; state.downloads.watching(true)
+            onNodeWithText("Download season…").performClick(); waitForText("All seasons  (13)"); picture("72-season")
+            onNodeWithText("Season 1  (12)").performClick(); waitForText("11 episodes added", part = true); picture("73-series")
+            onNodeWithText("View").performClick(); waitForText("Starts when you stop watching", part = true)
+            onAllNodesWithContentDescription("Pause").onFirst().performClick(); waitForText("Paused"); picture("74-queue")
+            onAllNodesWithContentDescription("Cancel download").onFirst().performClick(); waitForText("Cancel this download?")
+            onAllNodesWithText("Cancel download").onFirst().performClick(); waitForText("IN PROGRESS  ·  10")
+            state.downloads.watching(false); done(12); waitForText("READY TO WATCH OFFLINE  ·  12"); picture("75-ready")
+            onNodeWithText("Downloaded series").performClick(); waitForText("Example Show"); picture("76-downloaded")
+            onAllNodesWithText("Example Show").onFirst().performClick(); waitForText("Show all episodes"); picture("77-offline-series")
+            // From here on nothing comes from the provider.
+            val before = asked.size
+            onNodeWithText("Example Show - S01E03").performClick(); playing("the saved episode plays"); assertTrue(state.player.offline)
+            screen().performKeyInput { pressKey(Key.Spacebar) }
+            waitForText("Plays from this PC", part = true); picture("78-playing"); screen().performKeyInput { pressKey(Key.Spacebar) }
+            state.player.seekTo(8_000); waitUntil("skips", 10_000) { state.player.engine.playback.value.let { it.position > 8_000 && it.phase == Phase.PLAYING } }
+            assertEquals(emptyList<String>(), asked.drop(before).filter { "/series/" in it || "/movie/" in it })
+            screen().performKeyInput { pressKey(Key.Escape) }
+            onNodeWithContentDescription("Home").performClick(); waitForText("Downloaded"); picture("79-home")
+            onNodeWithContentDescription("Settings").performClick(); onAllNodesWithText("Downloads")[1].performClick(); waitForText("Encrypt downloads")
+            onNodeWithContentDescription("Download only in a time slot").performClick(); waitForText("From"); picture("80-settings")
+            onNodeWithContentDescription("Downloads").performClick(); waitForText("READY TO WATCH OFFLINE  ·  12")
+            onAllNodesWithContentDescription("Delete").onFirst().performClick(); waitForText("The file is deleted from this PC", part = true); picture("81-delete")
+            onNodeWithText("Delete").performClick(); done(11)
+        }
+    }
 
     /** Opening a list often and quickly: the categories must be there every time. */
     @Test fun categoriesAreAlwaysThere() = journey { state, address ->

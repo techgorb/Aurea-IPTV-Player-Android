@@ -22,6 +22,9 @@ class DataFolder(val root: File, val portable: Boolean) {
     val pictures = File(root, "pictures")
     /** What TMDB told about titles. */
     val titles = File(root, "titles")
+    /** What Downloads knows about its files, and the files themselves unless the user chose another folder. */
+    val offline = File(root, "offline")
+    val downloads = File(root, "downloads")
     private val playlists = File(root, "playlists")
 
     init {
@@ -99,6 +102,13 @@ class DataFolder(val root: File, val portable: Boolean) {
                     File(from, "playlists").takeIf { it.isDirectory }?.copyRecursively(File(part, "playlists"))
                     // The matches the user chose; everything else is asked for again.
                     File(from, "titles").listFiles { file -> file.name.startsWith("chosen-") }?.forEach { it.copyTo(File(part, "titles/${it.name}")) }
+                    // The films themselves stay in the old folder: they are large, and are found there.
+                    File(from, "offline").takeIf { it.isDirectory }?.copyRecursively(File(part, "offline"))
+                    File(part, "offline/list.json").takeIf { it.isFile }?.let { list ->
+                        val saved = org.json.JSONArray(list.readText())
+                        (0 until saved.length()).map(saved::getJSONObject).filter { it.optString("folder").isEmpty() && (it.optString("state") == "DONE" || it.optLong("bytes") > 0) }.forEach { it.put("folder", File(from, "downloads").absolutePath) }
+                        list.writeText(saved.toString())
+                    }
                     part.listFiles()!!.sortedBy { it.name == "library.db" || it.name == "settings.json" }.forEach { Files.move(it.toPath(), File(to, it.name).toPath(), StandardCopyOption.REPLACE_EXISTING) }
                 } finally { part.deleteRecursively() }
             }

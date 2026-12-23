@@ -239,7 +239,7 @@ fun <T> Pick(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit)
             Label(options.first { it.first == selected }.second + "  ▾", size = 13.sp, maxLines = 1)
         }
         if (open) Popup(Alignment.TopEnd, IntOffset(0, with(LocalDensity.current) { 46.dp.roundToPx() }), { open = false }, PopupProperties(focusable = true)) {
-            Column(Modifier.width(180.dp).background(Colors.PanelRaised, Rounded).border(1.dp, Colors.Line, Rounded).padding(6.dp)) {
+            Column(Modifier.width(180.dp).heightIn(max = 340.dp).background(Colors.PanelRaised, Rounded).border(1.dp, Colors.Line, Rounded).verticalScroll(rememberScrollState()).padding(6.dp)) {
                 options.forEach { (value, name) ->
                     Box(Modifier.fillMaxWidth().pressable(RoundedCornerShape(9.dp)) { open = false; onSelect(value) }.height(38.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
                         Label(name, color = if (value == selected) Colors.Accent else Colors.Text, maxLines = 1)
@@ -262,7 +262,7 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
 
 /** A short question in the middle of the window. Esc is the same as [onDismiss]; null = it must be answered. */
 @Composable
-fun Question(title: String, text: String, confirm: String, onDismiss: (() -> Unit)?, danger: Boolean = false, top: @Composable () -> Unit = {}, onConfirm: () -> Unit) {
+fun Question(title: String, text: String, confirm: String, onDismiss: (() -> Unit)?, danger: Boolean = false, dismiss: String = "Cancel", top: @Composable () -> Unit = {}, onConfirm: () -> Unit) {
     Dialog({ onDismiss?.invoke() }, DialogProperties(dismissOnBackPress = onDismiss != null, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         Column(
             Modifier.padding(24.dp).widthIn(max = 540.dp).background(Colors.Panel, RoundedCornerShape(20.dp)).border(1.dp, Colors.Line, RoundedCornerShape(20.dp)).padding(28.dp),
@@ -272,7 +272,7 @@ fun Question(title: String, text: String, confirm: String, onDismiss: (() -> Uni
             Label(title, size = 21.sp, weight = FontWeight.SemiBold)
             Label(text, Modifier.weight(1f, fill = false).heightIn(max = 380.dp).verticalScroll(rememberScrollState()), color = Colors.Muted, lineHeight = 21.sp)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(10.dp, Alignment.End)) {
-                if (onDismiss != null) Button("Cancel", onClick = onDismiss)
+                if (onDismiss != null) Button(dismiss, onClick = onDismiss)
                 Button(confirm, primary = !danger, danger = danger, onClick = onConfirm)
             }
         }

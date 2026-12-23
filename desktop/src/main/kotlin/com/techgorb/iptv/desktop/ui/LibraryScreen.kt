@@ -58,6 +58,7 @@ import com.techgorb.iptv.desktop.data.Portal
 import com.techgorb.iptv.desktop.data.SourceState
 import com.techgorb.iptv.desktop.data.TitleSort
 import com.techgorb.iptv.nativeapp.data.Category
+import com.techgorb.iptv.desktop.data.ChannelLogo
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.MediaEntry
 import com.techgorb.iptv.nativeapp.data.Source
@@ -78,7 +79,7 @@ internal data class Shelf(val sourceId: Long, val name: String, val count: Int =
     val portal: Source? = null, val special: Special? = null)
 
 internal enum class Special(val label: String) {
-    FAVOURITES("Favourites"), RECENT("Recently played"), LATER("Watch later");
+    FAVOURITES("Favourites"), RECENT("Recently played"), LATER("Watch later"), DOWNLOADED("Downloaded");
     fun on(kind: Kind) = this == FAVOURITES || (this == RECENT) == (kind == Kind.LIVE)
 }
 
@@ -105,7 +106,8 @@ fun LibraryScreen(state: AppState, screen: Screen) {
                         (if (portal != null) state.library.portalCategories(id, kind) else state.library.categories(id, kind)).map { (category, count) -> Shelf(id, category.name, count, category, portal = portal) }
                 }
             }
-            selected = shelves.firstOrNull { it.sourceId == selected?.sourceId && it.category?.id == selected?.category?.id && it.special == selected?.special && !it.heading } ?: shelves.firstOrNull { !it.heading && it.special == null }
+            val asked = state.shelf; state.shelf = null
+            selected = shelves.firstOrNull { asked != null && it.special == asked } ?: shelves.firstOrNull { it.sourceId == selected?.sourceId && it.category?.id == selected?.category?.id && it.special == selected?.special && !it.heading } ?: shelves.firstOrNull { !it.heading && it.special == null }
         }
         var hiding by remember { mutableStateOf<Category?>(null) }
         hiding?.let { HideCategory(state, it) { hiding = null } }
@@ -164,13 +166,14 @@ private fun Titles(state: AppState, kind: Kind, shelf: Shelf, sources: List<Long
 @Composable
 private fun Kept(state: AppState, kind: Kind, special: Special, sources: List<Long>, search: String) {
     var all by remember { mutableStateOf<List<MediaEntry>?>(null) }
-    LaunchedEffect(if (special == Special.LATER) state.later else state.favourites) {
-        all = withContext(Dispatchers.IO) { if (special == Special.LATER) state.laterTitles(sources).filter { it.kind == kind } else state.library.favourites(kind, sources) }
+    val downloads by state.downloads.states.collectAsState()
+    LaunchedEffect(when (special) { Special.LATER -> state.later; Special.DOWNLOADED -> downloads; else -> state.favourites }) {
+        all = withContext(Dispatchers.IO) { if (special == Special.DOWNLOADED) state.downloaded(kind) else if (special == Special.LATER) state.laterTitles(sources).filter { it.kind == kind } else state.library.favourites(kind, sources) }
     }
     val words = search.split(Regex("\\s+"))
     val list = all?.let(state.visible::of)?.filter { item -> words.all { item.name.contains(it, ignoreCase = true) } } ?: return
-    if (list.isEmpty()) Label(when { search.isNotEmpty() -> "Nothing found for “$search”"; special == Special.LATER -> "Nothing here yet. Right-click a poster and select “Add to Watch later”."; else -> "Nothing here yet. Right-click a poster and select “Add to favourites”." }, color = Colors.Muted)
-    else Posters(state, kind, list, remember(search) { LazyGridState() }, null)
+    if (list.isEmpty()) Label(when { search.isNotEmpty() -> "Nothing found for “$search”"; special == Special.LATER -> "Nothing here yet. Right-click a poster and select “Add to Watch later”."; special == Special.DOWNLOADED -> "Nothing downloaded yet. Right-click a movie or an episode and select “Download”."; else -> "Nothing here yet. Right-click a poster and select “Add to favourites”." }, color = Colors.Muted)
+    else Posters(state, kind, list, remember(search) { LazyGridState() }, null, offline = special == Special.DOWNLOADED)
 }
 
 /** What matches the typed words: saved titles at once, then the portal's own search. */
@@ -231,11 +234,11 @@ private fun TitleList(state: AppState, kind: Kind, shelf: Shelf, sort: TitleSort
 
 /** A wall of posters. [last] comes after the last one. */
 @Composable
-private fun Posters(state: AppState, kind: Kind, titles: List<MediaEntry>, grid: LazyGridState, last: (@Composable () -> Unit)?) =
+private fun Posters(state: AppState, kind: Kind, titles: List<MediaEntry>, grid: LazyGridState, last: (@Composable () -> Unit)?, offline: Boolean = false) =
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().padding(end = 14.dp), grid, PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(titles, key = { "${it.sourceId}:${it.uid}" }) { item -> Poster(state, item) { if (kind == Kind.LIVE) state.player.play(item) else state.open(TitlePage(item)) } }
+            items(titles, key = { "${it.sourceId}:${it.uid}" }) { item -> Poster(state, item) { if (kind == Kind.LIVE) state.player.play(item) else state.open(TitlePage(item, offline)) } }
             if (last != null) item(key = "more", span = { GridItemSpan(maxLineSpan) }) { last() }
         }
         VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight(), style = scrollbarLook())
@@ -260,10 +263,17 @@ internal fun Poster(state: AppState, item: MediaEntry, recent: Boolean = false, 
     }
 }
 
+@Composable
+internal fun logoOf(state: AppState, channel: MediaEntry): String {
+    val sources by state.sources.sources.collectAsState()
+    return remember(channel.artwork, channel.sourceId, sources == null) { ChannelLogo.links(channel.artwork, sources?.firstOrNull { it.source.id == channel.sourceId }?.source?.server.orEmpty()) }
+}
+
 /** The provider's poster, or TMDB's when there is none: [other], or the one of a match that is saved. */
 @Composable
 internal fun posterOf(state: AppState, item: MediaEntry, other: String = ""): String {
-    if (item.artwork.isNotBlank() || other.isNotBlank() || item.kind == Kind.LIVE) return item.artwork.ifBlank { other }
+    if (item.kind == Kind.LIVE) return logoOf(state, item)
+    if (item.artwork.isNotBlank() || other.isNotBlank()) return item.artwork.ifBlank { other }
     val changed by state.tmdb.changed.collectAsState()
     val saved by produceState("", item.sourceId, item.uid, changed) { value = withContext(Dispatchers.IO) { state.tmdb.saved(item)?.posterUrl.orEmpty() } }
     return saved

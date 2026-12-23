@@ -140,6 +140,7 @@ private fun MovieButtons(state: AppState, item: MediaEntry, info: TitleInfo) {
     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(if (at > 0) "Resume at ${clock(at)}" else "Play", primary = true) { state.player.play(item) }
         if (at > 0) Button("Start over") { state.player.play(item, fromStart = true) }
+        DownloadButton(state, item)
         info.extras?.trailer?.let { Button("Watch trailer") { state.pc.openPage("https://www.youtube.com/watch?v=$it") } }
         IconButton(Icons.Heart, if (favourite) "Remove from favourites" else "Add to favourites", tint = if (favourite) Colors.Accent else Colors.Muted) { state.toggleFavourite(item) }
         IconButton(Icons.Clock, if (later) "Remove from Watch later" else "Add to Watch later", tint = if (later) Colors.Accent else Colors.Muted) { state.toggleLater(item) }

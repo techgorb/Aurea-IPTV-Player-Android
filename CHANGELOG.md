@@ -1349,6 +1349,17 @@ Includes everything in 0.10.91.
 
 # Windows
 
+## Windows 0.8.0
+
+- Downloads: save movies and episodes on the PC and watch them without internet. Select Download on a movie, the arrow beside an episode, "Download season…" on a series, or right-click a title.
+- A Downloads screen shows what is on its way (how far, how fast, how long), what is ready, and how much space is used. Pause, resume or cancel each one, or all of them.
+- Works as on Android: one at a time, paused while you watch from the provider, continued after a break, an expired link or closing Aurea, and never mixed up when the provider changes the file. 1 GB of the drive always stays free.
+- Settings, Downloads: the folder, encryption (on by default; off gives ordinary video files), a time slot, deleting after watching, and the most space to use.
+- "Downloaded" in Movies, Series and on Home; a series shows its downloaded episodes without asking the provider. Downloads stay when their source is removed.
+- Channel logos show for Stalker portals that send only the logo's file name.
+- Esc also goes back after a question on a title's page was answered.
+- Not yet: titles sent as DASH can't be downloaded, and new episodes aren't downloaded by themselves.
+
 ## Windows 0.7.0
 
 - **Movie info from TMDB, with your own free key** (Settings › Movie info). Ratings, plots, cast with photos, trailers and "More like this" from your own sources. The key is tested before it is saved and kept encrypted.

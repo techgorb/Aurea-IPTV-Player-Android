@@ -159,7 +159,7 @@ class VlcEngine(private val options: List<String> = emptyList(), private val onC
     private fun start(number: Int, request: OpenRequest) {
         val card = request.hardware && GraphicsCard.here.decodesVideo
         if (card) onCard()
-        val stream = relay.open(request.link.url, request.link.headers)
+        val stream = relay.open(request.link.url, request.link.headers, request.link.saved)
         val media = checkNotNull(api.libvlc_media_new_location(vlc, stream.address))
         listOfNotNull(
             ":network-caching=1500", if (card) ":avcodec-hw=any" else ":avcodec-hw=none",

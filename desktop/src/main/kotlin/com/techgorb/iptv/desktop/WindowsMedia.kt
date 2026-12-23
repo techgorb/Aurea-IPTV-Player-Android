@@ -11,6 +11,9 @@ object WindowsMedia {
     /** Tells Windows someone is watching. Lasts as long as one idle moment, so it's repeated while playing. */
     fun keepAwake() { if (Platform.isWindows()) runCatching { Kernel32.INSTANCE.SetThreadExecutionState(SYSTEM_REQUIRED or DISPLAY_REQUIRED) } }
 
+    /** The PC doesn't go to sleep during a download; the screen may switch off. */
+    fun keepWorking() { if (Platform.isWindows()) runCatching { Kernel32.INSTANCE.SetThreadExecutionState(SYSTEM_REQUIRED) } }
+
     enum class MediaKey(val code: Int) { NEXT(0xB0), PREVIOUS(0xB1), STOP(0xB2), PLAY_PAUSE(0xB3) }
 
     /** The media keys work from any program while something is open in Aurea; closing this gives them back. */

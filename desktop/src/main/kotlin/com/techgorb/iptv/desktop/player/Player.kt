@@ -3,6 +3,7 @@ package com.techgorb.iptv.desktop.player
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.techgorb.iptv.desktop.data.Downloads
 import com.techgorb.iptv.desktop.data.Episode
 import com.techgorb.iptv.desktop.data.EpisodeList
 import com.techgorb.iptv.desktop.data.Episodes
@@ -39,7 +40,7 @@ enum class PictureFit(val label: String, val ratio: Float? = null) {
 class Player(
     val engine: PlaybackEngine, private val library: Library, private val links: PlayLinks, private val episodes: Episodes,
     val memory: WatchMemory, private val settings: KeyValueStore, private val log: AppLog, private val scope: CoroutineScope,
-    private val keepAwake: () -> Unit = {},
+    private val downloads: Downloads? = null, private val keepAwake: () -> Unit = {},
 ) {
     var view by mutableStateOf(PlayerView.CLOSED); private set
     var fullScreen by mutableStateOf(false)
@@ -80,6 +81,8 @@ class Player(
     private var previewed = false
 
     val live get() = item?.kind == Kind.LIVE
+    /** It plays from this PC, without the provider. */
+    var offline by mutableStateOf(false); private set
     val next: Episode? get() = item?.let { episodeList?.next(it.uid) }
     val previous: Episode? get() = item?.let { episodeList?.previous(it.uid) }
     val showHdr get() = hdr ?: engine.isHdr
@@ -168,6 +171,16 @@ class Player(
     private suspend fun findAndOpen(title: MediaEntry, from: Long, refresh: Boolean) {
         try {
             val started = System.currentTimeMillis()
+            // A downloaded title needs no internet. If its file doesn't play, the provider is asked after all.
+            val kept = if (refresh) null else withContext(Dispatchers.IO) { downloads?.saved(title) }
+            offline = kept != null
+            // Most accounts allow one connection: a download gives it back now.
+            downloads?.watching(!offline)
+            if (kept != null) {
+                source = null; found = listOf(PlayLinks.Link("", emptyMap(), kept)); linkIndex = 0
+                log.record("LINK", "PLAYS_FROM_THIS_PC", "kind=${title.kind} encrypted=${downloads?.of(title)?.encrypted}")
+                return open(from)
+            }
             found = withContext(Dispatchers.IO) {
                 val saved = library.sources().firstOrNull { it.id == title.sourceId } ?: error("The source of this title was removed")
                 source = saved
@@ -381,6 +394,7 @@ class Player(
         stopWaiting()
         session = 0
         engine.stop()
+        downloads?.watching(false); offline = false
         view = PlayerView.CLOSED; fullScreen = false; item = null; status = null; error = null; episodeList = null; channels = emptyList(); ended = false
         log.record("PLAYBACK", "PLAYER_CLOSED")
     }

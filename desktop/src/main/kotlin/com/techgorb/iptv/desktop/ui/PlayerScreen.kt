@@ -253,7 +253,7 @@ private fun TopBar(state: AppState) = Row(
         Label(player.item?.name.orEmpty(), size = 20.sp, weight = FontWeight.SemiBold, maxLines = 1)
         val on = player.item?.takeIf { player.live }?.let { nowAndNext(state, it) }
         if (on?.first != null) Label("${on.first!!.title}  ·  until ${time(on.first!!.endMs)}" + (on.second?.let { "    Next ${time(it.startMs)}  ${it.title}" } ?: ""), size = 13.sp, color = Colors.Muted, maxLines = 1)
-        else player.item?.categoryName?.takeIf { it.isNotBlank() }?.let { Label(it, size = 13.sp, color = Colors.Muted, maxLines = 1) }
+        else listOfNotNull(player.item?.categoryName?.takeIf { it.isNotBlank() }, "Plays from this PC".takeIf { player.offline }).joinToString("  ·  ").takeIf { it.isNotEmpty() }?.let { Label(it, size = 13.sp, color = Colors.Muted, maxLines = 1) }
     }
     IconButton(Icons.Camera, "Screenshot (S)", tint = Color.White) { screenshot(state) }
     IconButton(Icons.Mini, "Mini player (I)", tint = Color.White, onClick = player::showMini)
