@@ -327,7 +327,7 @@ object MobileNavigation {
             // The bar (full width, a soft dark fade so the menu reads over any picture) holds the pill.
             val bar = FrameLayout(activity).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF00A0D12.toInt(), 0xB30A0D12.toInt(), 0x000A0D12))
-                setPadding(dp(24), dp(16), dp(24), dp(22))
+                setPadding(dp(24), dp(10), dp(24), dp(12))
             }
             val rail = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -340,10 +340,53 @@ object MobileNavigation {
             }
             var lastContent: java.lang.ref.WeakReference<View>? = null
             var selectedTab: View? = null
-            fun hideMenu() { if (bar.visibility != View.GONE) bar.visibility = View.GONE }
+            // Browsing screens (Home, Movies/Series, Settings): the menu is shown on arrival, at the
+            // top, pushing the screen down ("peek"). Moving Down into the screen slides it away;
+            // moving Up back to the top brings it back; Up again (or Back) goes into it.
+            // Live TV keeps the full screen: there the menu only floats over it on Back / Up.
+            val peekScreen = activity is MobileHomeActivity || activity is MobileAllLibraryActivity ||
+                activity is MobileSourceManagerActivity
+            var peeking = false
+            var lastMove = 0          // the last key pressed, and when: was this focus move Up or Down?
+            var lastMoveAt = 0L
+            val room = FrameLayout(activity).apply { setTag(R.id.tv_focus_room, "rail") }
+            fun barHeight() = bar.height.takeIf { it > 0 } ?: dp(72)
+            fun screenTop(px: Int) {
+                val lp = screen.layoutParams as? FrameLayout.LayoutParams ?: return
+                if (lp.topMargin != px) { lp.topMargin = px; screen.layoutParams = lp }
+            }
+            fun hideMenu() {
+                if (bar.visibility == View.GONE) return
+                if (!peeking) { bar.visibility = View.GONE; return }
+                peeking = false
+                val h = barHeight().toFloat()
+                screenTop(0)
+                screen.translationY = h
+                screen.animate().translationY(0f).setDuration(180).start()
+                bar.animate().translationY(-h).alpha(0f).setDuration(180).withEndAction {
+                    if (!peeking) bar.visibility = View.GONE
+                    bar.translationY = 0f; bar.alpha = 1f
+                }.start()
+            }
+            fun peek(animate: Boolean = true) {
+                if (!peekScreen || peeking) return
+                peeking = true
+                bar.animate().cancel(); bar.alpha = 1f; bar.translationY = 0f
+                val wasShown = bar.visibility == View.VISIBLE
+                bar.visibility = View.VISIBLE
+                val h = barHeight()
+                screenTop(h)
+                bar.post { if (peeking) screenTop(bar.height) }   // the measured height, once laid out
+                if (animate && !wasShown) {
+                    screen.translationY = -h.toFloat(); screen.animate().translationY(0f).setDuration(180).start()
+                    bar.translationY = -h.toFloat(); bar.animate().translationY(0f).setDuration(180).start()
+                }
+            }
+            // Nothing above it in the screen: the top of the screen.
+            fun atTop(v: View): Boolean = v.focusSearch(View.FOCUS_UP).let { it == null || !isInside(it, screen) }
             fun backToScreen(): Boolean {
                 val back = lastContent?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
-                hideMenu()
+                if (!peekScreen) hideMenu()
                 if (back != null) { back.requestFocus(); return true }
                 return screen.requestFocus(View.FOCUS_DOWN)
             }
@@ -390,17 +433,21 @@ object MobileNavigation {
             }
             bar.addView(rail, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
             content.removeView(screen)
-            val room = FrameLayout(activity).apply { setTag(R.id.tv_focus_room, "rail") }
             room.addView(screen, FrameLayout.LayoutParams(-1, -1))
             room.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             content.addView(room, FrameLayout.LayoutParams(-1, -1))
             fun showMenu() {
+                if (peekScreen) peek()
                 if (bar.visibility != View.VISIBLE) bar.visibility = View.VISIBLE
                 rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
             }
             // The menu shows only while it is selected. A screen with nothing to select shows it,
             // so the remote is never stuck.
             bar.visibility = View.GONE
+            if (peekScreen) {
+                peek(animate = false)
+                MenuTip.maybeShow(activity, room, bar)
+            }
             room.post {
                 val f = activity.currentFocus
                 if ((f == null || !isInside(f, screen)) && screen.findFocus() == null &&
@@ -410,8 +457,17 @@ object MobileNavigation {
             activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
                 if (new == null || isInside(new, rail)) return@addOnGlobalFocusChangeListener
                 lastContent = java.lang.ref.WeakReference(new)
-                // Leaving the menu for the screen hides it again.
-                if (old != null && isInside(old, rail)) hideMenu()
+                if (!isInside(new, screen)) return@addOnGlobalFocusChangeListener
+                if (peekScreen) {
+                    // Down into the screen: out of the way. Up back to the top (or back from the
+                    // menu to the top): the menu shows again.
+                    val recent = android.os.SystemClock.uptimeMillis() - lastMoveAt < 400
+                    when {
+                        old != null && isInside(old, rail) -> if (!atTop(new)) hideMenu()
+                        recent && lastMove == android.view.KeyEvent.KEYCODE_DPAD_DOWN -> hideMenu()
+                        recent && lastMove == android.view.KeyEvent.KEYCODE_DPAD_UP -> if (atTop(new)) peek()
+                    }
+                } else if (old != null && isInside(old, rail)) hideMenu()   // leaving the menu hides it
             }
             // Back: the screen's own steps first (posters → categories, channels → categories), then,
             // on a main tab, the menu, then out. On a page opened from a tab (a title, a settings
@@ -422,13 +478,15 @@ object MobileNavigation {
             val original = activity.window.callback
             activity.window.callback = object : android.view.Window.Callback by original {
                 override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+                    if (event.action == android.view.KeyEvent.ACTION_DOWN) { lastMove = event.keyCode; lastMoveAt = android.os.SystemClock.uptimeMillis() }
                     val isBack = event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE
                     if (isBack && backStepped) {
                         // The release goes to the screen that took the step (Live TV finishes it there).
                         if (event.action == android.view.KeyEvent.ACTION_UP) { backStepped = false; original.dispatchKeyEvent(event) }
                         return true
                     }
-                    if (bar.visibility != View.VISIBLE && room.isAttachedToWindow) {
+                    val menuFocused = activity.currentFocus?.let { isInside(it, rail) } == true
+                    if ((bar.visibility != View.VISIBLE || (peeking && !menuFocused)) && room.isAttachedToWindow) {
                         val focus = activity.currentFocus
                         val inScreen = focus != null && isInside(focus, screen)
                         when (event.keyCode) {

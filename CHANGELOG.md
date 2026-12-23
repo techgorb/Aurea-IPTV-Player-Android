@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.30
+
+- **TV: the top menu is shown when you arrive, so you always know where it is.** On Home, Movies, Series and Settings the menu sits at the top when the screen opens (the screen below it moves down to make room). Moving Down into the rows slides it away to give the content the full screen; coming back Up to the top slides it back, and Up again (or Back from anywhere) goes into it. Live TV keeps the whole screen for the channels: there the menu appears on Back, as before. This follows how Google TV, Prime Video and Apple TV handle their top menus.
+- **TV, first start: a short tip** under the menu ("Press Back anytime for the menu") shows once and fades after a few seconds.
+
 ## 0.26.29
 
 - **TV: moving Up in a list keeps the selection in the middle.** In the Movies/Series category lists (and the other centred lists), pressing Up used to let the selection creep towards the top; the list now re-centres after its own scrolling, so Up behaves like Down.
