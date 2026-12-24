@@ -362,6 +362,9 @@ object MobileNavigation {
             // Live TV keeps the full screen: there the menu only floats over it on Back / Up.
             val peekScreen = activity is MobileHomeActivity || activity is MobileAllLibraryActivity ||
                 activity is MobileSourceManagerActivity
+            // Movies / Series: the menu floats over the top of the picture instead of pushing the
+            // screen down, so the category list never moves and no empty strip opens above it.
+            val floatOver = activity is MobileAllLibraryActivity
             var peeking = false
             var lastMove = 0          // the last key pressed, and when: was this focus move Up or Down?
             var lastMoveAt = 0L
@@ -376,6 +379,13 @@ object MobileNavigation {
                 if (!peeking) { bar.visibility = View.GONE; return }
                 peeking = false
                 val h = barHeight().toFloat()
+                if (floatOver) {
+                    bar.animate().translationY(-h).alpha(0f).setDuration(160).withEndAction {
+                        if (!peeking) bar.visibility = View.GONE
+                        bar.translationY = 0f; bar.alpha = 1f
+                    }.start()
+                    return
+                }
                 screenTop(0)
                 screen.translationY = h
                 screen.animate().translationY(0f).setDuration(180).start()
@@ -391,6 +401,10 @@ object MobileNavigation {
                 val wasShown = bar.visibility == View.VISIBLE
                 bar.visibility = View.VISIBLE
                 val h = barHeight()
+                if (floatOver) {
+                    if (animate && !wasShown) { bar.alpha = 0f; bar.animate().alpha(1f).setDuration(160).start() }
+                    return
+                }
                 screenTop(h)
                 bar.post { if (peeking) screenTop(bar.height) }   // the measured height, once laid out
                 if (animate && !wasShown) {
@@ -448,6 +462,8 @@ object MobileNavigation {
                 if (active) selectedTab = tab
             }
             bar.addView(rail, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
+            // Floating over the screen: no dark band across the category list, just the pill.
+            if (floatOver) bar.background = null
             content.removeView(screen)
             room.addView(screen, FrameLayout.LayoutParams(-1, -1))
             room.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))

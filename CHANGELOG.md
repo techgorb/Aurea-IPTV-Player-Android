@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.41
+
+- **TV Movies / Series: the screen no longer jumps when the menu shows or hides.** The menu used to push the whole screen down (leaving an empty dark strip above the category list) and pull it back up when you moved into the posters. It now floats over the top of the picture; the category list and posters stay where they are.
+
 ## 0.26.40
 
 - **Buttons never cut their text.** Buttons given a set height (34–40 dp) had so much padding that their text was clipped top and bottom (e.g. "What should I watch?" on Home). They now keep their size with the text centred and whole.

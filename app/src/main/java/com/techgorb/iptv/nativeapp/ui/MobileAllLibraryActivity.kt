@@ -256,7 +256,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         details.addView(tvMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         details.addView(tvCast, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         details.addView(tvPlot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        root.addView(details, FrameLayout.LayoutParams(((screenW - left) * 0.58f).toInt(), -2, Gravity.TOP or Gravity.START).apply { leftMargin = left; topMargin = dp(64) })
+        root.addView(details, FrameLayout.LayoutParams(((screenW - left) * 0.58f).toInt(), -2, Gravity.TOP or Gravity.START).apply { leftMargin = left; topMargin = dp(76) })
 
         // The row of posters along the bottom.
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
