@@ -5,6 +5,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 ## 0.26.35
 
 - **Player: every picture size works.** Fill screen, Stretch and 16:9 relied on the video frame laying itself out again, which didn't always happen (only 4:3, 21:9 and Best fit changed the picture). All six sizes are now worked out the same direct way from the Best fit picture. Note: a 16:9 film on a 16:9 TV fills the screen already, so Fill, Stretch and 16:9 look the same as Best fit for it; they differ on wider films (e.g. 2.39:1) and older 4:3 channels.
+- **TV: the App log no longer spills over its buttons.** Turning off clipping so focus outlines aren't cut also let the scrolled-away part of the log draw over the whole window. Scrolling lists (and the log's wide text) now always keep their edges, on every screen, and the log sits in its own box under the buttons.
 
 ## 0.26.34
 

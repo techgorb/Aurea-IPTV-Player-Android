@@ -33,10 +33,13 @@ object AppLogViewer {
             val p = MobileUi.dp(activity, 14)
             setPadding(p, p / 2, p, p)
         }
-        val horizontal = HorizontalScrollView(activity).apply { addView(body); isFocusable = false }
+        val horizontal = HorizontalScrollView(activity).apply { addView(body); isFocusable = false; setTag(com.techgorb.iptv.nativeapp.R.id.tv_keep_clip, true) }
         val scroll = ScrollView(activity).apply {
             addView(horizontal)
             if (TvFocus.isTvContextPublic(activity)) isFocusable = true
+            // The log is its own dark box, clearly apart from the buttons above it.
+            if (TvFocus.isTvContextPublic(activity)) background = MobileUi.card(activity, 12)
+            clipToOutline = true
         }
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
         // Titles of what you watch are hidden by default; turn on only when sending a log for help.
@@ -78,7 +81,9 @@ object AppLogViewer {
             // TV: the log is a box of its own height; Down / Page keys scroll it, and Up goes
             // straight back to the buttons instead of scrolling line by line to the top.
             if (TvFocus.isTvContextPublic(activity)) {
-                addView(scroll, android.widget.LinearLayout.LayoutParams(-1, (activity.resources.displayMetrics.heightPixels * 0.42f).toInt()))
+                addView(scroll, android.widget.LinearLayout.LayoutParams(-1, (activity.resources.displayMetrics.heightPixels * 0.42f).toInt()).apply {
+                    val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 4)
+                })
                 scroll.setOnKeyListener { _, code, event ->
                     if (code == android.view.KeyEvent.KEYCODE_DPAD_UP && event.action == android.view.KeyEvent.ACTION_DOWN) {
                         titlesToggle.requestFocus(); true

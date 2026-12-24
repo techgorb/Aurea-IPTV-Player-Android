@@ -508,6 +508,11 @@ object TvFocus {
         var depth = 0
         while (p != null && depth < 6 && p.id != android.R.id.content) {
             if (p.getTag(R.id.tv_unclipped) == true) break
+            // A list that scrolls up/down (or a wide text, like the log) must keep its clip: its
+            // off-screen part would otherwise be drawn over the rest of the screen.
+            if (p is android.widget.ScrollView || p is androidx.core.widget.NestedScrollView || p.getTag(R.id.tv_keep_clip) == true) {
+                p = p.parent as? ViewGroup; depth++; continue
+            }
             p.clipChildren = false
             if (p is RecyclerView || p is HorizontalScrollView) p.clipToPadding = false
             p.setTag(R.id.tv_unclipped, true)
