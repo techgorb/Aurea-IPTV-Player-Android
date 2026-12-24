@@ -219,9 +219,19 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         // Categories: full height on the left.
         val catW = 236
         val catPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.PANEL) }
-        catPanel.addView(MobileUi.text(this, if (kind == Kind.MOVIE) "Movies" else "Series", 18f, true).apply {
-            setPadding(dp(18), dp(16), dp(12), dp(8))
-        })
+        // Top of the category panel: the heading with Sort beside it, then the search box. (They
+        // used to sit in the top-right corner, where they covered the title and the clock.)
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(10), dp(8))
+        }
+        heading.addView(MobileUi.text(this, if (kind == Kind.MOVIE) "Movies" else "Series", 18f, true), LinearLayout.LayoutParams(0, -2, 1f))
+        sortButton = MobileUi.button(this, sortLabel()) { showSortMenu() }.apply { textSize = 11.5f; setPadding(dp(12), 0, dp(12), 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(130) }
+        heading.addView(sortButton, LinearLayout.LayoutParams(-2, dp(34)))
+        catPanel.addView(heading)
+        search = MobileUi.input(this, "Search").apply { textSize = 13f }
+        catPanel.addView(search, LinearLayout.LayoutParams(-1, dp(40)).apply { leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(8) })
+        RecentSearches.attach(search, "library_${kind.name}")
         tvCategories = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(16)) }
         tvCategoryScroll = android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(tvCategories) }
         // The selected category stays in the middle; the list moves under it.
@@ -230,15 +240,6 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         root.addView(catPanel, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START))
 
         val left = dp(catW + 24)
-        // Search and sort, small, top right.
-        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        search = MobileUi.input(this, "Search").apply { textSize = 13f }
-        tools.addView(search, LinearLayout.LayoutParams(dp(220), dp(40)))
-        sortButton = MobileUi.button(this, sortLabel()) { showSortMenu() }.apply { textSize = 12f }
-        tools.addView(sortButton, LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(8) })
-        // Below the clock, which floats in the top-right corner over the picture.
-        root.addView(tools, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(14 + TvFocus.CLOCK_STRIP_DP); rightMargin = dp(16) })
-        RecentSearches.attach(search, "library_${kind.name}")
 
         // Details of the selected title.
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
