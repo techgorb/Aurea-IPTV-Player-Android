@@ -455,6 +455,10 @@ class MobileAllLibraryActivity : AppCompatActivity() {
      *  selected category), never across to the posters. */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val panel = tvCatPanel
+        // TV: the poster row is the bottom of the screen. Down there stays put (it used to fall
+        // into the category list, on whichever category happened to be lowest on screen).
+        if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN &&
+            currentFocus?.let { inside(it, list) } == true) return true
         if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && event.action == android.view.KeyEvent.ACTION_DOWN) {
             val focus = currentFocus
             if (focus != null && inside(focus, panel) && !inside(focus, tvCategories)) {
