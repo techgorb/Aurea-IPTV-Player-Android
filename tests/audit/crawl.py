@@ -29,6 +29,11 @@ PLAYLIST = os.environ.get("PLAYLIST_URL", "")
 PORTAL_PORT = 8099
 BUDGET = float(os.environ.get("TEST_BUDGET_MIN", "100")) * 60
 os.makedirs(OUT, exist_ok=True)
+OUR_SCREENS = {"AppLockActivity", "DownloadsActivity", "HiddenContentActivity", "MobileAllLibraryActivity", "MobileBackupActivity",
+               "MobileGuideGridActivity", "MobileHomeActivity", "MobileLibraryActivity", "MobileLiveActivity", "MobilePlayerActivity",
+               "MobileSecurityActivity", "MobileSeriesActivity", "MobileSettingsActivity", "MobileSourceActivity",
+               "MobileSourceManagerActivity", "MobileUsageActivity", "MobileVodDetailsActivity", "PersonActivity",
+               "TrailerActivity", "VlcFallbackActivity", "ContinueFromHomeActivity"}
 START = time.time()
 KEYS = {"UP": 19, "DOWN": 20, "LEFT": 21, "RIGHT": 22}
 OK, BACK = 23, 4
@@ -38,6 +43,9 @@ visited = []        # screens looked at, in order
 shots = 0
 
 # Not pressed during the crawl: they delete, reset or leave something changed for good.
+# Leaving the screen on purpose (its own Back, the menu tabs) is not an item to look into.
+LEAVE = re.compile(r"^(back|navigate up|close|home|home, selected|live|live, selected|movies|movies, selected|"
+                   r"series|series, selected|search|search, selected|settings|settings, selected)$", re.I)
 DANGER = re.compile(r"(delete|remove|clear|erase|reset|sign out|log ?out|forget|restore|uninstall|"
                     r"factory|wipe|send to developer|check for updates|install|exit|quit|stop recording|"
                     r"cancel download|delete all|turn off app lock|set pin|change pin|lock now)", re.I)
@@ -159,6 +167,22 @@ def screen_state():
     return (top_activity(), window_count())
 
 
+def opened(before, after):
+    """Something new is on screen: another screen, or more windows (a dialog / sheet)."""
+    return after[0] != before[0] or after[1] > before[1]
+
+
+def ensure_app():
+    """Back on the app's first screen if the crawl left it (Android blocks opening screens
+    from the background, so the app must be in front for the test hook)."""
+    if top_activity() in OUR_SCREENS:
+        return True
+    sh("am", "start", "-W", "-n", f"{PKG}/com.techgorb.iptv.nativeapp.ui.MobileHomeActivity")
+    time.sleep(4)
+    dismiss_first_run()
+    return top_activity() in OUR_SCREENS
+
+
 def app_alive():
     return PKG in sh("pidof", PKG) or bool(sh("pidof", PKG).strip())
 
@@ -182,6 +206,7 @@ def audit(why):
 
 
 def open_screen(cls, args=""):
+    ensure_app()
     extras = ["--es", "cls", cls] + (["--es", "args", args] if args else [])
     broadcast("com.techgorb.aurea.TEST_OPEN", *extras)
     time.sleep(3.5)
@@ -195,7 +220,7 @@ def dismiss_first_run():
         if root is None:
             return
         texts = [label(n) for n in root.iter("node") if n.get("clickable") == "true"]
-        hit = next((t for t in texts if re.fullmatch(r"(Got it|OK|Not now|Later|Skip|Close|Continue)", t or "")), None)
+        hit = next((t for t in texts if re.fullmatch(r"(Got it|OK|Not now|Later|Skip|Close|Continue|I understand|Accept|Agree|Allow)", t or "")), None)
         if not hit:
             return
         tap_label(hit) if not TV else (navigate_to(hit, 6, ("DOWN", "RIGHT", "UP", "LEFT")) and key(OK, 1.2))
@@ -279,7 +304,7 @@ def press_and_return(screen, item):
     key(OK, 1.8)
     crash_check(f"{screen} › {item}")
     after = screen_state()
-    if after != before:
+    if opened(before, after):
         sub = f"{screen} › {item}"
         visited.append(sub)
         look_round(sub, 6)
@@ -316,14 +341,14 @@ def crawl_tv(screen, deep=True, limit=28):
     for item in items:
         if out_of_time() or pressed >= limit:
             break
-        if DANGER.search(item or ""):
+        if DANGER.search(item or "") or LEAVE.match(item or ""):
             continue
         if not navigate_to(item, 30, ("UP", "DOWN", "LEFT", "RIGHT")):
             continue
         state = screen_state()
         press_and_return(screen, item)
         pressed += 1
-        if screen_state() != state:
+        if screen_state()[0] != state[0]:
             break
 
 
@@ -354,23 +379,24 @@ def crawl_phone(screen, limit=30, scrolls=3):
         for text, (x, y) in clickables(root):
             if out_of_time() or len(done) >= limit:
                 return
-            if text in done or DANGER.search(text or ""):
+            if text in done or DANGER.search(text or "") or LEAVE.match(text or ""):
                 continue
             done.add(text)
             before = screen_state()
             sh("input", "tap", str(x), str(y))
             time.sleep(1.8)
             crash_check(f"{screen} › {text}")
-            if screen_state() != before:
+            if opened(before, screen_state()):
                 sub = f"{screen} › {text}"
                 visited.append(sub)
                 shot(sub); audit(f"open {sub}")
                 for _ in range(3):
                     key(BACK, 1.3)
-                    if screen_state() == before:
+                    if screen_state()[0] == before[0] and screen_state()[1] <= before[1]:
                         break
-                if screen_state() != before:
+                if screen_state()[0] != before[0]:
                     note(screen, "BACK_DID_NOT_RETURN", f"Back from '{text}' did not come back (now {screen_state()[0]})")
+                    ensure_app()
                     return
             audit(f"after tapping {text}")
         sh("input", "swipe", "540", "1700", "540", "700", "400")
@@ -394,7 +420,12 @@ def seed_sources():
         broadcast("com.techgorb.aurea.TEST_ADD_SOURCE", "--es", "type", "M3U", "--es", "name", "Test playlist", "--es", "server", PLAYLIST)
     broadcast("com.techgorb.aurea.TEST_ADD_SOURCE", "--es", "type", "STALKER", "--es", "name", "Test portal",
               "--es", "server", f"http://10.0.2.2:{PORTAL_PORT}/stalker_portal/c/", "--es", "mac", "00:1A:79:12:34:56")
-    time.sleep(40)   # imports run in the background
+    # Imports run in the background: wait until both sources report in (at most ~2 min).
+    for _ in range(24):
+        time.sleep(5)
+        if sh("run-as", PKG, "cat", "files/seed.txt").count("\n") >= (2 if PLAYLIST else 1):
+            break
+    time.sleep(45)
     seeded = sh("run-as", PKG, "cat", "files/seed.txt")
     crawl_log.write(json.dumps({"seed": seeded}) + "\n")
 
@@ -422,7 +453,6 @@ def title_pages():
                 player_check()
         else:
             note(name, "TITLE_NOT_OPENED", f"could not open a title from {name} (on {page})")
-        key(BACK, 1.5)
 
 
 def player_check():
@@ -543,7 +573,6 @@ def main():
             continue
         crawl(name)
         crash_check(name)
-        key(BACK, 1.2)
     title_pages()
     delete_source_check()
     finish()

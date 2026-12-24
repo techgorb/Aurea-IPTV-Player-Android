@@ -149,7 +149,9 @@ object UiAudit {
         }
         val dx = b.centerX() - a.centerX(); val dy = b.centerY() - a.centerY()
         val backward = when (dir) { "UP" -> dy > 24; "DOWN" -> dy < -24; "LEFT" -> dx > 24; else -> dx < -24 }
-        if (backward) report(activity, "BACKWARD", dir, from, label(after), "moved the opposite way (dx=$dx, dy=$dy)")
+        // A list going round (last → first) on purpose is not "backward".
+        val wrapped = backward && sameList(before, after)
+        if (backward && !wrapped) report(activity, "BACKWARD", dir, from, label(after), "moved the opposite way (dx=$dx, dy=$dy)")
         val h = screen.height(); val w = screen.width()
         when (dir) {
             "LEFT", "RIGHT" -> if (Math.abs(dy) > h * 0.30f && !sameColumnish(a, b))
@@ -158,7 +160,7 @@ object UiAudit {
                 report(activity, "JUMP_PANEL", dir, from, label(after), "up/down press jumped across to another panel (dx=$dx)")
         }
         // Skipped over something selectable that lay in between, in the same column / row.
-        if (beforeRectThen != null && !backward) {
+        if (beforeRectThen != null && !backward && !wrapped) {
             val skipped = candidates.firstOrNull { v ->
                 v !== before && v !== after && v.isShown && !isAncestor(v, after) && !isAncestor(after, v) &&
                     !isAncestor(v, before) && !isAncestor(before, v) && between(dir, beforeRectThen, rectOfThen(v), rectOf(after), a)
@@ -182,6 +184,13 @@ object UiAudit {
     }
 
     private fun sameColumnish(a: Rect, b: Rect) = false
+
+    private fun sameList(a: View, b: View): Boolean {
+        val pa = a.parent; val pb = b.parent
+        if (pa != null && pa === pb) return true
+        fun scroller(v: View): Any? { var p: Any? = v.parent; while (p is View) { if (p is RecyclerView || p is ScrollView) return p; p = p.parent }; return null }
+        val sa = scroller(a); return sa != null && sa === scroller(b)
+    }
     private fun overlapsX(a: Rect, b: Rect) = a.left < b.right && b.left < a.right
     private fun overlapsY(a: Rect, b: Rect) = a.top < b.bottom && b.top < a.bottom
 

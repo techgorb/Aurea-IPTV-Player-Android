@@ -61,7 +61,10 @@ object MobileUi {
                 cornerRadius = dp(context, 999).toFloat()
                 setStroke(dp(context, 1), STROKE)
             }
-            setPadding(dp(context, 20), dp(context, 12), dp(context, 20), dp(context, 12))
+            // Same size as before when it sizes itself (44 dp tall), but with little padding above
+            // and below the text: a button given a set height (34–40 dp) used to cut its text.
+            setPadding(dp(context, 20), dp(context, 5), dp(context, 20), dp(context, 5))
+            minHeight = dp(context, 44)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }

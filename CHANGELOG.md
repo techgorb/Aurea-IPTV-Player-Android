@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.40
+
+- **Buttons never cut their text.** Buttons given a set height (34–40 dp) had so much padding that their text was clipped top and bottom (e.g. "What should I watch?" on Home). They now keep their size with the text centred and whole.
+- **TV Live TV: Left on the categories stays put.** It jumped to the guide-settings button at the far right. Up from the first category now goes to that button above; Down from the last still goes round to the first.
+
 ## 0.26.39
 
 - **TV Movies/Series: Down from the search box reaches the recent searches** again (it went straight to the categories). Down from the recent searches then goes to the categories.
