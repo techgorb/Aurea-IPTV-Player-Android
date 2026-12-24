@@ -196,6 +196,30 @@ object UiAudit {
         fun scroller(v: View): Any? { var p: Any? = v.parent; while (p is View) { if (p is RecyclerView || p is ScrollView) return p; p = p.parent }; return null }
         val sa = scroller(a); return sa != null && sa === scroller(b)
     }
+    /** Where a text's letters are on screen (a tall or wide text box is mostly empty). */
+    private fun inkOf(v: TextView): Rect {
+        val box = rectOf(v)
+        val layout = v.layout ?: return box
+        val lines = layout.lineCount.coerceAtLeast(1)
+        val textH = layout.getLineBottom(lines - 1)
+        val textW = (0 until lines).maxOf { layout.getLineWidth(it) }.toInt()
+        val availH = v.height - v.compoundPaddingTop - v.compoundPaddingBottom
+        val availW = v.width - v.compoundPaddingLeft - v.compoundPaddingRight
+        val vg = v.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK
+        val hg = android.view.Gravity.getAbsoluteGravity(v.gravity, v.layoutDirection) and android.view.Gravity.HORIZONTAL_GRAVITY_MASK
+        val top = box.top + v.compoundPaddingTop + when (vg) {
+            android.view.Gravity.CENTER_VERTICAL -> (availH - textH) / 2
+            android.view.Gravity.BOTTOM -> availH - textH
+            else -> 0
+        }.coerceAtLeast(0)
+        val left = box.left + v.compoundPaddingLeft + when (hg) {
+            android.view.Gravity.CENTER_HORIZONTAL -> (availW - textW) / 2
+            android.view.Gravity.RIGHT -> availW - textW
+            else -> 0
+        }.coerceAtLeast(0)
+        return Rect(left, top, (left + textW).coerceAtMost(box.right), (top + textH).coerceAtMost(box.bottom))
+    }
+
     private fun inTopMenu(v: View): Boolean {
         var p: Any? = v
         while (p is View) { if (p.tag == com.techgorb.iptv.nativeapp.ui.TvFocus.RAIL_TAG) return true; p = p.parent }
@@ -263,7 +287,7 @@ object UiAudit {
         for (i in texts.indices) for (j in i + 1 until texts.size) {
             val a = texts[i]; val b = texts[j]
             if (isAncestor(a, b) || isAncestor(b, a)) continue
-            val ra = rectOf(a); val rb = rectOf(b)
+            val ra = inkOf(a as TextView); val rb = inkOf(b as TextView)
             val inter = Rect()
             if (!inter.setIntersect(ra, rb) || !Rect.intersects(inter, screen)) continue
             val smaller = minOf(ra.width() * ra.height(), rb.width() * rb.height()).coerceAtLeast(1)

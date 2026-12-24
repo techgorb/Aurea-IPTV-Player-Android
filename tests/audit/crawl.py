@@ -44,7 +44,7 @@ shots = 0
 
 # Not pressed during the crawl: they delete, reset or leave something changed for good.
 # Leaving the screen on purpose (its own Back, the menu tabs) is not an item to look into.
-LEAVE = re.compile(r"^\W*(back|navigate up|close|home|home, selected|live|live, selected|movies|movies, selected|"
+LEAVE = re.compile(r"^\W*(back|navigate up|close|cancel|done|home|home, selected|live|live, selected|movies|movies, selected|"
                    r"series|series, selected|search|search, selected|settings|settings, selected)$", re.I)
 DANGER = re.compile(r"(delete|remove|clear|erase|reset|sign out|log ?out|forget|restore|uninstall|"
                     r"factory|wipe|send to developer|check for updates|install|exit|quit|stop recording|"
@@ -63,7 +63,10 @@ def adb(*args, timeout=60):
 
 
 def sh(*args, timeout=60):
-    return adb("shell", *args, timeout=timeout)
+    # adb joins the words into one command line on the device: quote each one, or a value
+    # with a space ("Test playlist") is split and the rest of the extras are lost.
+    import shlex
+    return adb("shell", " ".join(shlex.quote(str(a)) for a in args), timeout=timeout)
 
 
 def key(code, wait=0.6):
@@ -174,8 +177,15 @@ def screen_state():
 
 
 def opened(before, after):
-    """Something new is on screen: another screen, or more windows (a dialog / sheet)."""
-    return after[0] != before[0] or after[1] > before[1]
+    """Something new is on screen: another screen, or more windows (a dialog / sheet).
+    Looked at twice, a second apart: a screen redrawing itself (a switch that reloads the
+    page) briefly reads as something else, and Back would then leave the app."""
+    def differs(a):
+        return a[0] != "?" and (a[0] != before[0] or a[1] > before[1])
+    if not differs(after):
+        return False
+    time.sleep(1.0)
+    return differs(screen_state())
 
 
 def ensure_app():
