@@ -44,7 +44,7 @@ shots = 0
 
 # Not pressed during the crawl: they delete, reset or leave something changed for good.
 # Leaving the screen on purpose (its own Back, the menu tabs) is not an item to look into.
-LEAVE = re.compile(r"^(back|navigate up|close|home|home, selected|live|live, selected|movies|movies, selected|"
+LEAVE = re.compile(r"^\W*(back|navigate up|close|home|home, selected|live|live, selected|movies|movies, selected|"
                    r"series|series, selected|search|search, selected|settings|settings, selected)$", re.I)
 DANGER = re.compile(r"(delete|remove|clear|erase|reset|sign out|log ?out|forget|restore|uninstall|"
                     r"factory|wipe|send to developer|check for updates|install|exit|quit|stop recording|"
@@ -159,8 +159,14 @@ def top_activity():
 
 
 def window_count():
+    """1 when the screen itself has the keys, 2 when a dialog / menu / sheet over it has them.
+    (A toast or a snackbar never takes them, so it is not counted.)"""
     out = sh("dumpsys", "window", "windows")
-    return len(re.findall(r"Window #\d+ Window\{[^}]*" + re.escape(PKG), out))
+    m = re.search(r"mCurrentFocus=Window\{[^ ]+ [^ ]+ ([^}]+)\}", out)
+    if not m:
+        return 1
+    title = m.group(1)
+    return 1 if "/" in title and PKG in title else 2
 
 
 def screen_state():
@@ -494,12 +500,19 @@ def delete_source_check():
     broadcast("com.techgorb.aurea.TEST_ADD_SOURCE", "--es", "type", "M3U", "--es", "name", "Delete me", "--es", "server", PLAYLIST or "http://10.0.2.2:1/x.m3u")
     time.sleep(8)
     open_screen("MobileSourceManagerActivity")
-    root = dump()
     target = None
-    if root is not None:
-        for n in root.iter("node"):
-            if (n.get("content-desc") or "") == "Delete Delete me":
-                target = n
+    for attempt in range(6):
+        root = dump()
+        if root is not None:
+            for n in root.iter("node"):
+                if "Delete Delete me" in ((n.get("content-desc") or "") + "|" + (n.get("text") or "")):
+                    target = n
+        if target is not None:
+            break
+        if TV:
+            for _ in range(4): key(KEYS["DOWN"], 0.4)
+        else:
+            sh("input", "swipe", "540", "1700", "540", "800", "400"); time.sleep(1)
     if target is None:
         note("Settings › Sources", "DELETE_NOT_FOUND", "no Delete button for the added source"); return
     t0 = time.time()

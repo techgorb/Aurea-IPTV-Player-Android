@@ -45,8 +45,21 @@ object TestSeed {
                         com.techgorb.iptv.nativeapp.ui.SourceSelection.setEnabled(app, all, id, true)
                         app.getSharedPreferences("native_tv_sources", Context.MODE_PRIVATE).edit().putLong("active_source_id", id).apply()
                         AppLog.refreshSecrets()
-                        SourceRefreshWorker.refreshOnce(app, id)
-                        File(app.filesDir, "seed.txt").appendText("$id ${type.name}\n")
+                        // Import right here (the worker waits for a "connected" network,
+                        // which emulators don't always report), then let the screens reload.
+                        val count = kotlinx.coroutines.runBlocking {
+                            CatalogDatabase(app).use { db ->
+                                val repo = com.techgorb.iptv.nativeapp.data.CatalogRepository(db)
+                                val source = db.source(id) ?: error("source $id missing")
+                                val n = repo.scan(source) { }
+                                if (type == SourceType.STALKER) runCatching { repo.quickStalkerSetup(source) }
+                                n
+                            }
+                        }
+                        val prefs = app.getSharedPreferences("native_tv_sources", Context.MODE_PRIVATE)
+                        prefs.edit().putLong("catalog_revision", prefs.getLong("catalog_revision", 0) + 1L).apply()
+                        SourceRefreshWorker.markSuccessfulRefresh(app, id)
+                        File(app.filesDir, "seed.txt").appendText("$id ${type.name} $count\n")
                     }.onFailure { File(app.filesDir, "seed.txt").appendText("error ${it.javaClass.simpleName}: ${it.message}\n") }
                     pending.finish()
                 }.start()

@@ -45,6 +45,7 @@ object UiAudit {
     private val seen = HashSet<String>()
     private var lastKeyAt = 0L
     private var resumed: WeakReference<Activity>? = null
+    private var resumedAt = 0L
     private val hooked = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Activity, Boolean>())
 
     fun install(app: Application) {
@@ -52,6 +53,7 @@ object UiAudit {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 resumed = WeakReference(activity)
+                resumedAt = SystemClock.uptimeMillis()
                 hook(activity)
                 main.postDelayed({ if (resumed?.get() === activity) layoutCheck(activity, "open") }, 2500)
             }
@@ -86,6 +88,8 @@ object UiAudit {
             if (new != null) last = WeakReference(new)
             if (new == null || before == null || before === new) return@addOnGlobalFocusChangeListener
             if (SystemClock.uptimeMillis() - lastKeyAt < 1500) return@addOnGlobalFocusChangeListener
+            // The first selection settling as a screen opens or comes back is not a jump.
+            if (SystemClock.uptimeMillis() - resumedAt < 2500) return@addOnGlobalFocusChangeListener
             if (!before.isAttachedToWindow && !new.isShown) return@addOnGlobalFocusChangeListener
             val a = rectOf(before); val b = rectOf(new)
             val h = activity.resources.displayMetrics.heightPixels
@@ -156,7 +160,8 @@ object UiAudit {
         when (dir) {
             "LEFT", "RIGHT" -> if (Math.abs(dy) > h * 0.30f && !sameColumnish(a, b))
                 report(activity, "JUMP_ROW", dir, from, label(after), "sideways press landed in another row (dy=$dy)")
-            else -> if (Math.abs(dx) > w * 0.35f && !overlapsX(a, b))
+            // Up into the top menu (or Down out of it) is the menu's own way in and out.
+            else -> if (Math.abs(dx) > w * 0.35f && !overlapsX(a, b) && !inTopMenu(before) && !inTopMenu(after))
                 report(activity, "JUMP_PANEL", dir, from, label(after), "up/down press jumped across to another panel (dx=$dx)")
         }
         // Skipped over something selectable that lay in between, in the same column / row.
@@ -191,6 +196,20 @@ object UiAudit {
         fun scroller(v: View): Any? { var p: Any? = v.parent; while (p is View) { if (p is RecyclerView || p is ScrollView) return p; p = p.parent }; return null }
         val sa = scroller(a); return sa != null && sa === scroller(b)
     }
+    private fun inTopMenu(v: View): Boolean {
+        var p: Any? = v
+        while (p is View) { if (p.tag == com.techgorb.iptv.nativeapp.ui.TvFocus.RAIL_TAG) return true; p = p.parent }
+        return false
+    }
+    private fun scrollsClear(v: View, over: View): Boolean {
+        var p: Any? = v.parent
+        while (p is View) {
+            if ((p is ScrollView || p is RecyclerView || p is androidx.core.widget.NestedScrollView) && !isAncestor(p, over))
+                return p.canScrollVertically(1) || p.canScrollVertically(-1)
+            p = p.parent
+        }
+        return false
+    }
     private fun overlapsX(a: Rect, b: Rect) = a.left < b.right && b.left < a.right
     private fun overlapsY(a: Rect, b: Rect) = a.top < b.bottom && b.top < a.bottom
 
@@ -216,7 +235,10 @@ object UiAudit {
                 val cx = r.centerX().coerceIn(screen.left, screen.right - 1); val cy = r.centerY().coerceIn(screen.top, screen.bottom - 1)
                 if (screen.contains(cx, cy)) {
                     val hit = hitTest(top, cx, cy)
-                    if (hit != null && hit !== v && !isAncestor(v, hit) && !isAncestor(hit, v))
+                    // Only something that takes the press counts (a plain picture lets it through), and
+                    // not a bar floating over a list the viewer can still scroll the item out from under.
+                    if (hit != null && hit !== v && !isAncestor(v, hit) && !isAncestor(hit, v) &&
+                        (hit.isClickable || hit.isFocusable) && !scrollsClear(v, hit))
                         report(activity, "COVERED", null, label(v), label(hit), "selectable item is under '${label(hit)}' ($why)")
                 }
                 if (tv && (r.width() < 28 * density || r.height() < 24 * density) && v !is RecyclerView)
