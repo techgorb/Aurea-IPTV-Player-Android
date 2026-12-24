@@ -181,6 +181,18 @@ object UiAudit {
         val b = rectOf(after)
         if (!Rect(screen).apply { inset(-2, -2) }.contains(b) && b.width() < screen.width() && b.height() < screen.height())
             report(activity, "OFFSCREEN", dir, from, label(after), "selected item ends outside the screen: $b")
+        // Clipped: part of the selected item (and so its outline) is cut off by a list, panel or
+        // card around it, instead of being scrolled fully into view.
+        run {
+            val vis = Rect()
+            if (b.width() < screen.width() && b.height() < screen.height() && after.getGlobalVisibleRect(vis)) {
+                val cutW = b.width() - vis.width(); val cutH = b.height() - vis.height()
+                val px = (2 * activity.resources.displayMetrics.density).toInt()
+                if (cutW > px || cutH > px)
+                    report(activity, "FOCUS_CLIPPED", dir, from, label(after),
+                        "selected item cut off by ${cutW}px across, ${cutH}px down (shows $vis of $b)")
+            }
+        }
         if (before == null || !before.isAttachedToWindow) return
         // Where the old item is now (its list may have scrolled).
         val a = rectOf(before)
