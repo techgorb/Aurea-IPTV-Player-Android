@@ -461,6 +461,16 @@ def title_pages():
         open_screen("MobileAllLibraryActivity", f"kind={kind}")
         time.sleep(3)
         if TV:
+            # Every way out of the poster row and of the panel's search box and sort button.
+            key(KEYS["RIGHT"], 1.0)
+            for d in ("DOWN", "UP"):
+                key(KEYS[d], 1.0); audit(f"{name} posters {d}")
+                if focus_label() not in (None,) and top_activity() == "MobileAllLibraryActivity":
+                    key(KEYS["DOWN"], 0.8)   # back out of the menu
+                    key(KEYS["RIGHT"], 0.8)
+            for start in ("Search", "Sort"):
+                if navigate_to(start, 12, ("UP", "LEFT")) or any(focus_label() and focus_label().startswith(start) for _ in [0]):
+                    key(KEYS["DOWN"], 1.0); key(KEYS["UP"], 1.0); key(KEYS["RIGHT"], 1.0); key(KEYS["LEFT"], 1.0)
             # Right from the categories to the posters, OK opens the title.
             key(KEYS["RIGHT"], 1.0)
             key(OK, 3.5)
