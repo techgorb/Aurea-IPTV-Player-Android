@@ -1,0 +1,348 @@
+package com.techgorb.iptv.nativeapp.debug
+
+import android.app.Activity
+import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.widget.Button
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import org.json.JSONObject
+import java.io.File
+import java.lang.ref.WeakReference
+
+/**
+ * Emulator test builds only (BuildConfig.EMULATOR_TEST): watches the app the way a viewer
+ * would and writes what looks wrong to files/audit.jsonl, for the TV and phone crawl tests.
+ *
+ * After every D-pad press: the selection moved the wrong way, got lost, left the screen,
+ * jumped to another row or panel, skipped an item, or did not move although something lies
+ * that way. Without a key press: the selection jumped by itself (e.g. back to the top after
+ * an action). On every screen once it settles: a selectable item is covered by something
+ * else (a list drawing outside its edges, text over buttons), a button's label is cut, text
+ * is cut off vertically, two texts overlap, an item is too small to select.
+ *
+ * Never active in released APKs.
+ */
+object UiAudit {
+    const val ACTION_CHECK = "com.techgorb.aurea.TEST_AUDIT"
+    private val main = Handler(Looper.getMainLooper())
+    private var file: File? = null
+    private val seen = HashSet<String>()
+    private var lastKeyAt = 0L
+    private var resumed: WeakReference<Activity>? = null
+    private val hooked = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Activity, Boolean>())
+
+    fun install(app: Application) {
+        file = File(app.filesDir, "audit.jsonl").also { it.delete() }
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) {
+                resumed = WeakReference(activity)
+                hook(activity)
+                main.postDelayed({ if (resumed?.get() === activity) layoutCheck(activity, "open") }, 2500)
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+        // The crawl asks for a check of whatever is on screen now (after opening a dialog, etc.).
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                resumed?.get()?.let { layoutCheck(it, intent.getStringExtra("why") ?: "asked") }
+            }
+        }
+        val filter = IntentFilter(ACTION_CHECK)
+        if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        else app.registerReceiver(receiver, filter)
+    }
+
+    // ---- keys -------------------------------------------------------------------------------
+
+    private fun hook(activity: Activity) {
+        val window = activity.window
+        if (!hooked.add(activity)) return
+        window.callback = Watcher(window.callback, activity)
+        // Selection moves that no key caused (an action, a dialog closing, a list reloading).
+        var last: WeakReference<View>? = null
+        activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+            val before = old ?: last?.get()
+            if (new != null) last = WeakReference(new)
+            if (new == null || before == null || before === new) return@addOnGlobalFocusChangeListener
+            if (SystemClock.uptimeMillis() - lastKeyAt < 1500) return@addOnGlobalFocusChangeListener
+            if (!before.isAttachedToWindow && !new.isShown) return@addOnGlobalFocusChangeListener
+            val a = rectOf(before); val b = rectOf(new)
+            val h = activity.resources.displayMetrics.heightPixels
+            if (before.isAttachedToWindow && Math.abs(a.centerY() - b.centerY()) > h * 0.25f)
+                report(activity, "JUMP_WITHOUT_KEY", null, label(before), label(new), "selection moved ${a.centerY()}→${b.centerY()} with no key pressed")
+        }
+    }
+
+    private class Watcher(private val inner: Window.Callback, activity: Activity) : Window.Callback by inner {
+        private val ref = WeakReference(activity)
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            val activity = ref.get() ?: return inner.dispatchKeyEvent(event)
+            val dir = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> "UP"; KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
+                KeyEvent.KEYCODE_DPAD_LEFT -> "LEFT"; KeyEvent.KEYCODE_DPAD_RIGHT -> "RIGHT"
+                else -> null
+            }
+            lastKeyAt = SystemClock.uptimeMillis()
+            if (dir == null || event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) {
+                val handled = inner.dispatchKeyEvent(event)
+                if (event.action == KeyEvent.ACTION_UP && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                        event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_BACK))
+                    main.postDelayed({ if (resumed?.get() === activity) layoutCheck(activity, "after ${KeyEvent.keyCodeToString(event.keyCode)}") }, 1200)
+                return handled
+            }
+            val before = activity.currentFocus
+            val beforeRect = before?.let { rectOf(it) }
+            val searched = before?.let { runCatching { it.focusSearch(focusDir(dir)) }.getOrNull() }
+            val candidates = if (before != null) visibleFocusables(activity) else emptyList()
+            val handled = inner.dispatchKeyEvent(event)
+            main.postDelayed({ afterKey(activity, dir, before, beforeRect, searched, candidates) }, 350)
+            return handled
+        }
+    }
+
+    private fun focusDir(dir: String) = when (dir) {
+        "UP" -> View.FOCUS_UP; "DOWN" -> View.FOCUS_DOWN; "LEFT" -> View.FOCUS_LEFT; else -> View.FOCUS_RIGHT
+    }
+
+    private fun afterKey(activity: Activity, dir: String, before: View?, beforeRectThen: Rect?, searched: View?, candidates: List<View>) {
+        if (activity.isFinishing || resumed?.get() !== activity) return
+        val after = activity.currentFocus
+        val from = before?.let { label(it) } ?: "nothing"
+        if (after == null || !after.isShown) {
+            if (activity.window.decorView.hasWindowFocus())
+                report(activity, "LOST", dir, from, "nothing", "nothing selected after the press")
+            return
+        }
+        val screen = screenRect(activity)
+        val b = rectOf(after)
+        if (!Rect(screen).apply { inset(-2, -2) }.contains(b) && b.width() < screen.width() && b.height() < screen.height())
+            report(activity, "OFFSCREEN", dir, from, label(after), "selected item ends outside the screen: $b")
+        if (before == null || !before.isAttachedToWindow) return
+        // Where the old item is now (its list may have scrolled).
+        val a = rectOf(before)
+        if (after === before) {
+            if ((dir == "UP" || dir == "DOWN") && searched != null && searched !== before && searched.isShown &&
+                Rect.intersects(rectOf(searched), screen) && !isAncestor(before, searched) && !isAncestor(searched, before))
+                report(activity, "STUCK", dir, from, label(searched), "the press did nothing, though '${label(searched)}' lies that way")
+            return
+        }
+        val dx = b.centerX() - a.centerX(); val dy = b.centerY() - a.centerY()
+        val backward = when (dir) { "UP" -> dy > 24; "DOWN" -> dy < -24; "LEFT" -> dx > 24; else -> dx < -24 }
+        if (backward) report(activity, "BACKWARD", dir, from, label(after), "moved the opposite way (dx=$dx, dy=$dy)")
+        val h = screen.height(); val w = screen.width()
+        when (dir) {
+            "LEFT", "RIGHT" -> if (Math.abs(dy) > h * 0.30f && !sameColumnish(a, b))
+                report(activity, "JUMP_ROW", dir, from, label(after), "sideways press landed in another row (dy=$dy)")
+            else -> if (Math.abs(dx) > w * 0.35f && !overlapsX(a, b))
+                report(activity, "JUMP_PANEL", dir, from, label(after), "up/down press jumped across to another panel (dx=$dx)")
+        }
+        // Skipped over something selectable that lay in between, in the same column / row.
+        if (beforeRectThen != null && !backward) {
+            val skipped = candidates.firstOrNull { v ->
+                v !== before && v !== after && v.isShown && !isAncestor(v, after) && !isAncestor(after, v) &&
+                    !isAncestor(v, before) && !isAncestor(before, v) && between(dir, beforeRectThen, rectOfThen(v), rectOf(after), a)
+            }
+            if (skipped != null) report(activity, "SKIPPED", dir, from, label(after), "passed over '${label(skipped)}'")
+        }
+    }
+
+    private val thenRects = HashMap<View, Rect>()
+    private fun rectOfThen(v: View): Rect = thenRects[v] ?: rectOf(v)
+
+    private fun between(dir: String, from: Rect, mid: Rect, to: Rect, fromNow: Rect): Boolean {
+        // Compare in the current positions only (lists scroll): from = where the old item is now.
+        val f = fromNow
+        return when (dir) {
+            "DOWN" -> mid.top >= f.bottom - 4 && mid.bottom <= to.top + 4 && overlapsX(f, mid) && overlapsX(mid, to)
+            "UP" -> mid.bottom <= f.top + 4 && mid.top >= to.bottom - 4 && overlapsX(f, mid) && overlapsX(mid, to)
+            "RIGHT" -> mid.left >= f.right - 4 && mid.right <= to.left + 4 && overlapsY(f, mid) && overlapsY(mid, to)
+            else -> mid.right <= f.left + 4 && mid.left >= to.right - 4 && overlapsY(f, mid) && overlapsY(mid, to)
+        }
+    }
+
+    private fun sameColumnish(a: Rect, b: Rect) = false
+    private fun overlapsX(a: Rect, b: Rect) = a.left < b.right && b.left < a.right
+    private fun overlapsY(a: Rect, b: Rect) = a.top < b.bottom && b.top < a.bottom
+
+    // ---- layout -----------------------------------------------------------------------------
+
+    private fun layoutCheck(activity: Activity, why: String) {
+        if (activity.isFinishing) return
+        val roots = windowRoots(activity)
+        val screen = screenRect(activity)
+        val density = activity.resources.displayMetrics.density
+        val tv = activity.packageManager.hasSystemFeature("android.software.leanback")
+        // The window on top (a dialog over the screen) is the one the viewer uses.
+        val top = roots.lastOrNull() ?: return
+        val views = ArrayList<View>()
+        collect(top, views)
+        for (v in views) {
+            if (!v.isShown || v.width <= 0 || v.height <= 0) continue
+            val r = rectOf(v)
+            if (!Rect.intersects(r, screen)) continue
+            val selectable = v.isFocusable && (v.isClickable || v is TextView && v.isFocusable)
+            if (selectable) {
+                // Covered: what is drawn on top at the item's centre is something unrelated.
+                val cx = r.centerX().coerceIn(screen.left, screen.right - 1); val cy = r.centerY().coerceIn(screen.top, screen.bottom - 1)
+                if (screen.contains(cx, cy)) {
+                    val hit = hitTest(top, cx, cy)
+                    if (hit != null && hit !== v && !isAncestor(v, hit) && !isAncestor(hit, v))
+                        report(activity, "COVERED", null, label(v), label(hit), "selectable item is under '${label(hit)}' ($why)")
+                }
+                if (tv && (r.width() < 28 * density || r.height() < 24 * density) && v !is RecyclerView)
+                    report(activity, "TOO_SMALL", null, label(v), null, "only ${(r.width() / density).toInt()}×${(r.height() / density).toInt()} dp")
+            }
+            if (v is TextView && !v.text.isNullOrBlank()) {
+                val layout = v.layout
+                if (layout != null) {
+                    val ellipsized = (0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 }
+                    if (ellipsized && (v is Button || (v.isClickable && v.text.length < 40)))
+                        report(activity, "LABEL_CUT", null, label(v), null, "button text cut: '${v.text}'")
+                    val room = v.height - v.compoundPaddingTop - v.compoundPaddingBottom
+                    val lines = if (v.maxLines in 1 until Int.MAX_VALUE) minOf(v.maxLines, layout.lineCount) else layout.lineCount
+                    val need = if (lines > 0) layout.getLineBottom(lines - 1) else 0
+                    if (!ellipsized && need > room + 3 && v !is android.widget.EditText)
+                        report(activity, "TEXT_CUT", null, label(v), null, "text needs ${need}px, has ${room}px: '${v.text.take(40)}'")
+                }
+            }
+        }
+        // Overlapping texts (not inside each other), e.g. a list drawing over a heading.
+        val texts = views.filter { it is TextView && !it.text.isNullOrBlank() && it.isShown && it.width > 0 }
+        for (i in texts.indices) for (j in i + 1 until texts.size) {
+            val a = texts[i]; val b = texts[j]
+            if (isAncestor(a, b) || isAncestor(b, a)) continue
+            val ra = rectOf(a); val rb = rectOf(b)
+            val inter = Rect()
+            if (!inter.setIntersect(ra, rb) || !Rect.intersects(inter, screen)) continue
+            val smaller = minOf(ra.width() * ra.height(), rb.width() * rb.height()).coerceAtLeast(1)
+            // Only what is really drawn: a scrolled-away text inside a clipping list is not visible.
+            if (inter.width() * inter.height() > smaller * 0.25f && visibleAt(a, inter) && visibleAt(b, inter))
+                report(activity, "TEXT_OVERLAP", null, label(a), label(b), "two texts drawn over each other ($why)")
+        }
+    }
+
+    /** Whether [v] is really drawn somewhere in [area] (not clipped away by a list it is in). */
+    private fun visibleAt(v: View, area: Rect): Boolean {
+        val visible = Rect()
+        if (!v.getGlobalVisibleRect(visible)) return false
+        val off = IntArray(2); v.rootView.getLocationOnScreen(off)
+        visible.offset(off[0], off[1])
+        return Rect.intersects(visible, area)
+    }
+
+    /** The view drawn on top at (x, y): later and higher-Z children first, clips respected. */
+    private fun hitTest(view: View, x: Int, y: Int): View? {
+        if (view.visibility != View.VISIBLE || view.alpha < 0.05f) return null
+        val r = rectOf(view)
+        val inside = r.contains(x, y)
+        if (view is ViewGroup) {
+            if (inside || !view.clipChildren) {
+                val kids = (0 until view.childCount).map { view.getChildAt(it) }.withIndex()
+                    .sortedWith(compareBy({ it.value.z }, { it.index })).map { it.value }
+                for (child in kids.asReversed()) {
+                    // A clipping parent hides a child's parts outside the parent.
+                    if (view.clipChildren && !inside) continue
+                    hitTest(child, x, y)?.let { return it }
+                }
+            }
+        }
+        if (!inside) return null
+        val paints = view.background != null || (view is TextView && !view.text.isNullOrBlank()) ||
+            (view is ImageView && view.drawable != null) || view is android.view.SurfaceView || view is android.view.TextureView
+        return if (paints) view else null
+    }
+
+    // ---- helpers ----------------------------------------------------------------------------
+
+    private fun visibleFocusables(activity: Activity): List<View> {
+        val out = ArrayList<View>()
+        val root = activity.window.decorView
+        root.findFocus()?.rootView?.let { r -> collect(r, out) }
+        val screen = screenRect(activity)
+        val list = out.filter { it.isFocusable && it.isShown && it.width > 0 && Rect.intersects(rectOf(it), screen) }
+        thenRects.clear(); list.forEach { thenRects[it] = rectOf(it) }
+        return list
+    }
+
+    private fun collect(v: View, out: MutableList<View>) {
+        if (v.visibility != View.VISIBLE) return
+        out.add(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i), out)
+    }
+
+    private fun windowRoots(activity: Activity): List<View> = runCatching {
+        val global = Class.forName("android.view.WindowManagerGlobal")
+        val instance = global.getMethod("getInstance").invoke(null)
+        val field = global.getDeclaredField("mViews").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (field.get(instance) as List<View>).filter { it.isShown && it.isAttachedToWindow }
+    }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(activity.window.decorView)
+
+    private fun screenRect(activity: Activity): Rect {
+        val dm = activity.resources.displayMetrics
+        return Rect(0, 0, dm.widthPixels, dm.heightPixels)
+    }
+
+    private fun rectOf(v: View): Rect {
+        val loc = IntArray(2); v.getLocationOnScreen(loc)
+        return Rect(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
+    }
+
+    private fun isAncestor(ancestor: View, view: View): Boolean {
+        var p: Any? = view.parent
+        while (p is View) { if (p === ancestor) return true; p = p.parent }
+        return false
+    }
+
+    private fun label(v: View): String {
+        fun text(x: View): String? = when {
+            x is TextView && !x.text.isNullOrBlank() -> x.text.toString()
+            !x.contentDescription.isNullOrBlank() -> x.contentDescription.toString()
+            else -> null
+        }
+        text(v)?.let { return it.replace('\n', ' ').take(50) }
+        if (v is ViewGroup) {
+            val q = ArrayDeque<View>(); q.add(v)
+            while (q.isNotEmpty()) {
+                val x = q.removeFirst()
+                if (x !== v) text(x)?.let { return it.replace('\n', ' ').take(50) }
+                if (x is ViewGroup) for (i in 0 until x.childCount) q.add(x.getChildAt(i))
+            }
+        }
+        return v.javaClass.simpleName
+    }
+
+    private fun report(activity: Activity, kind: String, dir: String?, from: String?, to: String?, detail: String) {
+        val screen = activity.javaClass.simpleName
+        val key = "$screen|$kind|$dir|$from|$to"
+        synchronized(seen) { if (!seen.add(key) || seen.size > 4000) return }
+        val line = JSONObject().apply {
+            put("screen", screen); put("kind", kind); dir?.let { put("dir", it) }
+            from?.let { put("from", it) }; to?.let { put("to", it) }; put("detail", detail)
+        }.toString()
+        runCatching { file?.appendText(line + "\n") }
+    }
+
+    @Suppress("unused") private fun isScroller(v: View) = v is ScrollView || v is HorizontalScrollView || v is RecyclerView
+}

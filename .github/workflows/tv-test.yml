@@ -2,10 +2,8 @@ name: TV app test
 # Builds this commit, runs it on an Android TV emulator and drives it with the
 # remote (D-pad) on every main screen. Report and screenshots are uploaded as an artifact.
 "on":
+  # Run by hand; the UI audit (ui-audit.yml) is the broad crawl.
   workflow_dispatch:
-  # Work on the TV app happens on the tv branch: each push there is tested.
-  push:
-    branches: [tv]
 
 permissions:
   contents: write
