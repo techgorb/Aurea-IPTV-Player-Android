@@ -459,6 +459,13 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         // into the category list, on whichever category happened to be lowest on screen).
         if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN &&
             currentFocus?.let { inside(it, list) } == true) return true
+        // Up from the posters: nothing above them on that side, so the top menu (not the
+        // category list, where it used to land on whichever category was highest on screen).
+        if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP &&
+            currentFocus?.let { inside(it, list) } == true) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) MobileNavigation.openTvMenu(this)
+            return true
+        }
         if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && event.action == android.view.KeyEvent.ACTION_DOWN) {
             val focus = currentFocus
             if (focus != null && inside(focus, panel) && !inside(focus, tvCategories)) {

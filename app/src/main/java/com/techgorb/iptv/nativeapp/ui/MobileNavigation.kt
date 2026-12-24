@@ -325,6 +325,14 @@ object MobileNavigation {
      * main tab. Down (or picking a tab) goes back into the screen. It floats over the top of
      * the screen, so showing it never re-lays out the page.
      */
+    private val menuOpeners = java.util.WeakHashMap<android.app.Activity, () -> Unit>()
+
+    /** TV: show the top menu and select this screen's tab. False when the screen has no menu. */
+    fun openTvMenu(activity: android.app.Activity): Boolean {
+        val open = menuOpeners[activity] ?: return false
+        open(); return true
+    }
+
     private fun tvRail(activity: AppCompatActivity, selected: String, liveSourceId: Long?): LinearLayout {
         val placeholder = LinearLayout(activity).apply { visibility = View.GONE }
         val destinations = listOf(
@@ -473,6 +481,7 @@ object MobileNavigation {
                 if (bar.visibility != View.VISIBLE) bar.visibility = View.VISIBLE
                 rail.post { (selectedTab ?: rail.getChildAt(0))?.requestFocus() }
             }
+            menuOpeners[activity] = { showMenu() }
             // The menu shows only while it is selected. A screen with nothing to select shows it,
             // so the remote is never stuck.
             bar.visibility = View.GONE
