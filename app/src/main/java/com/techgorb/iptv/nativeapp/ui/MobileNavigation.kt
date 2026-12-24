@@ -465,7 +465,9 @@ object MobileNavigation {
                     when {
                         old != null && isInside(old, rail) -> if (!atTop(new)) hideMenu()
                         recent && lastMove == android.view.KeyEvent.KEYCODE_DPAD_DOWN -> hideMenu()
-                        recent && lastMove == android.view.KeyEvent.KEYCODE_DPAD_UP -> if (atTop(new)) peek()
+                        // Movies/Series: reaching Search / Sort leaves the screen where it is (the
+                        // menu comes with one more Up, below), instead of pushing it all down.
+                        recent && lastMove == android.view.KeyEvent.KEYCODE_DPAD_UP -> if (atTop(new) && activity !is MobileAllLibraryActivity) peek()
                     }
                 } else if (old != null && isInside(old, rail)) hideMenu()   // leaving the menu hides it
             }
@@ -505,7 +507,8 @@ object MobileNavigation {
                                 if (original.dispatchKeyEvent(event)) {
                                     // While the menu shows above, the row rules hold Up at the top
                                     // item (they keep the selection out of the menu): go into the menu.
-                                    if (peeking && activity.currentFocus === focus && focus != null && atTop(focus) && event.repeatCount == 0) showMenu()
+                                    if (activity.currentFocus === focus && focus != null && atTop(focus) && event.repeatCount == 0 &&
+                                        (peeking || activity is MobileAllLibraryActivity)) showMenu()
                                     return true
                                 }
                                 val now = activity.currentFocus ?: focus
