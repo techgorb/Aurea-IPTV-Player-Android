@@ -37,6 +37,8 @@ class PlayerActionSheet(
     private var selectedRow: View? = null
     private var firstRow: View? = null
     private var currentTitle: String = ""
+    /** After a redraw of the same panel: which option to select again (-1: the usual one). */
+    private var restoreIndex = -1
     val isShowing: Boolean get() = panel != null
 
     /** A panel opened from another one (e.g. More options › Subtitles): Back returns to it. */
@@ -94,6 +96,7 @@ class PlayerActionSheet(
         selectedRow = null
         firstRow = null
         currentTitle = ""
+        restoreIndex = -1
         atStart = false
         if (wasShowing) onDismissed?.invoke()
     }
@@ -129,7 +132,10 @@ class PlayerActionSheet(
             parents += Level(current, body, currentTitle, selectedRow, firstRow, focused)
             panel = null; body = null; selectedRow = null; firstRow = null
         } else if (current != null) {
-            // The same panel redrawn (e.g. after a change): replace it in place.
+            // The same panel redrawn (e.g. after a change): replace it in place, and keep the
+            // selection on the option that was just pressed (not back on the first/ticked one).
+            val focused = current.findFocus()
+            restoreIndex = body?.getFocusables(View.FOCUS_FORWARD)?.indexOf(focused) ?: -1
             (current.parent as? android.view.ViewGroup)?.removeView(current)
             panel = null; body = null; selectedRow = null; firstRow = null
         } else {
@@ -321,7 +327,16 @@ class PlayerActionSheet(
             if (index == 0 && firstRow == null) firstRow = row
         }
         // TV: the panel opens with its ticked option (or the first one) selected.
-        if (TvFocus.isTvContextPublic(context)) (selectedRow ?: firstRow)?.let { target -> target.post { if (panel != null) target.requestFocus() } }
+        if (TvFocus.isTvContextPublic(context)) {
+            val restore = restoreIndex
+            if (restore >= 0) container.post {
+                // Runs once all of this panel's options are added.
+                if (panel == null || restoreIndex < 0) return@post
+                restoreIndex = -1
+                val options = container.getFocusables(View.FOCUS_FORWARD)
+                (options.getOrNull(restore) ?: options.lastOrNull())?.requestFocus()
+            } else (selectedRow ?: firstRow)?.let { target -> target.post { if (panel != null) target.requestFocus() } }
+        }
     }
 
     fun addCustom(view: View, topMarginDp: Int = 4) {
