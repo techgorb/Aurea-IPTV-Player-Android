@@ -9,4 +9,5 @@
     <item name="tv_screen_opened" type="id" />
     <item name="tv_unclipped" type="id" />
     <item name="tv_outline_inset" type="id" />
+    <item name="tv_last_focus" type="id" />
 </resources>

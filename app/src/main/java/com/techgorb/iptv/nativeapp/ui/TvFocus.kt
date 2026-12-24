@@ -168,7 +168,20 @@ object TvFocus {
      * row stays selected and the pane keeps its scroll, so nothing jumps to the top.
      */
     fun rebuildKeepingPlace(container: ViewGroup, scroll: View?, rebuild: () -> Unit) {
-        val focused = container.findFocus()
+        // Remember the last row selected in this pane: an action that opens a dialog (Delete,
+        // Refresh…) takes the selection away before the pane is rebuilt, and without this the
+        // selection came back at the top of the screen.
+        if (container.getTag(R.id.tv_last_focus) == null) {
+            container.setTag(R.id.tv_last_focus, java.lang.ref.WeakReference<View>(null))
+            container.viewTreeObserver.addOnGlobalFocusChangeListener { _, new ->
+                if (new != null && new !== container && isInsidePublic(new, container))
+                    container.setTag(R.id.tv_last_focus, java.lang.ref.WeakReference(new))
+            }
+        }
+        @Suppress("UNCHECKED_CAST")
+        val remembered = (container.getTag(R.id.tv_last_focus) as? java.lang.ref.WeakReference<View>)?.get()
+            ?.takeIf { it.isAttachedToWindow && isInsidePublic(it, container) }
+        val focused = container.findFocus() ?: remembered
         var index = -1
         var inner = -1
         if (focused != null && focused !== container) {
@@ -212,6 +225,12 @@ object TvFocus {
     }
 
     /** The list row (direct child of a RecyclerView) holding this view, if any. */
+    private fun isInsidePublic(view: View, ancestor: View): Boolean {
+        var v: View? = view
+        while (v != null) { if (v === ancestor) return true; v = v.parent as? View }
+        return false
+    }
+
     private fun rowOf(view: View): View? {
         var child: View = view
         var parent = view.parent

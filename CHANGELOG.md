@@ -5,6 +5,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 ## 0.26.34
 
 - **TV movie and series pages: Left at the start of a row stays in the row.** Left on the first cast member or the first "More like this" poster jumped up to the Back button at the top of the page. Left/Right never leave their row, but that check skipped anything scrolled off screen, and the Back button was. Now an item in another row can't be reached sideways, on screen or not, on every screen.
+- **TV Settings › Sources: the selection stays where you were.** Delete, Refresh, Edit, the switch or any other source action rebuilt the list after its dialog closed, and the selection jumped up to the top. It now returns to the same button on the same source (or the next source after a delete).
 
 ## 0.26.33
 

@@ -93,7 +93,10 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         render()
     }
 
-    private fun render() {
+    /** Rebuilt after every change; the selection stays on the row you were on (TV). */
+    private fun render() = TvFocus.rebuildKeepingPlace(list, null) { renderRows() }
+
+    private fun renderRows() {
         list.removeAllViews()
         val sources = runCatching { db.sources() }.getOrDefault(emptyList())
         if (sources.isEmpty()) {
