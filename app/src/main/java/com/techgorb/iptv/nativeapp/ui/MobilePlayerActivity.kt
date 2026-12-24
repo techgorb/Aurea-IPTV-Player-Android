@@ -259,8 +259,10 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         // Mirror that phone-playback surface as a compatibility path for devices
         // whose HEVC codec fails while attaching Media3's default SurfaceView.
         // This does not add startup delay or claim support for unsupported profiles.
+        // TV: a SurfaceView instead (4K / HDR video through a TextureView is a green screen on
+        // many TV chips; the SurfaceView passes it straight to the TV's video hardware).
         playerView = layoutInflater.inflate(
-            R.layout.aurea_mobile_player_texture_view, root, false
+            if (TvFocus.isTv(this)) R.layout.aurea_tv_player_surface_view else R.layout.aurea_mobile_player_texture_view, root, false
         ) as PlayerView
         playerView.apply {
             useController = false

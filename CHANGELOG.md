@@ -8,6 +8,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 - **TV Settings › Sources: the selection stays where you were.** Delete, Refresh, Edit, the switch or any other source action rebuilt the list after its dialog closed, and the selection jumped up to the top. It now returns to the same button on the same source (or the next source after a delete). The same now holds everywhere a screen rebuilds after an action or a dialog: Home (e.g. Clear all, remove from a row), Live TV categories, Downloads, Hidden titles, Security and Data usage.
 - **Player panels: choosing an option no longer jumps the selection.** Options that update their own panel (toggles, sizes, speeds, tracks…) redrew it with the selection back on the first or ticked option; it now stays on the option you pressed.
 - **TV Movies/Series: the search box no longer covers the title.** Search and Sort sat in the top-right corner and, with the menu and clock above them, ended up over the selected title. They now live at the top of the category panel (Sort beside the heading, the search box under it), leaving the right side to the title, its picture and the clock.
+- **TV: 4K films no longer show only a green screen.** The TV player drew video through a TextureView, which many TV chips can't use for 4K / HDR (10-bit) video, leaving a green picture. On TV the player now uses a SurfaceView, which passes the picture straight to the TV's video hardware (as TV players normally do). The phone keeps its current surface.
 
 ## 0.26.33
 
