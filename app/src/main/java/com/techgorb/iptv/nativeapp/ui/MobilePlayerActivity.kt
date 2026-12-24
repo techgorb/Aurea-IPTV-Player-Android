@@ -1156,27 +1156,28 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         val video = player?.videoSize
         val videoRatio = if (video != null && video.width > 0 && video.height > 0)
             video.width.toFloat() * video.pixelWidthHeightRatio / video.height.toFloat() else 16f / 9f
-        playerView.resizeMode = when (mode) {
-            "Fill screen" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            "Stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-        }
+        // Every mode is worked out here from the Best fit frame (the video's own shape, as large as
+        // fits), by scaling the picture: one consistent path, whatever surface the device uses.
+        // (Fill and Stretch relied on the frame re-laying itself out, which didn't always happen.)
+        playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         surface.scaleX = 1f
         surface.scaleY = 1f
-        val target = when (mode) { "16:9" -> 16f / 9f; "4:3" -> 4f / 3f; "21:9" -> 21f / 9f; else -> null }
-        if (target != null) {
-            // Forced shape: the frame is sized to the video's own shape (Best fit), so scale the
-            // picture from that box to the largest box of the chosen shape that fits the screen.
-            // (Scaling relative to the frame alone shrank e.g. a 4:3 channel set to 16:9 into a
-            // small letterboxed box instead of widening it.)
-            val w = playerView.width.toFloat(); val h = playerView.height.toFloat()
-            if (w > 0f && h > 0f) {
-                val screen = w / h
-                val (fw, fh) = if (videoRatio > screen) w to w / videoRatio else h * videoRatio to h
-                val (bw, bh) = if (target > screen) w to w / target else h * target to h
-                surface.scaleX = (bw / fw).coerceIn(0.25f, 4f)
-                surface.scaleY = (bh / fh).coerceIn(0.25f, 4f)
+        val w = playerView.width.toFloat(); val h = playerView.height.toFloat()
+        if (w > 0f && h > 0f) {
+            val screen = w / h
+            // The Best fit frame.
+            val (fw, fh) = if (videoRatio > screen) w to w / videoRatio else h * videoRatio to h
+            fun box(target: Float) = if (target > screen) w to w / target else h * target to h
+            val (sx, sy) = when (mode) {
+                "Fill screen" -> maxOf(w / fw, h / fh).let { it to it }        // fills, edges cropped
+                "Stretch" -> (w / fw) to (h / fh)                               // fills, shape bent
+                "16:9" -> box(16f / 9f).let { (bw, bh) -> bw / fw to bh / fh }
+                "4:3" -> box(4f / 3f).let { (bw, bh) -> bw / fw to bh / fh }
+                "21:9" -> box(21f / 9f).let { (bw, bh) -> bw / fw to bh / fh }
+                else -> 1f to 1f
             }
+            surface.scaleX = sx.coerceIn(0.25f, 4f)
+            surface.scaleY = sy.coerceIn(0.25f, 4f)
         }
         playerChrome.setAspectLabel(mode)
     }
