@@ -457,8 +457,15 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && event.action == android.view.KeyEvent.ACTION_DOWN) {
             val focus = currentFocus
             if (focus != null && inside(focus, panel) && !inside(focus, tvCategories)) {
-                val next = focus.focusSearch(View.FOCUS_DOWN)
-                if (next == null || !inside(next, panel)) { focusSelectedCategory(); return true }
+                // The next thing below in the panel itself (e.g. the recent searches under the
+                // search box); only when there is none, the selected category.
+                val here = IntArray(2).also { focus.getLocationOnScreen(it) }
+                val below = panel.getFocusables(View.FOCUS_DOWN).filter { v ->
+                    v !== focus && v.isShown && !inside(v, tvCategories) &&
+                        IntArray(2).also { v.getLocationOnScreen(it) }[1] >= here[1] + focus.height - 2
+                }.minByOrNull { v -> val p = IntArray(2).also { v.getLocationOnScreen(it) }; p[1] * 4 + p[0] }
+                if (below != null) below.requestFocus() else focusSelectedCategory()
+                return true
             }
         }
         // Right from Sort or Search (when its cursor is at the end) goes to the posters.

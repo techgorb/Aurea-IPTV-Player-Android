@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.39
+
+- **TV Movies/Series: Down from the search box reaches the recent searches** again (it went straight to the categories). Down from the recent searches then goes to the categories.
+
 ## 0.26.38
 
 - **TV Movies/Series: Right from Search or Sort goes to the posters** (from Search, once the cursor is at the end of what you typed).
