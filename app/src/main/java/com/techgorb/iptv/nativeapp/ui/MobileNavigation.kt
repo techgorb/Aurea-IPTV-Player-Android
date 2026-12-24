@@ -25,6 +25,22 @@ import com.techgorb.iptv.nativeapp.data.Kind
 object MobileNavigation {
     private data class Destination(val label: String, val icon: Int)
 
+    /**
+     * Phone screens whose menu floats over a scrolling list: keep room at the bottom of the
+     * list for the whole menu, which grows when the "Now playing" bar shows, so the last
+     * rows can always be scrolled out from under it.
+     */
+    fun keepRoomBelow(menu: View, list: View, extraDp: Int = 8) {
+        val apply = {
+            val room = menu.height + MobileUi.dp(menu.context, extraDp)
+            if (menu.visibility == View.VISIBLE && menu.height > 0 && list.paddingBottom != room)
+                list.post { list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, room) }
+        }
+        menu.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) apply()
+        }
+    }
+
     fun create(activity: AppCompatActivity, selected: String, liveSourceId: Long? = null): LinearLayout {
         // TV: a slim menu down the left edge instead of a bar at the bottom, so it's one
         // press to the right from any screen rather than a long way down past every row.

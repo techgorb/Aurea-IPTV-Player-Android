@@ -188,6 +188,18 @@ def opened(before, after):
     return differs(screen_state())
 
 
+def back_to(before, tries=3):
+    """Back until the screen we came from is in front again (each Back is given time to land)."""
+    for _ in range(tries):
+        key(BACK, 0.8)
+        for _ in range(6):
+            st = screen_state()
+            if st[0] == before[0] and st[1] <= before[1]:
+                return True
+            time.sleep(0.5)
+    return False
+
+
 def ensure_app():
     """Back on the app's first screen if the crawl left it (Android blocks opening screens
     from the background, so the app must be in front for the test hook)."""
@@ -324,13 +336,11 @@ def press_and_return(screen, item):
         sub = f"{screen} › {item}"
         visited.append(sub)
         look_round(sub, 6)
-        # Close it (twice at most: a page and its keyboard / a sheet over a dialog).
-        for _ in range(3):
-            key(BACK, 1.4)
-            if screen_state() == before:
-                break
-        if screen_state() != before:
+        # Close it (a page and its keyboard / a sheet over a dialog take more than one Back).
+        back_to(before)
+        if screen_state()[0] != before[0]:
             note(screen, "BACK_DID_NOT_RETURN", f"Back from '{item}' did not come back to {before[0]} (now {screen_state()[0]})")
+            ensure_app()
             return False
     else:
         # A switch / choice in place: press again so nothing stays changed.
@@ -406,10 +416,7 @@ def crawl_phone(screen, limit=30, scrolls=3):
                 sub = f"{screen} › {text}"
                 visited.append(sub)
                 shot(sub); audit(f"open {sub}")
-                for _ in range(3):
-                    key(BACK, 1.3)
-                    if screen_state()[0] == before[0] and screen_state()[1] <= before[1]:
-                        break
+                back_to(before)
                 if screen_state()[0] != before[0]:
                     note(screen, "BACK_DID_NOT_RETURN", f"Back from '{text}' did not come back (now {screen_state()[0]})")
                     ensure_app()
@@ -525,25 +532,27 @@ def delete_source_check():
             sh("input", "swipe", "540", "1700", "540", "800", "400"); time.sleep(1)
     if target is None:
         note("Settings › Sources", "DELETE_NOT_FOUND", "no Delete button for the added source"); return
-    t0 = time.time()
     if TV:
         navigate_to("Delete Delete me", 40, ("DOWN", "RIGHT", "UP", "LEFT"))
         key(OK, 1.5)
         shot("Delete source dialog")
         navigate_to("Delete", 6, ("RIGHT", "LEFT", "DOWN", "UP"))
+        t0 = time.time()
         key(OK, 0.3)
     else:
         l, t, r, b = bounds(target)
         sh("input", "tap", str((l + r) // 2), str((t + b) // 2)); time.sleep(1.5)
         shot("Delete source dialog")
+        t0 = time.time()
         tap_label("Delete")
     for _ in range(20):
         root = dump()
         if root is not None and not any(label(n) == "Delete me" for n in root.iter("node")):
             break
         time.sleep(0.5)
+    # Each look at the screen takes about a second, so more than 4 s means the app was slow.
     took = time.time() - t0
-    if took > 6:
+    if took > 4:
         note("Settings › Sources", "SLOW_DELETE", f"the source took {took:.1f}s to leave the list")
     shot("Sources after delete")
     audit("after deleting a source")

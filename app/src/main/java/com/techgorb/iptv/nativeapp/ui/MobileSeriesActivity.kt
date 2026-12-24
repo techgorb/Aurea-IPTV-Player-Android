@@ -481,6 +481,8 @@ class MobileSeriesActivity : AppCompatActivity() {
         }, FrameLayout.LayoutParams(-1, -1))
         val bottomNavigation = MobileNavigation.create(this, "Series")
         shell.addView(bottomNavigation, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        // The menu floats over the page and grows when the "Now playing" bar shows.
+        if (!tv) MobileNavigation.keepRoomBelow(bottomNavigation, root, if (sideBySide) 0 else 16)
         fun jumpControl(glyph: String, description: String, action: () -> Unit): TextView =
             TextView(this).apply {
                 text = glyph

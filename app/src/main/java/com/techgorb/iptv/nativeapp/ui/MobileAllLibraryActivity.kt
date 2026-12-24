@@ -170,6 +170,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         shell.addView(root, android.widget.FrameLayout.LayoutParams(-1, -1))
         bottomNavigation = MobileNavigation.create(this, if (kind == Kind.MOVIE) "Movies" else "Series")
         shell.addView(bottomNavigation, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        MobileNavigation.keepRoomBelow(bottomNavigation, list, 4)
         setContentView(shell)
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         search.addTextChangedListener(object : TextWatcher {

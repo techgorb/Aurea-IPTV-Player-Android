@@ -507,6 +507,7 @@ class MobileLiveActivity : AppCompatActivity() {
             channels.setPadding(0, MobileUi.dp(this, 5), 0, MobileUi.dp(this, 70))
             shell.addView(root, FrameLayout.LayoutParams(-1, -1))
             shell.addView(bottomNavigation, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            MobileNavigation.keepRoomBelow(bottomNavigation, channels, 10)
             MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
             channelPane = null
             setLiveSystemBars(fullscreen = false)
