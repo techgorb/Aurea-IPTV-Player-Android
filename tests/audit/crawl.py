@@ -356,6 +356,70 @@ def press_and_return(screen, item):
     return True
 
 
+def focus_hook(index=-1, label_start=None):
+    """Select item number `index` (or the first whose label starts with the text) on the screen
+    in front. Returns (how many items, the selected one's label, whether it worked)."""
+    extras = ["--es", "label", label_start] if label_start else ["--ei", "index", str(index)]
+    sh("run-as", PKG, "rm", "-f", "files/focus.txt")
+    broadcast("com.techgorb.aurea.TEST_FOCUS", *extras)
+    time.sleep(0.35)
+    parts = sh("run-as", PKG, "cat", "files/focus.txt").rstrip("\n").split("\t")
+    try:
+        return int(parts[0]), parts[1], parts[2] == "true"
+    except (ValueError, IndexError):
+        return 0, "", False
+
+
+def sweep(screen, limit=30):
+    """From every item of the screen, each of the four directions. The app's checker judges
+    each press (jumps across the screen, backwards, nowhere, skipped items…)."""
+    home = top_activity()
+    count, _, _ = focus_hook(-1)
+    if count == 0:
+        note(screen, "NOTHING_SELECTABLE", "no item can be selected with the remote")
+        return
+    for i in range(min(count, limit)):
+        if out_of_time():
+            return
+        for d in ("UP", "DOWN", "LEFT", "RIGHT"):
+            _, name, ok = focus_hook(i)
+            if not ok:
+                break
+            if DANGER.search(name or "") and d in ("LEFT", "RIGHT"):
+                pass   # moving off it is harmless; only OK would act
+            key(KEYS[d], 0.55)
+        if top_activity() != home:
+            note(screen, "LEFT_SCREEN_ON_ARROW", f"an arrow key from item {i} ('{name}') opened {top_activity()}")
+            back_to((home, 1))
+    audit(f"{screen} sweep")
+
+
+def empty_states():
+    """Screens with nothing to show: a search that finds nothing must not leave old details up."""
+    for cls, args, field, name in (
+        ("MobileAllLibraryActivity", "kind=MOVIE", "Search", "Movies"),
+        ("MobileAllLibraryActivity", "kind=SERIES", "Search", "Series"),
+        ("MobileLiveActivity", "", "Search channels", "Live TV"),
+    ):
+        if out_of_time():
+            return
+        open_screen(cls, args)
+        if TV:
+            key(KEYS["RIGHT"], 1.0)            # a title / channel selected first
+        _, got, ok = focus_hook(label_start=field)
+        if not ok:
+            note(name, "SEARCH_NOT_FOUND", f"no '{field}' box to try a search with no results")
+            continue
+        sh("input", "text", "zzqxwv")
+        time.sleep(4)
+        shot(f"{name} search with no results")
+        audit(f"{name} search with no results")
+        visited.append(f"{name} › search with no results")
+        for _ in range(6):
+            key(67, 0.15)   # delete the text again
+        key(BACK, 1.0)
+
+
 def crawl_tv(screen, deep=True, limit=28):
     if out_of_time():
         note(screen, "SKIPPED", "out of time"); return
@@ -363,6 +427,7 @@ def crawl_tv(screen, deep=True, limit=28):
     items = look_round(screen)
     if not deep:
         return
+    sweep(screen)
     pressed = 0
     for item in items:
         if out_of_time() or pressed >= limit:
@@ -616,6 +681,7 @@ def main():
         crawl(name)
         crash_check(name)
     title_pages()
+    empty_states()
     delete_source_check()
     finish()
 

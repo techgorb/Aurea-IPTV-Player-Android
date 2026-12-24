@@ -7,7 +7,7 @@ name: UI audit
     inputs:
       budget_min:
         description: Minutes of crawling per device
-        default: "100"
+        default: "140"
 
 permissions:
   contents: write
@@ -19,7 +19,7 @@ jobs:
       matrix:
         device: [tv, phone]
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
 
@@ -62,7 +62,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r app.apk
-            MODE=tv TEST_BUDGET_MIN="${{ github.event.inputs.budget_min || '100' }}" PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/phone/sample.m3u" OUT=tv-audit python3 tests/audit/crawl.py
+            MODE=tv TEST_BUDGET_MIN="${{ github.event.inputs.budget_min || '140' }}" PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/phone/sample.m3u" OUT=tv-audit python3 tests/audit/crawl.py
 
       - name: Crawl on phone emulator
         if: matrix.device == 'phone'
@@ -76,7 +76,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r app.apk
-            MODE=phone TEST_BUDGET_MIN="${{ github.event.inputs.budget_min || '100' }}" PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/phone/sample.m3u" OUT=phone-audit python3 tests/audit/crawl.py
+            MODE=phone TEST_BUDGET_MIN="${{ github.event.inputs.budget_min || '140' }}" PLAYLIST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/tests/phone/sample.m3u" OUT=phone-audit python3 tests/audit/crawl.py
 
       - name: Publish report
         if: always()

@@ -40,6 +40,7 @@ import java.lang.ref.WeakReference
  */
 object UiAudit {
     const val ACTION_CHECK = "com.techgorb.aurea.TEST_AUDIT"
+    const val ACTION_FOCUS = "com.techgorb.aurea.TEST_FOCUS"
     private val main = Handler(Looper.getMainLooper())
     private var file: File? = null
     private val seen = HashSet<String>()
@@ -73,6 +74,44 @@ object UiAudit {
         val filter = IntentFilter(ACTION_CHECK)
         if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         else app.registerReceiver(receiver, filter)
+        // The crawl selects each item of the screen in turn (by number, or the first whose label
+        // starts with some text) and then presses the remote from it. Writes files/focus.txt:
+        // how many items there are, and the one now selected.
+        val focuser = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val activity = resumed?.get() ?: return
+                val items = selectable(activity)
+                val want = intent.getStringExtra("label")
+                val index = intent.getIntExtra("index", -1)
+                val target = when {
+                    want != null -> items.firstOrNull { label(it).startsWith(want, ignoreCase = true) }
+                    index in items.indices -> items[index]
+                    else -> null
+                }
+                // A selection set by the test, not a jump the viewer would see.
+                lastKeyAt = SystemClock.uptimeMillis()
+                target?.let { t ->
+                    if (t is android.widget.EditText) t.showSoftInputOnFocus = false
+                    t.requestFocus()
+                }
+                val now = activity.currentFocus
+                runCatching {
+                    File(activity.filesDir, "focus.txt").writeText("${items.size}\t${now?.let { label(it) } ?: ""}\t${target != null && now === target}\n")
+                }
+            }
+        }
+        val focusFilter = IntentFilter(ACTION_FOCUS)
+        if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(focuser, focusFilter, Context.RECEIVER_EXPORTED)
+        else app.registerReceiver(focuser, focusFilter)
+    }
+
+    /** Every item the remote can select on the window in front, top to bottom, left to right. */
+    private fun selectable(activity: Activity): List<View> {
+        val top = windowRoots(activity).lastOrNull() as? ViewGroup ?: return emptyList()
+        val screen = screenRect(activity)
+        return top.getFocusables(View.FOCUS_FORWARD).filter { v ->
+            v.isShown && v.width > 0 && v.height > 0 && Rect.intersects(rectOf(v), screen)
+        }.sortedWith(compareBy({ rectOf(it).top / 8 }, { rectOf(it).left }))
     }
 
     // ---- keys -------------------------------------------------------------------------------
