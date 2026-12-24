@@ -169,10 +169,11 @@ object TmdbExtrasView {
             if (person.photoUrl.isNotBlank()) photo.load(person.photoUrl) { crossfade(true); transformations(CircleCropTransformation()) }
             cell.addView(photo, LinearLayout.LayoutParams(size, size))
             cell.addView(MobileUi.text(activity, person.name, 11f, true).apply {
-                gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER; setLines(2); ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(MobileUi.dp(activity, 86), -2).apply { topMargin = MobileUi.dp(activity, 5) })
-            if (person.character.isNotBlank()) cell.addView(MobileUi.text(activity, person.character, 10f).apply {
-                gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setTextColor(MobileUi.MUTED)
+            // Always one line (blank when unknown), so every cast card is the same height.
+            cell.addView(MobileUi.text(activity, person.character, 10f).apply {
+                gravity = Gravity.CENTER; setLines(1); ellipsize = TextUtils.TruncateAt.END; setTextColor(MobileUi.MUTED)
             }, LinearLayout.LayoutParams(MobileUi.dp(activity, 86), -2))
             row.addView(cell, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(activity, 8) })
         }
@@ -195,7 +196,7 @@ object TmdbExtrasView {
             frame.addView(poster, FrameLayout.LayoutParams(-1, -1))
             tile.addView(frame, LinearLayout.LayoutParams(w, h))
             tile.addView(MobileUi.text(activity, entry.name, 11.5f, true).apply {
-                maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setTextColor(Color.WHITE)
+                setLines(2); ellipsize = TextUtils.TruncateAt.END; setTextColor(Color.WHITE)
                 setPadding(MobileUi.dp(activity, 3), MobileUi.dp(activity, 5), MobileUi.dp(activity, 3), 0)
             }, LinearLayout.LayoutParams(w, -2))
             row.addView(tile, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(activity, 9) })

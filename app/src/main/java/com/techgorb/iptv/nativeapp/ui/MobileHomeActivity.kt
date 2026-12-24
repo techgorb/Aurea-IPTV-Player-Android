@@ -1127,7 +1127,7 @@ class MobileHomeActivity : AppCompatActivity() {
             topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
         })
         tile.addView(posterFrame, LinearLayout.LayoutParams(tileWidth, (tileWidth * 1.4f).toInt()))
-        tile.addView(MobileUi.text(this, item.name, 12.5f, true).apply { maxLines = 2; setPadding(MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 9)) }, LinearLayout.LayoutParams(tileWidth, -2))
+        tile.addView(MobileUi.text(this, item.name, 12.5f, true).apply { setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 9)) }, LinearLayout.LayoutParams(tileWidth, -2))
         return tile
     }
 
@@ -1302,7 +1302,7 @@ class MobileHomeActivity : AppCompatActivity() {
             ))
             tile.addView(posterFrame, LinearLayout.LayoutParams(MobileUi.dp(this, cwWidth), MobileUi.dp(this, cwWidth * 188 / 136)))
             tile.addView(MobileUi.text(this, item.name, 12.5f, true).apply {
-                maxLines = 2
+                setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8),
                     MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 2))
             }, LinearLayout.LayoutParams(MobileUi.dp(this, cwWidth), -2))

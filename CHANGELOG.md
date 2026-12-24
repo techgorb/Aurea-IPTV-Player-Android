@@ -5,6 +5,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 ## 0.26.36
 
 - **Categories show their real names, not "Group 6".** When titles or channels arrived before the provider's category list (or a portal sent an empty title field), the category was saved under a stand-in name that was never replaced. The real name is now used as soon as the app knows it, from the provider's category list or any title in that category, and the name is read from whichever field the portal fills.
+- **Every poster card in a row is the same size.** A card with a one-line title was shorter than one with two lines, so rows looked uneven. Titles now always take two lines' space (longer ones end in "…"), on Home, Continue watching, Movies/Series on the phone, "More like this" and the cast row.
 - **TV App log: more room for the log.** Send, Copy and QR code are one compact row instead of three full-width buttons, and the log box is taller.
 
 ## 0.26.35

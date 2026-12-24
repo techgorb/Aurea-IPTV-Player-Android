@@ -1007,7 +1007,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
             card.addView(posterFrame, LinearLayout.LayoutParams(-1, MobileUi.dp(this@MobileAllLibraryActivity, posterHeight)))
             val details = LinearLayout(this@MobileAllLibraryActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(MobileUi.dp(this@MobileAllLibraryActivity, 8), MobileUi.dp(this@MobileAllLibraryActivity, 6), MobileUi.dp(this@MobileAllLibraryActivity, 6), MobileUi.dp(this@MobileAllLibraryActivity, 6)) }
             val texts = LinearLayout(this@MobileAllLibraryActivity).apply { orientation = LinearLayout.VERTICAL }
-            val title = MobileUi.text(this@MobileAllLibraryActivity, "", if (tv) 11.5f else 13f, true).apply { maxLines = if (tv) 1 else 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+            val title = MobileUi.text(this@MobileAllLibraryActivity, "", if (tv) 11.5f else 13f, true).apply { if (tv) maxLines = 1 else setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END }
             val source = MobileUi.text(this@MobileAllLibraryActivity, "", 10.5f).apply { setTextColor(MobileUi.MUTED); maxLines = 1 }
             texts.addView(title); if (!tv) texts.addView(source)
             details.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
