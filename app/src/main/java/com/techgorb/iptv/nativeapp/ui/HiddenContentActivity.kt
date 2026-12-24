@@ -26,7 +26,13 @@ class HiddenContentActivity : AppCompatActivity() {
         render()
     }
 
+    /** Rebuilt after every change; on TV the selection stays on the row you were on. */
     private fun render() {
+        if (!::content.isInitialized) { renderRows(); return }
+        TvFocus.rebuildKeepingPlace(content, null) { renderRows() }
+    }
+
+    private fun renderRows() {
         content.removeAllViews()
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(MobileUi.text(this, "Hidden content", 25f, true), LinearLayout.LayoutParams(0, -2, 1f))

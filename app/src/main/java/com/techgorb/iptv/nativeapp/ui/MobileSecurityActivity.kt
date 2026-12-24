@@ -23,7 +23,13 @@ class MobileSecurityActivity : AppCompatActivity() {
         render()
     }
 
+    /** Rebuilt after every change; on TV the selection stays on the row you were on. */
     private fun render() {
+        if (!::root.isInitialized) { renderRows(); return }
+        TvFocus.rebuildKeepingPlace(root, null) { renderRows() }
+    }
+
+    private fun renderRows() {
         root.removeAllViews()
         root.addView(MobileUi.button(this, "‹  Back") { finish() }, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 42)))
         root.addView(MobileUi.text(this, "Security & privacy", 25f, true), LinearLayout.LayoutParams(-1, -2).apply {

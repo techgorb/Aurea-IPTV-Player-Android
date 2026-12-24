@@ -48,7 +48,13 @@ class MobileUsageActivity : AppCompatActivity() {
         render()
     }
 
+    /** Rebuilt after every change; on TV the selection stays on the row you were on. */
     private fun render() {
+        if (!::page.isInitialized) { renderRows(); return }
+        TvFocus.rebuildKeepingPlace(page, null) { renderRows() }
+    }
+
+    private fun renderRows() {
         page.removeAllViews()
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         header.addView(MobileUi.iconButton(this, R.drawable.ic_ui_back, "Back") { finish() },

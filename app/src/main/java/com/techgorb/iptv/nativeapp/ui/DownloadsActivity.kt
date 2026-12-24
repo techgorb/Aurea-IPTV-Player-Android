@@ -163,7 +163,13 @@ class DownloadsActivity : AppCompatActivity() {
             }.sortedWith(compareBy<QueueRow> { it.status == "Downloading" }.thenBy { it.createdAt })
     }
 
+    /** Rebuilt after every change; on TV the selection stays on the row you were on. */
     private fun render() {
+        if (!::content.isInitialized) { renderRows(); return }
+        TvFocus.rebuildKeepingPlace(content, null) { renderRows() }
+    }
+
+    private fun renderRows() {
         if (!::content.isInitialized || isFinishing || isDestroyed) return
         content.removeAllViews()
         progressViews.clear()
