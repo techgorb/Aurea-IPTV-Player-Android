@@ -44,10 +44,10 @@ object AppLogViewer {
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
         // Titles of what you watch are hidden by default; turn on only when sending a log for help.
         val titlesToggle = TextView(activity).apply {
-            fun label() = if (AppLog.includeTitles(activity)) "Titles in log: ON · select to hide what you watch"
-                else "Titles in log: OFF · select to include them (helps fix TMDB / playback issues)"
-            this.text = label(); textSize = 12f; setTextColor(MobileUi.ACCENT)
-            val p = MobileUi.dp(activity, 14); setPadding(p, p / 2, p, p / 2)
+            fun label() = if (AppLog.includeTitles(activity)) "Titles in log: ON · select to hide"
+                else "Titles in log: OFF · select to include (helps fix TMDB / playback)"
+            this.text = label(); textSize = 11.5f; setTextColor(MobileUi.ACCENT); maxLines = 1
+            val p = MobileUi.dp(activity, 14); setPadding(p, p / 3, p, p / 3)
             setOnClickListener { AppLog.setIncludeTitles(activity, !AppLog.includeTitles(activity)); this.text = label() }
             isFocusable = true   // TV: reachable with the remote
             background = MobileUi.card(activity, 10).takeIf { TvFocus.isTvContextPublic(activity) }
@@ -55,21 +55,24 @@ object AppLogViewer {
         // One tap copies the whole log, ready to paste into a chat or email.
         val copyButton = MobileUi.button(activity, "Copy log") { copy(activity, text) }
         // TV: a QR code to scan with a phone, then send on by WhatsApp, email, …
-        val qrButton = MobileUi.button(activity, "Show as QR code (scan with your phone)") { showQr(activity) }
+        val qrButton = MobileUi.button(activity, "QR code for phone") { showQr(activity) }
         // Straight to the developer's private GitHub repository (no phone needed on a TV).
-        val sendButton = MobileUi.primaryButton(activity, "Send to developer (GitHub)") { sendFlow(activity) }
+        val sendButton = MobileUi.primaryButton(activity, "Send to developer") { sendFlow(activity) }
         val box = android.widget.LinearLayout(activity).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            addView(sendButton, android.widget.LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 46)).apply {
-                val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
-            })
-            addView(copyButton, android.widget.LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 44)).apply {
-                val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
-            })
-            addView(qrButton, android.widget.LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 44)).apply {
-                val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 6)
-            })
-            addView(titlesToggle)
+            // One compact row of actions, so the log itself gets the room.
+            val actions = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                val m = MobileUi.dp(activity, 14); setPadding(m, MobileUi.dp(activity, 4), m, 0)
+            }
+            listOf(sendButton to 1.3f, copyButton to 1f, qrButton to 1f).forEachIndexed { i, (button, weight) ->
+                button.textSize = 12.5f; button.maxLines = 1
+                actions.addView(button, android.widget.LinearLayout.LayoutParams(0, MobileUi.dp(activity, 40), weight).apply {
+                    if (i > 0) marginStart = MobileUi.dp(activity, 8)
+                })
+            }
+            addView(actions, android.widget.LinearLayout.LayoutParams(-1, -2))
+            addView(titlesToggle, android.widget.LinearLayout.LayoutParams(-1, -2).apply { val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 8) })
             // The last crash, in full and wrapped, so it can be read (or photographed) on a TV.
             text.lineSequence().lastOrNull { it.contains("APP_CRASHED") }?.let { crash ->
                 addView(TextView(activity).apply {
@@ -81,7 +84,7 @@ object AppLogViewer {
             // TV: the log is a box of its own height; Down / Page keys scroll it, and Up goes
             // straight back to the buttons instead of scrolling line by line to the top.
             if (TvFocus.isTvContextPublic(activity)) {
-                addView(scroll, android.widget.LinearLayout.LayoutParams(-1, (activity.resources.displayMetrics.heightPixels * 0.42f).toInt()).apply {
+                addView(scroll, android.widget.LinearLayout.LayoutParams(-1, (activity.resources.displayMetrics.heightPixels * 0.52f).toInt()).apply {
                     val m = MobileUi.dp(activity, 14); leftMargin = m; rightMargin = m; topMargin = MobileUi.dp(activity, 4)
                 })
                 scroll.setOnKeyListener { _, code, event ->

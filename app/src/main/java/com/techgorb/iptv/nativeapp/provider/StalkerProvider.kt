@@ -650,8 +650,11 @@ class StalkerProvider(private val source: Source) {
                     val explicitType=listOf("stalker_type","media_type","content_type","type")
                         .map {field -> c.optString(field).lowercase()}
                         .firstOrNull {it.contains("series") || it.contains("serial") || it=="show"} 
-                    Category(StalkerVodRoute.key(module,rawId),
-                        c.optString("title",c.optString("category_name","Group $rawId")),
+                    // The first non-blank name field (some portals send an empty "title").
+                    val name=listOf("title","name","category_name","genre_name","description").firstNotNullOfOrNull { field ->
+                        c.optString(field).trim().takeIf { it.isNotBlank() && it!="null" }
+                    } ?: "Group $rawId"
+                    Category(StalkerVodRoute.key(module,rawId),name,
                         if(module=="series" || explicitType!=null)Kind.SERIES else kind)
                 }
             }.distinctBy {it.id}

@@ -846,7 +846,35 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             db.setTransactionSuccessful()
         } finally {db.endTransaction()}
     }
+    /** Category list with real names: a stand-in label ("Group 6", or the bare id), written when
+     * titles arrived before the provider's category directory, is replaced by the real name
+     * from any table that knows it. The stand-in label used to stay forever. */
     fun categories(sourceId: Long, kind: Kind): List<Category> {
+        val list=categoriesStored(sourceId,kind)
+        if(list.none {isStandInName(it)})return list
+        val real=HashMap<String,String>()
+        fun learn(id:String?,name:String?) {
+            if(id.isNullOrBlank() || name.isNullOrBlank())return
+            if(!isStandInName(Category(id,name,kind)))real.putIfAbsent(id,name)
+        }
+        if(kind!=Kind.LIVE) runCatching { rawVodDirectory(sourceId).forEach {learn(it.id,it.name)} }
+        runCatching {
+            readableDatabase.rawQuery("SELECT id,name FROM vod_categories WHERE source_id=?",arrayOf(sourceId.toString())).use {c ->
+                while(c.moveToNext())learn(c.getString(0),c.getString(1))
+            }
+            readableDatabase.rawQuery("SELECT DISTINCT category_id,category_name FROM media_category_memberships WHERE source_id=? AND kind=? AND category_name NOT LIKE 'Group %' LIMIT 5000",
+                arrayOf(sourceId.toString(),kind.name)).use {c -> while(c.moveToNext())learn(c.getString(0),c.getString(1)) }
+        }
+        return list.map {cat -> real[cat.id]?.takeIf {isStandInName(cat)}?.let {cat.copy(name=it)} ?: cat }
+    }
+
+    private fun isStandInName(c:Category):Boolean {
+        val name=c.name.trim()
+        val raw=c.id.substringAfterLast("::")
+        return name.isEmpty() || name==c.id || name==raw || name=="Group $raw" || name=="Group ${c.id}"
+    }
+
+    private fun categoriesStored(sourceId: Long, kind: Kind): List<Category> {
         if(kind==Kind.LIVE) {
             return readableDatabase.rawQuery(
                 "SELECT cid,COALESCE(MAX(CASE WHEN priority=0 THEN NULLIF(nm,'') END),MAX(NULLIF(nm,'')),cid) AS label FROM (" +

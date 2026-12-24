@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.36
+
+- **Categories show their real names, not "Group 6".** When titles or channels arrived before the provider's category list (or a portal sent an empty title field), the category was saved under a stand-in name that was never replaced. The real name is now used as soon as the app knows it, from the provider's category list or any title in that category, and the name is read from whichever field the portal fills.
+- **TV App log: more room for the log.** Send, Copy and QR code are one compact row instead of three full-width buttons, and the log box is taller.
+
 ## 0.26.35
 
 - **Player: every picture size works.** Fill screen, Stretch and 16:9 relied on the video frame laying itself out again, which didn't always happen (only 4:3, 21:9 and Best fit changed the picture). All six sizes are now worked out the same direct way from the Best fit picture. Note: a 16:9 film on a 16:9 TV fills the screen already, so Fill, Stretch and 16:9 look the same as Best fit for it; they differ on wider films (e.g. 2.39:1) and older 4:3 channels.
