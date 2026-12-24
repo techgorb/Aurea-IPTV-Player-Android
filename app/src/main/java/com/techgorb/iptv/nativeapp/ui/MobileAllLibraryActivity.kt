@@ -290,6 +290,13 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst {
         }
         skeleton = PlaceholderRows.after(empty, true, 7)
         bottom.addView(list, LinearLayout.LayoutParams(-1, dp(212)))
+        // Nothing in the row (a search with no results, an empty category): the picture and
+        // details of the last title must not stay up as if it were still selected.
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            private fun check() { if (adapter.itemCount == 0) clearTvDetails() }
+            override fun onChanged() = check()
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = check()
+        })
         root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = left; bottomMargin = dp(14) })
 
         // Hidden on TV (the category list and the menu do their jobs), kept for shared code.
@@ -560,6 +567,13 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst {
                 if (meta != null) render(item, meta)
             }
         }
+    }
+
+    private fun clearTvDetails() {
+        if (!::tvTitle.isInitialized) return
+        tvDetailsJob?.cancel()
+        tvTitle.text = ""; tvMeta.text = ""; tvCast.text = ""; tvPlot.text = ""; tvCounter.text = ""
+        tvBackdrop.dispose(); tvBackdrop.setImageDrawable(null)
     }
 
     private fun render(item: MediaEntry, meta: TmdbClient.Metadata?) {
