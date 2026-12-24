@@ -6,6 +6,7 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 
 - **TV Movies / Series: the screen no longer jumps when the menu shows or hides.** The menu used to push the whole screen down (leaving an empty dark strip above the category list) and pull it back up when you moved into the posters. It now floats over the top of the picture; the category list and posters stay where they are.
 - **TV Movies / Series: Up and Down on the poster row no longer fall into the category list** (they landed on whichever category was highest or lowest on screen). Down stays on the posters; Up opens the top menu, and Down from the menu comes back to the same poster.
+- **TV Movies / Series: Down from Search or Sort stays in the category panel again** (recent searches, then the selected category) instead of jumping to the posters. The app-wide remote rules were handling the key before this screen's own.
 
 ## 0.26.40
 

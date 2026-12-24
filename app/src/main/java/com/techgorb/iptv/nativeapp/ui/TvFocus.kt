@@ -675,6 +675,9 @@ object TvFocus {
     /** Tag of the TV side menu (left edge): Left from the first item of a row goes into it. */
     const val RAIL_TAG = "aurea_tv_rail"
 
+    /** A screen that steers some remote keys itself before the app-wide rules (TV). */
+    interface ScreenKeysFirst { fun screenKeyFirst(event: KeyEvent): Boolean }
+
     // Screen-specific remote routes, e.g. "Up from the poster row goes to the search box".
     // A route on a view applies while it, or anything inside it, is selected.
     private val routes = java.util.WeakHashMap<View, (View, Int) -> Boolean>()
@@ -856,6 +859,8 @@ object TvFocus {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             // Players handle the remote themselves while their controls are hidden (seek, channel, …).
             if ((activity as? TvRemoteKeys)?.handlesRemoteKeysItself() == true) return original.dispatchKeyEvent(event)
+            // A screen's own rules for its layout come before the general ones below.
+            if ((activity as? ScreenKeysFirst)?.screenKeyFirst(event) == true) return true
             if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     lastUserKeyAt = android.os.SystemClock.uptimeMillis()

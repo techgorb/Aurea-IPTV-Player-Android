@@ -32,7 +32,7 @@ import coil.load
 import com.techgorb.iptv.nativeapp.data.*
 
 /** Unified, local-first catalogue across every configured source. Source identity remains attached to each title. */
-class MobileAllLibraryActivity : AppCompatActivity() {
+class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst {
     private lateinit var db: CatalogDatabase
     private lateinit var repository: CatalogRepository
     private lateinit var kind: Kind
@@ -453,7 +453,12 @@ class MobileAllLibraryActivity : AppCompatActivity() {
 
     /** TV: Down from Sort, Search or a recent search goes down the category column (to the
      *  selected category), never across to the posters. */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+    override fun screenKeyFirst(event: android.view.KeyEvent): Boolean = tvLayoutKey(event)
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        tvLayoutKey(event) || super.dispatchKeyEvent(event)
+
+    private fun tvLayoutKey(event: android.view.KeyEvent): Boolean {
         val panel = tvCatPanel
         // TV: the poster row is the bottom of the screen. Down there stays put (it used to fall
         // into the category list, on whichever category happened to be lowest on screen).
@@ -489,7 +494,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 if (atEnd && (next == null || !inside(next, panel)) && focusPosterRow()) return true
             }
         }
-        return super.dispatchKeyEvent(event)
+        return false
     }
 
     private fun inside(view: View, ancestor: View): Boolean {
