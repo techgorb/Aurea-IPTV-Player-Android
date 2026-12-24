@@ -109,7 +109,10 @@ object IptvPlaybackFactory {
             .setDefaultRequestProperties(IptvRequestProfiles.mediaHeaders(android.os.Build.VERSION.RELEASE) + mapOf("User-Agent" to agent))
         val extractors=DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
-            .setConstantBitrateSeekingEnabled(true)
+            // Seeking by estimated bitrate is for files. A live TS channel has no length: treated
+            // as seekable, a reconnect asked the server for an old byte position (IPTV servers
+            // ignore it and replay from their buffer), so the same clip played again and again.
+            .setConstantBitrateSeekingEnabled(!live)
         // Start playing after ~1 s of media instead of the 2.5 s default, which is
         // what made every channel switch feel slow. Rebuffer a little more for stability.
         // Low data mode (Settings > Low data mode): cap quality and keep a shorter
@@ -214,7 +217,10 @@ object IptvPlaybackFactory {
             // Online playback must never fail merely because the optional stream
             // cache cannot be created (low disk, filesystem issue, stale index, etc.).
             // In that case bypass caching and use the same guarded network source.
-            runCatching {
+            // Live TV is never cached: a channel's address never changes, so after a reconnect the
+            // cache handed back the earlier minutes of the channel (stored under the same address)
+            // instead of the live picture, and kept replaying them.
+            if (live) guardedDataSource else runCatching {
                 CacheDataSource.Factory()
                     .setCache(PlaybackStreamCache.get(appContext))
                     .setCacheKeyFactory(PlaybackStreamCache.cacheKeyFactory())
