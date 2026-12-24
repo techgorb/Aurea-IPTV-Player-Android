@@ -238,6 +238,8 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         TvFocus.centred(tvCategoryScroll)
         catPanel.addView(tvCategoryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(catPanel, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START))
+        // Drawn above the posters row, so a poster scrolled to the left always goes under it.
+        catPanel.outlineProvider = null; catPanel.translationZ = dp(2).toFloat()
 
         val left = dp(catW + 24)
 

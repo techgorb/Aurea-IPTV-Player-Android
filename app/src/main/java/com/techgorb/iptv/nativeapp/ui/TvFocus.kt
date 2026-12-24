@@ -494,7 +494,8 @@ object TvFocus {
         if (!highlightable(view)) return
         if (view.getTag(TAG_FOREGROUND) == null) view.setTag(TAG_FOREGROUND, view.foreground ?: NONE)
         view.foreground = outline(view)
-        if (!inRail(view)) unclip(view)
+        // No unclipping: the outline is inside the item, and lists keep their edges (turning the
+        // clip off let scrolled-away posters and categories draw over the panels beside them).
         // Nothing grows: the outline is drawn inside the item's own edges, so no row, list or
         // screen edge can ever cut it off (a grown poster was clipped at its row's top and bottom).
     }
