@@ -189,6 +189,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
     // one row of posters along the bottom with "12 / 80".
     private lateinit var tvCategories: LinearLayout
     private lateinit var tvCategoryScroll: android.widget.ScrollView
+    private var tvCatPanel: View? = null
     private lateinit var tvBackdrop: ImageView
     private lateinit var tvTitle: TextView
     private lateinit var tvMeta: TextView
@@ -219,6 +220,7 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         // Categories: full height on the left.
         val catW = 236
         val catPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.PANEL) }
+        tvCatPanel = catPanel
         // Top of the category panel: the heading with Sort beside it, then the search box. (They
         // used to sit in the top-right corner, where they covered the title and the clock.)
         val heading = LinearLayout(this).apply {
@@ -446,6 +448,26 @@ class MobileAllLibraryActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(posterFocusRetry)
         posterFocusTries = 30
         mainHandler.postDelayed(posterFocusRetry, 60L)
+    }
+
+    /** TV: Down from Sort, Search or a recent search goes down the category column (to the
+     *  selected category), never across to the posters. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val panel = tvCatPanel
+        if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && event.action == android.view.KeyEvent.ACTION_DOWN) {
+            val focus = currentFocus
+            if (focus != null && inside(focus, panel) && !inside(focus, tvCategories)) {
+                val next = focus.focusSearch(View.FOCUS_DOWN)
+                if (next == null || !inside(next, panel)) { focusSelectedCategory(); return true }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun inside(view: View, ancestor: View): Boolean {
+        var v: View? = view
+        while (v != null) { if (v === ancestor) return true; v = v.parent as? View }
+        return false
     }
 
     private fun focusSelectedCategory() {

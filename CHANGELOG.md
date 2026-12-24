@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.37
+
+- **TV Movies/Series: Down from Search or Sort goes to the categories.** It used to jump across to the posters. Down now continues down the category column to the selected category (via the recent searches when they show), and Right from a category goes to the posters, as before.
+
 ## 0.26.36
 
 - **Categories show their real names, not "Group 6".** When titles or channels arrived before the provider's category list (or a portal sent an empty title field), the category was saved under a stand-in name that was never replaced. The real name is now used as soon as the app knows it, from the provider's category list or any title in that category, and the name is read from whichever field the portal fills.
