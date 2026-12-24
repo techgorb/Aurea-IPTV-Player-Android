@@ -27,6 +27,17 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
     fun applicationContext():Context = appContext
     init {setWriteAheadLoggingEnabled(true)}
     companion object {
+        private const val CLEANUP_PREFS = "aurea_source_cleanup"
+        private const val CLEANUP_KEY = "pending_ids"
+        private val REPAIRED = java.util.Collections.newSetFromMap(ConcurrentHashMap<Long,Boolean>())
+        /** One background thread for deleted-source clean-up. */
+        private val CLEANUP = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "aurea-source-cleanup").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+        /** Resume an unfinished clean-up (e.g. the app was closed right after a delete). */
+        fun resumeSourceCleanup(context: Context) {
+            val app=context.applicationContext
+            if (app.getSharedPreferences(CLEANUP_PREFS, Context.MODE_PRIVATE).getStringSet(CLEANUP_KEY, emptySet()).isNullOrEmpty()) return
+            CLEANUP.execute { runCatching { CatalogDatabase(app).use { it.runSourceCleanup() } } }
+        }
         private val decodedSourceCache=ConcurrentHashMap<Long,Source>()
         private val sourceCacheLock=Any()
         /** Every source, in id order: read once, dropped whenever a source is added, changed or removed. */
@@ -681,32 +692,52 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
     private fun deleteOrphanSearchRows(db:SQLiteDatabase) {
         runCatching { db.execSQL("DELETE FROM media_search WHERE rowid NOT IN (SELECT rowid FROM media)") }
     }
+    /** Delete a source: it leaves the list at once (its row, favourites and background jobs go
+     *  first, which is instant); its channels, titles, guide and search entries are then cleared
+     *  in the background, and the clean-up resumes after a restart if the app was closed. Ids
+     *  are never reused (AUTOINCREMENT), so the late clean-up can't touch a new source. */
     fun removeSource(id: Long) {
-        writableDatabase.beginTransaction()
+        StalkerCatalogIndexWorker.cancel(appContext,id)
+        StalkerProvider.forget(id)
+        val db=writableDatabase
+        db.beginTransaction()
         try {
-            writableDatabase.delete("favorites", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.execSQL("DELETE FROM media_search WHERE rowid IN (SELECT rowid FROM media WHERE source_id=?)", arrayOf<Any>(id))
-            writableDatabase.delete("media", "source_id=?", arrayOf(id.toString()))
-            deleteOrphanSearchRows(writableDatabase)
-            writableDatabase.delete("media_category_memberships", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("vod_categories", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("vod_raw_directory", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("vod_category_totals", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("vod_page_progress", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("stalker_index_progress", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("scan_media", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("scan_media_memberships", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("epg_programs", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("epg_checks", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("vod_category_checks", "source_id=?", arrayOf(id.toString()))
-            writableDatabase.delete("sources", "id=?", arrayOf(id.toString()))
-            writableDatabase.setTransactionSuccessful()
-        } finally { writableDatabase.endTransaction() }
+            db.delete("favorites", "source_id=?", arrayOf(id.toString()))
+            db.delete("sources", "id=?", arrayOf(id.toString()))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        val prefs=appContext.getSharedPreferences(CLEANUP_PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putStringSet(CLEANUP_KEY, (prefs.getStringSet(CLEANUP_KEY, emptySet()).orEmpty() + id.toString())).commit()
         invalidateSource(id)
         XtreamM3uApiCapability.clearCapability(appContext, id)
-        StalkerProvider.forget(id)
-        StalkerCatalogIndexWorker.cancel(appContext,id)
+        cleanupDeletedSources()
     }
+
+    fun cleanupDeletedSources() = resumeSourceCleanup(appContext)
+
+    /** Clears what deleted sources left behind, one table at a time (on the clean-up thread,
+     *  with its own database connection, so a screen closing its connection can't stop it). */
+    private fun runSourceCleanup() {
+        val prefs=appContext.getSharedPreferences(CLEANUP_PREFS, Context.MODE_PRIVATE)
+        prefs.getStringSet(CLEANUP_KEY, emptySet()).orEmpty().forEach { raw ->
+            val id=raw.toLongOrNull()
+            val ok=id == null || runCatching {
+                if (sourceExists(id)) return@runCatching   // never clear a source that is still there
+                val db=writableDatabase
+                val arg=arrayOf(id.toString())
+                db.execSQL("DELETE FROM media_search WHERE rowid IN (SELECT rowid FROM media WHERE source_id=?)", arrayOf<Any>(id))
+                listOf("media","media_category_memberships","vod_categories","vod_raw_directory","vod_category_totals",
+                    "vod_page_progress","stalker_index_progress","scan_media","scan_media_memberships",
+                    "epg_programs","epg_checks","vod_category_checks").forEach { table ->
+                    runCatching { db.delete(table, "source_id=?", arg) }
+                }
+            }.isSuccess
+            if (ok) prefs.edit().putStringSet(CLEANUP_KEY, prefs.getStringSet(CLEANUP_KEY, emptySet()).orEmpty() - raw).commit()
+        }
+    }
+
+    private fun sourceExists(id: Long): Boolean = readableDatabase.rawQuery("SELECT 1 FROM sources WHERE id=?", arrayOf(id.toString())).use { it.moveToFirst() }
+
     fun putMedia(items:List<MediaEntry>)=writeMedia("media",items,null)
     fun putScanMedia(session:String,items:List<MediaEntry>)=writeMedia("scan_media",items,session)
     private fun writeMedia(table:String,items:List<MediaEntry>,session:String?) {
@@ -723,7 +754,15 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         val memberTable=if(session==null)"media_category_memberships" else "scan_media_memberships"
         val member=db.compileStatement("INSERT OR IGNORE INTO $memberTable($sessionCol source_id,kind,uid,category_id,category_name) VALUES($sessionQ ?,?,?,?,?)")
         try {
-            items.forEach { m ->
+            // Titles fetched before their category list carry a stand-in name ("Group 13"): save
+            // the real one when this device already knows it (the Kids filter and menus read it).
+            val realNames=HashMap<String,Map<String,String>>()
+            fun realName(m:MediaEntry):String {
+                if(!isStandInName(Category(m.categoryId,m.categoryName,m.kind)))return m.categoryName
+                val names=realNames.getOrPut("${m.sourceId}:${m.kind}") { knownCategoryNames(db,m.sourceId,m.kind) }
+                return names[m.categoryId] ?: m.categoryName
+            }
+            items.map { m -> if(isStandInName(Category(m.categoryId,m.categoryName,m.kind))) m.copy(categoryName=realName(m)) else m }.forEach { m ->
                 update.clearBindings()
                 var u=1
                 update.bindString(u++,m.id);update.bindString(u++,m.categoryId);update.bindString(u++,m.categoryName)
@@ -851,6 +890,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
      * from any table that knows it. The stand-in label used to stay forever. */
     fun categories(sourceId: Long, kind: Kind): List<Category> {
         val list=categoriesStored(sourceId,kind)
+        repairStandInNames(sourceId)
         if(list.none {isStandInName(it)})return list
         val real=HashMap<String,String>()
         fun learn(id:String?,name:String?) {
@@ -866,6 +906,43 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                 arrayOf(sourceId.toString(),kind.name)).use {c -> while(c.moveToNext())learn(c.getString(0),c.getString(1)) }
         }
         return list.map {cat -> real[cat.id]?.takeIf {isStandInName(cat)}?.let {cat.copy(name=it)} ?: cat }
+    }
+
+    /** Real category names this device knows for a source (stand-ins left out). */
+    private fun knownCategoryNames(db:SQLiteDatabase, sourceId:Long, kind:Kind):Map<String,String> {
+        val out=HashMap<String,String>()
+        fun learn(id:String?,name:String?) {
+            if(id.isNullOrBlank() || name.isNullOrBlank())return
+            if(!isStandInName(Category(id,name,kind)))out.putIfAbsent(id,name)
+        }
+        runCatching { db.rawQuery("SELECT id,name FROM vod_categories WHERE source_id=? AND kind=?",arrayOf(sourceId.toString(),kind.name)).use { c -> while(c.moveToNext())learn(c.getString(0),c.getString(1)) } }
+        if(kind!=Kind.LIVE) runCatching { db.rawQuery("SELECT route_id,name FROM vod_raw_directory WHERE source_id=?",arrayOf(sourceId.toString())).use { c -> while(c.moveToNext())learn(c.getString(0),c.getString(1)) } }
+        return out
+    }
+
+    /** Background: give saved titles the real names of categories they were saved under as
+     *  stand-ins (once per source per app run; cheap when there is nothing to fix). */
+    private fun repairStandInNames(sourceId:Long) {
+        if(!REPAIRED.add(sourceId))return
+        CLEANUP.execute {
+            runCatching { CatalogDatabase(appContext).use { helper ->
+                val db=helper.writableDatabase
+                // Only categories that still have stand-in titles (one quick check first).
+                for(kind in Kind.values()) {
+                val broken=db.rawQuery("SELECT DISTINCT category_id FROM media WHERE source_id=? AND kind=? AND category_name LIKE 'Group %'",arrayOf(sourceId.toString(),kind.name)).use { c ->
+                    buildSet { while(c.moveToNext()) add(c.getString(0)) } }
+                if(broken.isEmpty())continue
+                val known=helper.knownCategoryNames(db,sourceId,kind)
+                known.filterKeys { it in broken }.forEach { (id,name) ->
+                    val raw=id.substringAfterLast("::")
+                    val stand=arrayOf("Group $raw","Group $id",id,raw,"")
+                    val marks=stand.joinToString(",") { "?" }
+                    db.execSQL("UPDATE media SET category_name=? WHERE source_id=? AND category_id=? AND category_name IN ($marks)", arrayOf<Any>(name,sourceId,id,*stand))
+                    db.execSQL("UPDATE media_category_memberships SET category_name=? WHERE source_id=? AND category_id=? AND category_name IN ($marks)", arrayOf<Any>(name,sourceId,id,*stand))
+                }
+                }
+            } }
+        }
     }
 
     private fun isStandInName(c:Category):Boolean {

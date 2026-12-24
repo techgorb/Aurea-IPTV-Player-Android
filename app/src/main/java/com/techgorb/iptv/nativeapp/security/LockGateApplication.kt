@@ -19,6 +19,8 @@ class LockGateApplication : Application(), Application.ActivityLifecycleCallback
 
     override fun onCreate() {
         super.onCreate()
+        // Finish clearing a deleted source's data if the app was closed during it (background).
+        com.techgorb.iptv.nativeapp.data.CatalogDatabase.resumeSourceCleanup(this)
         if (com.techgorb.iptv.nativeapp.BuildConfig.EMULATOR_TEST) {
             android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder()
                 .detectDiskReads().detectDiskWrites().detectNetwork().detectCustomSlowCalls().penaltyLog().build())

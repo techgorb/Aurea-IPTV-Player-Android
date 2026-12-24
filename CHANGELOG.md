@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.38
+
+- **TV Movies/Series: Right from Search or Sort goes to the posters** (from Search, once the cursor is at the end of what you typed).
+- **Downloads: Cancel and Pause really stop the download.** A resumed download runs as a new job, but the list could show the old stopped one: it said Resume while downloading, and Cancel/Pause stopped the old job and left the real one running. The list now always shows the live job, and Cancel/Pause stop every job for that title. A download cancelled while paused for playback no longer restarts after you stop watching.
+- **Deleting a source is instant.** It leaves the list at once; its channels, titles, guide and search entries are cleared in the background (and finished after a restart if the app was closed meanwhile).
+- **"Group 13" in menus and the Kids filter.** Titles saved before their category list carried the stand-in name, which showed in e.g. "Hide category" and hid adult categories from the Kids filter. New titles now get the real name when it's known, and saved ones are corrected in the background.
+
 ## 0.26.37
 
 - **TV Movies/Series: Down from Search or Sort goes to the categories.** It used to jump across to the posters. Down now continues down the category column to the selected category (via the recent searches when they show), and Right from a category goes to the posters, as before.

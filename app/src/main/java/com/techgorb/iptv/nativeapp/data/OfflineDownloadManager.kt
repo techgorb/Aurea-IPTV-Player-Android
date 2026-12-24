@@ -105,7 +105,7 @@ object OfflineDownloadManager {
         runCatching { AppLog.record(context, "DOWNLOAD", "DOWNLOAD_PAUSED_BY_USER") }
         val metadata = metadataFor(context, work) ?: return
         setPaused(context, metadata.sourceId, metadata.kind, metadata.uid, true)
-        WorkManager.getInstance(context.applicationContext).cancelWorkById(work.id).result.get(15, TimeUnit.SECONDS)
+        stopAll(context, work, metadata)
     }
 
     /** Resume a paused or failed item using the same stable work identity. */
@@ -126,12 +126,24 @@ object OfflineDownloadManager {
         runCatching { AppLog.record(context, "DOWNLOAD", "DOWNLOAD_CANCELLED_BY_USER") }
         val metadata = metadataFor(context, work)
         metadata?.let { setPaused(context, it.sourceId, it.kind, it.uid, false) }
-        WorkManager.getInstance(context.applicationContext).cancelWorkById(work.id).result.get(15, TimeUnit.SECONDS)
+        stopAll(context, work, metadata)
         metadata?.let {
             OfflineContentStore.deletePartial(context, it.sourceId, it.kind, it.uid)
             OfflineMediaCache.remove(context, OfflineContentStore.stableCacheId(it.sourceId, it.kind, it.uid))
             OfflineDownloadProgressStore.clear(context, it.sourceId, it.kind, it.uid)
             removeMetadata(context, metadataTag(it.sourceId, it.kind, it.uid))
+        }
+    }
+
+    /** Stop every job for this title, not only the one the row shows: a resumed download
+     *  runs as a new job, so stopping the row's old (already stopped) job left the real one
+     *  downloading. */
+    private fun stopAll(context: Context, work: WorkInfo, metadata: DownloadMetadata?) {
+        val wm = WorkManager.getInstance(context.applicationContext)
+        wm.cancelWorkById(work.id).result.get(15, TimeUnit.SECONDS)
+        if (metadata != null) {
+            wm.cancelUniqueWork("offline-${OfflineContentStore.keyFor(metadata.sourceId, metadata.kind, metadata.uid)}").result.get(15, TimeUnit.SECONDS)
+            work.tags.firstOrNull { it.startsWith(META_TAG_PREFIX) }?.let { wm.cancelAllWorkByTag(it).result.get(15, TimeUnit.SECONDS) }
         }
     }
 

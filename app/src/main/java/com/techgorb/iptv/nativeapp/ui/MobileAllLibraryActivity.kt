@@ -461,6 +461,15 @@ class MobileAllLibraryActivity : AppCompatActivity() {
                 if (next == null || !inside(next, panel)) { focusSelectedCategory(); return true }
             }
         }
+        // Right from Sort or Search (when its cursor is at the end) goes to the posters.
+        if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && event.action == android.view.KeyEvent.ACTION_DOWN) {
+            val focus = currentFocus
+            if (focus != null && inside(focus, panel) && !inside(focus, tvCategories)) {
+                val atEnd = focus !is android.widget.EditText || focus.selectionEnd >= (focus.text?.length ?: 0)
+                val next = focus.focusSearch(View.FOCUS_RIGHT)
+                if (atEnd && (next == null || !inside(next, panel)) && focusPosterRow()) return true
+            }
+        }
         return super.dispatchKeyEvent(event)
     }
 

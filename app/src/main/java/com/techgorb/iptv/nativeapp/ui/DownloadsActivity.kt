@@ -157,9 +157,11 @@ class DownloadsActivity : AppCompatActivity() {
         }
         return rows.groupBy { "${it.sourceId}:${it.kind.name}:${it.uid}" }
             .values.mapNotNull { group ->
-                group.maxWithOrNull(compareBy<QueueRow> { it.createdAt }.thenBy {
-                when (it.status) { "Downloading" -> 5; "Queued" -> 4; "Waiting" -> 3; "Paused" -> 2; else -> 1 }
-            })
+                // The live job wins: a running download must never show as an old stopped one
+                // (that showed Resume while it was downloading, and Cancel hit the wrong job).
+                group.maxWithOrNull(compareBy<QueueRow> {
+                    when (it.status) { "Downloading" -> 5; "Queued" -> 4; "Waiting" -> 3; "Paused" -> 2; else -> 1 }
+                }.thenBy { it.createdAt })
             }.sortedWith(compareBy<QueueRow> { it.status == "Downloading" }.thenBy { it.createdAt })
     }
 
