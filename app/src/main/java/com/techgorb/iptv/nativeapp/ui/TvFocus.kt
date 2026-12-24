@@ -918,7 +918,12 @@ object TvFocus {
                     current !is android.widget.SeekBar) {
                     val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) View.FOCUS_LEFT else View.FOCUS_RIGHT
                     val next = android.view.FocusFinder.getInstance().findNextFocus(root, current, direction)
-                    if (next != null && current.getGlobalVisibleRect(a) && next.getGlobalVisibleRect(c)) {
+                    // The target's real position, even when it is scrolled off screen (e.g. the
+                    // Back button at the top of a long title page): a hidden target in another
+                    // row must not be reachable sideways.
+                    if (next != null && current.getGlobalVisibleRect(a) && next.isShown && next.width > 0) {
+                        val loc = IntArray(2); next.getLocationOnScreen(loc)
+                        c.set(loc[0], loc[1], loc[0] + next.width, loc[1] + next.height)
                         val overlap = minOf(a.bottom, c.bottom) - maxOf(a.top, c.top)
                         if (overlap <= 0) {
                             // Let the view handle it itself first (e.g. a player seek, a list scroll).

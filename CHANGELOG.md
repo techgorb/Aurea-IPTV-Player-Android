@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.34
+
+- **TV movie and series pages: Left at the start of a row stays in the row.** Left on the first cast member or the first "More like this" poster jumped up to the Back button at the top of the page. Left/Right never leave their row, but that check skipped anything scrolled off screen, and the Back button was. Now an item in another row can't be reached sideways, on screen or not, on every screen.
+
 ## 0.26.33
 
 - **Live TV: no more replaying the same clip, and less buffering.** Live channels went through the same stream cache as films. A channel's address never changes, so after a reconnect the cache handed back the minutes it had stored earlier instead of the live picture, and the clip repeated. On top of that, live TS streams were treated as seekable, so a reconnect asked the server for an old position, which IPTV servers answer by replaying their buffer. Live TV now always reads straight from the provider and reconnects to the live point, for Stalker, Xtream and M3U alike. Films and episodes keep their cache.
