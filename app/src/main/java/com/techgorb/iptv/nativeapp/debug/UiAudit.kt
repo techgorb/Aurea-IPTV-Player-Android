@@ -228,8 +228,9 @@ object UiAudit {
     private fun scrollsClear(v: View, over: View): Boolean {
         var p: Any? = v.parent
         while (p is View) {
-            if ((p is ScrollView || p is RecyclerView || p is androidx.core.widget.NestedScrollView) && !isAncestor(p, over))
-                return p.canScrollVertically(1) || p.canScrollVertically(-1)
+            // Any list or page round it that scrolls (an inner list may not, the page around it does).
+            if ((p is ScrollView || p is RecyclerView || p is androidx.core.widget.NestedScrollView) && !isAncestor(p, over) &&
+                (p.canScrollVertically(1) || p.canScrollVertically(-1))) return true
             p = p.parent
         }
         return false
