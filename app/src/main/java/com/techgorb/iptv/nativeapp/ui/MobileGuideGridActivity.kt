@@ -151,7 +151,8 @@ class MobileGuideGridActivity : AppCompatActivity() {
         if (TvFocus.isTv(this)) {
             grid.isFocusable = true
             grid.post { grid.requestFocus() }
-            grid.postDelayed({ if (!isFinishing && !grid.hasFocus()) grid.requestFocus() }, 400)
+            val openedAt = android.os.SystemClock.uptimeMillis()
+            grid.postDelayed({ if (!isFinishing && !grid.hasFocus() && TvFocus.lastUserKeyAt <= openedAt) grid.requestFocus() }, 400)
         }
         reload()
     }

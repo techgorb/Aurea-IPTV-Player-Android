@@ -514,7 +514,10 @@ class MobileLiveActivity : AppCompatActivity() {
         }
         if (horizontalGuide) setContentView(shell) else setContentView(edgeToEdge(shell))
         // TV: open on the channel list (TiviMate), not on a header button.
+        val openedAt = android.os.SystemClock.uptimeMillis()
         if (TvFocus.isTv(this) && horizontalGuide) channels.postDelayed({
+            // The viewer already pressed a key here: leave the selection where they put it.
+            if (TvFocus.lastUserKeyAt > openedAt) return@postDelayed
             val f = currentFocus
             val inLists = f != null && (channels.findContainingItemView(f) != null ||
                 categoryPaneList?.let { list -> generateSequence(f as View?) { it.parent as? View }.any { it === list } } == true)
@@ -1036,11 +1039,15 @@ class MobileLiveActivity : AppCompatActivity() {
     private val channelFocusRetry = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed) return
+            // Never pull the viewer into the channels once they've moved somewhere else.
+            if (currentFocus !== channelFocusFrom?.get()) return
             if (!focusChannelList() && --channelFocusTries > 0) mainHandler.postDelayed(this, 120L)
         }
     }
+    private var channelFocusFrom: java.lang.ref.WeakReference<View>? = null
     private fun focusChannelsWhenLoaded() {
         if (!TvFocus.isTv(this)) return
+        channelFocusFrom = java.lang.ref.WeakReference(currentFocus)
         mainHandler.removeCallbacks(channelFocusRetry)
         channelFocusTries = 30
         mainHandler.postDelayed(channelFocusRetry, 80L)
