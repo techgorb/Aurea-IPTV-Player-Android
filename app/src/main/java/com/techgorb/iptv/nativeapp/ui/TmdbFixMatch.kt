@@ -22,7 +22,10 @@ object TmdbFixMatch {
             // Room inside the selection outline on TV (text never touches or hides under it).
             val side = if (TvFocus.isTvContextPublic(activity)) MobileUi.dp(activity, 12) else 0
             setPadding(side, MobileUi.dp(activity, 8), side, MobileUi.dp(activity, 8))
-            isClickable = true; isFocusable = true
+            // TV: a note only (the remote passed over it between Play and the seasons, so it
+            // could never be selected); the menu's Settings is one press away.
+            val tv = TvFocus.isTvContextPublic(activity)
+            isClickable = !tv; isFocusable = !tv
             setOnClickListener {
                 runCatching { show(activity, item, onFixed) }.onFailure {
                     com.techgorb.iptv.nativeapp.data.AppLog.record(activity, "TMDB", "FIX_MATCH_FAILED", it.javaClass.simpleName)

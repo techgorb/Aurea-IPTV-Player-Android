@@ -879,6 +879,14 @@ class MobileLiveActivity : AppCompatActivity() {
         }
     }
 
+    private fun clearGuideInfo() {
+        focusedGuideChannel = null
+        tvInfoName?.text = ""
+        tvInfoTitle?.text = if (tvInfoTitle != null) "Choose a channel" else ""
+        tvInfoTime?.text = ""; tvInfoDesc?.text = ""; tvInfoNext?.text = ""
+        tvInfoProgress?.visibility = View.INVISIBLE
+    }
+
     /** The focused row's programme (now / next) above the guide. */
     private fun showGuideInfo(item: MediaEntry) {
         if (!tvGuide) return
@@ -1515,6 +1523,9 @@ class MobileLiveActivity : AppCompatActivity() {
             channels.visibility = if (adapter.itemCount > 0) View.VISIBLE else View.GONE
             skeleton.hide()
             empty.visibility = if (adapter.itemCount > 0) View.GONE else View.VISIBLE
+            // No channels shown (e.g. a search with no matches): the info above the guide must not
+            // keep describing the channel that was selected before.
+            if (adapter.itemCount == 0) clearGuideInfo()
             empty.text = when {
                 visibleSources.isEmpty() -> "No source selected."
                 query.isNotBlank() -> "No matching channels. Try another channel name or category."

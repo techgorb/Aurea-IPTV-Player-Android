@@ -7,6 +7,8 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 - **TV Live TV: Up from the first category opens the top menu** (it went to the guide-settings button, so the menu couldn't be reached).
 - **TV: the selection no longer moves on its own after you've moved.** After Right/OK on a category (Movies, Series, Live TV), the app kept trying for a few seconds to move you into the posters or channels, even if you had already gone to Sort, another category or the menu. Opening Live TV or the TV guide grid had the same problem for a moment.
 - **TV Movies / Series: old shortcuts removed** that still sent Down from Search/Sort to the posters and Up from the posters to the search box.
+- **TV Live TV: a channel search with no matches clears the channel info** above the guide (it kept showing the channel selected before).
+- **TV series page: the "TMDB is off" note is plain text** (the remote could never reach it).
 - **Settings › Subtitles: the size buttons (Small / Default / Large / XL)** are no longer cut off at the bottom.
 
 ## 0.26.41
