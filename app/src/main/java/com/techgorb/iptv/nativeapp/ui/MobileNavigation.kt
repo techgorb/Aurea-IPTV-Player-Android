@@ -548,8 +548,8 @@ object MobileNavigation {
                                 if (original.dispatchKeyEvent(event)) {
                                     // While the menu shows above, the row rules hold Up at the top
                                     // item (they keep the selection out of the menu): go into the menu.
-                                    if (activity.currentFocus === focus && focus != null && atTop(focus) && event.repeatCount == 0 &&
-                                        (peeking || activity is MobileAllLibraryActivity)) showMenu()
+                                    // On every screen: a fresh Up at the very top that moved nothing opens the menu.
+                                    if (activity.currentFocus === focus && focus != null && atTop(focus) && event.repeatCount == 0) showMenu()
                                     return true
                                 }
                                 val now = activity.currentFocus ?: focus
