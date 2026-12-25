@@ -397,6 +397,22 @@ def sweep(screen, limit=30):
     audit(f"{screen} sweep")
 
 
+MENU_TABS = re.compile(r"^(Home|Live|Movies|Series|Search|Settings)(, selected)?$")
+
+
+def menu_reachable(screen):
+    """From the screen's top item, Up (pressed a few times) must reach the top menu; so must Back."""
+    for how in ("UP", "BACK"):
+        focus_hook(0)
+        for _ in range(8):
+            key(KEYS["UP"] if how == "UP" else BACK, 0.7)
+            if MENU_TABS.match(focus_label() or ""):
+                break
+        if not MENU_TABS.match(focus_label() or ""):
+            note(screen, "MENU_UNREACHABLE", f"pressing {how} from the top did not reach the top menu")
+        ensure_app()
+
+
 def empty_states():
     """Screens with nothing to show: a search that finds nothing must not leave old details up."""
     for cls, args, field, name in (
@@ -686,6 +702,8 @@ def main():
             continue
         crawl(name)
         crash_check(name)
+        if TV and name in ("Home", "Live TV", "Movies", "Series", "Settings") and top_activity() == cls:
+            menu_reachable(name)
     title_pages()
     empty_states()
     delete_source_check()
