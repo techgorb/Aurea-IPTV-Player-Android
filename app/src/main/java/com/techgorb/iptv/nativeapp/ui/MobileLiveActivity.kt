@@ -1015,16 +1015,17 @@ class MobileLiveActivity : AppCompatActivity() {
             // OK on a category: open it and go straight into its channels (once they're loaded).
             fillCategoryList(list, compact = true) { renderCategoryPane(); focusChannelsWhenLoaded() }
         }
-        // TV: Down on the last category goes round to the first; Up on the first goes up to the
-        // header button above (guide settings). Left does nothing: this is the left-most list
+        // TV: Down on the last category goes round to the first; Up on the first opens the top
+        // menu. Left does nothing: this is the left-most list
         // (it used to jump to the button at the far right). Right goes into the channel list.
         val rows = (0 until list.childCount).map { list.getChildAt(it) }.filter { it.isFocusable }
         rows.forEachIndexed { index, row ->
             row.setOnKeyListener { _, keyCode, event ->
                 if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
                 when (keyCode) {
+                    // Up from the first category: the top menu (Home, Movies, Settings…).
                     android.view.KeyEvent.KEYCODE_DPAD_UP ->
-                        if (index == 0) findViewById<View>(guideGridButtonId)?.requestFocus() ?: true else false
+                        if (index == 0) { if (event.repeatCount == 0) MobileNavigation.openTvMenu(this); true } else false
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
                         if (index == rows.size - 1 && rows.size > 1) rows.first().requestFocus() else false
                     android.view.KeyEvent.KEYCODE_DPAD_LEFT -> true
