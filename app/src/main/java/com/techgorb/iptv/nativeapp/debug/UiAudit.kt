@@ -84,7 +84,11 @@ object UiAudit {
                 val want = intent.getStringExtra("label")
                 val index = intent.getIntExtra("index", -1)
                 val target = when {
-                    want != null -> items.firstOrNull { label(it).startsWith(want, ignoreCase = true) }
+                    // A text box (matched by its hint too) before a button with the same word.
+                    want != null -> items.filter { v ->
+                        label(v).startsWith(want, ignoreCase = true) ||
+                            (v as? android.widget.EditText)?.hint?.toString()?.startsWith(want, ignoreCase = true) == true
+                    }.let { m -> m.firstOrNull { it is android.widget.EditText } ?: m.firstOrNull() }
                     index in items.indices -> items[index]
                     else -> null
                 }

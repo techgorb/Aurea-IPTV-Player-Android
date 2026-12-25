@@ -335,12 +335,8 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst {
                 isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true
             }
         })
-        // Up from the posters goes to the search box; Down from the search box (or Sort) comes
-        // back to the posters. Closing the keyboard (Back) also goes to the posters.
-        TvFocus.route(list) { _, code -> if (code == android.view.KeyEvent.KEYCODE_DPAD_UP) { search.requestFocus(); true } else false }
-        val toPosters: (View, Int) -> Boolean = { _, code -> code == android.view.KeyEvent.KEYCODE_DPAD_DOWN && focusPosterRow() }
-        TvFocus.route(search, toPosters)
-        TvFocus.route(sortButton, toPosters)
+        // Up / Down from the posters and from Search / Sort: see tvLayoutKey. Closing the
+        // keyboard after typing a search goes to the results.
         var keyboardShown = false
         window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
             val shown = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
@@ -447,12 +443,17 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst {
     private val posterFocusRetry = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed) return
+            // Only while the selection is still where it was asked from: once the viewer has
+            // moved on (another category, Sort, the menu…), never pull them to the posters.
+            if (currentFocus !== posterFocusFrom?.get()) return
             val first = if (loading && adapter.itemCount == 0) null else list.getChildAt(0)
             if (first != null) first.requestFocus() else if (--posterFocusTries > 0) mainHandler.postDelayed(this, 120L)
         }
     }
+    private var posterFocusFrom: java.lang.ref.WeakReference<View>? = null
     /** OK or Right on a category: into its titles as soon as they're shown. */
     private fun focusPostersWhenLoaded() {
+        posterFocusFrom = java.lang.ref.WeakReference(currentFocus)
         mainHandler.removeCallbacks(posterFocusRetry)
         posterFocusTries = 30
         mainHandler.postDelayed(posterFocusRetry, 60L)

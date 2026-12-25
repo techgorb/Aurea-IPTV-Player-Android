@@ -330,6 +330,9 @@ class MobileSettingsActivity : AppCompatActivity() {
         val fontSizeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
+            // Room under the buttons: the bottom of the selected one (and its outline) was cut off.
+            setPadding(0, 0, 0, MobileUi.dp(this@MobileSettingsActivity, 4))
+            clipToPadding = false; clipChildren = false
         }
         val fontSizeLabels = listOf("Small", "Default", "Large", "XL")
         val fontSizeButtons = ArrayList<TextView>()

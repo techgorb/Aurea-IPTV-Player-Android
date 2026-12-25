@@ -336,6 +336,8 @@ def press_and_return(screen, item):
         sub = f"{screen} › {item}"
         visited.append(sub)
         look_round(sub, 6)
+        if TV and not out_of_time():
+            sweep(sub, 12)   # every item of the dialog / page it opened, too
         # Close it (a page and its keyboard / a sheet over a dialog take more than one Back).
         back_to(before)
         if screen_state()[0] != before[0]:
@@ -375,6 +377,7 @@ def sweep(screen, limit=30):
     each press (jumps across the screen, backwards, nowhere, skipped items…)."""
     home = top_activity()
     count, _, _ = focus_hook(-1)
+    crawl_log.write(json.dumps({"sweep": screen, "items": count}) + "\n")
     if count == 0:
         note(screen, "NOTHING_SELECTABLE", "no item can be selected with the remote")
         return
@@ -399,7 +402,7 @@ def empty_states():
     for cls, args, field, name in (
         ("MobileAllLibraryActivity", "kind=MOVIE", "Search", "Movies"),
         ("MobileAllLibraryActivity", "kind=SERIES", "Search", "Series"),
-        ("MobileLiveActivity", "", "Search channels", "Live TV"),
+        ("MobileLiveActivity", "", "Search", "Live TV"),
     ):
         if out_of_time():
             return
@@ -536,8 +539,10 @@ def title_pages():
             for start in ("Search", "Sort"):
                 if navigate_to(start, 12, ("UP", "LEFT")) or any(focus_label() and focus_label().startswith(start) for _ in [0]):
                     key(KEYS["DOWN"], 1.0); key(KEYS["UP"], 1.0); key(KEYS["RIGHT"], 1.0); key(KEYS["LEFT"], 1.0)
-            # Right from the categories to the posters, OK opens the title.
-            key(KEYS["RIGHT"], 1.0)
+            # Fresh screen, then Right from the categories to the posters; OK opens the title.
+            open_screen("MobileAllLibraryActivity", f"kind={kind}")
+            time.sleep(2)
+            key(KEYS["RIGHT"], 1.5)
             key(OK, 3.5)
         else:
             root = dump()
@@ -575,6 +580,7 @@ def player_check():
             if navigate_to(name, 10, ("RIGHT", "LEFT", "DOWN", "UP")):
                 key(OK, 1.5)
                 look_round(f"Player › {name}", 8)
+                sweep(f"Player › {name}", 15)
                 key(BACK, 1.2)
                 if focus_label() != name:
                     note("Player", "SELECTION_NOT_RESTORED", f"after the {name} panel, selection on '{focus_label()}'")
