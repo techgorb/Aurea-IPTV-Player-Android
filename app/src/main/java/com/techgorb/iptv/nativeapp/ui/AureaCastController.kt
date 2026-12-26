@@ -124,20 +124,40 @@ class AureaCastController(
             // its start-up and the device discovery on the network every time a player opens.
             routeButton.visibility = android.view.View.GONE
             routeButton.isEnabled = false
-        } else try {
-            castContext = CastContext.getSharedInstance(activity)
-            CastButtonFactory.setUpMediaRouteButton(activity.applicationContext, routeButton)
+        } else {
+            try {
+                castContext = CastContext.getSharedInstance(activity)
+                CastButtonFactory.setUpMediaRouteButton(activity.applicationContext, routeButton)
+            } catch (e: Exception) {
+                com.techgorb.iptv.nativeapp.data.AppLog.recordError(activity, "CAST", "CAST_UNAVAILABLE", e,
+                    "Google Play services Cast could not start on this device")
+            }
+            // One Cast menu for every kind of TV: Google Cast devices and DLNA smart TVs
+            // (Samsung, LG, …). Which one plays is decided by the TV picked.
+            DlnaCast.register(activity)
+            routeButton.routeSelector = androidx.mediarouter.media.MediaRouteSelector.Builder()
+                .apply { runCatching { castContext?.mergedSelector }.getOrNull()?.let { addSelector(it) } }
+                .addControlCategory(DlnaCast.CATEGORY)
+                .build()
             routeButton.isEnabled = true
-        } catch (e: Exception) {
-            com.techgorb.iptv.nativeapp.data.AppLog.recordError(activity, "CAST", "CAST_UNAVAILABLE", e,
-                "Google Play services Cast could not start on this device")
-            routeButton.isEnabled = false
-            routeButton.alpha = 0.45f
-            routeButton.contentDescription = "Google Cast is unavailable on this device"
         }
     }
 
+    private val dlnaEvents = object : DlnaCast.Events {
+        override fun dlnaConnected(restored: Boolean) { log("DLNA_SESSION_STARTED"); listener.onCastSessionConnected(restored) }
+        override fun dlnaEnded(lastPositionMs: Long) { log("DLNA_SESSION_ENDED"); listener.onCastSessionEnded(lastPositionMs) }
+        override fun dlnaError(message: String) = listener.onCastError(message)
+        override fun dlnaFinished() = listener.onCastItemFinished()
+    }
+
+    /** A DLNA smart TV is in use (not Google Cast). */
+    private val dlna: Boolean get() = DlnaCast.isActive
+
     fun attach() {
+        if (!com.techgorb.iptv.nativeapp.BuildConfig.IS_TV_APP) {
+            DlnaCast.events = dlnaEvents
+            if (DlnaCast.isActive && DlnaCast.mediaLoaded) listener.onCastSessionConnected(true)
+        }
         val context = castContext ?: return
         if (!attached) {
             context.sessionManager.addSessionManagerListener(sessionListener, CastSession::class.java)
@@ -151,6 +171,7 @@ class AureaCastController(
     }
 
     fun detach() {
+        if (DlnaCast.events === dlnaEvents) DlnaCast.events = null
         val context = castContext ?: return
         if (attached) {
             runCatching { context.sessionManager.removeSessionManagerListener(sessionListener, CastSession::class.java) }
@@ -203,6 +224,7 @@ class AureaCastController(
             log(if (ok) "PLAYING_ON_TV" else "CAST_FAILED", if (ok) "" else "reason=\"${reason.orEmpty().take(160)}\"")
             userCompletion(ok, reason)
         }
+        if (dlna) { loadOnSmartTv(title, isLive, currentTimeMs, providerPayload, defaultReceiverUrl, relayRawUrl, relaySourceId, relayKind, relayUid, completion); return }
         val session = castContext?.sessionManager?.currentCastSession
         val remote = session?.remoteMediaClient
         if (session == null || remote == null) {
@@ -328,6 +350,42 @@ class AureaCastController(
         }
     }
 
+    /**
+     * DLNA smart TV: its own player opens a link. A public link or a downloaded file goes
+     * as it is; a provider stream goes through the phone relay, so the TV never needs the
+     * login or special headers.
+     */
+    private fun loadOnSmartTv(title: String, isLive: Boolean, currentTimeMs: Long, providerPayload: JSONObject,
+                              directUrl: String?, relayRawUrl: String?, relaySourceId: Long, relayKind: String, relayUid: String,
+                              completion: (Boolean, String?) -> Unit) {
+        val local = providerPayload.optString("type") == "local-file"
+        var mode = "direct"
+        val url = when {
+            !directUrl.isNullOrBlank() -> directUrl
+            !relayRawUrl.isNullOrBlank() -> try {
+                mode = "phone_relay"
+                com.techgorb.iptv.nativeapp.provider.LocalStreamProxy.registerForCast(relayRawUrl,
+                    refresh = linkRefresher(relaySourceId, relayKind, relayUid), smartTv = true)
+            } catch (e: Exception) {
+                completion(false, e.message ?: "Could not start the phone relay for casting."); return
+            }
+            else -> providerPayload.optString("mediaUrl").takeIf { it.startsWith("http", true) }
+        }
+        if (url.isNullOrBlank()) { completion(false, "This stream can’t be cast."); return }
+        val mime = providerPayload.optString("contentType").takeIf { local && it.isNotBlank() && !it.contains("mpegurl", true) }
+            ?: DlnaCast.mimeFor(url, isLive)
+        log("LOAD_REQUESTED", "mode=$mode target=dlna live=$isLive type=$mime")
+        loading = true
+        DlnaCast.load(title, url, mime, isLive, currentTimeMs) { ok, reason ->
+            loading = false
+            if (ok && (mode == "phone_relay" || local)) {
+                CastRelayService.start(activity.applicationContext, title)
+                CastRelayService.offerUnrestrictedBattery(activity)
+            }
+            completion(ok, reason)
+        }
+    }
+
     /** A subtitle the TV shows as a text track (WebVTT served by the phone). */
     data class CastSubtitle(val url: String, val language: String)
 
@@ -361,6 +419,7 @@ class AureaCastController(
      */
     fun applySubtitle(sub: CastSubtitle?, completion: (Boolean) -> Unit = {}) {
         subtitle = sub
+        if (dlna) return completion(false)   // smart TVs (DLNA) take no subtitle track from us
         val remote = castContext?.sessionManager?.currentCastSession?.remoteMediaClient ?: return completion(false)
         val current = remote.mediaInfo ?: return completion(false)
         if (sub == null) {
@@ -393,55 +452,59 @@ class AureaCastController(
             .onFailure { completion(false) }
     }
 
-    fun hasSession(): Boolean = castContext?.sessionManager?.currentCastSession != null
+    fun hasSession(): Boolean = dlna || castContext?.sessionManager?.currentCastSession != null
 
-    fun isConnected(): Boolean = runCatching {
+    fun isConnected(): Boolean = if (dlna) DlnaCast.mediaLoaded else runCatching {
         castContext?.sessionManager?.currentCastSession?.remoteMediaClient?.hasMediaSession() == true
     }.getOrDefault(false)
 
-    fun isPlayingTitle(title: String): Boolean = runCatching {
+    fun isPlayingTitle(title: String): Boolean = if (dlna) DlnaCast.mediaLoaded && DlnaCast.title == title else runCatching {
         val remote = castContext?.sessionManager?.currentCastSession?.remoteMediaClient ?: return@runCatching false
         remote.hasMediaSession() && remote.mediaInfo?.metadata?.getString(MediaMetadata.KEY_TITLE) == title
     }.getOrDefault(false)
 
-    fun isPlaying(): Boolean = runCatching {
+    fun isPlaying(): Boolean = if (dlna) DlnaCast.isPlaying() else runCatching {
         castContext?.sessionManager?.currentCastSession?.remoteMediaClient?.isPlaying == true
     }.getOrDefault(false)
 
-    fun positionMs(): Long = runCatching {
+    fun positionMs(): Long = if (dlna) DlnaCast.positionNow() else runCatching {
         castContext?.sessionManager?.currentCastSession?.remoteMediaClient?.approximateStreamPosition
             ?.coerceAtLeast(0L) ?: lastPositionMs
     }.getOrDefault(lastPositionMs)
 
-    fun durationMs(): Long = runCatching {
+    fun durationMs(): Long = if (dlna) DlnaCast.durationMs else runCatching {
         castContext?.sessionManager?.currentCastSession?.remoteMediaClient?.streamDuration
             ?.coerceAtLeast(0L) ?: 0L
     }.getOrDefault(0L)
 
     fun togglePlayback() {
+        if (dlna) return DlnaCast.togglePlayback()
         val remote = castContext?.sessionManager?.currentCastSession?.remoteMediaClient ?: return
         runCatching { if (remote.isPlaying) remote.pause() else remote.play() }
     }
 
     fun seekTo(positionMs: Long) {
+        if (dlna) return DlnaCast.seekTo(positionMs)
         val remote = castContext?.sessionManager?.currentCastSession?.remoteMediaClient ?: return
         runCatching { remote.seek(MediaSeekOptions.Builder().setPosition(positionMs.coerceAtLeast(0L)).build()) }
     }
 
-    fun deviceName(): String = runCatching {
+    fun deviceName(): String = if (dlna) DlnaCast.active?.name ?: "TV" else runCatching {
         castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: "TV"
 
     /** Current TV volume, 0..1. */
-    fun volume(): Double = runCatching { castContext?.sessionManager?.currentCastSession?.volume }.getOrNull() ?: 0.0
+    fun volume(): Double = if (dlna) DlnaCast.volume else runCatching { castContext?.sessionManager?.currentCastSession?.volume }.getOrNull() ?: 0.0
 
     /** TV volume, 0..1 (step = ±0.05). */
     fun adjustVolume(step: Double) {
+        if (dlna) return DlnaCast.setVolume(DlnaCast.volume + step)
         val session = castContext?.sessionManager?.currentCastSession ?: return
         runCatching { session.volume = (session.volume + step).coerceIn(0.0, 1.0) }
     }
 
     fun endSession(stopReceiver: Boolean = true) {
+        if (dlna) return DlnaCast.end(stopTv = stopReceiver)
         runCatching { castContext?.sessionManager?.endCurrentSession(stopReceiver) }
     }
 

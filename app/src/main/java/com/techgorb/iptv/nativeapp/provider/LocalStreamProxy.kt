@@ -118,15 +118,17 @@ object LocalStreamProxy {
      * panel's `.m3u8` output because Cast cannot play a raw MPEG-TS stream.
      */
     @Synchronized
-    fun registerForCast(rawUrl: String, extraHeaders: Map<String, String> = emptyMap(), refresh: (() -> String?)? = null): String {
+    /** [smartTv]: for a DLNA smart TV, whose own player plays MPEG-TS live streams better than HLS. */
+    fun registerForCast(rawUrl: String, extraHeaders: Map<String, String> = emptyMap(), refresh: (() -> String?)? = null,
+                        smartTv: Boolean = false): String {
         val parsed = PlaylistUrls.parse(rawUrl)
         var url = parsed.url
         val live = Regex("/live/[^/]+/[^/]+/[^/]+\\.ts(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)
-        if (live) url = url.replace(Regex("\\.ts(\\?|$)", RegexOption.IGNORE_CASE)) { ".m3u8" + it.groupValues[1] }
+        if (live && !smartTv) url = url.replace(Regex("\\.ts(\\?|$)", RegexOption.IGNORE_CASE)) { ".m3u8" + it.groupValues[1] }
         val (host, port) = ensureLanStarted()
         val id = UUID.randomUUID().toString().replace("-", "")
         targets[id] = Target(url, (parsed.headers + extraHeaders).filterKeys { it.isNotBlank() }, System.currentTimeMillis(), lan = true, refresh = refresh)
-        val ext = castExtension(url)
+        val ext = castExtension(url).let { if (smartTv && castExtension(url) == "m3u8" && !hasExtension(url)) "ts" else it }
         return "http://$host:$port/s/$id/media.$ext"
     }
 
@@ -142,6 +144,9 @@ object LocalStreamProxy {
         "mp3" -> "audio/mpeg"
         else -> "video/mp2t"
     }
+
+    private fun hasExtension(url: String): Boolean =
+        runCatching { Uri.parse(url).path.orEmpty().substringAfterLast('/').contains('.') }.getOrDefault(false)
 
     private fun castExtension(url: String): String {
         val path = runCatching { Uri.parse(url).path.orEmpty().lowercase() }.getOrDefault("")
@@ -400,6 +405,12 @@ object LocalStreamProxy {
                         sb.append("Accept-Ranges: bytes\r\n")
                     }
                     if (lan) sb.append(CORS).append("\r\n")
+                    // DLNA smart TVs (Samsung, LG…) ask for these before they play a stream.
+                    if (lan && clientHeaders.containsKey("getcontentfeatures.dlna.org")) {
+                        sb.append("transferMode.dlna.org: Streaming\r\n")
+                        sb.append("contentFeatures.dlna.org: ").append(if (contentRange != null || acceptRanges != null) "DLNA.ORG_OP=01" else "DLNA.ORG_OP=00")
+                            .append(";DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n")
+                    }
                     sb.append("Cache-Control: no-cache\r\nConnection: close\r\n\r\n")
                     out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
                     out.flush()

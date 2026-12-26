@@ -3527,7 +3527,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             val payload = AureaCastPayloadFactory.fromSource(source, nextItem, url)
             val directUrl = AureaCastPayloadFactory.publicDefaultReceiverUrl(payload)
             castController?.subtitle = null
-            castController?.load(nextItem.name, true, payload.optString("contentType"), 0L, payload, directUrl) { success, reason ->
+            castController?.load(nextItem.name, true, payload.optString("contentType"), 0L, payload, directUrl,
+                relayRawUrl = url, relaySourceId = source.id, relayKind = nextItem.kind.name, relayUid = nextItem.uid) { success, reason ->
                 if (success) {
                     playingSource = source
                     playingEntry = nextItem

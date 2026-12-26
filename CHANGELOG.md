@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.44
+
+- **Cast to Samsung, LG and other smart TVs (DLNA).** Smart TVs on your Wi-Fi now appear in the same Cast menu as Google Cast devices. The app picks the right way by itself: a TV that takes Google Cast is used as a Cast device; any other smart TV gets the stream through DLNA. Play/pause, seeking and TV volume work from the phone. Provider streams (Xtream, Stalker, M3U with logins or headers) go through the phone, so the TV never needs the login; keep the phone on Wi-Fi while casting. The TV's own player does the playing, so a format the TV doesn't support won't play, and subtitles can't be sent to it.
+- **Casting: changing the live channel** now also works for provider streams that need the phone relay.
+
 ## 0.26.43
 
 - **TV: the top menu can be reached from every screen.** Live TV on TV never had the menu at all; now Back or Up from the top (e.g. the first category) opens it. On Home and Settings, Up at the top item did nothing once the menu had slid away; it now opens the menu.
