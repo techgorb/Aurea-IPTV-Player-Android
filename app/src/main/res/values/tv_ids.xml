@@ -8,6 +8,7 @@
     <item name="tv_initial_focus" type="id" />
     <item name="tv_screen_opened" type="id" />
     <item name="tv_unclipped" type="id" />
+    <item name="tv_focus_background" type="id" />
     <item name="tv_outline_inset" type="id" />
     <item name="tv_last_focus" type="id" />
     <item name="tv_keep_clip" type="id" />

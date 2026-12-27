@@ -48,8 +48,19 @@ class MobileHomeActivity : AppCompatActivity() {
     private val searchDebounce = Runnable {
         val term = homeSearch.text.toString().trim()
         activeSearch = term
-        if (term.isBlank()) render() else searchHome(term)
+        if (term.isBlank() && TvFocus.isTvContextPublic(this) && tvSearchOpen) {
+            // TV: the search box was emptied. Only the results go; the box stays where it is,
+            // selected, ready for new words (rebuilding Home here took the box away and the
+            // selection jumped elsewhere). Home comes back when the search closes.
+            searchJob?.cancel()
+            smartResult = null; lastSearchRender = null; smartPendingFor = null
+            val resultsStart = resultsStartIndex()
+            while (body.childCount > resultsStart) body.removeViewAt(resultsStart)
+            homeRailsGone = true
+        } else if (term.isBlank()) render() else searchHome(term)
     }
+    /** TV: Home's rows were replaced by search results; they're rebuilt when the search closes. */
+    private var homeRailsGone = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,6 +121,7 @@ class MobileHomeActivity : AppCompatActivity() {
         tvSearchBack.isEnabled = false
         homeSearch.visibility = View.GONE
         if (spotlightShown != null) spotlightFrame?.visibility = View.VISIBLE
+        if (homeRailsGone) { homeRailsGone = false; if (homeSearch.text.isNullOrBlank()) render() }
     }
 
     /** TV: Back while searching clears the search and returns to Home (not the menu). */
@@ -747,6 +759,7 @@ class MobileHomeActivity : AppCompatActivity() {
         // after the search field so debouncing never steals focus or leaves stale rails.
         val resultsStart = resultsStartIndex()
         while (body.childCount > resultsStart) body.removeViewAt(resultsStart)
+        homeRailsGone = true
         if (ids.isEmpty()) {
             body.addView(MobileUi.text(this, "Enable a source to search its catalogue.", 14f).apply { setTextColor(MobileUi.MUTED) })
             return
@@ -984,13 +997,17 @@ class MobileHomeActivity : AppCompatActivity() {
         // which looks as if the expanded list collapsed.
         val keepScrollY = homeScroll.scrollY
         val typing = homeSearch.hasFocus()
+        // Where the remote is in the results (which row, which tile): put it back there after
+        // the redraw. Without this the selection fell to the top of Home ("What should I watch?").
+        val resultsStart = resultsStartIndex()
+        val spot = if (typing) null else focusedResultSpot(resultsStart)
         if (!typing) homeScroll.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         // Preserve the search EditText and replace only its result section.
-        val resultsStart = resultsStartIndex()
         while (body.childCount > resultsStart) body.removeViewAt(resultsStart)
         homeScroll.post {
             if (!typing) homeScroll.descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
             if (keepScrollY > 0) homeScroll.scrollTo(0, keepScrollY)
+            spot?.let { restoreResultSpot(it, resultsStart) }
         }
         if (smartPendingFor == term && smartResult?.first != term) body.addView(MobileUi.text(this, "✦ Smart search · finding matching titles in your sources…", 12.5f).apply { setTextColor(MobileUi.ACCENT) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 14) })
@@ -1023,6 +1040,51 @@ class MobileHomeActivity : AppCompatActivity() {
         if (!status.isNullOrBlank()) {
             body.addView(MobileUi.text(this, status, 12.5f).apply { setTextColor(MobileUi.MUTED) },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 12) })
+        }
+    }
+
+    /** The results row (by its heading, e.g. "Movies") and tile the remote is on. */
+    private data class ResultSpot(val row: String, val rowIndex: Int, val item: Int)
+
+    private fun headingOf(v: View): String {
+        if (v is android.widget.TextView && v !is android.widget.EditText) return v.text.toString().substringBefore(" · ").trim()
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) { val h = headingOf(v.getChildAt(i)); if (h.isNotEmpty()) return h }
+        return ""
+    }
+
+    private fun recyclerIn(v: View): androidx.recyclerview.widget.RecyclerView? {
+        if (v is androidx.recyclerview.widget.RecyclerView) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) recyclerIn(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun focusedResultSpot(resultsStart: Int): ResultSpot? {
+        val focused = currentFocus ?: return null
+        var row: View? = focused
+        while (row != null && row.parent !== body) row = row.parent as? View
+        val index = row?.let { body.indexOfChild(it) } ?: return null
+        if (index < resultsStart) return null
+        var tile: View? = focused
+        while (tile != null && tile.parent !is androidx.recyclerview.widget.RecyclerView && tile !== row) tile = tile.parent as? View
+        val pos = (tile?.parent as? androidx.recyclerview.widget.RecyclerView)?.getChildAdapterPosition(tile) ?: -1
+        return ResultSpot(headingOf(row), index - resultsStart, pos)
+    }
+
+    private fun restoreResultSpot(spot: ResultSpot, resultsStart: Int) {
+        // The viewer already moved on (e.g. up to the search box): leave them there.
+        if (currentFocus === homeSearch) return
+        val rows = (resultsStart until body.childCount).map { body.getChildAt(it) }
+        val row = rows.firstOrNull { spot.row.isNotEmpty() && headingOf(it) == spot.row }
+            ?: rows.getOrNull(spot.rowIndex.coerceAtMost(rows.size - 1)) ?: return
+        val list = recyclerIn(row)
+        val count = list?.adapter?.itemCount ?: 0
+        if (list != null && count > 0 && spot.item >= 0) {
+            val pos = spot.item.coerceAtMost(count - 1)
+            list.scrollToPosition(pos)
+            list.post { (list.findViewHolderForAdapterPosition(pos)?.itemView ?: list.getChildAt(0))?.requestFocus() }
+        } else {
+            val focusables = row.focusables(View.FOCUS_DOWN)
+            focusables.firstOrNull()?.requestFocus()
         }
     }
 

@@ -492,6 +492,17 @@ object TvFocus {
 
     private fun mark(view: View) {
         if (!highlightable(view)) return
+        // A text box scrolls its text sideways once it's longer than the box (an API key):
+        // a foreground would slide with the text and only cover part of the box. The
+        // background stays put, so the outline goes on top of the box's own background.
+        if (view is EditText) {
+            if (view.getTag(R.id.tv_focus_background) == null) view.setTag(R.id.tv_focus_background, view.background ?: NONE)
+            val base = view.getTag(R.id.tv_focus_background).let { if (it === NONE) null else it as? Drawable }
+            val l = view.paddingLeft; val t = view.paddingTop; val r = view.paddingRight; val b = view.paddingBottom
+            view.background = if (base != null) android.graphics.drawable.LayerDrawable(arrayOf(base, outline(view))) else outline(view)
+            view.setPadding(l, t, r, b)
+            return
+        }
         if (view.getTag(TAG_FOREGROUND) == null) view.setTag(TAG_FOREGROUND, view.foreground ?: NONE)
         view.foreground = outline(view)
         // No unclipping: the outline is inside the item, and lists keep their edges (turning the
@@ -524,6 +535,12 @@ object TvFocus {
     }
 
     private fun unmark(view: View) {
+        view.getTag(R.id.tv_focus_background)?.let { saved ->
+            val l = view.paddingLeft; val t = view.paddingTop; val r = view.paddingRight; val b = view.paddingBottom
+            view.background = if (saved === NONE) null else saved as? Drawable
+            view.setPadding(l, t, r, b)
+            view.setTag(R.id.tv_focus_background, null)
+        }
         val saved = view.getTag(TAG_FOREGROUND) ?: return
         view.foreground = if (saved === NONE) null else saved as? Drawable
         view.setTag(TAG_FOREGROUND, null)

@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.45
+
+- **TV: text boxes show their highlight over the whole box.** With a long entry (an API key in Settings, for TMDB, Gemini, OpenSubtitles and others), the highlight slid with the text and covered only part of the box.
+- **TV Search: the selection stays on the result you're on.** More results keep arriving after a search; each time, the selection was thrown back to the top of Home ("What should I watch?"). It now stays on the same row and tile.
+- **TV Search: emptying the search box keeps you in it.** Deleting the whole search rebuilt Home under you and the selection went somewhere else; now only the results go and the box stays selected. Home comes back when you leave the search.
+
 ## 0.26.44
 
 - **Cast to Samsung, LG and other smart TVs (DLNA).** Smart TVs on your Wi-Fi now appear in the same Cast menu as Google Cast devices. The app picks the right way by itself: a TV that takes Google Cast is used as a Cast device; any other smart TV gets the stream through DLNA. Play/pause, seeking and TV volume work from the phone. Provider streams (Xtream, Stalker, M3U with logins or headers) go through the phone, so the TV never needs the login; keep the phone on Wi-Fi while casting. The TV's own player does the playing, so a format the TV doesn't support won't play, and subtitles can't be sent to it.
