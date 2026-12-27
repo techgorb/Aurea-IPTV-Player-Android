@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.47
+
+- **TV Live TV: search is at the top of the categories column**, as on Movies and Series. Up from the first category goes to it; Up again opens the top menu. The top-right corner is left to the clock: Back and the guide options (⋮) sit small to its left, so nothing runs under the clock any more (0.26.46 had moved the search row under it).
+
 ## 0.26.46
 
 - **TV Live TV: back up to the top of the screen.** The categories, preview and guide sat lower than they should, with an empty band above them (room for the clock was left twice). The top menu now opens in the strip at the very top, above the search row, instead of on top of it.

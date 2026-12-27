@@ -694,12 +694,22 @@ class MobileLiveActivity : AppCompatActivity() {
         val catScroll = android.widget.ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             addView(list, FrameLayout.LayoutParams(-1, -2))
-            background = GradientDrawable().apply { setColor(MobileUi.PANEL_OVERLAY); cornerRadius = dp(14).toFloat() }
         }
         TvFocus.centred(catScroll)
         categoryPaneList = list
         categoryPaneScroll = catScroll
-        root.addView(catScroll, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START).apply {
+        // The search box sits at the top of the category column (as on Movies / Series), so the
+        // top-right corner stays free for the clock and the top menu has room above the screen.
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(MobileUi.PANEL_OVERLAY); cornerRadius = dp(14).toFloat() }
+            setPadding(dp(6), dp(6), dp(6), 0)
+        }
+        (search.parent as? android.view.ViewGroup)?.removeView(search)
+        search.hint = "Search channels"
+        column.addView(search, LinearLayout.LayoutParams(-1, dp(42)))
+        column.addView(catScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
+        root.addView(column, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START).apply {
             leftMargin = dp(8); topMargin = dp(8); bottomMargin = dp(8)
         })
         categoryButton.visibility = View.GONE
@@ -720,8 +730,8 @@ class MobileLiveActivity : AppCompatActivity() {
         header.background = null
         header.setPadding(0, 0, 0, 0)
         header.getChildAt(1)?.visibility = View.GONE   // "LIVE TV / source" title: the screen says it already
-        header.addView(filterRow, header.childCount - 1, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
-        root.addView(header, FrameLayout.LayoutParams(dp(infoW), -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(infoLeft); topMargin = dp(8) })
+        // Back and the guide options (⋮) only: small, at the top right, left of the clock.
+        root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { rightMargin = dp(140); topMargin = dp(8) })
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tvInfoName = MobileUi.text(this, "", 13f, true).apply { setTextColor(MobileUi.ACCENT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         tvInfoTitle = MobileUi.text(this, "Choose a channel", 20f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -1033,9 +1043,14 @@ class MobileLiveActivity : AppCompatActivity() {
             row.setOnKeyListener { _, keyCode, event ->
                 if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
                 when (keyCode) {
-                    // Up from the first category: the top menu (Home, Movies, Settings…).
+                    // Up from the first category: the search box above it (TV guide), else the top
+                    // menu. Up from the search box opens the menu.
                     android.view.KeyEvent.KEYCODE_DPAD_UP ->
-                        if (index == 0) { if (event.repeatCount == 0) MobileNavigation.openTvMenu(this); true } else false
+                        if (index == 0) {
+                            if (tvGuide && search.isShown) search.requestFocus()
+                            else if (event.repeatCount == 0) MobileNavigation.openTvMenu(this)
+                            true
+                        } else false
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
                         if (index == rows.size - 1 && rows.size > 1) rows.first().requestFocus() else false
                     android.view.KeyEvent.KEYCODE_DPAD_LEFT -> true
