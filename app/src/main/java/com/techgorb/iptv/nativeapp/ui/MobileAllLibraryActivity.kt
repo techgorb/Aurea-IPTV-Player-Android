@@ -842,6 +842,20 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst {
     }
     @Volatile private var smartHitsPending: List<MediaEntry> = emptyList()
 
+    /** New rows without losing the place: same scroll, same poster selected. */
+    private fun replaceKeepingPlace(rows: List<MediaEntry>) {
+        val focusedPos = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1
+        val lm = list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+        val first = lm?.findFirstVisibleItemPosition() ?: -1
+        val edge = lm?.findViewByPosition(first)?.let { if (lm.orientation == androidx.recyclerview.widget.RecyclerView.HORIZONTAL) it.left else it.top } ?: 0
+        adapter.replace(rows)
+        if (first >= 0 && first < adapter.itemCount) lm?.scrollToPositionWithOffset(first, edge)
+        if (focusedPos >= 0) list.post {
+            val pos = focusedPos.coerceAtMost(adapter.itemCount - 1)
+            list.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+        }
+    }
+
     private fun showSmartHits(token: Int, hits: List<MediaEntry>, label: String) {
         if (token != generation || isFinishing || hits.isEmpty()) return
         smartHits = hits
@@ -996,15 +1010,18 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst {
                         }
                     }
                     if (isFinishing || token != generation) return@launch
+                    // As many as are shown already (more if the viewer scrolled further): the
+                    // provider's slower answer must not take the list back to the first 80.
+                    val wanted = maxOf(80, adapter.itemCount)
                     val refreshed = withContext(Dispatchers.IO) {
-                        db.mediaFromSources(ids, kind, limit = 80, offset = 0,
+                        db.mediaFromSources(ids, kind, limit = wanted, offset = 0,
                             sort = selectedSort, query = searchTerm, prefixOnly = false, categoryId = selectedCategoryId)
                     }
                     val visible = HiddenContentStore.visible(this@MobileAllLibraryActivity, refreshed)
                     if (token == generation && !isFinishing) {
-                        adapter.replace(visible)
+                        replaceKeepingPlace(visible)
                         offset = refreshed.size
-                        hasMore = refreshed.size == 80
+                        hasMore = refreshed.size == wanted
                         list.visibility = if (adapter.itemCount > 0) View.VISIBLE else View.GONE
                         skeleton.hide()
                         empty.visibility = if (adapter.itemCount > 0) View.GONE else View.VISIBLE

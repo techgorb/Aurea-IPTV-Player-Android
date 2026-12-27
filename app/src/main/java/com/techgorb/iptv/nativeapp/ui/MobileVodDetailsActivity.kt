@@ -414,7 +414,7 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             } catch (failure: Exception) {
                 if (localStarted) AureaOfflineCastServer.stop()
                 Toast.makeText(this@MobileVodDetailsActivity,
-                    failure.message ?: "This VOD could not be prepared for casting", Toast.LENGTH_LONG).show()
+                    UserError.text(failure, "This VOD could not be prepared for casting"), Toast.LENGTH_LONG).show()
                 controller.endSession(true)
             }
         }

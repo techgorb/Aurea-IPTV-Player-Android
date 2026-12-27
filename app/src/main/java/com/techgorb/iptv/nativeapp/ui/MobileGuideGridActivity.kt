@@ -68,8 +68,8 @@ class MobileGuideGridActivity : AppCompatActivity() {
     private var exhausted = false
     private var loadingChannels = false
     private var generation = 0
-    private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
-    private val dayClock = SimpleDateFormat("EEE d MMM HH:mm", Locale.getDefault())
+    private val clock by lazy { UiTime.format(this) }
+    private val dayClock by lazy { UiTime.format(this, "EEE d MMM ") }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -170,8 +170,8 @@ object EpisodeNavigator {
         current to next
     }
 
-    fun nowNextText(pair: Pair<EpgProgram?, EpgProgram?>): String {
-        val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+    fun nowNextText(pair: Pair<EpgProgram?, EpgProgram?>, context: android.content.Context): String {
+        val clock = UiTime.format(context)
         val (now, next) = pair
         return listOfNotNull(
             now?.let { "Now: ${it.title}  ${clock.format(java.util.Date(it.startMs))}–${clock.format(java.util.Date(it.endMs))}" },

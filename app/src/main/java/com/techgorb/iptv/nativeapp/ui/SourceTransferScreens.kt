@@ -204,7 +204,7 @@ object SourceTransferScreens {
                     .setPositiveButton("OK", null).show()
             } else {
                 TvAlertBuilder(activity).setTitle("Couldn't send")
-                    .setMessage(error.message ?: "Something went wrong. Try again.")
+                    .setMessage(UserError.text(error, "Something went wrong. Try again."))
                     .setPositiveButton("OK", null).show()
             }
         }

@@ -621,6 +621,8 @@ class MobileHomeActivity : AppCompatActivity() {
                     val sentence = "${moods[m].lowercase()} ${lang}${if (k == 0) "movies" else "series"} to watch tonight"
                     if (!GeminiAi.available(this)) Toast.makeText(this, "Tip: add a free Gemini key in Settings for better picks", Toast.LENGTH_SHORT).show()
                     forceAiFor = sentence
+                    // TV: the search box shows (with the words), so Back clears the results like any search.
+                    if (TvFocus.isTvContextPublic(this)) focusSearchBox()
                     homeSearch.setText(sentence)
                     homeSearch.setSelection(sentence.length)
                 }.setNegativeButton("Cancel", null).show()
@@ -1083,7 +1085,7 @@ class MobileHomeActivity : AppCompatActivity() {
             list.scrollToPosition(pos)
             list.post { (list.findViewHolderForAdapterPosition(pos)?.itemView ?: list.getChildAt(0))?.requestFocus() }
         } else {
-            val focusables = row.focusables(View.FOCUS_DOWN)
+            val focusables = row.getFocusables(View.FOCUS_DOWN)
             focusables.firstOrNull()?.requestFocus()
         }
     }

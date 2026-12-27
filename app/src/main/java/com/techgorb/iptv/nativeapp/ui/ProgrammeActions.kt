@@ -101,7 +101,7 @@ object ProgrammeActions {
                 ?: error("This channel has no catch-up")
             else XtreamProvider(src).catchupUrl(channel.id, row.startLocal, minutes)
         }.getOrElse {
-            Toast.makeText(activity, it.message ?: "Catch-up is not available", Toast.LENGTH_LONG).show(); return
+            Toast.makeText(activity, UserError.text(it, "Catch-up is not available"), Toast.LENGTH_LONG).show(); return
         }
         activity.startActivity(Intent(activity, VlcFallbackActivity::class.java)
             .putExtra(VlcFallbackActivity.EXTRA_URL, url)

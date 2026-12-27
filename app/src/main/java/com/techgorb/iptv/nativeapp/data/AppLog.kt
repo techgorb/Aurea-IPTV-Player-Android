@@ -108,7 +108,8 @@ object AppLog {
     fun setIncludeTitles(context: Context, on: Boolean) {
         context.applicationContext.getSharedPreferences("aurea_app_log", Context.MODE_PRIVATE).edit().putBoolean("include_titles", on).apply()
     }
-    private val titleFields = Regex("""\b(title|searched|name)="[^"]*"|->\s*"[^"]*"|\btitle=(?!["<])[^·]*""")
+    // Search words count as titles too (what you look for says what you watch).
+    private val titleFields = Regex("""\b(title|searched|name|term|query|words)="[^"]*"|->\s*"[^"]*"|\btitle=(?!["<])[^·]*""")
     private fun hideTitles(context: Context, details: String): String =
         if (includeTitles(context)) details else titleFields.replace(details) { m ->
             when {

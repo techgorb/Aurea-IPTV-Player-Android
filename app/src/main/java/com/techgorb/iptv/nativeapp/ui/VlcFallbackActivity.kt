@@ -122,7 +122,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                     Toast.makeText(this@VlcFallbackActivity, "Subtitle added: ${imported.displayName}", Toast.LENGTH_LONG).show()
                 } catch (failure: Exception) {
                     if (failure is kotlinx.coroutines.CancellationException) throw failure
-                    Toast.makeText(this@VlcFallbackActivity, failure.message ?: "Could not import subtitle", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@VlcFallbackActivity, UserError.text(failure, "Could not import subtitle"), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1157,7 +1157,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 if (localStarted) AureaOfflineCastServer.stop()
                 if (localStopped) restoreLocalAfterCast(position)
                 else if (castPreviousLocalPlaying && !isFinishing) runCatching { mediaPlayer?.play() }
-                Toast.makeText(this@VlcFallbackActivity, failure.message ?: "Could not prepare this item for casting", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@VlcFallbackActivity, UserError.text(failure, "Could not prepare this item for casting"), Toast.LENGTH_LONG).show()
                 controller.endSession(true)
                 updatePlayButton()
             }
@@ -1288,7 +1288,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 Toast.makeText(this@VlcFallbackActivity, "Returned to phone playback", Toast.LENGTH_SHORT).show()
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
-                setStatus(failure.message ?: "Could not restore phone playback")
+                setStatus(UserError.text(failure, "Could not restore phone playback"))
                 Toast.makeText(this@VlcFallbackActivity, "Could not resume playback on this device", Toast.LENGTH_LONG).show()
             }
         }
@@ -1743,7 +1743,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             // Channel number = place in this category's list (1, 2, 3 … from the top).
             val number = withContext(Dispatchers.IO) { runCatching { db.livePosition(source.id, categoryId.takeIf { it.isNotBlank() }, channel.uid) }.getOrNull() }
             if (number != null && !isFinishing && !isDestroyed) zapBanner.show(channel.name, number, "")
-            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
+            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel), this@VlcFallbackActivity) }.getOrDefault("")
             if (!isFinishing && !isDestroyed) zapBanner.update(channel.name, text)
         }
     }
@@ -1875,7 +1875,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                     Kind.LIVE.name, 0L, 0L, 1, null, "channelChanged=true candidateCount=${candidates.size}")
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
-                Toast.makeText(this@VlcFallbackActivity, failure.message ?: "Couldn't change channel", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@VlcFallbackActivity, UserError.text(failure, "Couldn't change channel"), Toast.LENGTH_LONG).show()
                 showControls()
             } finally {
                 switchingLiveChannel = false
@@ -1895,7 +1895,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             val text = runCatching {
                 val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@runCatching ""
                 val channel = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.LIVE, uid) } ?: return@runCatching ""
-                EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel))
+                EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel), this@VlcFallbackActivity)
             }.getOrDefault("")
             if (!isFinishing && !isDestroyed && itemUid == uid) playerChrome.setInfo(text)
         }
@@ -2297,7 +2297,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                                     } catch (failure: Exception) {
                                         if (failure is kotlinx.coroutines.CancellationException) throw failure
                                         setStatus("")
-                                        Toast.makeText(this@VlcFallbackActivity, failure.message ?: "Subtitle download failed", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(this@VlcFallbackActivity, UserError.text(failure, "Subtitle download failed"), Toast.LENGTH_LONG).show()
                                         showControls()
                                     }
                                 }
@@ -2306,7 +2306,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                     })
                 } catch (failure: Exception) {
                     if (failure is kotlinx.coroutines.CancellationException) throw failure
-                    status.text = failure.message ?: "Subtitle search failed"
+                    status.text = UserError.text(failure, "Subtitle search failed")
                     searchButton.isEnabled = true
                     searchButton.text = "Search subtitles"
                 }

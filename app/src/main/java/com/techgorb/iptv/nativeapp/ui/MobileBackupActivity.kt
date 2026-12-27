@@ -238,7 +238,7 @@ class MobileBackupActivity : AppCompatActivity() {
         val last = prefs.getLong(ScheduledBackupWorker.KEY_LAST_SUCCESS, 0L)
         scheduleSummary.text = when {
             !enabled -> "Off"
-            last > 0L -> "$label · last " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(last))
+            last > 0L -> "$label · last " + UiTime.format(this, "d MMM, ").format(java.util.Date(last))
             else -> "$label · not run yet"
         }
     }

@@ -158,8 +158,16 @@ class MobileSettingsActivity : AppCompatActivity() {
         addCategoryRow("▶\uFE0E", "Playback", if (TvFocus.isTvContextPublic(this)) "Series · channels · player · decoder" else "Background play · automatic playback", playback.first)
         addCategoryRow("◈", "Security & privacy", "App lock · hidden content", privacy.first)
 
-        // Opened from the Settings hub: jump straight into the requested page.
-        when (intent.getStringExtra("category")) {
+        storage.first.tag = "downloads"; library.first.tag = "library"; subtitles.first.tag = "subtitles"
+        playback.first.tag = "playback"; privacy.first.tag = "privacy"
+        // Opened from the Settings hub: jump straight into the requested page. After a change
+        // that redraws Settings (a key saved or removed), back to the page and place it was on.
+        val reopen = intent.getStringExtra("reopenCategory")
+        intent.removeExtra("reopenCategory")
+        val reopenScroll = intent.getIntExtra("reopenScroll", 0)
+        intent.removeExtra("reopenScroll")
+        if (reopenScroll > 0) scroll.post { scroll.scrollTo(0, reopenScroll) }
+        when (intent.getStringExtra("category") ?: reopen) {
             "downloads" -> openCategory(storage.first)
             "library" -> openCategory(library.first)
             "subtitles" -> openCategory(subtitles.first)
@@ -510,7 +518,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Reset") { _, _ ->
                             com.techgorb.iptv.nativeapp.data.ChannelCustomizations.resetAll(this)
-                            recreate()
+                            reopenHere()
                         }.show()
                 }.show()
         }
@@ -809,6 +817,26 @@ class MobileSettingsActivity : AppCompatActivity() {
 
 
 
+    /** Redraws Settings (after a key was saved or removed) on the same page, at the same place. */
+    private fun reopenHere() {
+        val content = findViewById<android.view.ViewGroup>(android.R.id.content)
+        fun find(v: android.view.View): Pair<String?, Int>? {
+            if (v is ScrollView) {
+                val host = (v.getChildAt(0) as? android.view.ViewGroup)?.let { inner ->
+                    (0 until inner.childCount).map { inner.getChildAt(it) }.firstOrNull { it.visibility == android.view.View.VISIBLE && it.tag is String }
+                }
+                return (host?.tag as? String) to v.scrollY
+            }
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        find(content)?.let { (page, y) ->
+            page?.let { intent.putExtra("reopenCategory", it) }
+            intent.putExtra("reopenScroll", y)
+        }
+        recreate()
+    }
+
     private fun showGeminiKeyDialog() {
         val ai = com.techgorb.iptv.nativeapp.data.GeminiAi
         val field = MobileUi.input(this, "Gemini API key", secret = true).apply {
@@ -836,14 +864,14 @@ class MobileSettingsActivity : AppCompatActivity() {
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                             Toast.makeText(this@MobileSettingsActivity,
                                 if (check == null) "Gemini key works · AI search is on" else "Saved, but: $check", Toast.LENGTH_LONG).show()
-                            if (saved) { dialog.dismiss(); recreate() }
+                            if (saved) { dialog.dismiss(); reopenHere() }
                         }
                     }
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                         lifecycleScope.launch {
                             withContext(Dispatchers.IO) { ai.saveApiKey(this@MobileSettingsActivity, "") }
                             Toast.makeText(this@MobileSettingsActivity, "Gemini key removed · AI search off", Toast.LENGTH_SHORT).show()
-                            dialog.dismiss(); recreate()
+                            dialog.dismiss(); reopenHere()
                         }
                     }
                 }
@@ -886,7 +914,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                                     else -> "Saved, but: $check"
                                 }, Toast.LENGTH_LONG).show()
                                 dialog.dismiss()
-                                recreate()
+                                reopenHere()
                             } else {
                                 field.error = "Could not save the key. Check Android secure storage and try again."
                                 Toast.makeText(this@MobileSettingsActivity, "TMDB API key could not be saved", Toast.LENGTH_LONG).show()
@@ -903,7 +931,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                             if (removed) {
                                 Toast.makeText(this@MobileSettingsActivity, "TMDB key removed and lookups disabled", Toast.LENGTH_SHORT).show()
                                 dialog.dismiss()
-                                recreate()
+                                reopenHere()
                             } else {
                                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = true
                                 Toast.makeText(this@MobileSettingsActivity, "TMDB key could not be removed", Toast.LENGTH_LONG).show()

@@ -110,7 +110,7 @@ class MobileLiveActivity : AppCompatActivity() {
     private var suppressSearchWatcher = false
     private var stalkerCategoryRecoveryJob: Job? = null
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val clock by lazy { UiTime.format(this) }
     private val searchTask = Runnable {
         query = search.text.toString().trim()
         reload()
@@ -766,7 +766,7 @@ class MobileLiveActivity : AppCompatActivity() {
 
     private var tvNowLine: View? = null
     private var tvRulerClock: TextView? = null
-    private val rulerDay = SimpleDateFormat("EEE, MMM d, HH:mm", Locale.getDefault())
+    private val rulerDay by lazy { UiTime.format(this, "EEE, MMM d, ") }
 
     /** The "now" line across the programme rows. */
     private fun positionNowLine() {
@@ -1811,7 +1811,7 @@ class MobileLiveActivity : AppCompatActivity() {
                 if (error is CancellationException) throw error
                 if (token == previewToken) {
                     if (!isDestroyed) {
-                        previewStatus.text = error.message?.take(140) ?: "Unable to start this channel"
+                        previewStatus.text = UserError.text(error, "Unable to start this channel")
                         previewStatus.visibility = View.VISIBLE
                     }
                     if (backgroundServiceStarted && PlayerBackgroundRuntime.player() === active) {
@@ -1982,7 +1982,7 @@ class MobileLiveActivity : AppCompatActivity() {
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 status.text = "EPG import failed; the previous guide was preserved"
-                Toast.makeText(this@MobileLiveActivity, "EPG import failed: ${error.message?.take(100).orEmpty()}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MobileLiveActivity, "TV guide import failed: ${UserError.text(error, "try again later")}", Toast.LENGTH_LONG).show()
             }
         }
     }

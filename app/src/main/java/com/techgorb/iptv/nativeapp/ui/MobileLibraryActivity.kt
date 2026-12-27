@@ -76,7 +76,9 @@ class MobileLibraryActivity : AppCompatActivity() {
             val revision = getSharedPreferences("native_tv_sources", MODE_PRIVATE).getLong("catalog_revision", 0L)
             if (lastCatalogRevision >= 0L && revision != lastCatalogRevision) {
                 lastCatalogRevision = revision
-                reload()
+                // A refresh finished while browsing: update the titles where they are, the
+                // list doesn't empty and start again from the top.
+                if (adapter.itemCount > 0 && selectedCategory != "__recent__" && !loading) refreshInPlace() else reload()
             }
             mainHandler.postDelayed(this, 5_000L)
         }
@@ -352,6 +354,40 @@ class MobileLibraryActivity : AppCompatActivity() {
         loadJob = lifecycleScope.launch { loadPage(reset = true, myRevision = revision) }
     }
 
+    /** Reads the titles already shown again (the same number), keeping the scroll and the selection. */
+    private fun refreshInPlace() {
+        val myRevision = revision
+        val count = maxOf(pageSize, adapter.itemCount)
+        lifecycleScope.launch {
+            val rows = runCatching { withContext(Dispatchers.IO) {
+                if (query.isNotBlank()) db.mediaFromSources(listOf(source.id), kind, limit = count, offset = 0,
+                    sort = selectedSort, query = query, categoryId = selectedCategory)
+                else db.media(source.id, kind, selectedCategory, null, limit = count, offset = 0, sort = selectedSort)
+            } }.getOrNull() ?: return@launch
+            if (myRevision != revision || isFinishing || loading) return@launch
+            val visible = HiddenContentStore.visible(this@MobileLibraryActivity, rows)
+            if (visible.isEmpty()) { reload(); return@launch }
+            replaceKeepingPlace(visible)
+            offset = rows.size
+            hasMore = rows.size == count
+            more.visibility = if (adapter.itemCount > 0 && hasMore) View.VISIBLE else View.GONE
+        }
+    }
+
+    /** New rows for the list without losing the place: same scroll, same tile selected. */
+    private fun replaceKeepingPlace(rows: List<MediaEntry>) {
+        val focusedPos = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1
+        val lm = list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+        val first = lm?.findFirstVisibleItemPosition() ?: -1
+        val top = lm?.findViewByPosition(first)?.top ?: 0
+        adapter.replace(rows)
+        if (first >= 0 && first < rows.size) lm?.scrollToPositionWithOffset(first, top)
+        if (focusedPos >= 0) list.post {
+            val pos = focusedPos.coerceAtMost(adapter.itemCount - 1)
+            list.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+        }
+    }
+
     private fun loadMore() {
         if (loading || !hasMore || !::source.isInitialized) return
         lifecycleScope.launch { loadPage(reset = false, myRevision = revision) }
@@ -469,14 +505,17 @@ class MobileLibraryActivity : AppCompatActivity() {
                       catch (_: Exception) { /* The local indexed results remain visible. */ }
                 }
                 if (myRevision != revision || isFinishing) return
+                // As many as are already shown (more if the viewer scrolled further), and in
+                // place: the provider's answer must not throw the list back to the top.
+                val wanted = maxOf(pageSize, adapter.itemCount)
                 val refreshed = withContext(Dispatchers.IO) {
-                    db.mediaFromSources(listOf(source.id), kind, limit = pageSize, offset = 0,
+                    db.mediaFromSources(listOf(source.id), kind, limit = wanted, offset = 0,
                         sort = selectedSort, query = query, categoryId = selectedCategory)
                 }
                 val visible = HiddenContentStore.visible(this@MobileLibraryActivity, refreshed)
-                adapter.replace(visible)
+                replaceKeepingPlace(visible)
                 offset = refreshed.size
-                hasMore = refreshed.size == pageSize
+                hasMore = refreshed.size == wanted
                 list.visibility = if (adapter.itemCount > 0) View.VISIBLE else View.GONE
                 skeleton.hide()
                 empty.visibility = if (adapter.itemCount > 0) View.GONE else View.VISIBLE

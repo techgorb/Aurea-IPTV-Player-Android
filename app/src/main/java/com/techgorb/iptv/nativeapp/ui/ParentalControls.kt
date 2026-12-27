@@ -117,16 +117,20 @@ object ParentalControls {
     }
     /** Create the parental PIN (4–8 digits, typed twice). */
     fun askNewPin(activity:Activity,title:String,onSet:()->Unit) {
-        fun field(h:String)=EditText(activity).apply {
-            hint=h;inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD;isSingleLine=true
+        // The app's own text box (with the TV outline), not Android's plain one.
+        fun field(h:String)=MobileUi.input(activity,h).apply {
+            inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters=arrayOf(android.text.InputFilter.LengthFilter(8))
         }
         val first=field("New PIN (4–8 digits)");val second=field("Repeat PIN")
         val box=android.widget.LinearLayout(activity).apply {
             orientation=android.widget.LinearLayout.VERTICAL
             val pad=(20*activity.resources.displayMetrics.density).toInt();setPadding(pad,0,pad,0)
-            addView(first);addView(second)
+            val h=(48*activity.resources.displayMetrics.density).toInt();val gap=(8*activity.resources.displayMetrics.density).toInt()
+            addView(first,android.widget.LinearLayout.LayoutParams(-1,h).apply{topMargin=gap})
+            addView(second,android.widget.LinearLayout.LayoutParams(-1,h).apply{topMargin=gap})
         }
-        val dialog=AlertDialog.Builder(activity).setTitle(title).setView(box)
+        val dialog=TvAlertBuilder(activity).setTitle(title).setView(box)
             .setMessage("Needed to leave the Kids profile or open locked categories.")
             .setNegativeButton("Not now",null).setPositiveButton("Save PIN",null).create()
         dialog.setOnShowListener {
@@ -142,11 +146,15 @@ object ParentalControls {
         dialog.show()
     }
     fun askPin(activity:Activity,title:String,onGranted:()->Unit) {
-        val field=EditText(activity).apply {
-            hint="PIN";inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            isSingleLine=true
+        val field=MobileUi.input(activity,"PIN").apply {
+            inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters=arrayOf(android.text.InputFilter.LengthFilter(8))
         }
-        val dialog=AlertDialog.Builder(activity).setTitle(title).setView(field)
+        val pinBox=android.widget.LinearLayout(activity).apply {
+            val pad=(20*activity.resources.displayMetrics.density).toInt();setPadding(pad,(8*activity.resources.displayMetrics.density).toInt(),pad,0)
+            addView(field,android.widget.LinearLayout.LayoutParams(-1,(48*activity.resources.displayMetrics.density).toInt()))
+        }
+        val dialog=TvAlertBuilder(activity).setTitle(title).setView(pinBox)
             .setNegativeButton("Cancel",null).setPositiveButton("Unlock",null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

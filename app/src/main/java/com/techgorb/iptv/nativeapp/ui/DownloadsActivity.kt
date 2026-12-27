@@ -301,7 +301,15 @@ class DownloadsActivity : AppCompatActivity() {
                             .putExtra(VlcFallbackActivity.EXTRA_ITEM_ID, "recording:${file.name}")
                             .putExtra(VlcFallbackActivity.EXTRA_PRIMARY_ATTEMPT, false)
                             .putExtra("offlineOnly", true))
-                        else { file.delete(); recreate() }
+                        else TvAlertBuilder(this)
+                            .setTitle("Delete ‘${file.name.removeSuffix(".ts").removeSuffix(".mp4")}’?")
+                            .setMessage("The recording (${android.text.format.Formatter.formatShortFileSize(this, file.length())}) is removed from this device. This can't be undone.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete") { _, _ ->
+                                if (file.delete()) android.widget.Toast.makeText(this, "Recording deleted", android.widget.Toast.LENGTH_SHORT).show()
+                                // Back to the (shorter) list of recordings, not the top of Downloads.
+                                if (LiveTvScheduler.recordings(this).isNotEmpty()) showRecordings()
+                            }.show()
                     }
                     .setNegativeButton("Back", null)
                     .show()
@@ -345,7 +353,7 @@ class DownloadsActivity : AppCompatActivity() {
                         render()
                     } catch (error: Exception) {
                         Toast.makeText(this@DownloadsActivity,
-                            error.message ?: "Could not delete the offline download", Toast.LENGTH_LONG).show()
+                            UserError.text(error, "Could not delete the offline download"), Toast.LENGTH_LONG).show()
                     }
                 }
             }

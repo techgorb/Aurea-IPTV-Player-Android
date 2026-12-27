@@ -62,7 +62,7 @@ class GuideGridView(context: Context) : View(context) {
     private var lastLast = -1
 
     private val REC = 0xFFE5484D.toInt()
-    private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val clock = UiTime.format(context)
     private val day = SimpleDateFormat("EEE d", Locale.getDefault())
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = MobileUi.TEXT; textSize = px(13.5f); typeface = Typeface.DEFAULT_BOLD }

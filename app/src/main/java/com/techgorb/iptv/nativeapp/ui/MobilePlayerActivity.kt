@@ -481,7 +481,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             castLoadPending = false
             AureaOfflineCastServer.stop()
             if (castPreviousLocalPlaying) runCatching { player?.play() }
-            Toast.makeText(this, failure.message ?: "Could not prepare this item for casting", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, UserError.text(failure, "Could not prepare this item for casting"), Toast.LENGTH_LONG).show()
             controller.endSession(true)
             return
         }
@@ -2643,7 +2643,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                         runCatching { player?.bufferedPosition ?: 0L }.getOrDefault(0L),
                         0, null, "errorType=${error.javaClass.simpleName}")
                     Toast.makeText(this@MobilePlayerActivity,
-                        error.message ?: "Could not load the selected subtitle file.", Toast.LENGTH_LONG).show()
+                        UserError.text(error, "Could not load the selected subtitle file."), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -2845,7 +2845,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 if (generation == downloadedSubtitleGeneration) {
                     downloadedSubtitleOverlay?.hide()
                     Toast.makeText(this@MobilePlayerActivity,
-                        error.message ?: "Could not open the downloaded subtitle", Toast.LENGTH_LONG).show()
+                        UserError.text(error, "Could not open the downloaded subtitle"), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -3384,7 +3384,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                     try { tuneLive(source, channel); announceChannel(source, channel) }
                     catch (error: Exception) {
                         if (error is kotlinx.coroutines.CancellationException) throw error
-                        Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MobilePlayerActivity, UserError.text(error, "Could not switch channel"), Toast.LENGTH_LONG).show()
                     } finally { switchingLiveChannel = false }
                 }
             }
@@ -3404,7 +3404,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         val source = playingSource ?: return
         val channel = playingEntry ?: return
         lifecycleScope.launch {
-            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
+            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel), this@MobilePlayerActivity) }.getOrDefault("")
             if (!isFinishing && !isDestroyed && playingEntry?.uid == channel.uid) playerChrome.setInfo(text)
         }
     }
@@ -3445,7 +3445,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             try { tuneLive(source, target); announceChannel(source, target) }
             catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MobilePlayerActivity, UserError.text(error, "Could not switch channel"), Toast.LENGTH_LONG).show()
             } finally { switchingLiveChannel = false }
         }
     }
@@ -3460,7 +3460,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             // Channel number = place in this category's list (1, 2, 3 … from the top).
             val number = withContext(Dispatchers.IO) { runCatching { db.livePosition(source.id, (if (intent.hasExtra("categoryId")) intent.getStringExtra("categoryId") else channel.categoryId)?.takeIf { it.isNotBlank() }, channel.uid) }.getOrNull() }
             if (number != null && !isFinishing && !isDestroyed) zapBanner.show(channel.name, number, "")
-            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel)) }.getOrDefault("")
+            val text = runCatching { EpisodeNavigator.nowNextText(EpisodeNavigator.nowNext(db, source, channel), this@MobilePlayerActivity) }.getOrDefault("")
             if (!isFinishing && !isDestroyed) zapBanner.update(channel.name, text)
         }
     }
@@ -3500,7 +3500,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 announceChannel(source, nextItem)
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                Toast.makeText(this@MobilePlayerActivity, error.message ?: "Could not switch channel", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MobilePlayerActivity, UserError.text(error, "Could not switch channel"), Toast.LENGTH_LONG).show()
             } finally {
                 switchingLiveChannel = false
                 previousChannelButton?.isEnabled = true

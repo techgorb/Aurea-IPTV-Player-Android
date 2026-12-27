@@ -544,10 +544,7 @@ class MobileSourceActivity : AppCompatActivity() {
                     }
                     editing = originalSource
                 }
-                val reason = (error.message ?: "Unknown import error")
-                    .replace(Regex("(?i)https?://\\S+"), "[provider URL]")
-                    .replace(Regex("(?i)(password|username|token|mac)=([^&\\s]+)"), "$1=[hidden]")
-                    .take(220)
+                val reason = UserError.text(error, "the provider didn't answer as expected")
                 com.techgorb.iptv.nativeapp.ui.PlaybackDiagnostics.record(
                     this@MobileSourceActivity, "SOURCE_CATALOG_SCAN_FAILED", source.type.name, "CATALOG", 0L, 0L,
                     error = error, note = "sourceId=${if (newlyCreatedSourceId > 0L) newlyCreatedSourceId else source.id} phase=$importPhase message=${error.message.orEmpty()}"

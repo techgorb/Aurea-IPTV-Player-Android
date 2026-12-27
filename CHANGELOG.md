@@ -8,6 +8,16 @@ Release notes for Aurea IPTV Player, newest first. Each published APK uses its v
 - **TV Search: the selection stays on the result you're on.** More results keep arriving after a search; each time, the selection was thrown back to the top of Home ("What should I watch?"). It now stays on the same row and tile.
 - **TV Search: emptying the search box keeps you in it.** Deleting the whole search rebuilt Home under you and the selection went somewhere else; now only the results go and the box stays selected. Home comes back when you leave the search.
 
+- **Browsing one source's movies or series: a refresh no longer empties the list.** The titles are updated where they are; you keep your place and the selected title.
+- **Searching in Movies / Series: the provider's slower answer no longer takes the list back to the first 80 results.** If you had scrolled further you stay there, with the same title selected.
+- **Settings: saving or removing a key (TMDB, Gemini, OpenSubtitles…) keeps you on the same Settings page**, at the same place, instead of the first page.
+- **TV "What should I watch?": the search box now shows with the words**, so Back clears the results like any other search.
+- **Deleting a Live TV recording asks first** ("Delete …? This can't be undone."), like downloads do. Afterwards you're back in the list of recordings.
+- **Privacy: your search words stay out of the app log** unless "include titles" is on. A search of a Stalker portal wrote them there.
+- **Error messages are in plain words and never show your provider's address.** A failed channel preview, TV guide import, channel change, subtitle or cast now says what happened (no connection, provider took too long, access refused…) instead of raw technical text.
+- **One time style everywhere:** with a 12-hour clock, the TV guide, programme info and schedules show "9:30 PM" like the corner clock (they always showed "21:30").
+- **PIN boxes (parental PIN, Kids profile) use the app's own style**, with the TV outline, like every other text box.
+
 ## 0.26.44
 
 - **Cast to Samsung, LG and other smart TVs (DLNA).** Smart TVs on your Wi-Fi now appear in the same Cast menu as Google Cast devices. The app picks the right way by itself: a TV that takes Google Cast is used as a Cast device; any other smart TV gets the stream through DLNA. Play/pause, seeking and TV volume work from the phone. Provider streams (Xtream, Stalker, M3U with logins or headers) go through the phone, so the TV never needs the login; keep the phone on Wi-Fi while casting. The TV's own player does the playing, so a format the TV doesn't support won't play, and subtitles can't be sent to it.
