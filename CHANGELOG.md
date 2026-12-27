@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.48
+
+- **Home: "Recently added movies" and "Recently added series" show each title once.** When a provider adds one title in several versions (4K, FHD, HD, English, Hindi…), the row showed every version. It now shows one card per title. Nothing is merged or hidden: all versions are still in Movies, Series and search.
+
 ## 0.26.47
 
 - **TV Live TV: search is at the top of the categories column**, as on Movies and Series. Up from the first category goes to it; Up again opens the top menu. The top-right corner is left to the clock: Back and the guide options (⋮) sit small to its left, so nothing runs under the clock any more (0.26.46 had moved the search row under it).

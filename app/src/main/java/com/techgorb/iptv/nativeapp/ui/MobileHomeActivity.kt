@@ -526,9 +526,11 @@ class MobileHomeActivity : AppCompatActivity() {
             val loaded: Triple<String, List<MediaEntry>, List<MediaEntry>> = withContext<Triple<String, List<MediaEntry>, List<MediaEntry>>?>(Dispatchers.IO) {
                 val stamp = db.catalogStamp()
                 if (haveKeys && stamp == recentlyAddedStamp) return@withContext null
+                // A provider often adds one title in several versions (4K, HD, English, Hindi…):
+                // the row shows each title once (read more, then keep the first of each).
                 Triple(stamp,
-                    runCatching { db.mediaFromSources(sourceIds, Kind.MOVIE, limit = 24, sort = VodSort.RECENTLY_LOADED) }.getOrDefault(emptyList()),
-                    runCatching { db.mediaFromSources(sourceIds, Kind.SERIES, limit = 14, sort = VodSort.RECENTLY_LOADED) }.getOrDefault(emptyList()))
+                    runCatching { com.techgorb.iptv.nativeapp.data.TitleVariants.unique(db.mediaFromSources(sourceIds, Kind.MOVIE, limit = 120, sort = VodSort.RECENTLY_LOADED)).take(24) }.getOrDefault(emptyList()),
+                    runCatching { com.techgorb.iptv.nativeapp.data.TitleVariants.unique(db.mediaFromSources(sourceIds, Kind.SERIES, limit = 70, sort = VodSort.RECENTLY_LOADED)).take(14) }.getOrDefault(emptyList()))
             } ?: return@launch
             val movieKey = recentlyAddedKey(sourceIds, Kind.MOVIE)
             val seriesKey = recentlyAddedKey(sourceIds, Kind.SERIES)
