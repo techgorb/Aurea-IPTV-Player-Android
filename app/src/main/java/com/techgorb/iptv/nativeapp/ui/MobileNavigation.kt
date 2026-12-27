@@ -472,6 +472,8 @@ object MobileNavigation {
             bar.addView(rail, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
             // Floating over the screen: no dark band across the category list, just the pill.
             if (floatOver) bar.background = null
+            // Live TV: the pill sits in the top strip above the panes and the search row, not on them.
+            if (activity is MobileLiveActivity) bar.setPadding(dp(24), dp(4), dp(24), dp(4))
             content.removeView(screen)
             room.addView(screen, FrameLayout.LayoutParams(-1, -1))
             room.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))

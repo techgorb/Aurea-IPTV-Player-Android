@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.46
+
+- **TV Live TV: back up to the top of the screen.** The categories, preview and guide sat lower than they should, with an empty band above them (room for the clock was left twice). The top menu now opens in the strip at the very top, above the search row, instead of on top of it.
+
 ## 0.26.45
 
 - **TV: text boxes show their highlight over the whole box.** With a long entry (an API key in Settings, for TMDB, Gemini, OpenSubtitles and others), the highlight slid with the text and covered only part of the box.

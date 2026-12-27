@@ -274,7 +274,8 @@ object TvFocus {
      * while a channel fills the screen.
      */
     /** Screens laid out with the clock's corner free, so the clock floats over their picture. */
-    private val CLOCK_OVER_PICTURE = setOf("MobileHomeActivity", "MobileAllLibraryActivity")
+    // Live TV keeps its own top room for the clock (its panes start below it): no second strip.
+    private val CLOCK_OVER_PICTURE = setOf("MobileHomeActivity", "MobileAllLibraryActivity", "MobileLiveActivity")
 
     private fun addClock(activity: Activity) {
         val name = activity.javaClass.simpleName
@@ -326,7 +327,7 @@ object TvFocus {
                 val content = activity.findViewById<View>(android.R.id.content) ?: return@addOnGlobalLayoutListener
                 val hide = coversScreen(content)
                 val want = if (hide) View.GONE else View.VISIBLE
-                if (clock.visibility != want) { clock.visibility = want; reserve(!hide) }
+                if (clock.visibility != want) { clock.visibility = want; reserve(!hide && name !in CLOCK_OVER_PICTURE) }
             }
         }
     }
