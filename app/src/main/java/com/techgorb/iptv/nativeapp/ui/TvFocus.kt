@@ -902,6 +902,8 @@ object TvFocus {
     // A route on a view applies while it, or anything inside it, is selected.
     private val routes = java.util.WeakHashMap<View, (View, Int) -> Boolean>()
     fun route(view: View, handler: (focused: View, keyCode: Int) -> Boolean) { routes[view] = handler }
+    private val DPAD_KEYS = intArrayOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+
     private fun routed(activity: Activity, keyCode: Int): Boolean {
         val current = activity.currentFocus ?: return false
         var v: View? = current
@@ -1082,6 +1084,14 @@ object TvFocus {
             // Whatever the layout: a fresh Up that moved nothing (neither the selection nor the
             // page) means the top was reached, so the top menu opens.
             if (event.action == KeyEvent.ACTION_DOWN) keyPresses++
+            // A slider (subtitle size, volume…) keeps Left / Right to itself, even at its ends:
+            // never off to a button somewhere else on the screen.
+            val focusNow = activity.currentFocus
+            if (focusNow is android.widget.SeekBar && activity !is TvRemoteKeys && (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                focusNow.dispatchKeyEvent(event); return true
+            }
+            // Whatever handles an arrow key below, the selection must never end up nowhere.
+            if (event.action == KeyEvent.ACTION_DOWN && focusNow != null && event.keyCode in DPAD_KEYS) guardAgainstLoss(focusNow)
             // A screen's own rules for its layout come before the general ones below.
             if ((activity as? ScreenKeysFirst)?.screenKeyFirst(event) == true) return true
             if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
@@ -1188,6 +1198,16 @@ object TvFocus {
             // A Left nothing used (nothing that way on the screen): the side menu.
             if (!handled && event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) leftEdge(event)
             return handled
+        }
+
+        private fun guardAgainstLoss(from: View) {
+            val ref = java.lang.ref.WeakReference(from)
+            activity.window?.decorView?.postDelayed({
+                if (activity.isFinishing || activity.currentFocus != null) return@postDelayed
+                val back = ref.get()?.takeIf { it.isAttachedToWindow && it.isShown }
+                if (back != null) back.requestFocus()
+                else (activity.window?.decorView as? ViewGroup)?.getFocusables(View.FOCUS_FORWARD)?.firstOrNull { it.isShown && !inTopMenu(it) }?.requestFocus()
+            }, 250)
         }
 
         private fun leftEdge(event: KeyEvent) {
