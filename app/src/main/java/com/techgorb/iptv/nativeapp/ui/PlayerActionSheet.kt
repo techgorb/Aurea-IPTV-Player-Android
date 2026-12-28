@@ -237,9 +237,17 @@ class PlayerActionSheet(
         card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // TV: whatever the panel holds, the remote starts on its first option (not on the
         // control behind it, and not on the close button).
+        // One decision, once everything is added: the option it was on before a redraw, else
+        // the ticked one, else the first. (Three separate tries used to run one after another,
+        // so the outline flickered across options.)
         if (TvFocus.isTvContextPublic(context)) card.post {
-            if (panel === card && !content.hasFocus()) content.getFocusables(View.FOCUS_DOWN)
-                .firstOrNull { it !== content && it.isShown }?.requestFocus()
+            if (panel !== card) return@post
+            val options = content.getFocusables(View.FOCUS_FORWARD).filter { it !== content && it.isShown }
+            val restore = restoreIndex
+            restoreIndex = -1
+            val target = (if (restore >= 0) options.getOrNull(restore) ?: options.lastOrNull() else null)
+                ?: selectedRow?.takeIf { it.isShown } ?: firstRow?.takeIf { it.isShown } ?: options.firstOrNull()
+            if (target != null && !target.isFocused) target.requestFocus()
         }
         return content
     }
@@ -342,17 +350,7 @@ class PlayerActionSheet(
             if (item.selected) selectedRow = row
             if (index == 0 && firstRow == null) firstRow = row
         }
-        // TV: the panel opens with its ticked option (or the first one) selected.
-        if (TvFocus.isTvContextPublic(context)) {
-            val restore = restoreIndex
-            if (restore >= 0) container.post {
-                // Runs once all of this panel's options are added.
-                if (panel == null || restoreIndex < 0) return@post
-                restoreIndex = -1
-                val options = container.getFocusables(View.FOCUS_FORWARD)
-                (options.getOrNull(restore) ?: options.lastOrNull())?.requestFocus()
-            } else (selectedRow ?: firstRow)?.let { target -> target.post { if (panel != null) target.requestFocus() } }
-        }
+        // TV: which option is selected is decided once, by show() (after all options are added).
     }
 
     fun addCustom(view: View, topMarginDp: Int = 4) {

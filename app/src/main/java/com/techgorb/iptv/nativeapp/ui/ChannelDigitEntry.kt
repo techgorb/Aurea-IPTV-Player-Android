@@ -72,6 +72,9 @@ class ChannelDigitEntry(private val activity: Activity, private val onNumber: (I
             val margin = (28 * resources.displayMetrics.density).toInt()
             content?.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
                 topMargin = margin; rightMargin = margin
+                // TV screens with the floating clock in that corner: just below it.
+                if (TvFocus.isTv(activity) && activity.javaClass.simpleName !in setOf("MobilePlayerActivity", "VlcFallbackActivity"))
+                    topMargin += (40 * resources.displayMetrics.density).toInt()
             })
             label = this
         }
