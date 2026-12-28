@@ -196,8 +196,25 @@ def window_count():
     return 1 if focus_id == main else 2
 
 
+def selectable_names():
+    """The names of everything the remote can select on screen: a panel drawn inside the
+    same screen (most Settings choices) changes these without a new window."""
+    root = dump()
+    if root is None:
+        return frozenset()
+    return frozenset(label(n) for n in root.iter("node") if n.get("focusable") == "true")
+
+
 def screen_state():
-    return (top_activity(), window_count())
+    return (top_activity(), window_count(), selectable_names())
+
+
+def panel_opened(before, after):
+    """Same screen and window, but a new set of options took over (an in-screen panel)."""
+    if len(before) < 3 or len(after) < 3:
+        return False
+    new = after - before
+    return len(new) >= 2 and len(new) >= len(after) // 3
 
 
 def opened(before, after):
@@ -205,7 +222,8 @@ def opened(before, after):
     Looked at twice, a second apart: a screen redrawing itself (a switch that reloads the
     page) briefly reads as something else, and Back would then leave the app."""
     def differs(a):
-        return a[0] != "?" and (a[0] != before[0] or a[1] > before[1])
+        return a[0] != "?" and (a[0] != before[0] or a[1] > before[1] or
+                                (a[0] == before[0] and panel_opened(before[2], a[2])))
     if not differs(after):
         return False
     time.sleep(1.0)
@@ -218,7 +236,7 @@ def back_to(before, tries=3):
         key(BACK, 0.8)
         for _ in range(6):
             st = screen_state()
-            if st[0] == before[0] and st[1] <= before[1]:
+            if st[0] == before[0] and st[1] <= before[1] and (len(before) < 3 or not panel_opened(before[2], st[2])):
                 return True
             time.sleep(0.5)
     return False
@@ -359,7 +377,8 @@ def press_and_return(screen, item, depth=0):
     key(OK, 1.8)
     crash_check(f"{screen} › {item}")
     after = screen_state()
-    crawl_log.write(json.dumps({"press": f"{screen} › {item}", "before": before, "after": after}) + "\n")
+    crawl_log.write(json.dumps({"press": f"{screen} › {item}", "before": before[:2], "after": after[:2],
+                                "new": sorted(after[2] - before[2])[:12]}) + "\n")
     if opened(before, after):
         sub = f"{screen} › {item}"
         visited.append(sub)
