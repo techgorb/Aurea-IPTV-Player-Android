@@ -337,8 +337,9 @@ class TvShelves(
         val poster = ImageView(activity).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(MobileUi.PANEL_ALT) }
         val title = MobileUi.text(activity, "", 11.5f, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(8), dp(5), dp(6), dp(5)) }
         init {
-            (itemView as LinearLayout).addView(poster, LinearLayout.LayoutParams(-1, dp(168)))
-            itemView.addView(title)
+            val card = itemView as LinearLayout
+            card.addView(poster, LinearLayout.LayoutParams(-1, dp(168)))
+            card.addView(title)
         }
         fun bind(item: MediaEntry) {
             title.text = item.name
