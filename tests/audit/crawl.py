@@ -130,15 +130,22 @@ def bounds(n):
     return tuple(v) if len(v) == 4 else (0, 0, 0, 0)
 
 
+WORDY = re.compile(r"[A-Za-z0-9]")
+
+
 def label(n):
+    """The item's name: its own text, else its first text with letters or digits (a row's
+    title, never its "›" arrow or an icon glyph), else any text."""
     own = (n.get("text") or n.get("content-desc") or "").strip()
-    if own:
+    if own and WORDY.search(own):
         return own.replace("\n", " ")[:60]
+    first = own
     for c in n.iter("node"):
         t = (c.get("text") or c.get("content-desc") or "").strip()
-        if t:
+        if t and WORDY.search(t):
             return t.replace("\n", " ")[:60]
-    return n.get("class", "?").split(".")[-1]
+        first = first or t
+    return first.replace("\n", " ")[:60] if first else n.get("class", "?").split(".")[-1]
 
 
 def focused(root):
