@@ -512,6 +512,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         val autoNextSwitch = Switch(this).apply {
             isChecked = PlaybackPreferences.autoNextEpisode(this@MobileSettingsActivity)
             MobileUi.styleSwitch(this)
+            isFocusable = false   // TV: the whole row is one stop; OK on it flips the switch
         }
         autoNextSwitch.setOnCheckedChangeListener { _, checked ->
             PlaybackPreferences.setAutoNextEpisode(this@MobileSettingsActivity, checked)
@@ -807,6 +808,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         val toggle = Switch(this).apply {
             isChecked = get(this@MobileSettingsActivity)
             MobileUi.styleSwitch(this)
+            isFocusable = false   // TV: the whole row is one stop; OK on it flips the switch
         }
         toggle.setOnCheckedChangeListener { _, checked -> set(this@MobileSettingsActivity, checked) }
         row.addView(toggle)
@@ -826,6 +828,7 @@ class MobileSettingsActivity : AppCompatActivity() {
         val toggle = Switch(this).apply {
             isChecked = BackgroundPlaybackPreferences.enabled(this@MobileSettingsActivity, kind)
             MobileUi.styleSwitch(this)
+            isFocusable = false   // TV: the whole row is one stop; OK on it flips the switch
         }
         toggle.setOnCheckedChangeListener { _: CompoundButton, checked: Boolean ->
             BackgroundPlaybackPreferences.setEnabled(this, kind, checked)

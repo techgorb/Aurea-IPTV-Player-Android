@@ -248,10 +248,10 @@ object MobileUi {
             texts.addView(text(context, title, 14f, true))
             if (subtitle.isNotBlank()) texts.addView(text(context, subtitle, 11f).apply { setTextColor(MUTED) })
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-            val toggle = android.widget.Switch(context).apply { isChecked = checked; styleSwitch(this) }
+            val toggle = android.widget.Switch(context).apply { isChecked = checked; styleSwitch(this); isFocusable = false }
             toggle.setOnCheckedChangeListener { _, on -> onChange(on) }
             addView(toggle)
-            isClickable = true
+            isClickable = true; isFocusable = true
             setOnClickListener { toggle.isChecked = !toggle.isChecked }
         }
 
