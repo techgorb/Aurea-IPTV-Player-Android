@@ -615,12 +615,17 @@ object TvFocus {
         val picture = isPicture(view)
         // A row drawn as a tile with a gap above and below: the outline follows the tile, not the gap.
         val inset = view.getTag(R.id.tv_outline_inset) as? Int ?: 0
+        // No border: only a lighter fill on the selected item (posters also grow slightly).
+        // The fill takes the item's own shape: its own rounded corners, or a pill for round items.
+        val own = ((view.background as? android.graphics.drawable.LayerDrawable)?.takeIf { it.numberOfLayers > 0 }?.getDrawable(0)
+            ?: view.background) as? GradientDrawable
         val ring = GradientDrawable().apply {
-            setColor(if (picture) 0x0FFFFFFF else 0x2EFFFFFF)
-            // White outline on everything (redesign): the selection reads the same on every screen.
-            setStroke(((if (picture) 3.5f else 2.5f) * d).toInt(), 0xFFFFFFFF.toInt())
-            // Chips and short buttons are pills: the highlight follows their round ends.
-            cornerRadius = if (view.height in 1..(44 * d).toInt() || isRound(view)) view.height / 2f else 12 * d
+            setColor(if (picture) 0x22FFFFFF else 0x38FFFFFF)
+            cornerRadius = when {
+                isRound(view) -> view.height / 2f
+                own != null -> own.cornerRadius
+                else -> 12 * d
+            }
         }
         return if (inset > 0) android.graphics.drawable.InsetDrawable(ring, 0, inset, 0, inset) else ring
     }
