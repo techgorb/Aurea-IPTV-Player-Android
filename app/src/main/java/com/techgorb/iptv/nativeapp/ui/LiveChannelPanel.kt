@@ -195,7 +195,19 @@ object LiveChannelPanel {
                     contentDescription = "${clock.format(Date(p.startMs))} ${p.title}" + when {
                         now -> ", on now"; catchup -> ", catch-up available"; else -> "" }
                     setOnFocusChangeListener { _, has -> if (has) showDetail(p) }
-                    setOnKeyListener { _, code, event ->
+                    setOnKeyListener { self, code, event ->
+                        // Up / Down step through the schedule and stop at its ends, held or not:
+                        // never out to the channels or the categories.
+                        if (code == android.view.KeyEvent.KEYCODE_DPAD_UP || code == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
+                            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                                val i = rows.indexOfChild(self) + if (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1
+                                rows.getChildAt(i)?.takeIf { it.isFocusable }?.let { next ->
+                                    next.requestFocus()
+                                    val r = android.graphics.Rect(); next.getDrawingRect(r); next.requestRectangleOnScreen(r, true)
+                                }
+                            }
+                            return@setOnKeyListener true
+                        }
                         if (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT && event.action == android.view.KeyEvent.ACTION_DOWN) {
                             returnTo?.takeIf { it.isAttachedToWindow }?.requestFocus() ?: return@setOnKeyListener false
                             true

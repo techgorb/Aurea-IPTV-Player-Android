@@ -267,7 +267,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                     val margin = (child.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
                     val dy = getDecoratedTop(child) - margin - paddingTop
                     if (dy == 0) return false
-                    if (immediate) parent.scrollBy(0, dy) else parent.smoothScrollBy(0, dy)
+                    parent.scrollBy(0, dy)   // at once: a held key never outruns the grid
                     return true
                 }
                 override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean) =
@@ -599,6 +599,19 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                 }
                 // Right on the last title of a row stays (never to the next row).
                 android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (pos >= 0 && (pos % GRID_SPAN == GRID_SPAN - 1 || pos == adapter.itemCount - 1)) return true
+            }
+            // Up / Down inside the grid, held or not: the title above / below, done here so a
+            // row that isn't drawn yet never sends the selection out (to Search, then back).
+            if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (!down || pos < 0) return true
+                val target = (pos + if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) GRID_SPAN else -GRID_SPAN)
+                    .coerceAtMost(adapter.itemCount - 1)
+                if (target < 0) return true
+                val now = list.findViewHolderForAdapterPosition(target)?.itemView
+                if (now != null && now.isAttachedToWindow) { now.requestFocus(); return true }
+                (list.layoutManager as? GridLayoutManager)?.scrollToPositionWithOffset(target - target % GRID_SPAN, 0)
+                list.post { list.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus() }
+                return true
             }
             return false
         }
