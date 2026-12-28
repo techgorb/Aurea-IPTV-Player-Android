@@ -34,7 +34,7 @@ import com.techgorb.iptv.nativeapp.data.*
 /** Unified, local-first catalogue across every configured source. Source identity remains attached to each title. */
 private const val GRID_SPAN = 7
 
-class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, MobileNavigation.TvMenuLeft {
+class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, MobileNavigation.TvMenuLeft, MobileNavigation.TvMenuReturn {
     override fun menuLeft(): Boolean { if (tvCatPanel == null) return false; focusSelectedCategory(); return true }
 
     private lateinit var db: CatalogDatabase
@@ -622,6 +622,9 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         while (v != null) { if (v === ancestor) return true; v = v.parent as? View }
         return false
     }
+
+    // Coming back from the side menu: the category list it was opened from.
+    override fun focusFromMenu(): Boolean { focusSelectedCategory(); return currentFocus != null }
 
     private fun focusSelectedCategory() {
         showCategoryPane()

@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.67
+
+- **TV: coming back from the side menu always selects something.** In Live TV and Movies / Series it goes back to the category list, even after that list has slid away.
+- **TV: the update window's buttons are reachable with the remote.** The selection starts on Download, and any arrow key brings it back to the buttons.
+
 ## 0.26.66
 
 - **TV: Left opens the side menu only when there is nothing more to the left.** It no longer opens by itself when Left in Live TV should go to the channel categories. From the Live and Movies / Series category list, Left now opens the menu every time.

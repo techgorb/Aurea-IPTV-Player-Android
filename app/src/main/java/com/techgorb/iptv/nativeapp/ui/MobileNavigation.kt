@@ -344,6 +344,9 @@ object MobileNavigation {
     /** Kept for screens that still ask: the menu's first option. */
     interface TvMenuLeft { fun menuLeft(): Boolean }
 
+    /** TV: a screen that knows where the selection goes when the side menu closes. */
+    interface TvMenuReturn { fun focusFromMenu(): Boolean }
+
     /** TV: open the side menu at this screen's option. False when the screen has no menu. */
     fun openTvMenu(activity: android.app.Activity): Boolean {
         val open = menuOpeners[activity] ?: return false
@@ -406,8 +409,12 @@ object MobileNavigation {
             fun backToScreen(): Boolean {
                 val back = lastContent?.get()?.takeIf { it.isAttachedToWindow && it.isShown && isInside(it, screen) }
                 closeMenu()
-                if (back != null) { back.requestFocus(); return true }
-                return screen.requestFocus(View.FOCUS_RIGHT) || screen.requestFocus(View.FOCUS_DOWN)
+                if (back != null && back.requestFocus()) return true
+                // The item it came from is hidden now (e.g. a category list that slid away):
+                // the screen picks the place, else its first item. Never nothing selected.
+                if ((activity as? TvMenuReturn)?.focusFromMenu() == true) return true
+                return screen.requestFocus(View.FOCUS_RIGHT) || screen.requestFocus(View.FOCUS_DOWN) ||
+                    ((screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD)?.firstOrNull { it.isShown }?.requestFocus() == true)
             }
             fun openMenu() {
                 if (!expanded) { expanded = true; layoutDrawer() }

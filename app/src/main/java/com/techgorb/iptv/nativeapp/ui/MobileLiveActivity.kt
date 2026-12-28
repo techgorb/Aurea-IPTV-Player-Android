@@ -58,7 +58,7 @@ import java.util.Locale
  * fixed while its six-hour programme timeline scrolls horizontally.
  */
 @OptIn(UnstableApi::class)
-class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
+class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, MobileNavigation.TvMenuReturn {
     override fun menuLeft(): Boolean { if (categoryPaneList == null) return false; focusSelectedCategory(); return true }
 
     private lateinit var db: CatalogDatabase
@@ -1104,6 +1104,9 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
     }
 
     private var tvCatColumn: View? = null
+
+    // Coming back from the side menu: the category list it was opened from.
+    override fun focusFromMenu(): Boolean { focusSelectedCategory(); return currentFocus != null }
 
     private fun focusSelectedCategory() {
         val list = categoryPaneList ?: return

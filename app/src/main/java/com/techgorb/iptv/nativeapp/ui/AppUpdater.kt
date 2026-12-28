@@ -139,7 +139,23 @@ object AppUpdater {
         val dialog = builder.show()
         // TV: start on Download, so OK updates straight away (a long "What's new" never
         // keeps the selection away from the buttons).
-        if (TvFocus.isTvContextPublic(activity)) dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.let { b -> b.post { b.requestFocus() } }
+        if (TvFocus.isTvContextPublic(activity)) {
+            val download = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            download?.let { b -> b.isFocusable = true; b.post { b.requestFocus() } }
+            // Whatever the remote was on (the long text), Up / Down / Left / Right reach the buttons.
+            dialog.setOnKeyListener { d, keyCode, event ->
+                val focus = (d as? android.app.Dialog)?.currentFocus
+                val onButton = focus is android.widget.Button
+                if (!onButton && event.action == android.view.KeyEvent.ACTION_DOWN && keyCode in intArrayOf(
+                        android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_UP,
+                        android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                        android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER)) {
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || keyCode == android.view.KeyEvent.KEYCODE_ENTER) download?.performClick()
+                    else download?.requestFocus()
+                    true
+                } else false
+            }
+        }
     }
 
     private fun startDownload(activity: Activity, release: Release) {
