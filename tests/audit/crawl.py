@@ -197,24 +197,28 @@ def window_count():
 
 
 def selectable_names():
-    """The names of everything the remote can select on screen: a panel drawn inside the
-    same screen (most Settings choices) changes these without a new window."""
+    """The names of everything the remote can select on screen, and the selected one: a
+    pop-up or panel (most Settings choices) adds new ones and takes the selection."""
     root = dump()
     if root is None:
-        return frozenset()
-    return frozenset(label(n) for n in root.iter("node") if n.get("focusable") == "true")
+        return (frozenset(), None)
+    f = focused(root)
+    return (frozenset(label(n) for n in root.iter("node") if n.get("focusable") == "true"),
+            label(f) if f is not None else None)
 
 
 def screen_state():
-    return (top_activity(), window_count(), selectable_names())
+    names, sel = selectable_names()
+    return (top_activity(), window_count(), names, sel)
 
 
 def panel_opened(before, after):
-    """Same screen and window, but a new set of options took over (an in-screen panel)."""
-    if len(before) < 3 or len(after) < 3:
+    """Same screen, but the selection is now on an option that wasn't there before (a
+    choice pop-up, a panel, a form opened in place)."""
+    if len(before) < 4 or len(after) < 4 or not before[2]:
         return False
-    new = after - before
-    return len(new) >= 2 and len(new) >= len(after) // 3
+    new = after[2] - before[2]
+    return after[3] is not None and after[3] in new
 
 
 def opened(before, after):
@@ -223,7 +227,7 @@ def opened(before, after):
     page) briefly reads as something else, and Back would then leave the app."""
     def differs(a):
         return a[0] != "?" and (a[0] != before[0] or a[1] > before[1] or
-                                (a[0] == before[0] and panel_opened(before[2], a[2])))
+                                (a[0] == before[0] and panel_opened(before, a)))
     if not differs(after):
         return False
     time.sleep(1.0)
@@ -236,7 +240,7 @@ def back_to(before, tries=3):
         key(BACK, 0.8)
         for _ in range(6):
             st = screen_state()
-            if st[0] == before[0] and st[1] <= before[1] and (len(before) < 3 or not panel_opened(before[2], st[2])):
+            if st[0] == before[0] and st[1] <= before[1] and not panel_opened(before, st):
                 return True
             time.sleep(0.5)
     return False
@@ -275,7 +279,16 @@ def audit(why):
     time.sleep(0.4)
 
 
+def close_leftovers(tries=4):
+    """A pop-up left open by the previous page would sit over the next one: close it."""
+    for _ in range(tries):
+        if window_count() == 1:
+            return
+        key(BACK, 0.8)
+
+
 def open_screen(cls, args=""):
+    close_leftovers()
     ensure_app()
     extras = ["--es", "cls", cls] + (["--es", "args", args] if args else [])
     broadcast("com.techgorb.aurea.TEST_OPEN", *extras)
