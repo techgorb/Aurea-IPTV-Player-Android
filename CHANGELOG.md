@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.50
+
+- **Home: back from a title's page, the selection is on that title.** Home is redrawn when you come back; the selection went to the top while the outline stayed on the title you'd opened. Now the selection is on that title (and only it has the outline), so you carry on from there.
+- **TV Live TV: no Back button at the top.** The remote's Back key does the same.
+
 ## 0.26.49
 
 - **Home: after "Mark as watched" (or favourite, Watch later, hide, remove from Recently played) the selection stays where it was.** Home is redrawn and rows can appear or go (a watched title leaves Continue watching), so the selection jumped to another row; it now goes back to the same row and position.

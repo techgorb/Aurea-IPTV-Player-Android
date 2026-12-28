@@ -93,7 +93,8 @@ class MobileHomeActivity : AppCompatActivity() {
         // The first resume follows onCreate's own draw: drawing Home twice at launch made it slow
         // to open and moved the remote's focus while it settled.
         if (firstResume) { firstResume = false; return }
-        if (::body.isInitialized && (activeSearch.isBlank() || !::homeSearch.isInitialized || homeSearch.text.isNullOrBlank())) render()
+        // Back from a title: Home is redrawn and the selection goes back to that same title.
+        if (::body.isInitialized && (activeSearch.isBlank() || !::homeSearch.isInitialized || homeSearch.text.isNullOrBlank())) renderKeepingSpot()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -177,7 +178,14 @@ class MobileHomeActivity : AppCompatActivity() {
             val data = withContext(Dispatchers.IO) { runCatching { loadHomeData() }.getOrNull() } ?: return@launch
             if (isFinishing || isDestroyed || activeSearch.isNotBlank()) return@launch
             TvFocus.rebuildKeepingPlace(body, homeScroll) { renderContent(data) }
-            pendingSpot?.let { spot -> pendingSpot = null; homeScroll.post { restoreResultSpot(spot, 0) } }
+            pendingSpot?.let { spot ->
+                pendingSpot = null
+                homeScroll.post {
+                    restoreResultSpot(spot, 0)
+                    // Only the selected title keeps the outline (the redraw left one on the old tile).
+                    homeScroll.postDelayed({ if (!isFinishing) TvFocus.clearStaleMarks(window.decorView) }, 250)
+                }
+            }
         }
     }
 
@@ -1075,7 +1083,12 @@ class MobileHomeActivity : AppCompatActivity() {
     }
 
     private fun focusedResultSpot(resultsStart: Int): ResultSpot? {
-        val focused = currentFocus ?: return null
+        // The selected tile; when the selection is elsewhere (back from a title, a dialog
+        // just closed), the last tile selected on Home.
+        @Suppress("UNCHECKED_CAST")
+        val last = (body.getTag(com.techgorb.iptv.nativeapp.R.id.tv_last_focus) as? java.lang.ref.WeakReference<View>)?.get()
+        val focused = currentFocus?.takeIf { f -> generateSequence(f as View?) { it.parent as? View }.any { it === body } }
+            ?: last?.takeIf { it.isAttachedToWindow } ?: return null
         var row: View? = focused
         while (row != null && row.parent !== body) row = row.parent as? View
         val index = row?.let { body.indexOfChild(it) } ?: return null

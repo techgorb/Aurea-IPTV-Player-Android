@@ -535,6 +535,16 @@ object TvFocus {
         }
     }
 
+    /** Takes the outline off any item that isn't the selected one (left over after a redraw). */
+    fun clearStaleMarks(root: View) {
+        val focused = root.findFocus()
+        fun walk(v: View) {
+            if (v !== focused && (v.getTag(TAG_FOREGROUND) != null || v.getTag(R.id.tv_focus_background) != null)) unmark(v)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+    }
+
     private fun unmark(view: View) {
         view.getTag(R.id.tv_focus_background)?.let { saved ->
             val l = view.paddingLeft; val t = view.paddingTop; val r = view.paddingRight; val b = view.paddingBottom

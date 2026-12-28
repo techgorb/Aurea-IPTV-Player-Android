@@ -729,8 +729,9 @@ class MobileLiveActivity : AppCompatActivity() {
         val infoW = (screenDp - infoLeft - 12).coerceAtLeast(200)
         header.background = null
         header.setPadding(0, 0, 0, 0)
+        header.getChildAt(0)?.visibility = View.GONE   // Back: the remote's Back key does it
         header.getChildAt(1)?.visibility = View.GONE   // "LIVE TV / source" title: the screen says it already
-        // Back and the guide options (⋮) only: small, at the top right, left of the clock.
+        // The guide options (⋮) only: small, at the top right, left of the clock.
         root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { rightMargin = dp(140); topMargin = dp(8) })
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tvInfoName = MobileUi.text(this, "", 13f, true).apply { setTextColor(MobileUi.ACCENT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
