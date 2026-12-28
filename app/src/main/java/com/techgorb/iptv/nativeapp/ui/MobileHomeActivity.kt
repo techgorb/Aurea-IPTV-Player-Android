@@ -177,7 +177,19 @@ class MobileHomeActivity : AppCompatActivity() {
             val data = withContext(Dispatchers.IO) { runCatching { loadHomeData() }.getOrNull() } ?: return@launch
             if (isFinishing || isDestroyed || activeSearch.isNotBlank()) return@launch
             TvFocus.rebuildKeepingPlace(body, homeScroll) { renderContent(data) }
+            pendingSpot?.let { spot -> pendingSpot = null; homeScroll.post { restoreResultSpot(spot, 0) } }
         }
+    }
+
+    /**
+     * After an action on a title (mark as watched, favourite, hide…): Home is redrawn and the
+     * selection goes back to the same row and position, found by the row's heading (rows
+     * can appear or go, e.g. Continue watching), instead of jumping elsewhere.
+     */
+    private var pendingSpot: ResultSpot? = null
+    private fun renderKeepingSpot() {
+        pendingSpot = focusedResultSpot(0)
+        render()
     }
 
     /** What Home shows, read together off the main thread. */
@@ -1130,7 +1142,7 @@ class MobileHomeActivity : AppCompatActivity() {
         val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 13); clipToOutline = true; isClickable = true; isFocusable = true; setOnClickListener { openMedia(item) } }
         if (spotlightTitle != null) tile.setOnFocusChangeListener { _, has -> if (has) showSpotlight(item) }
         tile.setOnLongClickListener {
-            ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = title == "Recently played") { render() }
+            ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = title == "Recently played") { renderKeepingSpot() }
             true
         }
         val posterFrame = FrameLayout(this).apply { clipToOutline = true; background = MobileUi.card(this@MobileHomeActivity, 13) }
@@ -1176,7 +1188,7 @@ class MobileHomeActivity : AppCompatActivity() {
             // TV: the remote selects the poster, not this small button (favourites are in the OK-hold menu).
             isClickable = true; isFocusable = !TvFocus.isTvContextPublic(context)
             setOnLongClickListener {
-                ContentActions.show(this@MobileHomeActivity, item) { render() }
+                ContentActions.show(this@MobileHomeActivity, item) { renderKeepingSpot() }
                 true
             }
             setOnClickListener {
@@ -1381,7 +1393,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 maxLines = 1
             }, LinearLayout.LayoutParams(MobileUi.dp(this, cwWidth), -2))
             tile.setOnLongClickListener {
-                ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = true) { render() }
+                ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = true) { renderKeepingSpot() }
                 true
             }
             row.addView(tile, LinearLayout.LayoutParams(-2, -2).apply {

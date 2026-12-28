@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.49
+
+- **Home: after "Mark as watched" (or favourite, Watch later, hide, remove from Recently played) the selection stays where it was.** Home is redrawn and rows can appear or go (a watched title leaves Continue watching), so the selection jumped to another row; it now goes back to the same row and position.
+
 ## 0.26.48
 
 - **Home: "Recently added movies" and "Recently added series" show each title once.** When a provider adds one title in several versions (4K, FHD, HD, English, Hindi…), the row showed every version. It now shows one card per title. Nothing is merged or hidden: all versions are still in Movies, Series and search.
