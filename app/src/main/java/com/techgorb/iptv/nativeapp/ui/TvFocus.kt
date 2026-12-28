@@ -280,7 +280,11 @@ object TvFocus {
         @Suppress("UNCHECKED_CAST")
         val remembered = (container.getTag(R.id.tv_last_focus) as? java.lang.ref.WeakReference<View>)?.get()
             ?.takeIf { it.isAttachedToWindow && isInsidePublic(it, container) }
-        val focused = container.findFocus() ?: remembered
+        // The selection is somewhere else on the screen (the top menu, another pane): leave it
+        // there. Only a selection inside this pane, or one lost to a pop-up, is put back.
+        val elsewhere = container.hasWindowFocus() && container.findFocus() == null &&
+            container.rootView.findFocus()?.let { it !== container && !isInsidePublic(it, container) } == true
+        val focused = container.findFocus() ?: remembered?.takeIf { !elsewhere }
         var index = -1
         var inner = -1
         // A tile in a list (a rail of posters): its position, to select the same tile once the

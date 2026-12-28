@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.56
+
+- **TV: a screen redrawing itself no longer pulls the selection back.** Home redraws from time to time (new episodes, recently added, history); each redraw put the selection back on the item it last had, even when you had moved to the top menu, which is why the menu seemed unreachable and the selection jumped by itself. A redraw now leaves the selection alone unless it was inside what was redrawn. Every screen uses the same rule.
+- **TV: an Up press that moves nothing opens the top menu,** whatever the screen's layout.
+
 ## 0.26.55
 
 - **TV: Up on the top item opens the top menu on Home, Movies, Series and Settings too.** Those pages sat scrolled by a few pixels, which counted as "more above". Only a list with unseen rows above now does.
