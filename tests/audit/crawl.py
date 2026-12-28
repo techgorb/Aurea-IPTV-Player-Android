@@ -326,7 +326,10 @@ def look_round(screen, steps=10):
     return list(dict.fromkeys(reached))
 
 
-def press_and_return(screen, item):
+DEPTH = int(os.environ.get("DEPTH", "1"))
+
+
+def press_and_return(screen, item, depth=0):
     """OK on an item; look at what it opened; come back; the selection must be on the item again."""
     before = screen_state()
     key(OK, 1.8)
@@ -335,9 +338,19 @@ def press_and_return(screen, item):
     if opened(before, after):
         sub = f"{screen} › {item}"
         visited.append(sub)
-        look_round(sub, 6)
+        items = look_round(sub, 6)
         if TV and not out_of_time():
             sweep(sub, 12)   # every item of the dialog / page it opened, too
+        # Deeper: each option of what it opened (a dialog's choices, a page's options).
+        if TV and depth < DEPTH:
+            inner = screen_state()
+            for it in items[:14]:
+                if out_of_time() or DANGER.search(it or "") or LEAVE.match(it or ""):
+                    continue
+                if screen_state()[0] != inner[0] or not navigate_to(it, 20, ("UP", "DOWN", "LEFT", "RIGHT")):
+                    continue
+                if not press_and_return(sub, it, depth + 1):
+                    break
         # Close it (a page and its keyboard / a sheet over a dialog take more than one Back).
         back_to(before)
         if screen_state()[0] != before[0]:
