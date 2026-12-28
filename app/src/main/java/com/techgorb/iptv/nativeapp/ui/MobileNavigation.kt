@@ -327,6 +327,8 @@ object MobileNavigation {
      */
     private val menuOpeners = java.util.WeakHashMap<android.app.Activity, () -> Unit>()
 
+    fun hasTvMenu(activity: android.app.Activity) = menuOpeners[activity] != null
+
     /** TV: show the top menu and select this screen's tab. False when the screen has no menu. */
     fun openTvMenu(activity: android.app.Activity): Boolean {
         val open = menuOpeners[activity] ?: return false

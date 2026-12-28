@@ -200,6 +200,8 @@ object UiAudit {
         if (before == null || !before.isAttachedToWindow) return
         // Where the old item is now (its list may have scrolled).
         val a = rectOf(before)
+        if (after === before && dir == "UP")
+            report(activity, "UP_TRACE", dir, from, null, com.techgorb.iptv.nativeapp.ui.TvFocus.whyNotTop(activity))
         if (after === before) {
             if ((dir == "UP" || dir == "DOWN") && searched != null && searched !== before && searched.isShown &&
                 Rect.intersects(rectOf(searched), screen) && !isAncestor(before, searched) && !isAncestor(searched, before))

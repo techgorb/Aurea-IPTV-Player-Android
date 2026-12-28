@@ -121,6 +121,21 @@ object TvFocus {
         ensureInitialFocus(activity)
     }
 
+    /** Test builds: why Up at this item doesn't count as the top of the screen. */
+    fun whyNotTop(activity: Activity): String {
+        val focus = activity.currentFocus ?: return "no selection"
+        val content = activity.findViewById<View>(android.R.id.content) ?: return "no content"
+        var p: View? = focus.parent as? View
+        while (p != null && p !== content) { if (p is RecyclerView && p.canScrollVertically(-1)) return "list can scroll up: ${p.javaClass.simpleName}"; p = p.parent as? View }
+        val loc = IntArray(2); focus.getLocationOnScreen(loc); val top = loc[1]
+        val d = activity.resources.displayMetrics.density
+        val above = content.getFocusables(View.FOCUS_UP).filter {
+            if (it === focus || !it.isShown || inTopMenu(it) || it.height == 0) return@filter false
+            it.getLocationOnScreen(loc); loc[1] + it.height <= top + 4 * d
+        }.take(3).joinToString { v -> v.getLocationOnScreen(loc); "${v.javaClass.simpleName}'${v.contentDescription ?: (v as? android.widget.TextView)?.text ?: ""}'@${loc[1]}+${v.height}" }
+        return "top=$top menu=${MobileNavigation.hasTvMenu(activity)} above=[$above] focus=${focus.javaClass.simpleName}"
+    }
+
     private fun watchUpAtTop(activity: Activity) {
         val focus = activity.currentFocus ?: return
         if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar || focus is RecyclerView) return
