@@ -149,12 +149,17 @@ def label(n):
 
 
 def focused(root):
+    """The selected item of the window in front. With a pop-up open the screen behind keeps
+    its own selected row too; the pop-up's window comes later in the dump."""
     if root is None:
         return None
-    for n in root.iter("node"):
-        if n.get("focused") == "true":
-            return n
-    return None
+    found = [n for n in root.iter("node") if n.get("focused") == "true"]
+    return found[-1] if found else None
+
+
+def focused_count():
+    root = dump()
+    return 0 if root is None else sum(1 for n in root.iter("node") if n.get("focused") == "true")
 
 
 def focus_label():
@@ -171,6 +176,8 @@ def top_activity():
 def window_count():
     """1 when the screen itself has the keys, 2 when a dialog / menu / sheet over it has them.
     (A toast or a snackbar never takes them, so it is not counted.)"""
+    if focused_count() > 1:
+        return 2   # a pop-up over the screen (each window has its own selected item)
     out = sh("dumpsys", "window", "windows")
     m = re.search(r"mCurrentFocus=Window\{([0-9a-f]+) [^ ]+ ([^}]+)\}", out)
     if not m:
