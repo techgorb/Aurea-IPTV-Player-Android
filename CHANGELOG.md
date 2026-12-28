@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.55
+
+- **TV: Up on the top item opens the top menu on Home, Movies, Series and Settings too.** Those pages sat scrolled by a few pixels, which counted as "more above". Only a list with unseen rows above now does.
+- **TV: choosing in a pop-up (Source, Activity, sort…) keeps the selection on the row you were on.** When the pop-up closed over a redrawn screen, the selection went to the top.
+- **TV clock** sits fully inside its strip on plain screens.
+
 ## 0.26.54
 
 - **TV: Up on the top item of Home, Movies, Series and Settings opens the top menu.** The arrow-key rules took Up first and held it at the top item, so the menu never got it (the emulator check confirmed it on those three screens). A list that can still scroll up scrolls first.

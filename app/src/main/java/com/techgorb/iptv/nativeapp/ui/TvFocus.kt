@@ -125,9 +125,11 @@ object TvFocus {
         val focus = activity.currentFocus ?: return false
         if (inTopMenu(focus) || !focus.isShown) return false
         val content = activity.findViewById<View>(android.R.id.content) ?: return false
-        // In a list that can still scroll up: not the top yet.
+        // In a list whose earlier rows aren't drawn yet (a list that can still scroll up): not
+        // the top. A plain scrolling page lays out all its items, so those are checked below
+        // by where they are, even scrolled off the screen.
         var p: View? = focus.parent as? View
-        while (p != null && p !== content) { if (p.canScrollVertically(-1)) return false; p = p.parent as? View }
+        while (p != null && p !== content) { if (p is RecyclerView && p.canScrollVertically(-1)) return false; p = p.parent as? View }
         val loc = IntArray(2)
         focus.getLocationOnScreen(loc)
         val top = loc[1]
