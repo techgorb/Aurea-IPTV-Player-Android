@@ -377,6 +377,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     private lateinit var tvLabelRow: LinearLayout
     private lateinit var shelves: TvShelves
     private var shelvesFocusedOnce = false
+    private var categoriesLoaded = false
 
     /** TV: "All" with no search shows one row per category. */
     private fun shelfMode() = tv && selectedCategoryId == null && query.isBlank()
@@ -406,6 +407,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         }
         shelves.setShelves(wanted)
         if (shelfMode()) {
+            if (!categoriesLoaded) { skeleton.show(); empty.visibility = View.GONE; return }
             skeleton.hide()
             empty.visibility = if (wanted.isEmpty()) View.VISIBLE else View.GONE
             if (wanted.isEmpty()) empty.text = "No ${kind.name.lowercase()} yet. Refresh the source."
@@ -770,6 +772,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             }
             if (selectedSourceId != sourceId || isFinishing) return@launch
             categoryOptions = options
+            categoriesLoaded = true
             renderCategoryTabs()
         }
     }

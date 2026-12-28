@@ -59,7 +59,7 @@ import java.util.Locale
  */
 @OptIn(UnstableApi::class)
 class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
-    override fun menuLeft(): Boolean { if (categoryPaneList?.isShown != true) return false; focusSelectedCategory(); return true }
+    override fun menuLeft(): Boolean { if (categoryPaneList == null) return false; focusSelectedCategory(); return true }
 
     private lateinit var db: CatalogDatabase
     /** Current provider context for guide/import actions; every row retains its own sourceId. */
@@ -136,6 +136,11 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
         val inList = currentFocus?.let { channels.findContainingItemView(it) } != null
         // Guide: Right goes into the channel's programmes, Left/Right steps through them,
         // OK on a later programme shows its details, Back leaves the programmes.
+        // Left from the channels (not inside a channel's programmes): the categories.
+        if (inList && tvCatColumn != null && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && guideCursorMs == null) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) focusSelectedCategory()
+            return true
+        }
         if (tvGuide && inList) {
             val down = event.action == KeyEvent.ACTION_DOWN
             when (event.keyCode) {
@@ -149,7 +154,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
             }
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_DOWN && inList && categoryPaneList?.isShown == true) {
+            if (event.action == KeyEvent.ACTION_DOWN && inList && categoryPaneList != null) {
                 backToTop = true; focusSelectedCategory(); return true
             }
             if (event.action == KeyEvent.ACTION_DOWN && inList && categoryButton.isShown) {
@@ -702,21 +707,23 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
         categoryPaneScroll = catScroll
         // The search box sits at the top of the category column (as on Movies / Series), so the
         // top-right corner stays free for the clock and the top menu has room above the screen.
+        // Hidden while the channels are selected (the guide uses the full width); Left from the
+        // channels slides it out over the left of the screen, beside the slim menu.
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(MobileUi.PANEL_OVERLAY); cornerRadius = dp(14).toFloat() }
-            setPadding(dp(6), dp(6), dp(6), 0)
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFA0F1318.toInt(), 0xF20F1318.toInt()))
+            setPadding(dp(8), dp(10), dp(8), 0)
+            elevation = dp(8).toFloat()
+            visibility = View.GONE
         }
+        tvCatColumn = column
         (search.parent as? android.view.ViewGroup)?.removeView(search)
         search.hint = "Search channels"
         column.addView(search, LinearLayout.LayoutParams(-1, dp(42)))
         column.addView(catScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
-        root.addView(column, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START).apply {
-            leftMargin = dp(8); topMargin = dp(8); bottomMargin = dp(8)
-        })
         categoryButton.visibility = View.GONE
         // Preview window at the top, next to the categories.
-        val contentLeft = 8 + catW + 12
+        val contentLeft = 12
         val previewW = (screenDp * 0.34f).toInt().coerceIn(240, 500)
         val previewH = previewW * 9 / 16
         (preview.background as? GradientDrawable)?.apply {
@@ -767,9 +774,17 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
         pane.addView(listFrame, LinearLayout.LayoutParams(-1, 0, 1f))
         channels.setPadding(0, dp(2), 0, dp(10))
         root.addView(pane, FrameLayout.LayoutParams(-1, -1).apply {
-            leftMargin = dp(8 + catW + 8); rightMargin = dp(10); topMargin = dp(10 + previewH + 8); bottomMargin = dp(4)
+            leftMargin = dp(8); rightMargin = dp(10); topMargin = dp(10 + previewH + 8); bottomMargin = dp(4)
         })
         channelPane = pane
+        root.addView(column, FrameLayout.LayoutParams(dp(catW + 40), -1, Gravity.START).apply { leftMargin = dp(MobileNavigation.TV_STRIP_DP) })
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, new ->
+            if (new == null || column.visibility != View.VISIBLE || MobileNavigation.isTvMenuOpen(this)) return@addOnGlobalFocusChangeListener
+            var v: View? = new
+            while (v != null) { if (v === column) return@addOnGlobalFocusChangeListener; v = v.parent as? View }
+            column.visibility = View.GONE
+            MobileNavigation.showTvStrip(this, false)
+        }
         renderGuideRuler(force = true)
         renderCategoryPane()
         bottomNavigation = View(this).apply { visibility = View.GONE }
@@ -992,9 +1007,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
      */
     private fun showLiveCategoryMenu() {
         // TV: the categories are a pane beside the channels; Left goes there instead.
-        categoryPaneList?.let { pane ->
-            if (pane.isShown) { focusSelectedCategory(); return }
-        }
+        if (categoryPaneList != null) { focusSelectedCategory(); return }
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(8)) }
@@ -1090,8 +1103,11 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
         return target?.requestFocus() ?: false
     }
 
+    private var tvCatColumn: View? = null
+
     private fun focusSelectedCategory() {
         val list = categoryPaneList ?: return
+        tvCatColumn?.let { if (it.visibility != View.VISIBLE) { it.visibility = View.VISIBLE; MobileNavigation.showTvStrip(this, true) } }
         val target = (0 until list.childCount).map { list.getChildAt(it) }
             .firstOrNull { it.isFocusable && it.tag == "selected" } ?: (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocusable }
         // In the middle at once (where it stays while browsing), then select it: no jump.
@@ -1436,7 +1452,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
         // Search, category changes and paging are list operations, not playback
         // operations. Preserve the selected channel and running preview player.
         // TV: the list is about to empty; keep the remote on the chosen category, not the top of the screen.
-        if (TvFocus.isTv(this) && channels.hasFocus() && categoryPaneList?.isShown == true) focusSelectedCategory()
+        if (TvFocus.isTv(this) && channels.hasFocus() && categoryPaneList != null) focusSelectedCategory()
         adapter.replace(emptyList())
         channels.visibility = View.GONE
         empty.visibility = View.VISIBLE

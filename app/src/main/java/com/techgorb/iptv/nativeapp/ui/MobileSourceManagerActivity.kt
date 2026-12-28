@@ -43,6 +43,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         val bottomNavigation = MobileNavigation.create(this, "Settings")
         shell.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(shell)
+        TvSidePanel.wrap(this, dim = true)
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
 
         page.addView(MobileUi.text(this, "Settings", 26f, true), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(14) })

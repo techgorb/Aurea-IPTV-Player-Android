@@ -455,6 +455,8 @@ object TvFocus {
         val name = activity.javaClass.simpleName
         if (name in setOf("MobilePlayerActivity", "VlcFallbackActivity", "TrailerActivity", "ContinueFromHomeActivity",
                 "AppLockActivity", "CaptureActivity")) return
+        // Settings is a panel over the screen it was opened from: that screen's clock shows.
+        if (name in TvSidePanel.SCREENS) return
         val decor = activity.window?.decorView as? android.widget.FrameLayout ?: return
         val d = activity.resources.displayMetrics.density
         val clock = android.widget.TextClock(activity).apply {

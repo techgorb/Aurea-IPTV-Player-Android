@@ -285,8 +285,15 @@ class TvShelves(
 
         fun added(start: Int, n: Int, wasPlaceholder: Boolean) {
             if (n > 0) { if (start == 0) posters.notifyDataSetChanged() else posters.notifyItemRangeInserted(start, n) }
-            showState(); showCount(-1)
-            if (wasPlaceholder) row.post { focusAt(0) }
+            showCount(-1)
+            if (!wasPlaceholder) { showState(); return }
+            // The grey card is selected: move the selection to the first title before the grey
+            // cards go, so it never drops elsewhere on the screen.
+            row.visibility = View.VISIBLE
+            fun settle(tries: Int) {
+                if (focusAt(0) || tries <= 0) showState() else row.postOnAnimation { settle(tries - 1) }
+            }
+            row.post { settle(8) }
         }
 
         fun positionOf(v: View): Int {

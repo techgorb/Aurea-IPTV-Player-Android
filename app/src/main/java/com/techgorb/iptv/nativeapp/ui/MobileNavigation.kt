@@ -487,8 +487,9 @@ object MobileNavigation {
             // Back: the screen's own steps first (posters → categories, channels → categories);
             // then, on a main tab, the menu; Back in the menu goes out. On a page opened from a
             // tab (a title, a settings page, Add source) Back simply goes back.
+            // (Settings is a panel on TV: Back closes it.)
             val mainTab = activity is MobileHomeActivity || activity is MobileLiveActivity ||
-                activity is MobileAllLibraryActivity || activity is MobileSourceManagerActivity
+                activity is MobileAllLibraryActivity
             var backStepped = false
             val original = activity.window.callback
             activity.window.callback = object : android.view.Window.Callback by original {
@@ -544,7 +545,9 @@ object MobileNavigation {
         when (tab) {
             "Home" -> go(activity, Intent(activity, MobileHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), aboveHome = false)
             "Movies", "Series" -> go(activity, Intent(activity, MobileAllLibraryActivity::class.java).putExtra("kind", if (tab == "Movies") Kind.MOVIE.name else Kind.SERIES.name))
-            "Settings" -> go(activity, Intent(activity, MobileSourceManagerActivity::class.java)
+            // TV: Settings opens as a panel over this screen (Back closes it, back to here).
+            "Settings" -> if (TvFocus.isTv(activity) && activity !is MobileSettingsActivity) go(activity, Intent(activity, MobileSourceManagerActivity::class.java), aboveHome = false)
+                else go(activity, Intent(activity, MobileSourceManagerActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             "Live" -> {
                 val allSources = CatalogDatabase(activity).sources()

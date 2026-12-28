@@ -34,7 +34,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".ui.MobileSourceActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.MobileSourceManagerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MobileSourceManagerActivity" android:exported="false" android:theme="@style/MobilePanelTheme" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.MobileLiveActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".ui.MobileGuideGridActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".ui.MobileLibraryActivity" android:exported="false" />
@@ -44,7 +44,7 @@
         <activity android:name=".ui.MobilePlayerActivity" android:exported="false" android:supportsPictureInPicture="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.VlcFallbackActivity" android:exported="false" android:supportsPictureInPicture="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.MobileUsageActivity" android:exported="false" />
-        <activity android:name=".ui.MobileSettingsActivity" android:exported="false" />
+        <activity android:name=".ui.MobileSettingsActivity" android:exported="false" android:theme="@style/MobilePanelTheme" />
         <activity android:name=".ui.DownloadsActivity" android:exported="false" />
         <activity android:name=".ui.HiddenContentActivity" android:exported="false" />
         <activity android:name=".ui.MobileSecurityActivity" android:exported="false" />
