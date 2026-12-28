@@ -359,6 +359,7 @@ def press_and_return(screen, item, depth=0):
     key(OK, 1.8)
     crash_check(f"{screen} › {item}")
     after = screen_state()
+    crawl_log.write(json.dumps({"press": f"{screen} › {item}", "before": before, "after": after}) + "\n")
     if opened(before, after):
         sub = f"{screen} › {item}"
         visited.append(sub)
@@ -481,6 +482,7 @@ def crawl_tv(screen, deep=True, limit=28):
         note(screen, "SKIPPED", "out of time"); return
     visited.append(screen)
     items = look_round(screen)
+    crawl_log.write(json.dumps({"screen": screen, "items": items}) + "\n")
     if not deep:
         return
     sweep(screen)
@@ -491,6 +493,7 @@ def crawl_tv(screen, deep=True, limit=28):
         if DANGER.search(item or "") or LEAVE.match(item or ""):
             continue
         if not navigate_to(item, 30, ("UP", "DOWN", "LEFT", "RIGHT")):
+            crawl_log.write(json.dumps({"screen": screen, "not_reached": item, "on": focus_label()}) + "\n")
             continue
         state = screen_state()
         press_and_return(screen, item)
