@@ -120,6 +120,25 @@ object TvFocus {
         ensureInitialFocus(activity)
     }
 
+    /** The selected item has nothing selectable drawn above it on the screen (the top menu aside). */
+    private fun atScreenTop(activity: Activity): Boolean {
+        val focus = activity.currentFocus ?: return false
+        if (inTopMenu(focus) || !focus.isShown) return false
+        val content = activity.findViewById<View>(android.R.id.content) ?: return false
+        // In a list that can still scroll up: not the top yet.
+        var p: View? = focus.parent as? View
+        while (p != null && p !== content) { if (p.canScrollVertically(-1)) return false; p = p.parent as? View }
+        val loc = IntArray(2)
+        focus.getLocationOnScreen(loc)
+        val top = loc[1]
+        val d = activity.resources.displayMetrics.density
+        return content.getFocusables(View.FOCUS_UP).none {
+            if (it === focus || !it.isShown || inTopMenu(it) || it.height == 0) return@none false
+            it.getLocationOnScreen(loc)
+            loc[1] + it.height <= top + 4 * d
+        }
+    }
+
     private fun inTopMenu(v: View): Boolean {
         var p: View? = v
         while (p != null) { if (p.getTag(R.id.tv_menu_bar) == true) return true; p = p.parent as? View }
@@ -358,7 +377,8 @@ object TvFocus {
      */
     /** Screens laid out with the clock's corner free, so the clock floats over their picture. */
     // Live TV keeps its own top room for the clock (its panes start below it): no second strip.
-    private val CLOCK_OVER_PICTURE = setOf("MobileHomeActivity", "MobileAllLibraryActivity", "MobileLiveActivity")
+    private val CLOCK_OVER_PICTURE = setOf("MobileHomeActivity", "MobileAllLibraryActivity", "MobileLiveActivity",
+        "MobileVodDetailsActivity", "MobileSeriesActivity")
 
     private fun addClock(activity: Activity) {
         val name = activity.javaClass.simpleName
@@ -396,8 +416,10 @@ object TvFocus {
         }
         // Screens whose picture runs to the top: the clock sits on the picture (like a wallpaper
         // clock) instead of above it in a plain band; their top-right corner is kept clear.
-        // Every screen runs edge to edge: the clock floats on the picture, with no band above it.
-        reserve(false)
+        // Screens with a picture run edge to edge: the clock floats on it. Plain screens (lists,
+        // settings) keep a strip for the clock in their own colour (no visible band), so no row
+        // or button sits under the clock.
+        if (name !in CLOCK_OVER_PICTURE) { content?.setBackgroundColor(MobileUi.BG); reserve(true) } else reserve(false)
         if (name == "MobileLiveActivity") {
             val screen = activity.resources.displayMetrics
             val r = android.graphics.Rect()
@@ -979,6 +1001,10 @@ object TvFocus {
             if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     lastUserKeyAt = android.os.SystemClock.uptimeMillis()
+                    // Up on the top item of a screen (nothing selectable drawn above it): the top
+                    // menu. Checked here, first, because the rules below hold Up at the top item.
+                    if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0 && atScreenTop(activity) &&
+                        MobileNavigation.openTvMenu(activity)) return true
                     if (routed(activity, event.keyCode)) return true
                     keepInList(event)?.let { handled -> if (handled) return true }
                 }

@@ -36,7 +36,8 @@ class HiddenContentActivity : AppCompatActivity() {
         content.removeAllViews()
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(MobileUi.text(this, "Hidden content", 25f, true), LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(MobileUi.button(this, "‹ Back") { finish() })
+        // TV: the remote's Back does it.
+        if (!TvFocus.isTvContextPublic(this)) header.addView(MobileUi.button(this, "‹ Back") { finish() })
         content.addView(header)
         content.addView(MobileUi.text(this, "Hidden titles and categories are only hidden from this app. Your provider library and downloaded files are not deleted.", 13f).apply { setTextColor(MobileUi.MUTED) })
         val rows = HiddenContentStore.entries(this).sortedByDescending { it.hiddenAt }

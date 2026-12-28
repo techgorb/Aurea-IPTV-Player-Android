@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.54
+
+- **TV: Up on the top item of Home, Movies, Series and Settings opens the top menu.** The arrow-key rules took Up first and held it at the top item, so the menu never got it (the emulator check confirmed it on those three screens). A list that can still scroll up scrolls first.
+- **TV clock, without a band:** screens with a picture (Home, Movies, Series, Live TV, a title's page) run edge to edge with the clock on the picture. Plain screens (Settings, Sources, lists) keep room for the clock in their own colour, so no row or arrow sits under it. Hidden content has no Back button on TV (the remote's Back does it).
+
 ## 0.26.53
 
 - **TV: the selection no longer jumps when a screen redraws.** When a list or row was rebuilt (a refresh, coming back, Mark as watched…), the selected item was removed and Android put the selection on the first item of the screen: often the top menu or the first poster. One rule for every screen now puts it on whatever sits where it was.
