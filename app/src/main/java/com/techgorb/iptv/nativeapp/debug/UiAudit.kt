@@ -338,6 +338,23 @@ object UiAudit {
                 }
             }
         }
+        // TV: the clock floats on every screen (no band above the content): nothing the viewer
+        // reads or selects may sit under it.
+        windowRoots(activity).firstOrNull()?.let { decor ->
+            val all = ArrayList<View>(); collect(decor, all)
+            val clock = all.firstOrNull { it is android.widget.TextClock && it.isShown } ?: return@let
+            val rc = rectOf(clock).apply { inset(-(4 * density).toInt(), -(4 * density).toInt()) }
+            for (v in views) {
+                if (v === clock || !v.isShown || v.width <= 0 || isAncestor(v, clock)) continue
+                val selectable = v.isFocusable && v.isClickable
+                val text = v is TextView && !v.text.isNullOrBlank()
+                if (!selectable && !text) continue
+                val r = if (text && !selectable) inkOf(v as TextView) else rectOf(v)
+                val inter = Rect()
+                if (inter.setIntersect(r, rc) && visibleAt(v, inter))
+                    report(activity, "UNDER_CLOCK", null, label(v), "clock", "under the clock at the top right: $r ($why)")
+            }
+        }
         // Overlapping texts (not inside each other), e.g. a list drawing over a heading.
         val texts = views.filter { it is TextView && !it.text.isNullOrBlank() && it.isShown && it.width > 0 }
         for (i in texts.indices) for (j in i + 1 until texts.size) {
