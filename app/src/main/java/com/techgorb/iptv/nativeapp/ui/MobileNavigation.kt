@@ -428,6 +428,20 @@ object MobileNavigation {
                 if (back != null) { back.requestFocus(); return true }
                 return screen.requestFocus(View.FOCUS_DOWN)
             }
+            fun toLeftPane() {
+                val loc = IntArray(2)
+                fun left(v: View): Int { v.getLocationOnScreen(loc); return loc[0] }
+                fun top(v: View): Int { v.getLocationOnScreen(loc); return loc[1] }
+                val all = screen.getFocusables(View.FOCUS_DOWN).filter { it.isShown && it.width > 0 }
+                if (all.isEmpty()) return
+                val minLeft = all.minOf { left(it) }
+                val column = all.filter { left(it) - minLeft < dp(24) }
+                val visibleRect = android.graphics.Rect()
+                val back = lastContent?.get()?.takeIf { it in column }
+                val target = back ?: column.filter { it.getGlobalVisibleRect(visibleRect) }.minByOrNull { top(it) } ?: column.first()
+                if (!peekScreen) hideMenu()
+                target.requestFocus()
+            }
             destinations.forEach { destination ->
                 val active = destination.label == selected
                 val iconOnly = destination.label == "Search" || destination.label == "Settings"
@@ -454,6 +468,10 @@ object MobileNavigation {
                             // The menu is the top edge: Up stays here.
                             android.view.KeyEvent.KEYCODE_DPAD_UP -> true
                             android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { backToScreen(); true }
+                            // Left from the first option (Home): into the screen's left-hand pane
+                            // (categories), at the category last used there, else the top one shown.
+                            android.view.KeyEvent.KEYCODE_DPAD_LEFT ->
+                                if (rail.indexOfChild(this) == 0) { toLeftPane(); true } else false
                             else -> false
                         }
                     }
