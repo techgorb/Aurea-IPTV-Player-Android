@@ -956,11 +956,17 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun scheduleControlsHide() {
         controlsHandler.removeCallbacks(hideControlsTask)
+        controlsHandler.removeCallbacks(recheckHideTask)
         if (player?.isPlaying == true && !userSeeking && optionsPanel == null &&
             !(::playerActionSheet.isInitialized && playerActionSheet.isShowing))
             // Test builds keep them longer so the phone test can read and tap them.
             controlsHandler.postDelayed(hideControlsTask, if (com.techgorb.iptv.nativeapp.BuildConfig.EMULATOR_TEST) 60_000L else 4_000L)
+        // Not playing yet (or a stream handed over from the Live preview, already playing, so
+        // no "started" event comes): check again shortly, so the controls never stay up for good.
+        else if (controlsVisible && player?.playWhenReady == true && !userSeeking)
+            controlsHandler.postDelayed(recheckHideTask, 1_000L)
     }
+    private val recheckHideTask = Runnable { if (controlsVisible) scheduleControlsHide() }
 
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
@@ -3751,6 +3757,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         controlsHandler.removeCallbacks(hideControlsTask)
         controlsHandler.removeCallbacks(progressTask)
         controlsHandler.removeCallbacks(hideGestureHint)
+        controlsHandler.removeCallbacks(recheckHideTask)
         downloadedSubtitleGeneration++
         downloadedSubtitleOverlay?.release()
         downloadedSubtitleOverlay = null

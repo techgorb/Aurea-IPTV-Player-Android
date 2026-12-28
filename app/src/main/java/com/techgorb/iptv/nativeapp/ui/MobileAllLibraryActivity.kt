@@ -576,6 +576,8 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         tvLayoutKey(event) || super.dispatchKeyEvent(event)
 
+    private var gridMovingSince = 0L
+
     private fun tvLayoutKey(event: android.view.KeyEvent): Boolean {
         if (tvCatPanel == null) return false
         // The rows of "All": a whole row at a time; Left on a row's first title, the categories.
@@ -604,13 +606,15 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             // row that isn't drawn yet never sends the selection out (to Search, then back).
             if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
                 if (!down || pos < 0) return true
+                if (android.os.SystemClock.uptimeMillis() - gridMovingSince < 300) return true
                 val target = (pos + if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) GRID_SPAN else -GRID_SPAN)
                     .coerceAtMost(adapter.itemCount - 1)
                 if (target < 0) return true
                 val now = list.findViewHolderForAdapterPosition(target)?.itemView
                 if (now != null && now.isAttachedToWindow) { now.requestFocus(); return true }
+                gridMovingSince = android.os.SystemClock.uptimeMillis()
                 (list.layoutManager as? GridLayoutManager)?.scrollToPositionWithOffset(target - target % GRID_SPAN, 0)
-                list.post { list.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus() }
+                list.post { list.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus(); gridMovingSince = 0L }
                 return true
             }
             return false

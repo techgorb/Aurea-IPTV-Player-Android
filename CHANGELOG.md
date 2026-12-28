@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.69
+
+- **TV Movies / Series: fast Down through the rows no longer jumps to the search box and back to the first title, and the rows keep going down past the 2nd.** The next row is selected before the list scrolls, so the selection is never dropped off screen. A key pressed while a row is still coming in waits for it.
+- **TV Live: full screen from the preview (double OK): the player controls hide by themselves again.** The stream was already playing, so the "started" event that starts the timer never came.
+
 ## 0.26.68
 
 - **TV player, channel schedule: holding Down (or Up) stays in the schedule** and stops at its last (or first) programme. It no longer jumps out to the categories.

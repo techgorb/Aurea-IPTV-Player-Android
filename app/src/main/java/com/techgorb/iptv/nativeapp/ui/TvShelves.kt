@@ -67,6 +67,7 @@ class TvShelves(
     private val remoteLock = Mutex()
     private val pool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 40) }
     private var current = 0
+    private var movingSince = 0L
     var onFirstReady: (() -> Unit)? = null
 
     private val lm = object : LinearLayoutManager(activity, RecyclerView.VERTICAL, false) {
@@ -139,10 +140,18 @@ class TvShelves(
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (!isDown) return true
+                // A row still coming in: wait for it (a held key never skips ahead or escapes).
+                if (android.os.SystemClock.uptimeMillis() - movingSince < 300 && current != row) return true
                 val to = row + if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
                 if (to < 0) { if (event.repeatCount == 0) listener.onTopEdge(); return true }
                 if (to >= states.size) return true
                 current = to
+                // The next row is usually drawn (it peeks below): select it first, and the row
+                // then comes to the top. Scrolling first would drop the selection off screen,
+                // where Android hands it to the search box.
+                val holder = view.findViewHolderForAdapterPosition(to) as? RowHolder
+                if (holder != null && holder.focusAt(states[to].lastPos)) return true
+                movingSince = android.os.SystemClock.uptimeMillis()
                 lm.scrollToPositionWithOffset(to, 0)
                 focusRow(to, 10)
                 return true

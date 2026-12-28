@@ -1520,9 +1520,12 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     private fun scheduleHide() {
         mainHandler.removeCallbacks(hideControls)
+        mainHandler.removeCallbacks(recheckHide)
         if (::playerActionSheet.isInitialized && playerActionSheet.isShowing) return
         if (mediaPlayer?.isPlaying() == true && !seeking) mainHandler.postDelayed(hideControls, 4_500L)
+        else if (controlsVisible && !seeking) mainHandler.postDelayed(recheckHide, 1_000L)
     }
+    private val recheckHide = Runnable { if (controlsVisible) scheduleHide() }
 
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
