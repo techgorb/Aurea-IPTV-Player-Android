@@ -74,6 +74,7 @@ class MobileHomeActivity : AppCompatActivity() {
         val bottomNavigation = MobileNavigation.create(this, "Home")
         shell.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(shell)
+        trackTiles()
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         onBackPressedDispatcher.addCallback(this, tvSearchBack)
         render()
@@ -178,14 +179,54 @@ class MobileHomeActivity : AppCompatActivity() {
             val data = withContext(Dispatchers.IO) { runCatching { loadHomeData() }.getOrNull() } ?: return@launch
             if (isFinishing || isDestroyed || activeSearch.isNotBlank()) return@launch
             TvFocus.rebuildKeepingPlace(body, homeScroll) { renderContent(data) }
-            pendingSpot?.let { spot ->
-                pendingSpot = null
-                homeScroll.post {
-                    restoreResultSpot(spot, 0)
-                    // Only the selected title keeps the outline (the redraw left one on the old tile).
-                    homeScroll.postDelayed({ if (!isFinishing) TvFocus.clearStaleMarks(window.decorView) }, 250)
-                }
-            }
+            restoreTile()
+        }
+    }
+
+    /**
+     * TV: the title selected last on Home, by row and title (not by position: rows come and go,
+     * e.g. a watched title leaves Continue watching). After every redraw (back from a title,
+     * Mark as watched…) the selection goes back to that same title, so the arrows carry on from it.
+     */
+    private var lastTileKey: String? = null
+    private var lastTileIndex = 0
+    private fun tileKey(row: String, item: MediaEntry) = "$row|${item.sourceId}:${item.kind.name}:${item.uid}"
+    private fun trackTiles() {
+        if (!TvFocus.isTvContextPublic(this)) return
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, new ->
+            var v: View? = new
+            while (v != null && v.getTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key) == null) v = v.parent as? View
+            val key = v?.getTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key) as? String ?: return@addOnGlobalFocusChangeListener
+            lastTileKey = key
+            lastTileIndex = (v.parent as? ViewGroup)?.indexOfChild(v) ?: 0
+        }
+    }
+    private fun findTile(root: View, match: (String) -> Boolean): List<View> {
+        val out = ArrayList<View>()
+        fun walk(v: View) {
+            (v.getTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key) as? String)?.let { if (match(it) && v.isShown) out += v }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return out
+    }
+    private fun restoreTile() {
+        if (!TvFocus.isTvContextPublic(this)) return
+        val key = lastTileKey ?: return
+        // The viewer is elsewhere (search box, top menu): leave them there.
+        val now = currentFocus
+        if (now != null && generateSequence(now as View?) { it.parent as? View }.none { it === body }) return
+        val target = findTile(body) { it == key }.firstOrNull()
+            ?: findTile(body) { it.substringBefore('|') == key.substringBefore('|') }.let { same -> same.getOrNull(lastTileIndex.coerceAtMost(same.size - 1)) }
+            ?: return
+        if (target !== currentFocus) target.requestFocus()
+        homeScroll.post {
+            if (isFinishing) return@post
+            if (target.isAttachedToWindow && currentFocus !== target) target.requestFocus()
+            val r = android.graphics.Rect(); target.getDrawingRect(r)
+            target.requestRectangleOnScreen(r, true)
+            // Only the selected title keeps the outline (a redraw left one on the old tile).
+            TvFocus.clearStaleMarks(window.decorView)
         }
     }
 
@@ -194,11 +235,7 @@ class MobileHomeActivity : AppCompatActivity() {
      * selection goes back to the same row and position, found by the row's heading (rows
      * can appear or go, e.g. Continue watching), instead of jumping elsewhere.
      */
-    private var pendingSpot: ResultSpot? = null
-    private fun renderKeepingSpot() {
-        pendingSpot = focusedResultSpot(0)
-        render()
-    }
+    private fun renderKeepingSpot() = render()
 
     /** What Home shows, read together off the main thread. */
     private class HomeData(
@@ -374,6 +411,7 @@ class MobileHomeActivity : AppCompatActivity() {
             if (recent.childCount == 0 && spotlightTitle != null && recentlyAddedJob?.isActive == true &&
                 !recentlyAddedCache.containsKey(recentlyAddedKey(slotSources, Kind.MOVIE))) recent.addView(skeletonRail())
         }
+        restoreTile()
     }
 
     // One favourites read per source and kind per Home draw, instead of three queries per poster.
@@ -591,6 +629,7 @@ class MobileHomeActivity : AppCompatActivity() {
             contentDescription = "Featured ${featured.name}"
             if (::homeSearch.isInitialized && homeSearch.id != View.NO_ID) nextFocusUpId = homeSearch.id
             setOnClickListener { openMedia(featured) }
+            setTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key, tileKey("Featured", featured))
         }
         val image = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -1163,6 +1202,7 @@ class MobileHomeActivity : AppCompatActivity() {
 
     private fun posterTile(item: MediaEntry, tileWidth: Int, title: String, number: Int? = null): View {
         val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = MobileUi.card(this@MobileHomeActivity, 13); clipToOutline = true; isClickable = true; isFocusable = true; setOnClickListener { openMedia(item) } }
+        tile.setTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key, tileKey(title, item))
         if (spotlightTitle != null) tile.setOnFocusChangeListener { _, has -> if (has) showSpotlight(item) }
         tile.setOnLongClickListener {
             ContentActions.show(this@MobileHomeActivity, item, includeRecentRemoval = title == "Recently played") { renderKeepingSpot() }
@@ -1375,6 +1415,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { openMedia(item) }
+                setTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key, tileKey("Continue watching", item))
             }
             if (spotlightTitle != null) tile.setOnFocusChangeListener { _, has -> if (has) showSpotlight(item) }
             val posterFrame = android.widget.FrameLayout(this).apply {

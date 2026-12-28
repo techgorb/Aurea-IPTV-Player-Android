@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.52
+
+- **TV: edge to edge.** The black band along the top of screens (above the clock) is gone on every screen; pictures run to the top and the clock floats on them.
+- **TV Home: back from a title, or after Mark as watched, the arrows carry on from that title.** Home's rows aren't the kind of list 0.26.51 handled, so the selection still went to the first title. Home now remembers the title itself (row and title, not position) and selects it again after every redraw, including when the Recently added rows arrive a moment later. If the title left the row (watched, removed), the one in its place is selected.
+- **TV Settings: no more jumping.** Opening a settings page selects its first option (it was left on the hidden list); Back selects the row you opened it from; after saving a key the same option is selected again.
+- **TV player menus: no flash outside the menu.** Choosing an option that redraws the menu, or opens or goes back to another, briefly put the selection on the player's buttons behind it (an outline flashed there). It now waits behind the menu.
+
 ## 0.26.51
 
 - **Home: back from a title, or after Mark as watched, the arrows carry on from that title.** The selection looked right, but the first arrow press jumped to the first poster of the row: the redrawn row hadn't laid out its posters yet, so the selection landed on the row itself and went to its first poster. The selection now waits for that very poster and goes to it. This applies to every screen that redraws itself the same way.

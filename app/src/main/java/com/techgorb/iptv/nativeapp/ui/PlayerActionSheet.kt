@@ -105,8 +105,22 @@ class PlayerActionSheet(
      * Back (remote or phone): one step at a time. A panel opened from another panel returns to
      * it, with the option that opened it selected; the first panel closes. False if none is open.
      */
+    /**
+     * TV: while one panel is swapped for another, the selection waits on the dimmed backdrop
+     * (never outlined: it covers the screen) instead of falling to the player's buttons behind,
+     * where it flashed an outline for a moment.
+     */
+    private fun parkSelection() {
+        val s = scrim ?: return
+        if (s.isFocused) return
+        s.isFocusable = true
+        s.setOnFocusChangeListener { v, has -> if (!has) v.isFocusable = false }
+        s.requestFocus()
+    }
+
     fun back(): Boolean {
         if (panel == null) return false
+        if (parents.isNotEmpty()) parkSelection()
         removeSide()
         val parent = parents.removeLastOrNull() ?: run { dismiss(); return true }
         panel?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
@@ -128,6 +142,7 @@ class PlayerActionSheet(
         if (current != null && title != currentTitle) {
             // Opened from the panel on screen: keep it underneath, Back returns to it.
             val focused = current.findFocus()
+            parkSelection()
             current.visibility = View.GONE
             parents += Level(current, body, currentTitle, selectedRow, firstRow, focused)
             panel = null; body = null; selectedRow = null; firstRow = null
@@ -136,6 +151,7 @@ class PlayerActionSheet(
             // selection on the option that was just pressed (not back on the first/ticked one).
             val focused = current.findFocus()
             restoreIndex = body?.getFocusables(View.FOCUS_FORWARD)?.indexOf(focused) ?: -1
+            parkSelection()
             (current.parent as? android.view.ViewGroup)?.removeView(current)
             panel = null; body = null; selectedRow = null; firstRow = null
         } else {

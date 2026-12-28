@@ -343,7 +343,8 @@ object TvFocus {
         }
         // Screens whose picture runs to the top: the clock sits on the picture (like a wallpaper
         // clock) instead of above it in a plain band; their top-right corner is kept clear.
-        reserve(name !in CLOCK_OVER_PICTURE)
+        // Every screen runs edge to edge: the clock floats on the picture, with no band above it.
+        reserve(false)
         if (name == "MobileLiveActivity") {
             val screen = activity.resources.displayMetrics
             val r = android.graphics.Rect()
@@ -360,7 +361,7 @@ object TvFocus {
                 val content = activity.findViewById<View>(android.R.id.content) ?: return@addOnGlobalLayoutListener
                 val hide = coversScreen(content)
                 val want = if (hide) View.GONE else View.VISIBLE
-                if (clock.visibility != want) { clock.visibility = want; reserve(!hide && name !in CLOCK_OVER_PICTURE) }
+                if (clock.visibility != want) { clock.visibility = want; }
             }
         }
     }

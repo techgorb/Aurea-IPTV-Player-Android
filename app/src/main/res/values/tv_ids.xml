@@ -12,4 +12,5 @@
     <item name="tv_outline_inset" type="id" />
     <item name="tv_last_focus" type="id" />
     <item name="tv_keep_clip" type="id" />
+    <item name="home_tile_key" type="id" />
 </resources>

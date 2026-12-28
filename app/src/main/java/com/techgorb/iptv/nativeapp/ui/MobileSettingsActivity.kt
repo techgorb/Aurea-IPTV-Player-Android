@@ -50,10 +50,15 @@ class MobileSettingsActivity : AppCompatActivity() {
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
 
         val pageHosts = ArrayList<LinearLayout>()
+        // TV: the settings list row that opened the page, selected again on the way back.
+        var openedFrom: android.view.View? = null
+        val tv = TvFocus.isTvContextPublic(this)
         fun showHome() {
             pageHosts.forEach { it.visibility = android.view.View.GONE }
             homePage.visibility = android.view.View.VISIBLE
-            scroll.smoothScrollTo(0, 0)
+            val back = openedFrom
+            if (tv && back != null) { back.requestFocus(); scroll.post { val r = android.graphics.Rect(); back.getDrawingRect(r); back.requestRectangleOnScreen(r, true) } }
+            else scroll.scrollTo(0, 0)
         }
         // Back from a settings page returns to the settings list (one step), not out of Settings.
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -84,10 +89,25 @@ class MobileSettingsActivity : AppCompatActivity() {
             pageHosts.add(host)
             return host to content
         }
+        val reopenFocus = intent.getIntExtra("reopenFocus", -1).also { intent.removeExtra("reopenFocus") }
+        var reopenFocusLeft = reopenFocus
         fun openCategory(host: LinearLayout) {
             homePage.visibility = android.view.View.GONE
             pageHosts.forEach { it.visibility = if (it === host) android.view.View.VISIBLE else android.view.View.GONE }
-            scroll.smoothScrollTo(0, 0)
+            // TV: the selection goes into the page (its first option, or the one it was on
+            // before a redraw), never left on the hidden list where it jumped about.
+            if (tv) {
+                (window.decorView.findFocus() ?: currentFocus)?.let { if (it !== host) host.requestFocus() }
+                scroll.post {
+                    val items = host.getFocusables(android.view.View.FOCUS_DOWN)
+                    val wanted = reopenFocusLeft.also { reopenFocusLeft = -1 }
+                    val target = if (wanted >= 0) items.getOrNull(wanted.coerceAtMost(items.size - 1)) else items.getOrNull(1) ?: items.firstOrNull()
+                    if (target != null) {
+                        target.requestFocus()
+                        if (wanted < 0) scroll.scrollTo(0, 0)
+                    }
+                }
+            } else scroll.smoothScrollTo(0, 0)
         }
         fun addCategoryRow(icon: String, title: String, summary: String, host: LinearLayout) {
             val row = LinearLayout(this).apply {
@@ -103,7 +123,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                     intArrayOf(android.R.attr.selectableItemBackground)
                 )
                 foreground = try { selection.getDrawable(0) } finally { selection.recycle() }
-                setOnClickListener { openCategory(host) }
+                setOnClickListener { openedFrom = this; openCategory(host) }
             }
             val glyph = MobileUi.text(this, icon, 19f, true).apply {
                 gravity = android.view.Gravity.CENTER
@@ -834,6 +854,12 @@ class MobileSettingsActivity : AppCompatActivity() {
             page?.let { intent.putExtra("reopenCategory", it) }
             intent.putExtra("reopenScroll", y)
         }
+        // TV: which option of the page was selected, to select it again.
+        val focused = currentFocus
+        var host: android.view.View? = focused
+        while (host != null && host.tag !is String) host = host.parent as? android.view.View
+        val index = (host as? android.view.ViewGroup)?.getFocusables(android.view.View.FOCUS_DOWN)?.indexOf(focused) ?: -1
+        if (index >= 0) intent.putExtra("reopenFocus", index)
         recreate()
     }
 
