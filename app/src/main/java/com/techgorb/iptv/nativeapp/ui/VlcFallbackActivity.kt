@@ -1324,6 +1324,15 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (::playerChrome.isInitialized) playerChrome.setPlaying(playing)
     }
 
+    /**
+     * TV: the progress bar is never switched off while it's selected. While a seek loads, the
+     * player briefly says it can't seek; switching the bar off then took the selection away
+     * and it landed on another control. Seeking is simply not done until the player can.
+     */
+    private fun setSeekEnabled(enabled: Boolean) {
+        seekBar.isEnabled = enabled || (TvFocus.isTv(this) && seekBar.isFocused)
+    }
+
     private fun updateTimeline() {
         if (castOwnsPlayback) {
             val position = castController?.positionMs()?.coerceAtLeast(0L) ?: lastKnownPositionMs
@@ -1333,7 +1342,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             durationLabel.text = if (isLive) "LIVE" else if (duration > 0L) formatTime(duration) else "--:--"
         if (::playerChrome.isInitialized) playerChrome.setTime(position, duration)
         if (::playerChrome.isInitialized) playerChrome.setTime(position, duration)
-            seekBar.isEnabled = !isLive && duration > 0L
+            setSeekEnabled(!isLive && duration > 0L)
             if (!seeking && duration > 0L && !isLive) seekBar.progress = ((position.coerceAtMost(duration) * 1000L) / duration).toInt().coerceIn(0, 1000)
             updatePlayButton()
             if (duration > 0L && position > 0L) {
@@ -1348,7 +1357,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (position > 0L) lastKnownPositionMs = position
         elapsedLabel.text = if (isLive) "LIVE" else formatTime(position)
         durationLabel.text = if (isLive) "LIVE" else if (duration > 0L) formatTime(duration) else "--:--"
-        seekBar.isEnabled = !isLive && duration > 0L && player.isSeekable()
+        setSeekEnabled(!isLive && duration > 0L && player.isSeekable())
         if (!seeking && duration > 0L && !isLive) {
             seekBar.progress = ((position.coerceAtMost(duration) * 1000L) / duration).toInt().coerceIn(0, 1000)
         }

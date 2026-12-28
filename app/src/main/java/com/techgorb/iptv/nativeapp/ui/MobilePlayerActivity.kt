@@ -978,6 +978,15 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (::playerChrome.isInitialized) playerChrome.setPlaying(playing)
     }
 
+    /**
+     * TV: the progress bar is never switched off while it's selected. While a seek loads, the
+     * player briefly says it can't seek; switching the bar off then took the selection away
+     * and it landed on another control. Seeking is simply not done until the player can.
+     */
+    private fun setSeekEnabled(enabled: Boolean) {
+        seekBar.isEnabled = enabled || (TvFocus.isTv(this) && seekBar.isFocused)
+    }
+
     private fun updateTimeline() {
         if (!::seekBar.isInitialized) return
         val active = player
@@ -989,7 +998,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             durationView.text = if (isLivePlayback) "LIVE" else if (duration > 0L) formatTime(duration) else "--:--"
             if (::playerChrome.isInitialized) playerChrome.setTime(position, duration)
             val canSeek = !isLivePlayback && duration > 0L
-            seekBar.isEnabled = canSeek
+            setSeekEnabled(canSeek)
             seekBar.isIndeterminate = false
             if (!userSeeking && canSeek) seekBar.progress = PlaybackTimelinePolicy.progressPermille(position.coerceIn(0L, duration), duration) ?: 0
             updateTransportState()
@@ -1002,7 +1011,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (::playerChrome.isInitialized) playerChrome.setTime(position, if (duration == C.TIME_UNSET) 0L else duration)
         val hasDuration = duration > 0L && duration != C.TIME_UNSET
         val canSeek = hasDuration && active?.isCurrentMediaItemSeekable != false
-        seekBar.isEnabled = !isLivePlayback && canSeek
+        setSeekEnabled(!isLivePlayback && canSeek)
         // A truthful media timeline needs a known duration. When a provider omits it,
         // show a moving indeterminate line and live elapsed time instead of leaving a
         // misleading zero-percent thumb frozen on screen. As soon as Media3, provider

@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.59
+
+- **TV player: seeking back and forth on the progress bar stays on the bar.** While a seek loads, the player briefly reports it can't seek; the bar was switched off for that moment, which took the selection away to another control. On TV the bar now stays on while it's selected (both players).
+
 ## 0.26.58
 
 - **TV: Left from Home in the top menu goes into the category list** on Movies, Series and Live TV, on the category you're in. It stayed on Home: the menu's arrow rules stopped at the first tab before the tab's own rule ran; and on Movies / Series it would have gone to the search box (the left-most item) instead of the categories.
