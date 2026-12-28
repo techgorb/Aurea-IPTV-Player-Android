@@ -368,7 +368,7 @@ object MobileNavigation {
             val room = FrameLayout(activity).apply { setTag(R.id.tv_focus_room, "rail") }
             // Dims the screen while the menu is open.
             val scrim = View(activity).apply {
-                setBackgroundColor(0x99000000.toInt()); visibility = View.GONE; isClickable = true
+                setBackgroundColor(0x99000000.toInt()); visibility = View.GONE; isClickable = true; isFocusable = false
             }
             val drawer = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -414,6 +414,7 @@ object MobileNavigation {
                 rail.post { (selectedTab ?: tabs.firstOrNull())?.requestFocus() }
             }
             scrim.setOnClickListener { backToScreen() }
+            scrim.isFocusable = false
             destinations.forEach { destination ->
                 val active = destination.label == selected
                 val ink = if (active) MobileUi.ACCENT else MobileUi.TEXT

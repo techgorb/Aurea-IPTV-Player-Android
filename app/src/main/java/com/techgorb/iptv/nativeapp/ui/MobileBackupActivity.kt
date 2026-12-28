@@ -76,6 +76,7 @@ class MobileBackupActivity : AppCompatActivity() {
         val bottomNavigation = MobileNavigation.create(this, "Settings")
         shell.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(shell)
+        TvSidePanel.wrap(this, dim = false)
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         header.addView(MobileUi.iconButton(this, com.techgorb.iptv.nativeapp.R.drawable.ic_ui_back, "Back") { finish() },

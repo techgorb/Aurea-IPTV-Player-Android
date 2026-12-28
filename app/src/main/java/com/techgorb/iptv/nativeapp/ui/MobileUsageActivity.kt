@@ -44,6 +44,7 @@ class MobileUsageActivity : AppCompatActivity() {
         val bottomNavigation = MobileNavigation.create(this, "Settings")
         shell.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(shell)
+        TvSidePanel.wrap(this, dim = false)
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         render()
     }

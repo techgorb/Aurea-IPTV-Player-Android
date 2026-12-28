@@ -135,7 +135,11 @@ object MobileUi {
 
     /** Touch ripple kept inside the view: an unbounded ripple draws a giant moving circle on TV focus. */
     fun ripple(context: Context): android.graphics.drawable.RippleDrawable =
-        android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null,
+        // No focus shade of its own: the TV selection highlight is the only one (two shades
+        // of grey on one row looked like two selections). A press still ripples.
+        android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_focused), intArrayOf()),
+            intArrayOf(0x33FFFFFF, 0x00FFFFFF, 0x33FFFFFF)), null,
             GradientDrawable().apply { setColor(android.graphics.Color.WHITE); cornerRadius = dp(context, 12).toFloat() })
 
     /** Borderless icon-only button (keeps TextView type so existing code can hold it). */

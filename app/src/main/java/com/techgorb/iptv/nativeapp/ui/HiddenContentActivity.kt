@@ -23,6 +23,7 @@ class HiddenContentActivity : AppCompatActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(MobileNavigation.create(this, "Settings"), LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+        TvSidePanel.wrap(this, dim = false)
         render()
     }
 

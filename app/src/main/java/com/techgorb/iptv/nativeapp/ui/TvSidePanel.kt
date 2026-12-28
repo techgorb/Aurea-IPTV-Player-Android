@@ -14,10 +14,13 @@ import android.widget.LinearLayout
  */
 object TvSidePanel {
     const val WIDTH_DP = 460
-    val SCREENS = setOf("MobileSourceManagerActivity", "MobileSettingsActivity")
+    val SCREENS = setOf("MobileSourceManagerActivity", "MobileSettingsActivity", "MobileBackupActivity", "MobileUsageActivity",
+        "HiddenContentActivity", "MobileSecurityActivity", "MobileSourceActivity")
 
     /** Call right after setContentView. [dim]: dim the screen behind (the first panel only). */
     fun wrap(activity: Activity, dim: Boolean) {
+        val content0 = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
+        if (content0.getChildAt(0)?.getTag(com.techgorb.iptv.nativeapp.R.id.tv_focus_room) in setOf("panel", "rail")) return
         if (!TvFocus.isTv(activity)) {
             // Phones: the panel theme is see-through; keep the page solid and full screen.
             activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(MobileUi.BG))
@@ -30,8 +33,10 @@ object TvSidePanel {
         val holder = FrameLayout(activity)
         holder.addView(View(activity).apply {
             setBackgroundColor(if (dim) 0x99000000.toInt() else 0x00000000)
-            isClickable = true
+            // Never selectable with the remote (it would show as a grey block); a tap closes the panel.
+            isFocusable = false; isFocusableInTouchMode = false
             setOnClickListener { activity.finish() }
+            isFocusable = false
         }, FrameLayout.LayoutParams(-1, -1))
         val panel = FrameLayout(activity).apply {
             setBackgroundColor(MobileUi.BG)
@@ -45,6 +50,7 @@ object TvSidePanel {
         holder.addView(panel, FrameLayout.LayoutParams(dp(WIDTH_DP), -1, Gravity.END))
         content.addView(holder, FrameLayout.LayoutParams(-1, -1))
         content.setBackgroundColor(0x00000000)
+        holder.setTag(com.techgorb.iptv.nativeapp.R.id.tv_focus_room, "panel")
         (page as? LinearLayout)?.setBackgroundColor(MobileUi.BG)
     }
 }

@@ -146,6 +146,8 @@ object TvFocus {
         if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar || focus is RecyclerView) return
         if (focus is EditText && focus.selectionStart > 0) return
         if (!MobileNavigation.hasTvMenu(activity) || MobileNavigation.isTvMenuOpen(activity)) return
+        // Settings panels: Left at a row does nothing (Back closes the panel).
+        if (activity.javaClass.simpleName in TvSidePanel.SCREENS) return
         val before = IntArray(2); focus.getLocationOnScreen(before)
         val pressedAt = keyPresses
         focus.postDelayed({
@@ -641,7 +643,7 @@ object TvFocus {
         // No border: only a lighter fill on the selected item (posters also grow slightly).
         // The fill takes the item's own shape: its own rounded corners, or a pill for round items.
         val own = ((view.background as? android.graphics.drawable.LayerDrawable)?.takeIf { it.numberOfLayers > 0 }?.getDrawable(0)
-            ?: view.background) as? GradientDrawable
+            ?: view.background).let { (it as? android.graphics.drawable.InsetDrawable)?.drawable ?: it } as? GradientDrawable
         val ring = GradientDrawable().apply {
             setColor(if (picture) 0x22FFFFFF else 0x38FFFFFF)
             cornerRadius = when {
