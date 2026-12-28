@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.62
+
+- **TV: the menu is down the left edge, the same on every screen.** It replaces the floating menu at the top. Left at the left edge of a screen (or Back on a main screen) opens it over the screen; Up / Down move through it; Right or Back return to where you were. Up at the top of a screen no longer opens a menu.
+- **TV Movies / Series, laid out like a streaming app.** The category list is hidden while you browse, so the posters use the full width; Left from a row's first title slides it out (beside a slim icon menu), Left again opens the menu. "All" shows one row per category, stacked: Up / Down go a whole row at a time and come back to the title you last had in that row; each row shows "n / total". A single category, History or a search shows a grid. Search and Sort are at the top right (Up from the posters).
+
 ## 0.26.61
 
 - **TV: no focus border anywhere, only the highlight.** The selected item gets a lighter fill in its own shape (rounded rows stay rounded, round buttons stay round); the white border, which sat slightly off some rows, is gone. Posters still grow slightly when selected.

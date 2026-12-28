@@ -1038,9 +1038,8 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
             // OK on a category: open it and go straight into its channels (once they're loaded).
             fillCategoryList(list, compact = true) { renderCategoryPane(); focusChannelsWhenLoaded() }
         }
-        // TV: Down on the last category goes round to the first; Up on the first opens the top
-        // menu. Left does nothing: this is the left-most list
-        // (it used to jump to the button at the far right). Right goes into the channel list.
+        // TV: Down on the last category goes round to the first. Left opens the side menu (this
+        // is the left-most list). Right goes into the channel list.
         val rows = (0 until list.childCount).map { list.getChildAt(it) }.filter { it.isFocusable }
         rows.forEachIndexed { index, row ->
             row.setOnKeyListener { _, keyCode, event ->
@@ -1051,7 +1050,6 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
                     android.view.KeyEvent.KEYCODE_DPAD_UP ->
                         if (index == 0) {
                             if (tvGuide && search.isShown) search.requestFocus()
-                            else if (event.repeatCount == 0) MobileNavigation.openTvMenu(this)
                             true
                         } else false
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN ->

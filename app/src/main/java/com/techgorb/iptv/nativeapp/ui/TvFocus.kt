@@ -136,6 +136,26 @@ object TvFocus {
         return "top=$top menu=${MobileNavigation.hasTvMenu(activity)} above=[$above] focus=${focus.javaClass.simpleName}"
     }
 
+    /**
+     * A fresh Left that moved nothing (neither the selection nor the page): the left edge of
+     * the screen was reached, so the side menu opens. Text boxes with the cursor inside, the
+     * guide and seek bars use Left themselves.
+     */
+    private fun watchLeftAtEdge(activity: Activity) {
+        val focus = activity.currentFocus ?: return
+        if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar || focus is RecyclerView) return
+        if (focus is EditText && focus.selectionStart > 0) return
+        if (!MobileNavigation.hasTvMenu(activity) || MobileNavigation.isTvMenuOpen(activity)) return
+        val before = IntArray(2); focus.getLocationOnScreen(before)
+        val pressedAt = keyPresses
+        focus.postDelayed({
+            if (activity.isFinishing || activity.currentFocus !== focus || keyPresses != pressedAt || !focus.isShown) return@postDelayed
+            val after = IntArray(2); focus.getLocationOnScreen(after)
+            if (after[0] == before[0] && after[1] == before[1]) MobileNavigation.openTvMenu(activity)
+        }, 200)
+    }
+
+    @Suppress("unused")
     private fun watchUpAtTop(activity: Activity) {
         val focus = activity.currentFocus ?: return
         if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar || focus is RecyclerView) return
@@ -149,6 +169,7 @@ object TvFocus {
     }
 
     /** The selected item has nothing selectable drawn above it on the screen (the top menu aside). */
+    @Suppress("unused")
     private fun atScreenTop(activity: Activity): Boolean {
         val focus = activity.currentFocus ?: return false
         if (inTopMenu(focus) || !focus.isShown) return false
@@ -1054,8 +1075,8 @@ object TvFocus {
             // Whatever the layout: a fresh Up that moved nothing (neither the selection nor the
             // page) means the top was reached, so the top menu opens.
             if (event.action == KeyEvent.ACTION_DOWN) keyPresses++
-            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0)
-                watchUpAtTop(activity)
+            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.repeatCount == 0)
+                watchLeftAtEdge(activity)
             // A screen's own rules for its layout come before the general ones below.
             if ((activity as? ScreenKeysFirst)?.screenKeyFirst(event) == true) return true
             if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
@@ -1063,8 +1084,8 @@ object TvFocus {
                     lastUserKeyAt = android.os.SystemClock.uptimeMillis()
                     // Up on the top item of a screen (nothing selectable drawn above it): the top
                     // menu. Checked here, first, because the rules below hold Up at the top item.
-                    if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0 && atScreenTop(activity) &&
-                        MobileNavigation.openTvMenu(activity)) return true
+                    // The side menu handles its own keys (Up / Down through it, Right out).
+                    activity.currentFocus?.let { if (inTopMenu(it)) return original.dispatchKeyEvent(event) }
                     if (routed(activity, event.keyCode)) return true
                     keepInList(event)?.let { handled -> if (handled) return true }
                 }
@@ -1134,20 +1155,6 @@ object TvFocus {
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
                 val current = activity.currentFocus
                 val root = activity.window?.decorView as? ViewGroup
-                // The top menu: Left / Right step through its tabs and stop at the ends.
-                if (current != null && root != null) {
-                    val rail = root.findViewWithTag<ViewGroup>(RAIL_TAG)
-                    if (rail != null && isIn(current, rail)) {
-                        val tabs = (0 until rail.childCount).map { rail.getChildAt(it) }.filter { it.isShown && it.isFocusable }
-                        val at = tabs.indexOfFirst { isIn(current, it) }
-                        val step = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
-                        // Left from the first tab (Home): the tab's own rule (into the screen's
-                        // category list).
-                        if (at == 0 && step < 0) return tabs[0].dispatchKeyEvent(event) || true
-                        tabs.getOrNull(at + step)?.requestFocus()
-                        return true
-                    }
-                }
                 if (current != null && root != null && current.isShown && current !is EditText && current !is GuideGridView &&
                     current !is android.widget.SeekBar) {
                     val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) View.FOCUS_LEFT else View.FOCUS_RIGHT

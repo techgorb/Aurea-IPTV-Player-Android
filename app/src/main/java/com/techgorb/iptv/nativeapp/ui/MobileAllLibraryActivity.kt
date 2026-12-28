@@ -32,6 +32,8 @@ import coil.load
 import com.techgorb.iptv.nativeapp.data.*
 
 /** Unified, local-first catalogue across every configured source. Source identity remains attached to each title. */
+private const val GRID_SPAN = 7
+
 class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, MobileNavigation.TvMenuLeft {
     override fun menuLeft(): Boolean { if (tvCatPanel == null) return false; focusSelectedCategory(); return true }
 
@@ -80,7 +82,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                 // TV: new titles from a background refresh wait while the viewer is in the list
                 // (reloading it under the remote made the selection jump); they show next time.
                 val sourcesSame = previouslySelected == selectedSourceId
-                if (!(tv && sourcesSame && list.hasFocus())) reload()
+                if (!(tv && sourcesSame && (list.hasFocus() || (::shelves.isInitialized && shelves.hasFocus())))) reload()
             }
             mainHandler.postDelayed(this, 5_000L)
         }
@@ -211,95 +213,119 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
         // Backdrop of the selected title, top right, fading into the page.
-        tvBackdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.55f }
-        root.addView(tvBackdrop, FrameLayout.LayoutParams((screenW * 0.62f).toInt(), (screenH * 0.62f).toInt(), Gravity.TOP or Gravity.END))
+        tvBackdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.6f }
+        root.addView(tvBackdrop, FrameLayout.LayoutParams((screenW * 0.66f).toInt(), (screenH * 0.62f).toInt(), Gravity.TOP or Gravity.END))
         root.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(MobileUi.BG, 0xCC0A0D12.toInt(), 0x000A0D12))
-        }, FrameLayout.LayoutParams((screenW * 0.62f).toInt(), (screenH * 0.62f).toInt(), Gravity.TOP or Gravity.END))
+        }, FrameLayout.LayoutParams((screenW * 0.66f).toInt(), (screenH * 0.62f).toInt(), Gravity.TOP or Gravity.END))
         root.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(MobileUi.BG, 0x000A0D12))
-        }, FrameLayout.LayoutParams((screenW * 0.62f).toInt(), dp(120), Gravity.TOP or Gravity.END).apply { topMargin = (screenH * 0.62f).toInt() - dp(120) })
+        }, FrameLayout.LayoutParams((screenW * 0.66f).toInt(), dp(120), Gravity.TOP or Gravity.END).apply { topMargin = (screenH * 0.62f).toInt() - dp(120) })
 
-        // Categories: full height on the left.
-        val catW = 236
-        val catPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.PANEL) }
-        tvCatPanel = catPanel
-        // Top of the category panel: the heading with Sort beside it, then the search box. (They
-        // used to sit in the top-right corner, where they covered the title and the clock.)
-        val heading = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(14), dp(10), dp(8))
+        val left = dp(40)
+
+        // Details of the selected title, top left.
+        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tvTitle = MobileUi.text(this, "", 24f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        tvMeta = MobileUi.text(this, "", 12.5f).apply { setTextColor(0xFFB8C2CC.toInt()); maxLines = 1 }
+        tvCast = MobileUi.text(this, "", 12f).apply { setTextColor(MobileUi.MUTED); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        tvPlot = MobileUi.text(this, "", 13f).apply { setTextColor(0xFFD5DDE4.toInt()); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
+        details.addView(tvTitle)
+        details.addView(tvMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        details.addView(tvCast, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        details.addView(tvPlot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        root.addView(details, FrameLayout.LayoutParams(((screenW - left) * 0.5f).toInt(), -2, Gravity.TOP or Gravity.START).apply { leftMargin = left; topMargin = dp(56) })
+
+        // Top right, beside the clock: this screen's own Search and Sort (Up from the posters).
+        tvControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+        search = MobileUi.input(this, "Search ${if (kind == Kind.MOVIE) "movies" else "series"}").apply { textSize = 13f }
+        searchColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        searchColumn.addView(search, LinearLayout.LayoutParams(-1, dp(38)))
+        RecentSearches.attach(search, "library_${kind.name}")   // recent searches under the box
+        tvControls.addView(searchColumn, LinearLayout.LayoutParams(dp(240), -2))
+        sortButton = MobileUi.button(this, sortLabel()) { showSortMenu() }.apply { textSize = 11.5f; setPadding(dp(12), 0, dp(12), 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(140) }
+        tvControls.addView(sortButton, LinearLayout.LayoutParams(-2, dp(36)).apply { marginStart = dp(8) })
+        root.addView(tvControls, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); rightMargin = dp(150) })
+
+        // The posters along the bottom half: one category as a grid, or "All" as one row per category.
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tvLabelRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tvRowLabel = MobileUi.text(this, "", 13f, true).apply { maxLines = 1 }
+        tvCounter = MobileUi.text(this, "", 12f).apply { setTextColor(MobileUi.MUTED) }
+        tvLabelRow.addView(tvRowLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        tvLabelRow.addView(tvCounter, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(24) })
+        bottom.addView(tvLabelRow, LinearLayout.LayoutParams(-1, dp(24)))
+        empty = MobileUi.text(this, "Loading your library…", 14f).apply { gravity = Gravity.CENTER_VERTICAL; setTextColor(MobileUi.MUTED) }
+        bottom.addView(empty, LinearLayout.LayoutParams(-1, dp(40)))
+        adapter = Adapter()
+        val areaH = (screenH / resources.displayMetrics.density * 0.46f).toInt().coerceAtLeast(250)
+        list = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@MobileAllLibraryActivity, GRID_SPAN)
+            adapter = this@MobileAllLibraryActivity.adapter
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(40))
+            itemAnimator = null
+            isVerticalScrollBarEnabled = false
+            setHasFixedSize(true)
+            setItemViewCacheSize(14)
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    val lm = recyclerView.layoutManager as androidx.recyclerview.widget.LinearLayoutManager
+                    if (lm.findLastVisibleItemPosition() >= this@MobileAllLibraryActivity.adapter.itemCount - 21) loadMore()
+                }
+            })
         }
-        heading.addView(MobileUi.text(this, if (kind == Kind.MOVIE) "Movies" else "Series", 18f, true), LinearLayout.LayoutParams(0, -2, 1f))
-        sortButton = MobileUi.button(this, sortLabel()) { showSortMenu() }.apply { textSize = 11.5f; setPadding(dp(12), 0, dp(12), 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(130) }
-        heading.addView(sortButton, LinearLayout.LayoutParams(-2, dp(34)))
-        catPanel.addView(heading)
-        search = MobileUi.input(this, "Search").apply { textSize = 13f }
-        catPanel.addView(search, LinearLayout.LayoutParams(-1, dp(40)).apply { leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(8) })
-        RecentSearches.attach(search, "library_${kind.name}")
+        skeleton = PlaceholderRows.after(empty, true, 7)
+        bottom.addView(list, LinearLayout.LayoutParams(-1, dp(areaH - 24)))
+        shelves = TvShelves(this,
+            loader = { shelf, from, count ->
+                HiddenContentStore.visible(this, db.mediaFromSources(listOf(shelf.sourceId), kind, limit = count, offset = from,
+                    sort = selectedSort, categoryId = shelf.categoryId))
+            },
+            counter = { shelf -> db.countCategoryBrowseTitles(shelf.sourceId, kind, shelf.categoryId).toInt() },
+            fetchRemote = { shelf ->
+                val src = sources.firstOrNull { it.id == shelf.sourceId }
+                if (src != null) when {
+                    src.type == SourceType.STALKER -> repository.loadMoreStalkerCategory(src, kind, shelf.categoryId, targetCount = 40, maxPages = 1)
+                    XtreamM3uApiCapability.providerSource(this, src) != null -> repository.moreXtream(src, kind, shelf.categoryId)
+                }
+            },
+            listener = object : TvShelves.Listener {
+                override fun onTitleFocused(item: MediaEntry) = showTvDetailsFor(item)
+                override fun onOpen(item: MediaEntry) = open(item)
+                override fun onLongPress(item: MediaEntry) { ContentActions.show(this@MobileAllLibraryActivity, item) { } }
+                override fun onLeftEdge() = focusSelectedCategory()
+                override fun onTopEdge() { search.requestFocus() }
+            })
+        bottom.addView(shelves.view, LinearLayout.LayoutParams(-1, dp(areaH)))
+        // Nothing in the grid (a search with no results, an empty category): the picture and
+        // details of the last title must not stay up as if it were still selected.
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            private fun check() { if (adapter.itemCount == 0 && !shelfMode()) clearTvDetails() }
+            override fun onChanged() = check()
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = check()
+        })
+        root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = left; bottomMargin = dp(4) })
+
+        // Categories: hidden while browsing the posters; Left from a row's first title slides
+        // them out over the left of the screen, beside the slim menu.
+        val catPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFA0F1318.toInt(), 0xF20F1318.toInt()))
+            elevation = dp(8).toFloat()
+            visibility = View.GONE
+        }
+        tvCatPanel = catPanel
+        catPanel.addView(MobileUi.text(this, if (kind == Kind.MOVIE) "Movies" else "Series", 18f, true).apply {
+            setPadding(dp(20), dp(18), dp(10), dp(10))
+        })
         tvCategories = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(16)) }
         tvCategoryScroll = android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(tvCategories) }
         // The selected category stays in the middle; the list moves under it.
         TvFocus.centred(tvCategoryScroll)
         catPanel.addView(tvCategoryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(catPanel, FrameLayout.LayoutParams(dp(catW), -1, Gravity.START))
-        // Drawn above the posters row, so a poster scrolled to the left always goes under it.
-        catPanel.outlineProvider = null; catPanel.translationZ = dp(2).toFloat()
-
-        val left = dp(catW + 24)
-
-        // Details of the selected title.
-        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tvTitle = MobileUi.text(this, "", 24f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        tvMeta = MobileUi.text(this, "", 12.5f).apply { setTextColor(0xFFB8C2CC.toInt()); maxLines = 1 }
-        tvCast = MobileUi.text(this, "", 12f).apply { setTextColor(MobileUi.MUTED); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        tvPlot = MobileUi.text(this, "", 13f).apply { setTextColor(0xFFD5DDE4.toInt()); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }
-        details.addView(tvTitle)
-        details.addView(tvMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        details.addView(tvCast, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        details.addView(tvPlot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        root.addView(details, FrameLayout.LayoutParams(((screenW - left) * 0.58f).toInt(), -2, Gravity.TOP or Gravity.START).apply { leftMargin = left; topMargin = dp(76) })
-
-        // The row of posters along the bottom.
-        val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val labelRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tvRowLabel = MobileUi.text(this, "", 13f, true).apply { maxLines = 1 }
-        tvCounter = MobileUi.text(this, "", 12f).apply { setTextColor(MobileUi.MUTED) }
-        labelRow.addView(tvRowLabel, LinearLayout.LayoutParams(0, -2, 1f))
-        labelRow.addView(tvCounter)
-        bottom.addView(labelRow, LinearLayout.LayoutParams(-1, -2).apply { rightMargin = dp(16) })
-        empty = MobileUi.text(this, "Loading your library…", 14f).apply { gravity = Gravity.CENTER_VERTICAL; setTextColor(MobileUi.MUTED) }
-        bottom.addView(empty, LinearLayout.LayoutParams(-1, dp(40)))
-        adapter = Adapter()
-        list = RecyclerView(this).apply {
-            layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this@MobileAllLibraryActivity, RecyclerView.HORIZONTAL, false)
-            adapter = this@MobileAllLibraryActivity.adapter
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipToPadding = false
-            setPadding(0, 0, dp(60), 0)
-            itemAnimator = null
-            // A fixed-height row: no re-measuring as posters arrive; keep a few extra cards ready
-            // so holding Right never waits for new cards to be built.
-            setHasFixedSize(true)
-            setItemViewCacheSize(12)
-            (layoutManager as androidx.recyclerview.widget.LinearLayoutManager).initialPrefetchItemCount = 6
-            addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    val lm = recyclerView.layoutManager as androidx.recyclerview.widget.LinearLayoutManager
-                    if (lm.findLastVisibleItemPosition() >= this@MobileAllLibraryActivity.adapter.itemCount - 16) loadMore()
-                }
-            })
-        }
-        skeleton = PlaceholderRows.after(empty, true, 7)
-        bottom.addView(list, LinearLayout.LayoutParams(-1, dp(212)))
-        // Nothing in the row (a search with no results, an empty category): the picture and
-        // details of the last title must not stay up as if it were still selected.
-        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            private fun check() { if (adapter.itemCount == 0) clearTvDetails() }
-            override fun onChanged() = check()
-            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = check()
-        })
-        root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = left; bottomMargin = dp(14) })
+        root.addView(catPanel, FrameLayout.LayoutParams(dp(280), -1, Gravity.START).apply { leftMargin = dp(MobileNavigation.TV_STRIP_DP) })
 
         // Hidden on TV (the category list and the menu do their jobs), kept for shared code.
         sourceTabs = LinearLayout(this)
@@ -316,29 +342,25 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
-        // Back steps out: from the posters to the categories first, then leaves.
+        // The category list goes away as soon as the selection is back in the posters.
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, new ->
+            if (new == null || catPanel.visibility != View.VISIBLE) return@addOnGlobalFocusChangeListener
+            if (isInside(new, catPanel)) return@addOnGlobalFocusChangeListener
+            if (MobileNavigation.isTvMenuOpen(this)) return@addOnGlobalFocusChangeListener
+            hideCategoryPane()
+        }
+        // Back steps out: from the posters to the categories first, then the menu, then out.
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val focus = currentFocus
-                if (focus != null && isInside(focus, list)) { focusSelectedCategory(); return }
-                // Search box: Back goes to the results (the keyboard is already closed).
-                if (focus === search && focusPosterRow()) return
-                // From the categories: to the menu (on this screen's own tab), then out.
-                if (focus != null && isInside(focus, tvCategories)) {
-                    val rail = window.decorView.findViewWithTag<ViewGroup>(TvFocus.RAIL_TAG)
-                    if (rail != null) {
-                        (rail.parent as? View)?.visibility = View.VISIBLE   // the top menu bar
-                        val tab = (0 until rail.childCount).map { rail.getChildAt(it) }
-                            .firstOrNull { it.contentDescription?.endsWith(", selected") == true } ?: rail.getChildAt(0)
-                        rail.post { tab?.requestFocus() }
-                        return
-                    }
-                }
+                if (focus != null && (isInside(focus, list) || isInside(focus, shelves.view))) { focusSelectedCategory(); return }
+                // Search box / Sort: Back goes to the posters (the keyboard is already closed).
+                if (focus != null && isInside(focus, tvControls) && focusPosterRow()) return
+                if (focus != null && isInside(focus, tvCategories) && MobileNavigation.openTvMenu(this@MobileAllLibraryActivity)) return
                 isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true
             }
         })
-        // Up / Down from the posters and from Search / Sort: see tvLayoutKey. Closing the
-        // keyboard after typing a search goes to the results.
+        // Closing the keyboard after typing a search goes to the results.
         var keyboardShown = false
         window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
             val shown = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
@@ -350,8 +372,73 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         loadCategoriesForSelectedSource()
     }
 
-    /** TV: selects the first poster on screen; false when the row is empty. */
+    private lateinit var tvControls: LinearLayout
+    private lateinit var searchColumn: LinearLayout
+    private lateinit var tvLabelRow: LinearLayout
+    private lateinit var shelves: TvShelves
+    private var shelvesFocusedOnce = false
+
+    /** TV: "All" with no search shows one row per category. */
+    private fun shelfMode() = tv && selectedCategoryId == null && query.isBlank()
+
+    private fun showCategoryPane() {
+        val panel = tvCatPanel ?: return
+        if (panel.visibility == View.VISIBLE) return
+        panel.visibility = View.VISIBLE
+        MobileNavigation.showTvStrip(this, true)
+    }
+
+    private fun hideCategoryPane() {
+        val panel = tvCatPanel ?: return
+        if (panel.visibility != View.VISIBLE) return
+        panel.visibility = View.GONE
+        MobileNavigation.showTvStrip(this, false)
+    }
+
+    /** The rows for "All": every category shown in the list (locked ones stay out). */
+    private fun refreshShelves() {
+        if (!::shelves.isInitialized) return
+        val many = sources.size > 1
+        val wanted = categoryOptions.filter { (src, cat) ->
+            (selectedSourceId == null || src.id == selectedSourceId) && !ParentalControls.needsUnlock(this, src.id, kind, cat.id)
+        }.map { (src, cat) ->
+            TvShelves.Shelf(src.id, cat.id, CategoryActions.label(this, src.id, kind, cat.id, if (many) "${cat.name} · ${src.name}" else cat.name))
+        }
+        shelves.setShelves(wanted)
+        if (shelfMode()) {
+            skeleton.hide()
+            empty.visibility = if (wanted.isEmpty()) View.VISIBLE else View.GONE
+            if (wanted.isEmpty()) empty.text = "No ${kind.name.lowercase()} yet. Refresh the source."
+            // The screen opens on the first title of the first row (once; never pulled back later).
+            if (!shelves.isEmpty() && !shelvesFocusedOnce) shelves.onFirstReady = {
+                if (!shelvesFocusedOnce) {
+                    shelvesFocusedOnce = true
+                    val f = currentFocus
+                    if (f == null || isInside(f, shelves.view) || isInside(f, tvControls)) shelves.focusCurrent()
+                }
+            }
+        }
+    }
+
+    /** Hero details for a title selected in the rows. */
+    private fun showTvDetailsFor(item: MediaEntry) {
+        tvTitle.text = item.name
+        tvDetailsJob?.cancel()
+        tvDetailsJob = lifecycleScope.launch {
+            kotlinx.coroutines.delay(120)   // holding Right: only the title the remote stops on
+            var meta = withContext(Dispatchers.IO) { runCatching { TmdbClient.cachedMatch(this@MobileAllLibraryActivity, item) }.getOrNull() }
+            render(item, meta)
+            if (meta == null && TmdbSettings.enabled(this@MobileAllLibraryActivity) && TmdbSettings.apiKey(this@MobileAllLibraryActivity).isNotBlank()) {
+                kotlinx.coroutines.delay(700)
+                meta = withContext(Dispatchers.IO) { runCatching { TmdbClient.lookup(this@MobileAllLibraryActivity, item) }.getOrNull() }
+                if (meta != null) render(item, meta)
+            }
+        }
+    }
+
+    /** TV: selects the first poster on screen; false when there are none. */
     private fun focusPosterRow(): Boolean {
+        if (shelfMode() && ::shelves.isInitialized) return shelves.focusCurrent()
         val lm = list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return false
         if (adapter.itemCount == 0) return false
         val first = lm.findFirstCompletelyVisibleItemPosition().takeIf { it != RecyclerView.NO_POSITION }
@@ -430,6 +517,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                     if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && event.action == android.view.KeyEvent.ACTION_DOWN) {
                         mainHandler.removeCallbacks(tvCategoryPick)
                         if (!isSelected(e)) { applyCategory(e); focusPostersWhenLoaded() }
+                        else if (shelfMode()) shelves.focusCurrent()
                         else ((list.layoutManager?.findViewByPosition(lastPosterPosition) ?: list.getChildAt(0))?.requestFocus() ?: focusPostersWhenLoaded())
                         true
                     } else false
@@ -448,6 +536,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             // Only while the selection is still where it was asked from: once the viewer has
             // moved on (another category, Sort, the menu…), never pull them to the posters.
             if (currentFocus !== posterFocusFrom?.get()) return
+            if (shelfMode()) { shelves.focusCurrent(); return }
             val first = if (loading && adapter.itemCount == 0) null else list.getChildAt(0)
             if (first != null) first.requestFocus() else if (--posterFocusTries > 0) mainHandler.postDelayed(this, 120L)
         }
@@ -469,39 +558,41 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         tvLayoutKey(event) || super.dispatchKeyEvent(event)
 
     private fun tvLayoutKey(event: android.view.KeyEvent): Boolean {
-        val panel = tvCatPanel
-        // TV: the poster row is the bottom of the screen. Down there stays put (it used to fall
-        // into the category list, on whichever category happened to be lowest on screen).
-        if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN &&
-            currentFocus?.let { inside(it, list) } == true) return true
-        // Up from the posters: nothing above them on that side, so the top menu (not the
-        // category list, where it used to land on whichever category was highest on screen).
-        if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP &&
-            currentFocus?.let { inside(it, list) } == true) {
-            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) MobileNavigation.openTvMenu(this)
-            return true
-        }
-        if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && event.action == android.view.KeyEvent.ACTION_DOWN) {
-            val focus = currentFocus
-            if (focus != null && inside(focus, panel) && !inside(focus, tvCategories)) {
-                // The next thing below in the panel itself (e.g. the recent searches under the
-                // search box); only when there is none, the selected category.
-                val here = IntArray(2).also { focus.getLocationOnScreen(it) }
-                val below = panel.getFocusables(View.FOCUS_DOWN).filter { v ->
-                    v !== focus && v.isShown && !inside(v, tvCategories) &&
-                        IntArray(2).also { v.getLocationOnScreen(it) }[1] >= here[1] + focus.height - 2
-                }.minByOrNull { v -> val p = IntArray(2).also { v.getLocationOnScreen(it) }; p[1] * 4 + p[0] }
-                if (below != null) below.requestFocus() else focusSelectedCategory()
-                return true
+        if (tvCatPanel == null) return false
+        // The rows of "All": a whole row at a time; Left on a row's first title, the categories.
+        if (::shelves.isInitialized && shelves.handleKey(event)) return true
+        val focus = currentFocus ?: return false
+        val down = event.action == android.view.KeyEvent.ACTION_DOWN
+        if (inside(focus, list)) {
+            val pos = list.getChildAdapterPosition(list.findContainingItemView(focus) ?: focus)
+            when (event.keyCode) {
+                // Up from the top row of the grid: Search / Sort at the top right.
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> if (pos in 0 until GRID_SPAN) {
+                    if (down && event.repeatCount == 0) search.requestFocus()
+                    return true
+                }
+                // Down on the last row stays.
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (pos >= 0 && pos / GRID_SPAN >= (adapter.itemCount - 1) / GRID_SPAN) return true
+                // Left on the first column: the categories.
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (pos >= 0 && pos % GRID_SPAN == 0) {
+                    if (down && event.repeatCount == 0) focusSelectedCategory()
+                    return true
+                }
+                // Right on the last title of a row stays (never to the next row).
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (pos >= 0 && (pos % GRID_SPAN == GRID_SPAN - 1 || pos == adapter.itemCount - 1)) return true
             }
+            return false
         }
-        // Right from Sort or Search (when its cursor is at the end) goes to the posters.
-        if (panel != null && event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && event.action == android.view.KeyEvent.ACTION_DOWN) {
-            val focus = currentFocus
-            if (focus != null && inside(focus, panel) && !inside(focus, tvCategories)) {
-                val atEnd = focus !is android.widget.EditText || focus.selectionEnd >= (focus.text?.length ?: 0)
-                val next = focus.focusSearch(View.FOCUS_RIGHT)
-                if (atEnd && (next == null || !inside(next, panel)) && focusPosterRow()) return true
+        if (::tvControls.isInitialized && inside(focus, tvControls)) {
+            when (event.keyCode) {
+                // Down from Search / Sort (or a recent search under the box): the posters.
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    // From the box: its recent searches first, when shown.
+                    if (focus === search && searchColumn.getFocusables(View.FOCUS_DOWN).any { it !== search && it.isShown }) return false
+                    if (down) focusPosterRow(); return true
+                }
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> if (focus === search || focus === sortButton) return true
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (focus === sortButton) return true
             }
         }
         return false
@@ -514,6 +605,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     }
 
     private fun focusSelectedCategory() {
+        showCategoryPane()
         val entries = tvCategoryEntries()
         val index = entries.indexOfFirst { isSelected(it) }.coerceAtLeast(0)
         tvCategories.getChildAt(index)?.let { row ->
@@ -691,7 +783,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         }
         categoryButton.text = "Category · $label  ▾"
         categoryButton.contentDescription = "Category filter: $label. Select to change."
-        if (tv) renderTvCategories()
+        if (tv) { renderTvCategories(); refreshShelves() }
     }
 
     private fun showCategoryMenu() {
@@ -783,6 +875,18 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         // TV: the list is about to empty; the remote goes to the chosen category, not to the top.
         if (tv && list.hasFocus()) focusSelectedCategory()
         adapter.replace(emptyList())
+        if (tv && ::shelves.isInitialized) {
+            val rows = shelfMode()
+            shelves.view.visibility = if (rows) View.VISIBLE else View.GONE
+            tvLabelRow.visibility = if (rows) View.GONE else View.VISIBLE
+            if (rows) {
+                // "All": the rows are reloaded (a new sort reorders every row).
+                if (shelves.hasFocus()) focusSelectedCategory()
+                shelves.setShelves(emptyList()); refreshShelves()
+                list.visibility = View.GONE
+                return
+            }
+        }
         startSmartSearch(generation, query.trim())
         list.visibility = View.GONE
         empty.visibility = View.VISIBLE
@@ -1137,8 +1241,8 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             if (tv) {
                 holder.card.setOnFocusChangeListener { _, has -> if (has) showTvDetails(item, holder.bindingAdapterPosition) }
                 holder.card.setOnKeyListener { _, keyCode, event ->
-                    // Left on the first title goes back to the categories.
-                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT && event.action == android.view.KeyEvent.ACTION_DOWN && holder.bindingAdapterPosition == 0) {
+                    // Left on the first column goes back to the categories.
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT && event.action == android.view.KeyEvent.ACTION_DOWN && holder.bindingAdapterPosition % GRID_SPAN == 0) {
                         focusSelectedCategory(); true
                     } else false
                 }

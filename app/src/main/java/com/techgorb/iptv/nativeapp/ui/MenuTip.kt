@@ -14,7 +14,7 @@ import android.widget.TextView
  */
 object MenuTip {
     private const val PREFS = "aurea_tv_tips"
-    private const val KEY = "menu_tip_shown"
+    private const val KEY = "menu_tip_left_shown"
 
     fun maybeShow(activity: Activity, room: FrameLayout, bar: View) {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -22,7 +22,7 @@ object MenuTip {
         prefs.edit().putBoolean(KEY, true).apply()
         fun dp(v: Int) = MobileUi.dp(activity, v)
         val tip = TextView(activity).apply {
-            text = "Press Back anytime for the menu"
+            text = "Press Left at the edge, or Back, for the menu"
             textSize = 13f
             setTextColor(MobileUi.PRIMARY_INK)
             setPadding(dp(14), dp(7), dp(14), dp(7))
@@ -30,9 +30,8 @@ object MenuTip {
             isFocusable = false; isClickable = false
             alpha = 0f
         }
-        room.addView(tip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        room.addView(tip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(24); bottomMargin = dp(24) })
         bar.post {
-            tip.translationY = (bar.height + dp(4)).toFloat()   // the menu sits at the top of the room
             tip.animate().alpha(1f).setDuration(250).start()
             tip.postDelayed({
                 tip.animate().alpha(0f).setDuration(400).withEndAction { room.removeView(tip) }.start()
