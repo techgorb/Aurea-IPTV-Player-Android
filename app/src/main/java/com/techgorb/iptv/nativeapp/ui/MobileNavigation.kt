@@ -374,7 +374,7 @@ object MobileNavigation {
                 activity is MobileSourceManagerActivity
             // Movies / Series: the menu floats over the top of the picture instead of pushing the
             // screen down, so the category list never moves and no empty strip opens above it.
-            val floatOver = activity is MobileAllLibraryActivity
+            val floatOver = activity is MobileAllLibraryActivity || activity is MobileHomeActivity
             var peeking = false
             var lastMove = 0          // the last key pressed, and when: was this focus move Up or Down?
             var lastMoveAt = 0L
