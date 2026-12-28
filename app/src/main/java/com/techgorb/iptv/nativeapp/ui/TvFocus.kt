@@ -120,6 +120,18 @@ object TvFocus {
         ensureInitialFocus(activity)
     }
 
+    private fun watchUpAtTop(activity: Activity) {
+        val focus = activity.currentFocus ?: return
+        if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar || focus is RecyclerView) return
+        val before = IntArray(2); focus.getLocationOnScreen(before)
+        val pressedAt = lastUserKeyAt
+        focus.postDelayed({
+            if (activity.isFinishing || activity.currentFocus !== focus || lastUserKeyAt != pressedAt || !focus.isShown) return@postDelayed
+            val after = IntArray(2); focus.getLocationOnScreen(after)
+            if (after[0] == before[0] && after[1] == before[1]) MobileNavigation.openTvMenu(activity)
+        }, 220)
+    }
+
     /** The selected item has nothing selectable drawn above it on the screen (the top menu aside). */
     private fun atScreenTop(activity: Activity): Boolean {
         val focus = activity.currentFocus ?: return false
@@ -1014,6 +1026,12 @@ object TvFocus {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             // Players handle the remote themselves while their controls are hidden (seek, channel, …).
             if ((activity as? TvRemoteKeys)?.handlesRemoteKeysItself() == true) return original.dispatchKeyEvent(event)
+            // Whatever the layout: a fresh Up that moved nothing (neither the selection nor the
+            // page) means the top was reached, so the top menu opens.
+            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0) {
+                lastUserKeyAt = android.os.SystemClock.uptimeMillis()
+                watchUpAtTop(activity)
+            }
             // A screen's own rules for its layout come before the general ones below.
             if ((activity as? ScreenKeysFirst)?.screenKeyFirst(event) == true) return true
             if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
