@@ -329,6 +329,9 @@ object MobileNavigation {
 
     fun hasTvMenu(activity: android.app.Activity) = menuOpeners[activity] != null
 
+    /** TV: Left from the first menu option goes to this screen's category list. */
+    interface TvMenuLeft { fun menuLeft(): Boolean }
+
     /** TV: show the top menu and select this screen's tab. False when the screen has no menu. */
     fun openTvMenu(activity: android.app.Activity): Boolean {
         val open = menuOpeners[activity] ?: return false
@@ -441,6 +444,8 @@ object MobileNavigation {
                 return screen.requestFocus(View.FOCUS_DOWN)
             }
             fun toLeftPane() {
+                // A screen with a category list selects its current category itself.
+                if ((activity as? TvMenuLeft)?.menuLeft() == true) { if (!peekScreen) hideMenu(); return }
                 val loc = IntArray(2)
                 fun left(v: View): Int { v.getLocationOnScreen(loc); return loc[0] }
                 fun top(v: View): Int { v.getLocationOnScreen(loc); return loc[1] }

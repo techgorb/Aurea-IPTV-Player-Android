@@ -58,7 +58,9 @@ import java.util.Locale
  * fixed while its six-hour programme timeline scrolls horizontally.
  */
 @OptIn(UnstableApi::class)
-class MobileLiveActivity : AppCompatActivity() {
+class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
+    override fun menuLeft(): Boolean { if (categoryPaneList?.isShown != true) return false; focusSelectedCategory(); return true }
+
     private lateinit var db: CatalogDatabase
     /** Current provider context for guide/import actions; every row retains its own sourceId. */
     private lateinit var source: Source

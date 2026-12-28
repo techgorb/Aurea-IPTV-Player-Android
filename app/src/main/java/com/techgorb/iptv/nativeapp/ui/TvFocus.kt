@@ -1136,6 +1136,9 @@ object TvFocus {
                         val tabs = (0 until rail.childCount).map { rail.getChildAt(it) }.filter { it.isShown && it.isFocusable }
                         val at = tabs.indexOfFirst { isIn(current, it) }
                         val step = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                        // Left from the first tab (Home): the tab's own rule (into the screen's
+                        // category list).
+                        if (at == 0 && step < 0) return tabs[0].dispatchKeyEvent(event) || true
                         tabs.getOrNull(at + step)?.requestFocus()
                         return true
                     }

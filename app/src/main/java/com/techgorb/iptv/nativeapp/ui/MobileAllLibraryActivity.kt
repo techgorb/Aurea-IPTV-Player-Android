@@ -32,7 +32,9 @@ import coil.load
 import com.techgorb.iptv.nativeapp.data.*
 
 /** Unified, local-first catalogue across every configured source. Source identity remains attached to each title. */
-class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst {
+class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, MobileNavigation.TvMenuLeft {
+    override fun menuLeft(): Boolean { if (tvCatPanel == null) return false; focusSelectedCategory(); return true }
+
     private lateinit var db: CatalogDatabase
     private lateinit var repository: CatalogRepository
     private lateinit var kind: Kind

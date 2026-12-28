@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.58
+
+- **TV: Left from Home in the top menu goes into the category list** on Movies, Series and Live TV, on the category you're in. It stayed on Home: the menu's arrow rules stopped at the first tab before the tab's own rule ran; and on Movies / Series it would have gone to the search box (the left-most item) instead of the categories.
+
 ## 0.26.57
 
 - **TV Home: the top menu floats over the picture,** as on Movies and Series. It no longer pushes Home down with a dark strip behind it; the picture stays edge to edge.
