@@ -305,7 +305,9 @@ object TvFocus {
             ?.takeIf { it.isAttachedToWindow && isInsidePublic(it, container) }
         // The selection is somewhere else on the screen (the top menu, another pane): leave it
         // there. Only a selection inside this pane, or one lost to a pop-up, is put back.
-        val elsewhere = container.hasWindowFocus() && container.findFocus() == null &&
+        // (Also while another screen is still closing over this one, e.g. back from Add source:
+        // the window has no keys yet, but its selection is already on the row that opened it.)
+        val elsewhere = container.findFocus() == null &&
             container.rootView.findFocus()?.let { it !== container && !isInsidePublic(it, container) } == true
         val focused = container.findFocus() ?: remembered?.takeIf { !elsewhere }
         var index = -1
