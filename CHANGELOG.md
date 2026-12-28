@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.53
+
+- **TV: the selection no longer jumps when a screen redraws.** When a list or row was rebuilt (a refresh, coming back, Mark as watched…), the selected item was removed and Android put the selection on the first item of the screen: often the top menu or the first poster. One rule for every screen now puts it on whatever sits where it was.
+- **TV player menus: no flicker across options.** A menu chose its selected option up to three times in a row (first, ticked, the one pressed), so the outline flashed over other options. It now decides once.
+- **TV top menu: Up from the top of any screen opens it** (Home, Movies, Settings were missed), and **Left from Home goes into the screen's category list.**
+- **TV clock:** a soft dark pill, so it reads clearly over pictures and over a list scrolled under it; the channel-number box on Live TV sits just below it.
+
 ## 0.26.52
 
 - **TV: edge to edge.** The black band along the top of screens (above the clock) is gone on every screen; pictures run to the top and the clock floats on them.

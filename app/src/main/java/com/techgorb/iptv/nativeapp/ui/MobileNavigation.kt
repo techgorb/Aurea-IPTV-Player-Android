@@ -422,6 +422,16 @@ object MobileNavigation {
             }
             // Nothing above it in the screen: the top of the screen.
             fun atTop(v: View): Boolean = v.focusSearch(View.FOCUS_UP).let { it == null || !isInside(it, screen) }
+            // Nothing selectable on the screen sits above it (by where things are drawn, whatever
+            // Android's own search says): the top of the screen, so Up opens the menu.
+            fun nothingAbove(v: View): Boolean {
+                val loc = IntArray(2); v.getLocationOnScreen(loc)
+                val top = loc[1]
+                val box = android.graphics.Rect()
+                return screen.getFocusables(View.FOCUS_UP).none {
+                    it !== v && it.isShown && it.getGlobalVisibleRect(box) && box.bottom <= top + dp(4)
+                }
+            }
             fun backToScreen(): Boolean {
                 val back = lastContent?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
                 if (!peekScreen) hideMenu()
@@ -488,6 +498,7 @@ object MobileNavigation {
                 if (active) selectedTab = tab
             }
             bar.addView(rail, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
+            bar.setTag(com.techgorb.iptv.nativeapp.R.id.tv_menu_bar, true)
             // Floating over the screen: no dark band across the category list, just the pill.
             if (floatOver) bar.background = null
             // Live TV: the pill sits in the top strip above the panes and the search row, not on them.
@@ -569,11 +580,11 @@ object MobileNavigation {
                                     // While the menu shows above, the row rules hold Up at the top
                                     // item (they keep the selection out of the menu): go into the menu.
                                     // On every screen: a fresh Up at the very top that moved nothing opens the menu.
-                                    if (activity.currentFocus === focus && focus != null && atTop(focus) && event.repeatCount == 0) showMenu()
+                                    if (activity.currentFocus === focus && focus != null && (atTop(focus) || nothingAbove(focus)) && event.repeatCount == 0) showMenu()
                                     return true
                                 }
                                 val now = activity.currentFocus ?: focus
-                                if (now !== focus || now!!.focusSearch(View.FOCUS_UP).let { it != null && isInside(it, screen) }) return false
+                                if (now !== focus || (now!!.focusSearch(View.FOCUS_UP).let { it != null && isInside(it, screen) } && !nothingAbove(now))) return false
                                 // A held button stops at the top; a fresh press opens the menu.
                                 if (event.repeatCount > 0) return true
                                 showMenu()

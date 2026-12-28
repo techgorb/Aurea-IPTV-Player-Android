@@ -75,9 +75,24 @@ object TvFocus {
                 val jumpedTo = new
                 val place = memory.copy()
                 decor.post { if (activity.currentFocus === jumpedTo && !activity.isFinishing) place.restore() }
+            } else if (old != null && new != null && !old.isAttachedToWindow && memory.rect != null) {
+                // The whole pane or row was replaced (a redraw): Android put the selection on the
+                // first item of the screen (often the top menu or the first poster). Once the
+                // screen has settled, select whatever now sits where the selection was.
+                val jumpedTo = new
+                val was = android.graphics.Rect(memory.rect)
+                val wasInMenu = memory.inMenu
+                if (far(jumpedTo, was)) decor.postDelayed({
+                    if (activity.isFinishing || activity.currentFocus !== jumpedTo) return@postDelayed
+                    nearestTo(decor, was, wasInMenu)?.takeIf { it !== jumpedTo }?.requestFocus()
+                }, 60)
             }
             val before = memory.copy()
-            if (new != null && new.isAttachedToWindow && highlightable(new)) memory.remember(new)
+            if (new != null && new.isAttachedToWindow && highlightable(new)) {
+                memory.remember(new)
+                // Its place on screen once it has scrolled into view.
+                decor.post { if (new.isFocused && new.isAttachedToWindow) memory.place(new) }
+            }
             when {
                 // A whole list took the selection (it refreshed): its item at the same position.
                 new is RecyclerView ->
@@ -105,6 +120,33 @@ object TvFocus {
         ensureInitialFocus(activity)
     }
 
+    private fun inTopMenu(v: View): Boolean {
+        var p: View? = v
+        while (p != null) { if (p.getTag(R.id.tv_menu_bar) == true) return true; p = p.parent as? View }
+        return false
+    }
+
+    /** Whether [v] is more than about one item away from [r]. */
+    private fun far(v: View, r: android.graphics.Rect): Boolean {
+        val n = android.graphics.Rect()
+        if (!v.getGlobalVisibleRect(n)) return true
+        val d = v.resources.displayMetrics.density
+        return kotlin.math.abs(n.centerY() - r.centerY()) > 60 * d || kotlin.math.abs(n.centerX() - r.centerX()) > 160 * d
+    }
+
+    /** The selectable item now closest to where the selection was (the top menu only if it was there). */
+    private fun nearestTo(root: View, r: android.graphics.Rect, menuToo: Boolean): View? {
+        val box = android.graphics.Rect()
+        return root.getFocusables(View.FOCUS_DOWN).asSequence()
+            .filter { it !== root && it.isShown && it.isAttachedToWindow && highlightable(it) && (menuToo || !inTopMenu(it)) }
+            .filter { it.getGlobalVisibleRect(box) && box.width() > 0 }
+            .minByOrNull {
+                it.getGlobalVisibleRect(box)
+                val dx = (box.centerX() - r.centerX()).toLong(); val dy = (box.centerY() - r.centerY()).toLong()
+                dx * dx + 4 * dy * dy   // staying in the same row counts more than staying in the column
+            }
+    }
+
     /** The remote's last place on a screen: a list and position, or a pane and row index. */
     private class FocusMemory {
         private var list: java.lang.ref.WeakReference<RecyclerView>? = null
@@ -112,7 +154,15 @@ object TvFocus {
         private var pane: java.lang.ref.WeakReference<ViewGroup>? = null
         private var index = -1
 
-        fun copy() = FocusMemory().also { it.list = list; it.position = position; it.pane = pane; it.index = index }
+        var rect: android.graphics.Rect? = null
+        var inMenu = false
+
+        fun copy() = FocusMemory().also { it.list = list; it.position = position; it.pane = pane; it.index = index; it.rect = rect; it.inMenu = inMenu }
+
+        fun place(view: View) {
+            val r = android.graphics.Rect()
+            if (view.getGlobalVisibleRect(r)) { rect = r; inMenu = inTopMenu(view) }
+        }
 
         fun remember(view: View) {
             val row = rowOf(view)
@@ -321,6 +371,9 @@ object TvFocus {
             textSize = 17f
             setTextColor(MobileUi.TEXT)
             setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
+            // A soft dark pill: readable over pictures and over a list scrolled under it.
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0x8C0B0D10.toInt()); cornerRadius = 999f }
+            setPadding((12 * d).toInt(), (4 * d).toInt(), (12 * d).toInt(), (4 * d).toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             isFocusable = false; isClickable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -329,7 +382,7 @@ object TvFocus {
         // Inside the TV's safe area (overscan), level with the top menu.
         decor.addView(clock, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
             // Centred in the top strip, inside the TV's safe area (overscan).
-            topMargin = ((CLOCK_STRIP_DP - 24) * d / 2 + 8 * d).toInt(); marginEnd = (36 * d).toInt()
+            topMargin = ((CLOCK_STRIP_DP - 32) * d / 2 + 8 * d).toInt(); marginEnd = (28 * d).toInt()
         })
         // A fixed strip along the top of every TV screen holds the clock (and the top menu when
         // it opens), so nothing on a screen can ever sit under it. No checking, no shifting.
