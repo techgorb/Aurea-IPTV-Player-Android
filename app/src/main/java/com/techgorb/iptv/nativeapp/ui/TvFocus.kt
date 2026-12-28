@@ -37,6 +37,7 @@ object TvFocus {
     private var lastMove = 0L
     /** When the remote last moved (uptime ms): automatic selections never override a viewer who is browsing. */
     @Volatile var lastUserKeyAt = 0L
+    private var keyPresses = 0L
 
     @Volatile private var tvCache: Boolean? = null
     fun isTv(activity: Activity): Boolean = tvCache ?: AutoStart.isTv(activity).also { tvCache = it }
@@ -124,9 +125,9 @@ object TvFocus {
         val focus = activity.currentFocus ?: return
         if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar || focus is RecyclerView) return
         val before = IntArray(2); focus.getLocationOnScreen(before)
-        val pressedAt = lastUserKeyAt
+        val pressedAt = keyPresses
         focus.postDelayed({
-            if (activity.isFinishing || activity.currentFocus !== focus || lastUserKeyAt != pressedAt || !focus.isShown) return@postDelayed
+            if (activity.isFinishing || activity.currentFocus !== focus || keyPresses != pressedAt || !focus.isShown) return@postDelayed
             val after = IntArray(2); focus.getLocationOnScreen(after)
             if (after[0] == before[0] && after[1] == before[1]) MobileNavigation.openTvMenu(activity)
         }, 220)
@@ -1028,10 +1029,9 @@ object TvFocus {
             if ((activity as? TvRemoteKeys)?.handlesRemoteKeysItself() == true) return original.dispatchKeyEvent(event)
             // Whatever the layout: a fresh Up that moved nothing (neither the selection nor the
             // page) means the top was reached, so the top menu opens.
-            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0) {
-                lastUserKeyAt = android.os.SystemClock.uptimeMillis()
+            if (event.action == KeyEvent.ACTION_DOWN) keyPresses++
+            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0)
                 watchUpAtTop(activity)
-            }
             // A screen's own rules for its layout come before the general ones below.
             if ((activity as? ScreenKeysFirst)?.screenKeyFirst(event) == true) return true
             if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
