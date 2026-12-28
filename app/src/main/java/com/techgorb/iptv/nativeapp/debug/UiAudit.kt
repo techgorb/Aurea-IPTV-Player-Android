@@ -130,6 +130,13 @@ object UiAudit {
             val before = old ?: last?.get()
             if (new != null) last = WeakReference(new)
             if (new == null || before == null || before === new) return@addOnGlobalFocusChangeListener
+            // Out of the top menu with no key of its own: who moved it (the app's calls on the way).
+            fun inMenu(v: View): Boolean { var p: View? = v; while (p != null) { if (p.getTag(com.techgorb.iptv.nativeapp.R.id.tv_menu_bar) == true) return true; p = p.parent as? View }; return false }
+            if (inMenu(before) && !inMenu(new) && SystemClock.uptimeMillis() - lastKeyAt > 120) {
+                val frames = Thread.currentThread().stackTrace.filter { it.className.startsWith("com.techgorb") && !it.className.contains("UiAudit") }
+                    .take(6).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+                report(activity, "LEFT_MENU", null, label(before), label(new), frames.ifBlank { "android" })
+            }
             if (SystemClock.uptimeMillis() - lastKeyAt < 1500) return@addOnGlobalFocusChangeListener
             // The first selection settling as a screen opens or comes back is not a jump.
             if (SystemClock.uptimeMillis() - resumedAt < 2500) return@addOnGlobalFocusChangeListener
