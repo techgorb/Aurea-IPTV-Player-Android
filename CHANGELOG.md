@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.60
+
+- **TV player: the seek bar shown while skipping back / forward is see-through.** No dark box over the picture any more: just the bar, the time and "+10 s", with a shadow so they read on any picture.
+
 ## 0.26.59
 
 - **TV player: seeking back and forth on the progress bar stays on the bar.** While a seek loads, the player briefly reports it can't seek; the bar was switched off for that moment, which took the selection away to another control. On TV the bar now stays on while it's selected (both players).

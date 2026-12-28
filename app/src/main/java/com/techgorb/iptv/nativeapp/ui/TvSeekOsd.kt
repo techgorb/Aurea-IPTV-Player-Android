@@ -30,19 +30,20 @@ class TvSeekOsd(private val host: FrameLayout) {
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(14))
-            background = GradientDrawable().apply { setColor(0xD90B0D10.toInt()); cornerRadius = dp(14).toFloat() }
-            elevation = dp(10).toFloat()
+            // See-through: no box over the picture, only a faint shade at the very bottom for
+            // the text; the words carry their own shadow.
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0x66000000, 0x00000000)).apply { cornerRadius = dp(14).toFloat() }
             isFocusable = false
             visibility = View.GONE
         }
         val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        label = TextView(context).apply { setTextColor(Color.WHITE); textSize = 15f; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-        times = TextView(context).apply { setTextColor(0xFFC8D3DC.toInt()); textSize = 14f; gravity = Gravity.END }
+        label = TextView(context).apply { setTextColor(Color.WHITE); textSize = 15f; typeface = android.graphics.Typeface.DEFAULT_BOLD; setShadowLayer(8f, 0f, 1f, 0xE6000000.toInt()) }
+        times = TextView(context).apply { setTextColor(Color.WHITE); textSize = 14f; gravity = Gravity.END; setShadowLayer(8f, 0f, 1f, 0xE6000000.toInt()) }
         top.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(times, LinearLayout.LayoutParams(-2, -2))
         bar.addView(top)
         track = FrameLayout(context).apply {
-            background = GradientDrawable().apply { setColor(0x44FFFFFF); cornerRadius = dp(2).toFloat() }
+            background = GradientDrawable().apply { setColor(0x55FFFFFF); cornerRadius = dp(2).toFloat() }
         }
         fill = View(context).apply {
             background = GradientDrawable().apply { setColor(MobileUi.ACCENT_STRONG); cornerRadius = dp(2).toFloat() }
