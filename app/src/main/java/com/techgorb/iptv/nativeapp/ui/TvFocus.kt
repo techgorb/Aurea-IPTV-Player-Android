@@ -1080,8 +1080,6 @@ object TvFocus {
             // Whatever the layout: a fresh Up that moved nothing (neither the selection nor the
             // page) means the top was reached, so the top menu opens.
             if (event.action == KeyEvent.ACTION_DOWN) keyPresses++
-            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.repeatCount == 0)
-                watchLeftAtEdge(activity)
             // A screen's own rules for its layout come before the general ones below.
             if ((activity as? ScreenKeysFirst)?.screenKeyFirst(event) == true) return true
             if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
@@ -1177,13 +1175,30 @@ object TvFocus {
                             // Otherwise go to the nearest item at the same height on that side
                             // (e.g. from the left pane into a list on the right); never jump rows.
                             sameRowNeighbour(root, current, a, direction)?.let { it.requestFocus(); return true }
-                            // Nothing further that way in this row: stay (the menu is at the top, Up opens it).
+                            // Nothing further that way in this row: stay; at the left edge, the menu.
+                            if (direction == View.FOCUS_LEFT) leftEdge(event)
                             return true
                         }
                     }
                 }
             }
-            return original.dispatchKeyEvent(event)
+            val handled = original.dispatchKeyEvent(event)
+            // A Left nothing used (nothing that way on the screen): the side menu.
+            if (!handled && event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) leftEdge(event)
+            return handled
+        }
+
+        private fun leftEdge(event: KeyEvent) {
+            if (event.repeatCount != 0) return
+            val focus = activity.currentFocus ?: return
+            if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar) return
+            if (focus is EditText && focus.selectionStart > 0) return
+            if (activity.javaClass.simpleName in TvSidePanel.SCREENS) return
+            if (MobileNavigation.isTvMenuOpen(activity)) return
+            // Only when nothing on the screen lies that way (Android would not move either).
+            val next = focus.focusSearch(View.FOCUS_LEFT)
+            if (next != null && next !== focus && !inTopMenu(next) && next.isShown) return
+            MobileNavigation.openTvMenu(activity)
         }
     }
 }

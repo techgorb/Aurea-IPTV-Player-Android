@@ -119,7 +119,7 @@ object AppUpdater {
     }
 
     private fun offer(activity: Activity, release: Release, allowSkip: Boolean) {
-        val notes = release.notes.replace(Regex("(?m)^#+\\s*"), "").replace("**", "").trim().let { if (it.length > 1500) it.take(1500) + "…" else it }
+        val notes = release.notes.replace(Regex("(?m)^#+\\s*"), "").replace("**", "").trim().let { if (it.length > 700) it.take(700) + "…" else it }
         val sizeText = if (release.size > 0) " (${release.size / (1024 * 1024)} MB)" else ""
         val message = "Version ${release.version} is available. You have ${currentVersion(activity)}.\n" +
             "It installs over this app and keeps your sources, settings and downloads.$sizeText" +
@@ -136,7 +136,10 @@ object AppUpdater {
             builder.setNegativeButton("Later", null)
             builder.setNeutralButton("Skip this version") { _, _ -> prefs(activity).edit().putString(KEY_SKIPPED, release.tag).apply() }
         } else builder.setNegativeButton("Not now", null)
-        builder.show()
+        val dialog = builder.show()
+        // TV: start on Download, so OK updates straight away (a long "What's new" never
+        // keeps the selection away from the buttons).
+        if (TvFocus.isTvContextPublic(activity)) dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.let { b -> b.post { b.requestFocus() } }
     }
 
     private fun startDownload(activity: Activity, release: Release) {

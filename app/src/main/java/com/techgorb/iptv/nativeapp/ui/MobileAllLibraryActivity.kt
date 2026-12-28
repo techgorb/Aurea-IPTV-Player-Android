@@ -527,6 +527,11 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                     true
                 }
                 setOnKeyListener { _, keyCode, event ->
+                    // Left: the side menu (never a poster half under the list).
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) MobileNavigation.openTvMenu(this@MobileAllLibraryActivity)
+                        return@setOnKeyListener true
+                    }
                     // Right goes to the posters of the category.
                     if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && event.action == android.view.KeyEvent.ACTION_DOWN) {
                         mainHandler.removeCallbacks(tvCategoryPick)

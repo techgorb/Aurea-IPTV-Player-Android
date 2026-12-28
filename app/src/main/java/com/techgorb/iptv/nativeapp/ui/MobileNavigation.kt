@@ -472,12 +472,13 @@ object MobileNavigation {
                 }
             }
             MenuTip.maybeShow(activity, room, drawer)
-            // A screen with nothing to select opens the menu, so the remote is never stuck.
-            room.post {
+            // A screen with nothing to select opens the menu, so the remote is never stuck; a
+            // screen still loading gets a moment first (the menu no longer flashes up on start).
+            room.postDelayed({
                 val f = activity.currentFocus
                 if ((f == null || !isInside(f, screen)) && screen.findFocus() == null &&
                     (screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()) openMenu()
-            }
+            }, 2500)
             // Remember the last item selected in the screen, for Right / Back from the menu; the
             // selection leaving the menu any other way (touch, the screen moving it) closes it.
             activity.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, new ->

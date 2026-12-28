@@ -26,14 +26,35 @@ import kotlin.concurrent.thread
 object TvUpdateInstaller {
     private const val ACTION_STATUS = "com.techgorb.iptv.nativeapp.TV_UPDATE_STATUS"
 
+    /**
+     * After the user is sent to a system settings page (install permission, display over
+     * other apps), the update carries on by itself when they come back: no need to find
+     * Check for updates again.
+     */
+    private fun resumeAfterSettings(activity: Activity, url: String, version: String) {
+        val app = activity.application
+        app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: Activity) {
+                app.unregisterActivityLifecycleCallbacks(this)
+                a.window.decorView.postDelayed({ if (!a.isFinishing && !a.isDestroyed) start(a, url, version) }, 400)
+            }
+            override fun onActivityCreated(a: Activity, b: android.os.Bundle?) {}
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {}
+        })
+    }
+
     fun start(activity: Activity, url: String, version: String) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(activity)
                 .setTitle("Allow updates")
-                .setMessage("To install updates, allow Aurea IPTV to install apps. On the next screen, switch it on, then come back and choose Check for updates again.")
+                .setMessage("To install updates, allow Aurea IPTV to install apps. On the next screen, switch it on, then press Back: the update carries on.")
                 .setPositiveButton("Open settings") { _, _ ->
                     val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
-                    runCatching { activity.startActivity(intent) }.onFailure {
+                    runCatching { activity.startActivity(intent); resumeAfterSettings(activity, url, version) }.onFailure {
                         Toast.makeText(activity, "Open Settings › Apps › Aurea IPTV › Install unknown apps on your TV.", Toast.LENGTH_LONG).show()
                     }
                 }
@@ -49,9 +70,11 @@ object TvUpdateInstaller {
             com.techgorb.iptv.nativeapp.data.AutoStart.setAskedOverlayForUpdate(activity)
             AlertDialog.Builder(activity)
                 .setTitle("Reopen after updating?")
-                .setMessage("The TV closes Aurea while it installs the update. To have Aurea open again by itself when the update is in, allow \"Display over other apps\" on the next screen, then come back and choose Check for updates again.")
+                .setMessage("The TV closes Aurea while it installs the update. To have Aurea open again by itself when the update is in, allow \"Display over other apps\" on the next screen, then press Back: the update carries on.")
                 .setPositiveButton("Allow") { _, _ ->
-                    com.techgorb.iptv.nativeapp.data.AutoStart.permissionIntent(activity)?.let { runCatching { activity.startActivity(it) } }
+                    val intent = com.techgorb.iptv.nativeapp.data.AutoStart.permissionIntent(activity)
+                    if (intent == null || runCatching { activity.startActivity(intent) }.isFailure) start(activity, url, version)
+                    else resumeAfterSettings(activity, url, version)
                 }
                 .setNegativeButton("Update now") { _, _ -> start(activity, url, version) }
                 .show()

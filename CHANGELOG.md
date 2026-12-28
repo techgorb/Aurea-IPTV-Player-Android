@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.66
+
+- **TV: Left opens the side menu only when there is nothing more to the left.** It no longer opens by itself when Left in Live TV should go to the channel categories. From the Live and Movies / Series category list, Left now opens the menu every time.
+- **TV: the menu no longer flashes open while a screen is still loading.**
+- **TV updates:** the update window starts on Download. After you allow "Install unknown apps" or "Display over other apps", pressing Back carries the update on by itself.
+
 ## 0.26.65
 
 - **TV Movies / Series: Left / Right no longer bounce the rows up and down.** A poster was slightly taller than the grid's visible area, so each move re-scrolled the grid. Now the selected row always sits at the top of the area (the next one peeking below) and moves only with Up / Down. Same rule for the stacked rows of "All".

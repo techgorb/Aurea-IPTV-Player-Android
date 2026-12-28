@@ -1067,7 +1067,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft {
                         } else false
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
                         if (index == rows.size - 1 && rows.size > 1) rows.first().requestFocus() else false
-                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> true
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { if (event.repeatCount == 0) MobileNavigation.openTvMenu(this); true }
                     android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> focusChannelList()
                     else -> false
                 }
