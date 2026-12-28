@@ -645,7 +645,8 @@ object TvFocus {
         val own = ((view.background as? android.graphics.drawable.LayerDrawable)?.takeIf { it.numberOfLayers > 0 }?.getDrawable(0)
             ?: view.background).let { (it as? android.graphics.drawable.InsetDrawable)?.drawable ?: it } as? GradientDrawable
         val ring = GradientDrawable().apply {
-            setColor(if (picture) 0x22FFFFFF else 0x38FFFFFF)
+            // Posters need a much stronger shade than text rows to read over the picture.
+            setColor(if (picture) 0x5CFFFFFF else 0x47FFFFFF)
             cornerRadius = when {
                 isRound(view) -> view.height / 2f
                 own != null -> own.cornerRadius

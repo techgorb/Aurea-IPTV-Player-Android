@@ -692,6 +692,10 @@ def main():
     ]
     if not TV:
         screens.append(("MobileGuideGridActivity", "", "TV guide grid"))
+    only = os.environ.get("ONLY", "").strip().lower()
+    if only:
+        screens = [sc for sc in screens if sc[2].lower().startswith(only) or sc[0] in (
+            "MobileBackupActivity", "MobileSecurityActivity", "MobileUsageActivity", "HiddenContentActivity") and only == "settings"]
     for cls, args, name in screens:
         if out_of_time():
             note(name, "SKIPPED", "out of time"); continue
@@ -704,9 +708,11 @@ def main():
         crash_check(name)
         if TV and name in ("Home", "Live TV", "Movies", "Series", "Settings") and top_activity() == cls:
             menu_reachable(name)
-    title_pages()
-    empty_states()
-    delete_source_check()
+    if not only or only in ("movies", "series"):
+        title_pages()
+    if not only:
+        empty_states()
+        delete_source_check()
     finish()
 
 

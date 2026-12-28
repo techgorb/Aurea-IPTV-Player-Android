@@ -260,11 +260,23 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         adapter = Adapter()
         val areaH = (screenH / resources.displayMetrics.density * 0.46f).toInt().coerceAtLeast(250)
         list = RecyclerView(this).apply {
-            layoutManager = GridLayoutManager(this@MobileAllLibraryActivity, GRID_SPAN)
+            // The selected row always sits at the top of the area (the next one peeking below);
+            // the grid moves only when the selection goes to another row, never on Left / Right.
+            layoutManager = object : GridLayoutManager(this@MobileAllLibraryActivity, GRID_SPAN) {
+                override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focusedChildVisible: Boolean): Boolean {
+                    val margin = (child.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
+                    val dy = getDecoratedTop(child) - margin - paddingTop
+                    if (dy == 0) return false
+                    if (immediate) parent.scrollBy(0, dy) else parent.smoothScrollBy(0, dy)
+                    return true
+                }
+                override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean) =
+                    requestChildRectangleOnScreen(parent, child, rect, immediate, false)
+            }
             adapter = this@MobileAllLibraryActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
-            setPadding(0, 0, 0, dp(40))
+            setPadding(0, 0, 0, dp(240))   // room for the last row to come to the top
             itemAnimator = null
             isVerticalScrollBarEnabled = false
             setHasFixedSize(true)

@@ -71,8 +71,15 @@ class TvShelves(
 
     private val lm = object : LinearLayoutManager(activity, RecyclerView.VERTICAL, false) {
         // The rows move only when Up / Down asks (the selected row stays at the top).
-        override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focusedChildVisible: Boolean) = false
-        override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean) = false
+        // Whatever asks, the row holding the selection is put at the top, nowhere else.
+        override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focusedChildVisible: Boolean): Boolean {
+            val dy = getDecoratedTop(child) - paddingTop
+            if (dy == 0) return false
+            parent.scrollBy(0, dy)
+            return true
+        }
+        override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean) =
+            requestChildRectangleOnScreen(parent, child, rect, immediate, false)
     }
 
     val view: RecyclerView = RecyclerView(activity).apply {

@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.65
+
+- **TV Movies / Series: Left / Right no longer bounce the rows up and down.** A poster was slightly taller than the grid's visible area, so each move re-scrolled the grid. Now the selected row always sits at the top of the area (the next one peeking below) and moves only with Up / Down. Same rule for the stacked rows of "All".
+- **TV: the highlight on posters is much stronger**, so the selected title is easy to see over its picture.
+
 ## 0.26.64
 
 - **TV Settings panel fixes.** One highlight on the selected row (the row's own focus shade drew a second, differently shaped one). The dimmed area beside the panel can no longer be selected (it showed as a grey block). Left on a settings row no longer opens the menu. Backup, Data usage, Hidden content, Security and Add source open in the panel too, instead of full screen.
