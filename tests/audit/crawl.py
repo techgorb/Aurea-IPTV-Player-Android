@@ -172,11 +172,28 @@ def window_count():
     """1 when the screen itself has the keys, 2 when a dialog / menu / sheet over it has them.
     (A toast or a snackbar never takes them, so it is not counted.)"""
     out = sh("dumpsys", "window", "windows")
-    m = re.search(r"mCurrentFocus=Window\{[^ ]+ [^ ]+ ([^}]+)\}", out)
+    m = re.search(r"mCurrentFocus=Window\{([0-9a-f]+) [^ ]+ ([^}]+)\}", out)
     if not m:
         return 1
-    title = m.group(1)
-    return 1 if "/" in title and PKG in title else 2
+    focus_id, title = m.group(1), m.group(2)
+    if PKG not in title:
+        return 2   # another app's window (a system dialog, the keyboard picker…)
+    # A dialog of ours carries the same title as its screen: tell them apart by which window
+    # has the keys. The screen's own window is the one that belongs to the resumed activity.
+    act = re.search(r"mFocusedApp=[^\n]*?\{[^}]*? ([\w.]+/[\w.$]+)", out)
+    simple = act.group(1).split("/")[-1].split(".")[-1] if act else None
+    main = None
+    for block in re.split(r"\n\s*Window #\d+ ", out):
+        h = re.match(r"Window\{([0-9a-f]+) [^ ]+ ([^}]+)\}", block)
+        if not h or not simple or not h.group(2).endswith(simple):
+            continue
+        head = block[:4000]
+        if "ty=BASE_APPLICATION" in head or "TYPE_BASE_APPLICATION" in head:
+            main = h.group(1)
+    if main is None:
+        crawl_log.write(json.dumps({"window_count": "no main window found", "focus": title}) + "\n")
+        return 1
+    return 1 if focus_id == main else 2
 
 
 def screen_state():
