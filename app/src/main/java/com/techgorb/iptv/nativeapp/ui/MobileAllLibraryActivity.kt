@@ -263,6 +263,12 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             // The selected row always sits at the top of the area (the next one peeking below);
             // the grid moves only when the selection goes to another row, never on Left / Right.
             layoutManager = object : GridLayoutManager(this@MobileAllLibraryActivity, GRID_SPAN) {
+        // One more row drawn above and below the visible area (off screen), so the row Up / Down
+        // goes to is always there to select: the selection never drops off the list.
+        override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+            val extra = MobileUi.dp(this@MobileAllLibraryActivity, 520)
+            extraLayoutSpace[0] = extra; extraLayoutSpace[1] = extra
+        }
                 override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focusedChildVisible: Boolean): Boolean {
                     val margin = (child.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
                     val dy = getDecoratedTop(child) - margin - paddingTop
@@ -276,7 +282,8 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             adapter = this@MobileAllLibraryActivity.adapter
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
-            setPadding(0, 0, 0, dp(240))   // room for the last row to come to the top
+            // No big bottom padding: it ate the grid's height, so rows after the 2nd were never drawn.
+            setPadding(0, 0, 0, dp(24))
             itemAnimator = null
             isVerticalScrollBarEnabled = false
             setHasFixedSize(true)
@@ -614,7 +621,12 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                 if (now != null && now.isAttachedToWindow) { now.requestFocus(); return true }
                 gridMovingSince = android.os.SystemClock.uptimeMillis()
                 (list.layoutManager as? GridLayoutManager)?.scrollToPositionWithOffset(target - target % GRID_SPAN, 0)
-                list.post { list.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus(); gridMovingSince = 0L }
+                fun select(tries: Int) {
+                    val v = list.findViewHolderForAdapterPosition(target)?.itemView
+                    if (v != null && v.isAttachedToWindow && v.requestFocus()) { gridMovingSince = 0L; return }
+                    if (tries > 0) list.postOnAnimation { select(tries - 1) } else gridMovingSince = 0L
+                }
+                list.post { select(12) }
                 return true
             }
             return false

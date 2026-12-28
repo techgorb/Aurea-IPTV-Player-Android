@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.70
+
+- **TV Movies / Series: Down goes past the 2nd row, in the rows of "All" and in a category's grid.** Only about one row fits on screen, so the next-but-one row was never drawn. Moving down scrolled the selected row away, and Android handed the selection to Search. The list now draws a row ahead, off screen, so the row you move to is always there to select.
+
 ## 0.26.69
 
 - **TV Movies / Series: fast Down through the rows no longer jumps to the search box and back to the first title, and the rows keep going down past the 2nd.** The next row is selected before the list scrolls, so the selection is never dropped off screen. A key pressed while a row is still coming in waits for it.

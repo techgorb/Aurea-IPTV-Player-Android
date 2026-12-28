@@ -71,6 +71,12 @@ class TvShelves(
     var onFirstReady: (() -> Unit)? = null
 
     private val lm = object : LinearLayoutManager(activity, RecyclerView.VERTICAL, false) {
+        // One more row drawn above and below the visible area (off screen), so the row Up / Down
+        // goes to is always there to select: the selection never drops off the list.
+        override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+            val extra = MobileUi.dp(activity, 260)
+            extraLayoutSpace[0] = extra; extraLayoutSpace[1] = extra
+        }
         // The rows move only when Up / Down asks (the selected row stays at the top).
         // Whatever asks, the row holding the selection is put at the top, nowhere else.
         override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focusedChildVisible: Boolean): Boolean {
