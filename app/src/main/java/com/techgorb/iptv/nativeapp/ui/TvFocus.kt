@@ -312,12 +312,28 @@ object TvFocus {
                 else -> null
             } ?: (0 until container.childCount).reversed().asSequence().map { container.getChildAt(it) }.firstOrNull { it.isFocusable }
             if (target?.requestFocus() != true && container.isFocused) container.focusSearch(View.FOCUS_DOWN)?.requestFocus()
+            // Redrawn behind a pop-up (a choice was made in it): when the pop-up closes, Android
+            // gives the screen back its old selection, which no longer exists, and picked the top
+            // item instead. Select the same place again once the screen has the keys back.
+            if (target != null && !container.hasWindowFocus()) reselectWhenBack(container, target)
         }
         if (index >= 0) {
             // Only now (the row is selected again) may the pane stop being selectable.
             container.descendantFocusability = wasDescendants
             container.isFocusable = wasFocusable
         }
+    }
+
+    private fun reselectWhenBack(container: View, target: View) {
+        val tree = container.viewTreeObserver
+        val listener = object : android.view.ViewTreeObserver.OnWindowFocusChangeListener {
+            override fun onWindowFocusChanged(hasFocus: Boolean) {
+                if (!hasFocus) return
+                if (container.viewTreeObserver.isAlive) container.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                container.post { if (target.isAttachedToWindow && target.isShown && !target.isFocused) target.requestFocus() }
+            }
+        }
+        if (tree.isAlive) tree.addOnWindowFocusChangeListener(listener)
     }
 
     private fun firstList(v: View): RecyclerView? {
@@ -402,7 +418,7 @@ object TvFocus {
         // Inside the TV's safe area (overscan), level with the top menu.
         decor.addView(clock, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
             // Centred in the top strip, inside the TV's safe area (overscan).
-            topMargin = ((CLOCK_STRIP_DP - 32) * d / 2 + 8 * d).toInt(); marginEnd = (28 * d).toInt()
+            topMargin = (8 * d).toInt(); marginEnd = (28 * d).toInt()   // inside the 44 dp strip
         })
         // A fixed strip along the top of every TV screen holds the clock (and the top menu when
         // it opens), so nothing on a screen can ever sit under it. No checking, no shifting.

@@ -403,13 +403,13 @@ MENU_TABS = re.compile(r"^(Home|Live|Movies|Series|Search|Settings)(, selected)?
 def menu_reachable(screen):
     """From the screen's top item, Up (pressed a few times) must reach the top menu; so must Back."""
     for how in ("UP", "BACK"):
-        focus_hook(0)
+        _, start, _ = focus_hook(0)
         for _ in range(8):
             key(KEYS["UP"] if how == "UP" else BACK, 0.7)
             if MENU_TABS.match(focus_label() or ""):
                 break
         if not MENU_TABS.match(focus_label() or ""):
-            note(screen, "MENU_UNREACHABLE", f"pressing {how} from the top did not reach the top menu")
+            note(screen, "MENU_UNREACHABLE", f"pressing {how} from the top did not reach the top menu (from '{start}', ended on '{focus_label()}')")
         ensure_app()
 
 
