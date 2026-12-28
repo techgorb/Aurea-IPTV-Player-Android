@@ -777,7 +777,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
             leftMargin = dp(8); rightMargin = dp(10); topMargin = dp(10 + previewH + 8); bottomMargin = dp(4)
         })
         channelPane = pane
-        root.addView(column, FrameLayout.LayoutParams(dp(catW + 40), -1, Gravity.START).apply { leftMargin = dp(MobileNavigation.TV_STRIP_DP) })
+        root.addView(column, FrameLayout.LayoutParams(dp(catW + 40), -1, Gravity.START))   // flush left: no strip gap
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, new ->
             if (new == null || column.visibility != View.VISIBLE || MobileNavigation.isTvMenuOpen(this)) return@addOnGlobalFocusChangeListener
             var v: View? = new
@@ -1110,7 +1110,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
 
     private fun focusSelectedCategory() {
         val list = categoryPaneList ?: return
-        tvCatColumn?.let { if (it.visibility != View.VISIBLE) { it.visibility = View.VISIBLE; MobileNavigation.showTvStrip(this, true) } }
+        tvCatColumn?.let { if (it.visibility != View.VISIBLE) { it.visibility = View.VISIBLE; MobileNavigation.showTvStrip(this, false) } }
         val target = (0 until list.childCount).map { list.getChildAt(it) }
             .firstOrNull { it.isFocusable && it.tag == "selected" } ?: (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocusable }
         // In the middle at once (where it stays while browsing), then select it: no jump.

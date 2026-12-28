@@ -2,6 +2,16 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.71
+
+- **TV Live and Movies / Series: the category list sits right at the left edge.** No more empty strip beside it until Left opens the menu. The menu slides in over it.
+- **TV: back from the side menu, the selection lands on the screen again** (the category list you came from), never on nothing.
+- **TV Settings: a row with a switch is one stop.** OK flips it; the switch is no longer a second, separate stop.
+- **TV Settings: sliders (e.g. subtitle background opacity) keep Left / Right** to change the value instead of jumping to another row.
+- **TV Settings › Add source: Right in a text box stays in the box** instead of dropping into the field below.
+- **TV Movies / Series: a list refresh keeps the selected title selected.** The selection no longer flicks to the search box and back.
+- **TV: an arrow key can never leave nothing selected.** If the selection is lost, it goes back where it was.
+
 ## 0.26.70
 
 - **TV Movies / Series: Down goes past the 2nd row, in the rows of "All" and in a category's grid.** Only about one row fits on screen, so the next-but-one row was never drawn. Moving down scrolled the selected row away, and Android handed the selection to Search. The list now draws a row ahead, off screen, so the row you move to is always there to select.

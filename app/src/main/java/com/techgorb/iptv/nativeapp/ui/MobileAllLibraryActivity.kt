@@ -344,7 +344,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         // The selected category stays in the middle; the list moves under it.
         TvFocus.centred(tvCategoryScroll)
         catPanel.addView(tvCategoryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(catPanel, FrameLayout.LayoutParams(dp(280), -1, Gravity.START).apply { leftMargin = dp(MobileNavigation.TV_STRIP_DP) })
+        root.addView(catPanel, FrameLayout.LayoutParams(dp(280), -1, Gravity.START))   // flush left: no strip gap
 
         // Hidden on TV (the category list and the menu do their jobs), kept for shared code.
         sourceTabs = LinearLayout(this)
@@ -405,7 +405,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         val panel = tvCatPanel ?: return
         if (panel.visibility == View.VISIBLE) return
         panel.visibility = View.VISIBLE
-        MobileNavigation.showTvStrip(this, true)
+        MobileNavigation.showTvStrip(this, false)
     }
 
     private fun hideCategoryPane() {
