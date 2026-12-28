@@ -198,14 +198,14 @@ class MobileHomeActivity : AppCompatActivity() {
             while (v != null && v.getTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key) == null) v = v.parent as? View
             val key = v?.getTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key) as? String ?: return@addOnGlobalFocusChangeListener
             lastTileKey = key
-            lastTileIndex = (v.parent as? ViewGroup)?.indexOfChild(v) ?: 0
+            lastTileIndex = (v.parent as? android.view.ViewGroup)?.indexOfChild(v) ?: 0
         }
     }
     private fun findTile(root: View, match: (String) -> Boolean): List<View> {
         val out = ArrayList<View>()
         fun walk(v: View) {
             (v.getTag(com.techgorb.iptv.nativeapp.R.id.home_tile_key) as? String)?.let { if (match(it) && v.isShown) out += v }
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
         walk(root)
         return out
