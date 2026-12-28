@@ -184,6 +184,11 @@ object TvFocus {
         val focused = container.findFocus() ?: remembered
         var index = -1
         var inner = -1
+        // A tile in a list (a rail of posters): its position, to select the same tile once the
+        // new list has laid it out (right after the rebuild the list has no tiles yet, and the
+        // selection fell to its first one).
+        var listPos = -1
+        focused?.let { f -> rowOf(f)?.let { row -> (row.parent as? RecyclerView)?.let { rv -> listPos = rv.getChildAdapterPosition(row) } } }
         if (focused != null && focused !== container) {
             var c: View = focused
             while (c.parent !== container) c = c.parent as? View ?: break
@@ -208,6 +213,28 @@ object TvFocus {
             throw error
         }
         scroll?.let { s -> s.scrollTo(0, y); s.post { s.scrollTo(0, y) } }
+        if (index >= 0 && listPos >= 0 && container.childCount > 0) {
+            val row = container.getChildAt(index.coerceAtMost(container.childCount - 1))
+            val list = firstList(row)
+            val count = list?.adapter?.itemCount ?: 0
+            if (list != null && count > 0) {
+                val pos = listPos.coerceAtMost(count - 1)
+                list.scrollToPosition(pos)
+                // The pane keeps the selection until the tile exists, then hands it over.
+                fun release() { container.descendantFocusability = wasDescendants; container.isFocusable = wasFocusable }
+                fun attempt(triesLeft: Int) {
+                    val tile = list.findViewHolderForAdapterPosition(pos)?.itemView
+                    if (tile != null && tile.isAttachedToWindow) {
+                        val ok = tile.requestFocus()
+                        release()
+                        if (!ok && container.isFocused) container.focusSearch(View.FOCUS_DOWN)?.requestFocus()
+                    } else if (triesLeft > 0 && container.isAttachedToWindow) list.postDelayed({ attempt(triesLeft - 1) }, 32)
+                    else { release(); list.getChildAt(0)?.requestFocus() }
+                }
+                list.post { attempt(15) }
+                return
+            }
+        }
         if (index >= 0 && container.childCount > 0) {
             val row = container.getChildAt(index.coerceAtMost(container.childCount - 1))
             val target = when {
@@ -222,6 +249,12 @@ object TvFocus {
             container.descendantFocusability = wasDescendants
             container.isFocusable = wasFocusable
         }
+    }
+
+    private fun firstList(v: View): RecyclerView? {
+        if (v is RecyclerView) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) firstList(v.getChildAt(i))?.let { return it }
+        return null
     }
 
     /** The list row (direct child of a RecyclerView) holding this view, if any. */

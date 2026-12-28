@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.51
+
+- **Home: back from a title, or after Mark as watched, the arrows carry on from that title.** The selection looked right, but the first arrow press jumped to the first poster of the row: the redrawn row hadn't laid out its posters yet, so the selection landed on the row itself and went to its first poster. The selection now waits for that very poster and goes to it. This applies to every screen that redraws itself the same way.
+
 ## 0.26.50
 
 - **Home: back from a title's page, the selection is on that title.** Home is redrawn when you come back; the selection went to the top while the outline stayed on the title you'd opened. Now the selection is on that title (and only it has the outline), so you carry on from there.

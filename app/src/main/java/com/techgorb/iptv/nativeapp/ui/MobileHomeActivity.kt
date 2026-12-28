@@ -1108,9 +1108,19 @@ class MobileHomeActivity : AppCompatActivity() {
         val list = recyclerIn(row)
         val count = list?.adapter?.itemCount ?: 0
         if (list != null && count > 0 && spot.item >= 0) {
+            // Already on that tile (the redraw put it back): nothing to do.
+            if (currentFocus?.let { f -> generateSequence(f as View?) { it.parent as? View }.any { it === row } } == true) return
             val pos = spot.item.coerceAtMost(count - 1)
             list.scrollToPosition(pos)
-            list.post { (list.findViewHolderForAdapterPosition(pos)?.itemView ?: list.getChildAt(0))?.requestFocus() }
+            // The tiles appear a moment after the list: wait for the one wanted (never the first instead).
+            fun attempt(triesLeft: Int) {
+                // The general redraw rule may already have put it there.
+                if (currentFocus?.let { f -> generateSequence(f as View?) { it.parent as? View }.any { it === row } } == true) return
+                val tile = list.findViewHolderForAdapterPosition(pos)?.itemView
+                if (tile != null && tile.isAttachedToWindow) tile.requestFocus()
+                else if (triesLeft > 0 && !isFinishing) list.postDelayed({ attempt(triesLeft - 1) }, 32)
+            }
+            list.postDelayed({ attempt(15) }, 120)
         } else {
             val focusables = row.getFocusables(View.FOCUS_DOWN)
             focusables.firstOrNull()?.requestFocus()
