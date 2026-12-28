@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.61
+
+- **TV: no focus border anywhere, only the highlight.** The selected item gets a lighter fill in its own shape (rounded rows stay rounded, round buttons stay round); the white border, which sat slightly off some rows, is gone. Posters still grow slightly when selected.
+
 ## 0.26.60
 
 - **TV player: the seek bar shown while skipping back / forward is see-through.** No dark box over the picture any more: just the bar, the time and "+10 s", with a shadow so they read on any picture.
