@@ -1163,6 +1163,8 @@ object TvFocus {
                         val direction = if (right) View.FOCUS_RIGHT else View.FOCUS_LEFT
                         val r = android.graphics.Rect()
                         if (field.getGlobalVisibleRect(r)) sameRowNeighbour(decor, field, r, direction)?.let { it.requestFocus(); return true }
+                        // Nothing beside the box: Right stays put (it used to drop into the field below).
+                        if (right) return true
                     }
                 }
             }

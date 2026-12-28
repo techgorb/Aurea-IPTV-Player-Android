@@ -1228,6 +1228,11 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         private val rows = ArrayList<MediaEntry>()
         private val seenIds = mutableSetOf<String>()
         private val favoriteIds = mutableMapOf<Long, MutableSet<String>>()
+        // Stable ids: a reload that keeps a title keeps its tile, so the remote's selection
+        // stays on it instead of dropping to the search box for a moment.
+        private val stableIds = HashMap<String, Long>()
+        init { setHasStableIds(true) }
+        override fun getItemId(position: Int): Long = rows.getOrNull(position)?.let { stableIds.getOrPut(key(it)) { stableIds.size.toLong() + 1L } } ?: RecyclerView.NO_ID
         private fun favoritesFor(sourceId: Long): MutableSet<String> = favoriteIds.getOrPut(sourceId) { db.favoriteIds(sourceId, kind).toMutableSet() }
         inner class Holder(val card: LinearLayout, val poster: ImageView, val title: TextView, val source: TextView, val favorite: TextView) : RecyclerView.ViewHolder(card)
         fun artworkAt(position: Int): String? = rows.getOrNull(position)?.let { item ->
@@ -1311,7 +1316,14 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             rows.clear(); seenIds.clear(); favoriteIds.clear()
             smartHits.forEach { if (seenIds.add(key(it))) rows.add(it) }
             items.forEach { if (seenIds.add(key(it))) rows.add(it) }
+            val focusedPos = if (tv) list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1 else -1
             notifyDataSetChanged()
+            // TV: if the selected title went away, stay in the list (next tile), not the search box.
+            if (focusedPos >= 0 && rows.isNotEmpty()) list.post {
+                if (currentFocus?.let { isInside(it, list) } != true && (currentFocus == null || currentFocus === search)) {
+                    list.findViewHolderForAdapterPosition(focusedPos.coerceAtMost(rows.size - 1))?.itemView?.requestFocus()
+                }
+            }
             // TV: a new category shows its first title's details and backdrop straight away,
             // while the remote is still in the category list.
             if (tv) rows.firstOrNull()?.let { first ->

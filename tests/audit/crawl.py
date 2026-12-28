@@ -241,6 +241,19 @@ def opened(before, after):
     return differs(screen_state())
 
 
+def is_back(before):
+    """The screen we came from is in front again (nothing it opened is still showing)."""
+    st = screen_state()
+    return st[0] == before[0] and st[1] <= before[1] and not panel_opened(before, st)
+
+
+def closed_itself(before, after):
+    """OK on a choice closed the pop-up / panel it was in (the item itself went away)."""
+    if after[0] == "?":
+        return False
+    return (after[0] == before[0] and after[1] < before[1]) or panel_opened(after, before)
+
+
 def back_to(before, tries=3):
     """Back until the screen we came from is in front again (each Back is given time to land)."""
     for _ in range(tries):
@@ -413,14 +426,20 @@ def press_and_return(screen, item, depth=0):
                     continue
                 if screen_state()[0] != inner[0] or not navigate_to(it, 20, ("UP", "DOWN", "LEFT", "RIGHT")):
                     continue
-                if not press_and_return(sub, it, depth + 1):
-                    break
-        # Close it (a page and its keyboard / a sheet over a dialog take more than one Back).
-        back_to(before)
+                res = press_and_return(sub, it, depth + 1)
+                if not res or res == "closed":
+                    break   # the choice closed what it was in: nothing left to press there
+        # Close it (a page and its keyboard / a sheet over a dialog take more than one Back),
+        # unless a choice in it already did.
+        if not is_back(before):
+            back_to(before)
         if screen_state()[0] != before[0]:
             note(screen, "BACK_DID_NOT_RETURN", f"Back from '{item}' did not come back to {before[0]} (now {screen_state()[0]})")
             ensure_app()
             return False
+    elif depth > 0 and closed_itself(before, after):
+        # A choice in a pop-up: picking it closes the pop-up, by design.
+        return "closed"
     else:
         # A switch / choice in place: press again so nothing stays changed.
         cur = focus_label()
