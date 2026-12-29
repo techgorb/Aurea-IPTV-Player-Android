@@ -314,6 +314,15 @@ class UnifiedPlayerChrome(
             bottomMargin = dp(if (tv) 22 else 10); marginEnd = edge })
         this.isLive = isLive
         topControlsRef = topControls
+        // TV: the progress bar keeps the selection while seeking. Left / Right never move it off
+        // the bar (they seek), so if it leaves without Up / Down / OK / Back (the player
+        // reloading after a seek, a button reappearing, the first seek of a video) it goes back.
+        if (tv) host.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+            if (old !== seekBar || new === seekBar || !controlsShown) return@addOnGlobalFocusChangeListener
+            if (android.os.SystemClock.uptimeMillis() - TvFocus.lastLeaveKeyAt < 600L) return@addOnGlobalFocusChangeListener
+            if (new != null && !generateSequence(new as View?) { it.parent as? View }.any { it === overlay }) return@addOnGlobalFocusChangeListener   // a panel opened
+            seekBar.post { if (seekBar.isShown && seekBar.isEnabled && controlsShown) seekBar.requestFocus() }
+        }
         applyInfoOverlays()
     }
 

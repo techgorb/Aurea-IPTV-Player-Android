@@ -344,6 +344,21 @@ class PlayerActionSheet(
                 row.addView(trailing, LinearLayout.LayoutParams(MobileUi.dp(context, 34), MobileUi.dp(context, 34)).apply {
                     marginEnd = MobileUi.dp(context, 5)
                 })
+                // Remote: the × (delete) sits inside the row, where Android's own Right never
+                // goes. Right from the row selects it, Left goes back to the row.
+                if (TvFocus.isTvContextPublic(context) && item.onKey == null) {
+                    row.setOnKeyListener { _, code, event ->
+                        if (code != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@setOnKeyListener false
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN) trailing.requestFocus()
+                        true
+                    }
+                    trailing.setOnKeyListener { _, code, event ->
+                        if (code != android.view.KeyEvent.KEYCODE_DPAD_LEFT && code != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@setOnKeyListener false
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN && code == android.view.KeyEvent.KEYCODE_DPAD_LEFT) row.requestFocus()
+                        true
+                    }
+                    row.contentDescription = "${item.title}. Right: ${trailing.contentDescription}"
+                }
             }
             row.addView(MobileUi.text(context, if (item.selected) "✓" else "", 15f, true).apply {
                 setTextColor(MobileUi.CYAN)

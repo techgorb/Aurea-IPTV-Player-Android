@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.78
+
+- **Player: the selection stays on the progress bar while seeking, from the very first seek.** Left / Right never move it off the bar. If it slips away without Up, Down, OK or Back (the video reloading after the seek, a button reappearing), it goes straight back.
+- **Player menus: the × (delete) beside a downloaded subtitle can be reached with the remote.** Right from the row selects it, Left goes back. The ✓ only marks the subtitle in use.
+
 ## 0.26.77
 
 - **Series no longer lists movie categories while categories are being sorted (Stalker).** A category whose name says Movies, Film or Cinema is kept out of Series straight away; one that says Series, Show or Season is kept out of Movies. Names that say neither stay in both until their titles are checked.

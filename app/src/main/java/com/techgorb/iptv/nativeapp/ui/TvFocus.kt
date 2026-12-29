@@ -37,6 +37,8 @@ object TvFocus {
     private var lastMove = 0L
     /** When the remote last moved (uptime ms): automatic selections never override a viewer who is browsing. */
     @Volatile var lastUserKeyAt = 0L
+    /** Last Up / Down / OK / Back press (the keys that move the selection on purpose off a slider). */
+    @Volatile var lastLeaveKeyAt = 0L
     private var keyPresses = 0L
 
     @Volatile private var tvCache: Boolean? = null
@@ -441,6 +443,9 @@ object TvFocus {
     }
 
     fun isTvContextPublic(c: android.content.Context) = isTvContext(c)
+
+    private val LEAVE_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_TAB)
 
     /** Height of the top strip on TV screens that holds the clock. */
     const val CLOCK_STRIP_DP = 44
@@ -1098,6 +1103,7 @@ object TvFocus {
         }
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in LEAVE_KEYS) lastLeaveKeyAt = android.os.SystemClock.uptimeMillis()
             // Players handle the remote themselves while their controls are hidden (seek, channel, …).
             if ((activity as? TvRemoteKeys)?.handlesRemoteKeysItself() == true) return original.dispatchKeyEvent(event)
             // Whatever the layout: a fresh Up that moved nothing (neither the selection nor the
