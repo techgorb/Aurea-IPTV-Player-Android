@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.95
+
+- **Home, "Recommended for you": the reason is now under the title** ("Because you watched X", like "10% watched" in Continue watching) instead of a label over the poster.
+
 ## 0.26.94
 
 - **Series no longer shows Movies categories (and the other way round) right after an update or a refresh.**

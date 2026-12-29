@@ -1384,17 +1384,6 @@ class MobileHomeActivity : AppCompatActivity() {
                 topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginStart = MobileUi.dp(this@MobileHomeActivity, 7)
             })
         }
-        if (title.startsWith("Recommended for you")) likeNotes["${item.sourceId}:${item.uid}"]?.let { because ->
-            posterFrame.addView(TextView(this).apply {
-                text = "like $because"; textSize = 9.5f; setTextColor(android.graphics.Color.WHITE); maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(MobileUi.dp(this@MobileHomeActivity, 6), MobileUi.dp(this@MobileHomeActivity, 2), MobileUi.dp(this@MobileHomeActivity, 6), MobileUi.dp(this@MobileHomeActivity, 2))
-                background = GradientDrawable().apply { setColor(0xCC000000.toInt()); cornerRadius = MobileUi.dp(this@MobileHomeActivity, 6).toFloat() }
-            }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-                bottomMargin = MobileUi.dp(this@MobileHomeActivity, 6); marginStart = MobileUi.dp(this@MobileHomeActivity, 6)
-                marginEnd = MobileUi.dp(this@MobileHomeActivity, 6)
-            })
-        }
         if (item.kind != Kind.LIVE && newBadges["${item.sourceId}:${item.uid}"] == null &&
             "${item.sourceId}:${item.uid}" in watchedKeysCache) posterFrame.addView(TextView(this).apply {
             text = "✓"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(MobileUi.PRIMARY_INK)
@@ -1431,7 +1420,13 @@ class MobileHomeActivity : AppCompatActivity() {
             topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginEnd = MobileUi.dp(this@MobileHomeActivity, 7)
         })
         tile.addView(posterFrame, LinearLayout.LayoutParams(tileWidth, (tileWidth * 1.4f).toInt()))
-        tile.addView(MobileUi.text(this, item.name, 12.5f, true).apply { setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 9)) }, LinearLayout.LayoutParams(tileWidth, -2))
+        // "Recommended for you": why, under the title (like "10% watched" in Continue watching).
+        val because = if (title.startsWith("Recommended for you")) likeNotes["${item.sourceId}:${item.uid}"] else null
+        tile.addView(MobileUi.text(this, item.name, 12.5f, true).apply { setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, if (because != null) 2 else 9)) }, LinearLayout.LayoutParams(tileWidth, -2))
+        if (because != null) tile.addView(MobileUi.text(this, "Because you watched $because", 10.5f).apply {
+            setTextColor(MobileUi.MUTED); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(MobileUi.dp(this@MobileHomeActivity, 8), 0, MobileUi.dp(this@MobileHomeActivity, 8), MobileUi.dp(this@MobileHomeActivity, 9))
+        }, LinearLayout.LayoutParams(tileWidth, -2))
         return tile
     }
 
