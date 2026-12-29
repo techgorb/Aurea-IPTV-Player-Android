@@ -2627,7 +2627,6 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 Pickers.launch(this, subtitleFilePicker, arrayOf("*/*"))
             }
         }
-        choices += PlayerPanelChoice("Subtitle settings", "Sync, font size and text colour") { showSubtitlePlayerSettings() }
         choices += PlayerPanelChoice("Subtitles off", "Disable captions", !anySubtitleSelected) {
             setSubtitleTrack(null)
         }
@@ -2648,11 +2647,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 trailingAction = { removeDownloadedSubtitle() },
                 trailingDescription = "Delete downloaded subtitle"
             )
-            choices += PlayerPanelChoice("Subtitle timing", "Adjust subtitle timing") {
-                showSubtitleSyncFloater()
-            }
         }
-        // Font size, colour and timing live here (not repeated in More options).
+        // One entry for timing (sync), font size and colour, at the end.
         choices += PlayerPanelChoice("Subtitle settings", "Timing, font size and text colour") { showSubtitlePlayerSettings() }
         showPlayerChoicePanel("Subtitles", "Select a subtitle", choices)
     }
@@ -2728,6 +2724,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         downloadedSubtitleOverlay?.hide()
         lifecycleScope.launch {
             val removed = withContext(Dispatchers.IO) {
+                com.techgorb.iptv.nativeapp.data.AutoSubtitles.declined(this@MobilePlayerActivity, source.id, item.uid)
                 SubtitleMemory.remove(this@MobilePlayerActivity, source.id, item.uid)
             }
             Toast.makeText(this@MobilePlayerActivity,

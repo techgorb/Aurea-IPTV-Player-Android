@@ -1581,7 +1581,6 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         items += PlayerActionSheet.Item("Choose subtitle file", action = {
             Pickers.launch(this, subtitleFilePicker, arrayOf("*/*"))
         })
-        items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
         items += PlayerActionSheet.Item("Subtitles off", selected = selectedId == -1) {
             val changed = runCatching { player.setSpuTrack(-1) }.getOrDefault(false)
             if (!changed) Toast.makeText(this, "Subtitles could not be disabled.", Toast.LENGTH_SHORT).show()
@@ -1607,8 +1606,9 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 trailingDescription = "Delete downloaded subtitle",
                 action = { activateDownloadedSubtitle(saved.file) }
             )
-            items += PlayerActionSheet.Item("Subtitle timing", "Adjust subtitle timing", action = { showSubtitleSync() })
         }
+        // One entry for timing (sync), font size and colour, at the end.
+        items += PlayerActionSheet.Item("Subtitle settings", "Timing, font size and text colour", action = { showSubtitlePlayerSettings() })
         playerActionSheet.addItems(items)
     }
     private fun showPlaybackSpeeds(anchor: View) {
@@ -2372,6 +2372,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             Toast.makeText(this, "No downloaded subtitle is saved for this title", Toast.LENGTH_SHORT).show()
             return
         }
+        com.techgorb.iptv.nativeapp.data.AutoSubtitles.declined(this, sourceId, itemUid)
         val removed = runCatching { SubtitleMemory.remove(this, sourceId, itemUid) }.getOrDefault(false)
         if (removed) {
             intent.removeExtra(EXTRA_SUBTITLE_PATH)

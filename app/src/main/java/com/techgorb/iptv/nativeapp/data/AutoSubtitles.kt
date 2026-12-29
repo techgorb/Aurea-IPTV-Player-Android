@@ -18,7 +18,19 @@ object AutoSubtitles {
         if (itemUid.startsWith("catchup:") || itemUid.startsWith("recording:")) return false
         if (!FeaturePreferences.autoSubtitles(context) || (requireKey && !OpenSubtitlesClient.enabled(context))) return false
         if (runCatching { SubtitleMemory.get(context, sourceId, itemUid) }.getOrNull() != null) return false
+        // You deleted this title's subtitle: never fetch one again by itself.
+        if (context.getSharedPreferences(DECLINED, Context.MODE_PRIVATE).contains("$sourceId:$itemUid")) return false
         return attempted.add("$sourceId:$itemUid")
+    }
+
+    private const val DECLINED = "auto_subtitles_declined"
+
+    /** The viewer deleted the downloaded subtitle: no automatic download for this title any more. */
+    fun declined(context: Context, sourceId: Long, itemUid: String) {
+        val prefs = context.getSharedPreferences(DECLINED, Context.MODE_PRIVATE)
+        val edit = prefs.edit().putLong("$sourceId:$itemUid", System.currentTimeMillis())
+        if (prefs.all.size > 2000) prefs.all.entries.sortedBy { it.value as? Long ?: 0L }.take(500).forEach { edit.remove(it.key) }
+        edit.apply()
     }
 
     /** Blocking network call; run on Dispatchers.IO. Returns the saved file or null. */

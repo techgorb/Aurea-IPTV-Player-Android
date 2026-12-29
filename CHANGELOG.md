@@ -2,6 +2,16 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.87
+
+**Subtitles menu (player)**
+- **Simpler list:** OpenSubtitles, Choose subtitle file, Subtitles off, the stream's own subtitles, your downloaded one (if any), then one **Subtitle settings** entry at the end (timing, size, colour). The repeated "Subtitle settings" and the extra "Subtitle timing" are gone.
+- **× deletes the downloaded subtitle and its row goes at once.** It used to stay on screen as if nothing happened.
+- **A subtitle you deleted is not downloaded again by itself** for that title (with "Download subtitles automatically" on, it came back on every play). You can still search OpenSubtitles yourself.
+
+**Home**
+- **"Recommended for you": each poster says which watched title it's like** ("like Mirzapur").
+
 ## 0.26.86
 
 **Home rows**

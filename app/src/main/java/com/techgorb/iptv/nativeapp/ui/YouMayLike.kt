@@ -16,7 +16,8 @@ import com.techgorb.iptv.nativeapp.data.CatalogDatabase
  * Computed off the main thread and cached for 6 hours (per profile and source set).
  */
 object YouMayLike {
-    data class Rail(val title: String, val entries: List<MediaEntry>)
+    /** [notes]: "source:uid" → the watched title it's like ("like Mirzapur"). */
+    data class Rail(val title: String, val entries: List<MediaEntry>, val notes: Map<String, String> = emptyMap())
 
     private const val TTL_MS = 6 * 60 * 60 * 1000L
     @Volatile private var cached: List<Rail> = emptyList()
@@ -38,7 +39,7 @@ object YouMayLike {
         val savedIds = cachedFor.substringAfter("|", "").split(",").mapNotNull { it.toLongOrNull() }.toSet()
         if (savedProfile != profile || !savedIds.containsAll(sourceIds)) return null
         val allowed = sourceIds.toSet()
-        return cached.mapNotNull { r -> Rail(r.title, r.entries.filter { it.sourceId in allowed }).takeIf { it.entries.size >= 3 } }
+        return cached.mapNotNull { r -> Rail(r.title, r.entries.filter { it.sourceId in allowed }, r.notes).takeIf { it.entries.size >= 3 } }
     }
 
     /** Network + DB work: call from Dispatchers.IO. */
@@ -85,15 +86,19 @@ object YouMayLike {
         }
 
         // Taken in turn from each title (newest first), so no one title fills the row.
-        val perSeed = seeds.map { (_, kind, match) -> picksFor(kind, match, 8) }
+        val perSeed = seeds.map { (owner, kind, match) -> match.title.ifBlank { owner.name } to picksFor(kind, match, 8) }
         val mixed = LinkedHashMap<String, MediaEntry>()
+        val notes = HashMap<String, String>()
         var round = 0
-        while (mixed.size < 24 && perSeed.any { round < it.size }) {
-            perSeed.forEach { list -> list.getOrNull(round)?.let { if (mixed.size < 24) mixed.putIfAbsent("${it.sourceId}:${it.uid}", it) } }
+        while (mixed.size < 24 && perSeed.any { round < it.second.size }) {
+            perSeed.forEach { (because, list) -> list.getOrNull(round)?.let {
+                val k = "${it.sourceId}:${it.uid}"
+                if (mixed.size < 24 && mixed.putIfAbsent(k, it) == null) notes[k] = because
+            } }
             round++
         }
         val picks = HiddenContentStore.visible(context, mixed.values.toList())
-        val rails = if (picks.size >= 3) listOf(Rail("Recommended for you · based on what you've watched", picks)) else emptyList()
+        val rails = if (picks.size >= 3) listOf(Rail("Recommended for you · based on what you've watched", picks, notes)) else emptyList()
         budget.report(context)
         store(cacheKey, rails)
         if (budget.skipped.isNotBlank()) cachedAt = System.currentTimeMillis() - TTL_MS + 30 * 60 * 1000L

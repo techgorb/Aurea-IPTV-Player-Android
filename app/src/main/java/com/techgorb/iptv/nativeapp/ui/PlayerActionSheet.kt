@@ -330,7 +330,16 @@ class PlayerActionSheet(
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(context, 2) })
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             if (item.trailingAction != null) {
-                val trailing = MobileUi.button(context, "×") { item.trailingAction.invoke() }.apply {
+                val trailing = MobileUi.button(context, "×") {
+                    item.trailingAction.invoke()
+                    // The row goes at once (it used to stay, as if nothing was deleted);
+                    // the selection moves to the next row.
+                    val list = row.parent as? android.view.ViewGroup
+                    val at = list?.indexOfChild(row) ?: -1
+                    row.visibility = android.view.View.GONE
+                    if (list != null) ((at + 1 until list.childCount) + (at - 1 downTo 0)).asSequence()
+                        .map { list.getChildAt(it) }.firstOrNull { it.isShown && it.isFocusable }?.requestFocus()
+                }.apply {
                     textSize = 20f
                     setTextColor(MobileUi.DANGER)
                     contentDescription = item.trailingDescription.ifBlank { "Remove item" }

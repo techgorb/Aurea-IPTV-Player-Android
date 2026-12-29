@@ -890,7 +890,8 @@ class MobileHomeActivity : AppCompatActivity() {
         val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(slot, LinearLayout.LayoutParams(-1, -2))
         youMayLikeSlot = slot
-        YouMayLike.cachedFor(this, sourceIds)?.let { rails -> fillSlot(slot, rails.map { it.title to it.entries }); return }
+        YouMayLike.cachedFor(this, sourceIds)?.let { rails -> likeNotes = rails.flatMap { it.notes.entries }.associate { it.key to it.value }
+            fillSlot(slot, rails.map { it.title to it.entries }); return }
         val setKey = sourceIds.sorted().joinToString(",")
         if (setKey in youMayLikeRequested || !TmdbSettings.enabled(this)) return
         youMayLikeRequested += setKey
@@ -898,8 +899,10 @@ class MobileHomeActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val picks = withContext(Dispatchers.IO) { runCatching { YouMayLike.compute(this@MobileHomeActivity, db, sourceIds) }.getOrDefault(emptyList()) }
             if (isFinishing || isDestroyed) return@launch
-            if (picks.isNotEmpty() && activeSearch.isBlank())
+            if (picks.isNotEmpty() && activeSearch.isBlank()) {
+                likeNotes = picks.flatMap { it.notes.entries }.associate { it.key to it.value }
                 fillSlot(youMayLikeSlot, picks.map { it.title to it.entries })
+            }
             else if (picks.isEmpty()) youMayLikeSlot?.removeAllViews()
         }
     }
@@ -1357,6 +1360,17 @@ class MobileHomeActivity : AppCompatActivity() {
                 topMargin = MobileUi.dp(this@MobileHomeActivity, 7); marginStart = MobileUi.dp(this@MobileHomeActivity, 7)
             })
         }
+        if (title.startsWith("Recommended for you")) likeNotes["${item.sourceId}:${item.uid}"]?.let { because ->
+            posterFrame.addView(TextView(this).apply {
+                text = "like $because"; textSize = 9.5f; setTextColor(android.graphics.Color.WHITE); maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(MobileUi.dp(this@MobileHomeActivity, 6), MobileUi.dp(this@MobileHomeActivity, 2), MobileUi.dp(this@MobileHomeActivity, 6), MobileUi.dp(this@MobileHomeActivity, 2))
+                background = GradientDrawable().apply { setColor(0xCC000000.toInt()); cornerRadius = MobileUi.dp(this@MobileHomeActivity, 6).toFloat() }
+            }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+                bottomMargin = MobileUi.dp(this@MobileHomeActivity, 6); marginStart = MobileUi.dp(this@MobileHomeActivity, 6)
+                marginEnd = MobileUi.dp(this@MobileHomeActivity, 6)
+            })
+        }
         if (item.kind != Kind.LIVE && newBadges["${item.sourceId}:${item.uid}"] == null &&
             "${item.sourceId}:${item.uid}" in watchedKeysCache) posterFrame.addView(TextView(this).apply {
             text = "✓"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(MobileUi.PRIMARY_INK)
@@ -1486,6 +1500,9 @@ class MobileHomeActivity : AppCompatActivity() {
 
     /** Poster badges for the "New episodes for you" row ("Season 3 is here", "2 new episodes"). */
     private var newBadges: Map<String, String> = emptyMap()
+
+    /** "Recommended for you": which watched title each poster is like ("like Mirzapur"). */
+    private var likeNotes: Map<String, String> = emptyMap()
 
     private fun renderOfflineContent(data: HomeData) {
         // Offline media is device-owned and remains available even when its original source is disabled.
