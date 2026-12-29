@@ -285,9 +285,9 @@ class MobileSettingsActivity : AppCompatActivity() {
         page.addView(tmdbToggle, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 56)).apply { topMargin = MobileUi.dp(this@MobileSettingsActivity, 7) })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_edit, "TMDB API key",
             if (TmdbSettings.apiKey(this).isBlank()) "Not set" else "Saved") { showTmdbKeyDialog() })
-        val languageRow = MobileUi.settingsRow(this, R.drawable.ic_ui_edit, "Preferred content languages", languagesLabel()) { showLanguagesDialog() }
-        languagesRow = languageRow
-        page.addView(languageRow)
+        val contentLanguageRow = MobileUi.settingsRow(this, R.drawable.ic_ui_edit, "Preferred content languages", languagesLabel()) { showLanguagesDialog() }
+        languagesRow = contentLanguageRow
+        page.addView(contentLanguageRow)
         section(page, "AI HELP · GOOGLE GEMINI")
         addFeatureSwitch(page, "AI search",
             "Understands any search (\u201cthat movie where a man is stuck on Mars\u201d), powers \u201cWhat should I watch?\u201d and fixes messy titles TMDB can\u2019t match. Only your search words or a catalogue title are sent \u2014 never logins, addresses or history.",
