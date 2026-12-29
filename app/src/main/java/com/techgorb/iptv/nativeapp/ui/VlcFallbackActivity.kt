@@ -2082,7 +2082,13 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 val saved = if (sourceId > 0L && itemUid.isNotBlank()) SubtitleMemory.get(this, sourceId, itemUid) else null
                 saved?.offsetMs ?: runCatching { mediaPlayer?.getSpuDelay()?.div(1_000L) ?: 0L }.getOrDefault(0L)
             },
-            adjust = { delta -> adjustSubtitleSync(delta) }).also { syncPill = it }
+            adjust = { delta -> adjustSubtitleSync(delta) },
+            playback = object : SubtitleSyncPill.Playback {
+                override fun isPlaying() = mediaPlayer?.isPlaying == true
+                override fun toggle() { mediaPlayer?.let { if (it.isPlaying) it.pause() else it.play() } }
+                override fun seekBy(ms: Long) { mediaPlayer?.let { it.time = (it.time + ms).coerceAtLeast(0L) } }
+                override fun positionMs() = mediaPlayer?.time ?: 0L
+            }).also { syncPill = it }
         pill.show()
     }
 
@@ -2647,7 +2653,9 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         // Subtitle timing control open: its keys (Up / Down / OK / Back) go to it, nothing else.
         if (syncPill?.hasFocus == true &&
             event.keyCode in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK)) return super.dispatchKeyEvent(event)
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK,
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)) return super.dispatchKeyEvent(event)
         // Seek button let go: seek now (holding only moved the target).
         if (event.action == KeyEvent.ACTION_UP && isSeekKey(event.keyCode) && remoteSeeker.active) { remoteSeeker.release(); return true }
         // Moving around the controls keeps them on screen.

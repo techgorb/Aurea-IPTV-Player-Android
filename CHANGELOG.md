@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.91
+
+**Subtitle timing panel (player)**
+- **Stays open until you close it**, with an **×** at the top (Back on a remote). It used to close by itself after 5 seconds, before you could tell whether the timing was right.
+- **Play / pause inside the panel**, with the time under it. It also works with the remote's Play/Pause key.
+- **Skip back or forward 5 seconds** with Left / Right, or the remote's rewind / fast-forward keys, to replay a line while adjusting.
+
 ## 0.26.90
 
 - **"Top rated Hindi movies" now includes every top-rated film your provider has dubbed in Hindi** (Hollywood, South Indian, Korean…), not only South Indian ones. It's the same for the other languages you pick, except English. In Settings the choice is now just "Hindi + Hindi dubbed".
