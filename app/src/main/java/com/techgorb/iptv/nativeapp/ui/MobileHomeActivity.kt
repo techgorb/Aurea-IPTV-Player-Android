@@ -292,7 +292,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 series
             }
         val history = runCatching { WatchHistory.list(c) }.getOrDefault(emptyList())
-        val continueWatching = WatchHistory.latestPerTitle(history.filter { it.sourceId in idSet && it.kind != Kind.LIVE.name })
+        val continueWatching = WatchHistory.toContinue(history.filter { it.sourceId in idSet && it.kind != Kind.LIVE.name })
             .take(12).mapNotNull { h ->
                 val kind = runCatching { Kind.valueOf(h.kind) }.getOrNull() ?: return@mapNotNull null
                 val item = runCatching { db.mediaById(h.sourceId, kind, h.id) }.getOrNull() ?: return@mapNotNull null

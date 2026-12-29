@@ -530,7 +530,10 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
             val f = currentFocus
             val inLists = f != null && (channels.findContainingItemView(f) != null ||
                 categoryPaneList?.let { list -> generateSequence(f as View?) { it.parent as? View }.any { it === list } } == true)
-            if (!inLists && !isFinishing) (channels.getChildAt(0) ?: categoryPaneList?.getChildAt(0))?.requestFocus()
+            if (isFinishing) return@postDelayed
+            // Live opens with the category list out, on the category last watched (else All).
+            if (tvCatColumn != null) { focusSelectedCategory(); return@postDelayed }
+            if (!inLists) (channels.getChildAt(0) ?: categoryPaneList?.getChildAt(0))?.requestFocus()
         }, 700)
         androidx.core.view.ViewCompat.requestApplyInsets(window.decorView)
         skeleton = PlaceholderRows.after(empty, false, 2)

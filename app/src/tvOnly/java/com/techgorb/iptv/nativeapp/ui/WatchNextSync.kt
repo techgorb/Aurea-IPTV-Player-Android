@@ -111,7 +111,7 @@ object WatchNextSync {
         return CatalogDatabase(app).use { db ->
             val enabled = SourceSelection.enabled(app, db.sources()).map { it.id }.toSet()
             val visible = HiddenContentStore.visibleFilter(app)
-            WatchHistory.latestPerTitle(history.filter { it.sourceId in enabled && it.kind != Kind.LIVE.name })
+            WatchHistory.toContinue(history.filter { it.sourceId in enabled && it.kind != Kind.LIVE.name })
                 .filter { it.duration <= 0L || it.position < it.duration * 95 / 100 }
                 .asSequence()
                 .mapNotNull { h ->

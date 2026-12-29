@@ -737,6 +737,11 @@ object TvFocus {
         walk(root)
     }
 
+    /** A pop-up opened over [view]: only the pop-up shows a selection (not two at once). */
+    fun dimWhileCovered(view: View) { unmark(view) }
+    /** The pop-up closed: [view] shows its selection again if it still has it. */
+    fun restoreAfterCover(view: View) { if (view.isFocused && view.isShown) mark(view) }
+
     private fun unmark(view: View) {
         view.getTag(R.id.tv_focus_background)?.let { saved ->
             val l = view.paddingLeft; val t = view.paddingTop; val r = view.paddingRight; val b = view.paddingBottom

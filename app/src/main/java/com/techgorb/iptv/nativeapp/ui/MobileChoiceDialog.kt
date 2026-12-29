@@ -20,7 +20,7 @@ object MobileChoiceDialog {
         onSelected: (Int) -> Unit
     ) {
         if (options.isEmpty()) return
-        val dialog = Dialog(context)
+        val dialog = Dialog(context).also { TvPanels.watch(it) }   // TV: one highlight; back on its row after
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(MobileUi.dp(context, 16), MobileUi.dp(context, 14), MobileUi.dp(context, 16), MobileUi.dp(context, 14))

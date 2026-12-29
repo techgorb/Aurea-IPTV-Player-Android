@@ -152,7 +152,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 val returnedSpeed = result.data?.getFloatExtra(VlcFallbackActivity.EXTRA_RESULT_PLAYBACK_SPEED, -1f) ?: -1f
                 if (returnedSpeed in 0.5f..2.0f) {
                     getSharedPreferences("mobile_player", MODE_PRIVATE).edit()
-                        .putFloat("playback_speed", returnedSpeed).apply()
+                        .putFloat("playback_speed", returnedSpeed).putString("playback_speed_item", speedItemKey).apply()
                 }
                 pendingVlcAudioTrackLabel = result.data?.getStringExtra(VlcFallbackActivity.EXTRA_RESULT_AUDIO_TRACK_LABEL).orEmpty()
                 pendingVlcVideoTrackLabel = result.data?.getStringExtra(VlcFallbackActivity.EXTRA_RESULT_VIDEO_TRACK_LABEL).orEmpty()
@@ -1707,8 +1707,11 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 liveCandidateIndex = 0
                 videoFrameRendered = false
                 ++frameCheckGeneration
-                val savedSpeed = getSharedPreferences("mobile_player", MODE_PRIVATE).getFloat("playback_speed", 1.0f)
-                    .coerceIn(0.5f, 2.0f)
+                // Speed belongs to the video it was chosen for: any other video starts at normal speed.
+                speedItemKey = "${source.id}:${item.uid}"
+                val speedPrefs = getSharedPreferences("mobile_player", MODE_PRIVATE)
+                val savedSpeed = (if (speedPrefs.getString("playback_speed_item", null) == speedItemKey)
+                    speedPrefs.getFloat("playback_speed", 1.0f) else 1.0f).coerceIn(0.5f, 2.0f)
                 val backgroundAllowed = BackgroundPlaybackPreferences.enabled(this@MobilePlayerActivity, source.id, kind, item.categoryId)
                 val encryptedCacheOnly = offlineRecord?.storageKind == "CACHE"
                 val preferredVlcUrl = liveCandidates.firstOrNull() ?: url
@@ -3190,6 +3193,9 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (::playerActionSheet.isInitialized && playerActionSheet.isShowing) playerActionSheet.dismiss()
     }
 
+    /** The video the saved speed was chosen for ("source:uid"). */
+    private var speedItemKey = ""
+
     private fun playbackSpeedLabel(): String {
         val speed = player?.playbackParameters?.speed ?: 1.0f
         return if (speed == 1.0f) "Normal · 1×" else "${speed}×"
@@ -3204,7 +3210,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             PlayerPanelChoice(label, if (speed < 1f) "Slower playback" else if (speed > 1f) "Faster playback" else "Original speed",
                 kotlin.math.abs(current - speed) < 0.01f) {
                 active.playbackParameters = PlaybackParameters(speed)
-                getSharedPreferences("mobile_player", MODE_PRIVATE).edit().putFloat("playback_speed", speed).apply()
+                getSharedPreferences("mobile_player", MODE_PRIVATE).edit().putFloat("playback_speed", speed).putString("playback_speed_item", speedItemKey).apply()
                 Toast.makeText(this, "Playback speed · $label", Toast.LENGTH_SHORT).show()
             }
         }

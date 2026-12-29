@@ -75,6 +75,10 @@ object WatchHistory {
     }
     /** One history row per title: a series' episodes collapse into its latest-played episode. */
     fun titleKey(e:Entry):String = if (e.parentId.isNotBlank() && e.kind == "SERIES") "${e.sourceId}:${e.kind}:series:${e.parentId}" else "${e.sourceId}:${e.kind}:${e.id}"
+    /** Watched to the end (over 95%): Recently watched only, never Continue watching. */
+    fun finished(e: Entry): Boolean = e.duration > 0L && e.position >= e.duration * 95L / 100L
+    /** Continue watching: each title's latest entry, unless it was watched to the end. */
+    fun toContinue(entries:List<Entry>):List<Entry> = latestPerTitle(entries).filterNot { finished(it) }
     fun latestPerTitle(entries:List<Entry>):List<Entry> = entries.sortedByDescending { it.watchedAt }.distinctBy { titleKey(it) }
     /** The series for a played episode (falls back to the episode), otherwise the item itself. */
     fun resolveTitle(db:com.techgorb.iptv.nativeapp.data.CatalogDatabase, e:Entry):com.techgorb.iptv.nativeapp.data.MediaEntry? {

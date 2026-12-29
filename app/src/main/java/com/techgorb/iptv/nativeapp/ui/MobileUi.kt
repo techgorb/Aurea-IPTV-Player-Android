@@ -214,14 +214,16 @@ object MobileUi {
             addView(android.widget.ImageView(context).apply {
                 setImageDrawable(icon(context, res, ACCENT, 20))
                 scaleType = android.widget.ImageView.ScaleType.CENTER
-                background = GradientDrawable().apply { setColor(0x14FFFFFF); cornerRadius = dp(context, 10).toFloat() }
+                // TV: no box of its own (the row's highlight is the only box when selected).
+                if (!tv) background = GradientDrawable().apply { setColor(0x14FFFFFF); cornerRadius = dp(context, 10).toFloat() }
             }, LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)).apply { marginEnd = dp(context, 14) })
             val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             texts.addView(text(context, title, 15f, true))
             if (value.isNotBlank()) texts.addView(text(context, value, 12f).apply {
                 setTextColor(MUTED); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(text(context, "›", 20f).apply { setTextColor(SUBTLE) })
+            // TV: no arrow (it sat out of line with the text); the row itself says it opens.
+            if (!tv) addView(text(context, "›", 20f).apply { setTextColor(SUBTLE) })
         }
 
     const val SWITCH_ON = 0xFF2FBF71.toInt()      // clear "on" green

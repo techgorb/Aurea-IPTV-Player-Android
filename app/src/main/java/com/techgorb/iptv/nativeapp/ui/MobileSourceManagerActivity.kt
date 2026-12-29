@@ -146,6 +146,19 @@ class MobileSourceManagerActivity : AppCompatActivity() {
         // Third line: subscription end date, for every source whose provider reports one.
         val expiryView = MobileUi.text(this, "", 10.5f).apply { maxLines = 1; visibility = View.GONE }
         names.addView(expiryView)
+        // Refreshing: a small spinner and the step it is on, under the source (no pop-up).
+        val refreshLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; visibility = View.GONE
+        }
+        refreshLine.addView(android.widget.ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT)
+        }, LinearLayout.LayoutParams(d(14), d(14)).apply { marginEnd = d(6) })
+        val refreshText = MobileUi.text(this, "", 10.5f).apply { setTextColor(MobileUi.ACCENT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        refreshLine.addView(refreshText, LinearLayout.LayoutParams(0, -2, 1f))
+        names.addView(refreshLine, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(3) })
+        refreshLines[source.id] = refreshLine to refreshText
+        refreshProgress[source.id]?.let { refreshText.text = it; refreshLine.visibility = View.VISIBLE }
         fun showExpiry(at: Long, asked: Boolean) {
             val (text, color) = expiryLabel(at, asked)
             if (text.isBlank()) { expiryView.visibility = View.GONE; return }
@@ -250,46 +263,54 @@ class MobileSourceManagerActivity : AppCompatActivity() {
             .show()
     }
 
+    /** Each source row's refresh line (spinner + step), and the refreshes running. */
+    private val refreshLines = HashMap<Long, Pair<View, android.widget.TextView>>()
+    private val refreshProgress = HashMap<Long, String>()
+    private val refreshJobs = HashMap<Long, kotlinx.coroutines.Job>()
+
+    private fun showRefreshStep(sourceId: Long, step: String?) {
+        if (step == null) refreshProgress.remove(sourceId) else refreshProgress[sourceId] = step
+        val (line, text) = refreshLines[sourceId] ?: return
+        if (step == null) line.visibility = View.GONE else { text.text = step; line.visibility = View.VISIBLE }
+    }
+
     private fun refreshSourceNow(source: Source) {
+        // Refresh again while it runs: stops it (the previous library stays).
+        refreshJobs[source.id]?.takeIf { it.isActive }?.let { job ->
+            job.cancel(); showRefreshStep(source.id, null)
+            Toast.makeText(this, "Refresh stopped", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!SourceSelection.isEnabled(this, source.id)) {
             Toast.makeText(this, "Enable this source before refreshing it", Toast.LENGTH_LONG).show()
             return
         }
         // Ask the provider for the expiry date again too (e.g. after renewing).
         com.techgorb.iptv.nativeapp.data.AccountExpiry.markStale(this, source.id)
-        lateinit var refreshJob: kotlinx.coroutines.Job
-        val dialog = TvAlertBuilder(this)
-            .setTitle("Refreshing ${source.name}")
-            .setMessage("Connecting…")
-            .setNegativeButton("Cancel refresh") { _, _ -> refreshJob.cancel() }
-            .create()
-        dialog.setCancelable(false)
-        dialog.show()
-        refreshJob = lifecycleScope.launch {
+        showRefreshStep(source.id, "Connecting…  ·  Refresh again to stop")
+        refreshJobs[source.id] = lifecycleScope.launch {
             try {
                 val repository = CatalogRepository(db)
                 val imported = repository.scan(source) { progress ->
-                    withContext(Dispatchers.Main) {
-                        if (dialog.isShowing) dialog.setMessage(progress)
-                    }
+                    withContext(Dispatchers.Main) { showRefreshStep(source.id, progress) }
                 }
                 if (source.type == SourceType.STALKER) {
                     withContext(Dispatchers.IO) { db.invalidateStalkerVodVerification(source.id) }
-                    if (dialog.isShowing) dialog.setMessage("Refreshing movie & series categories…")
+                    showRefreshStep(source.id, "Refreshing movie & series categories…")
                     repository.quickStalkerSetup(source)
                 }
                 val prefs = getSharedPreferences("native_tv_sources", MODE_PRIVATE)
                 prefs.edit().putLong("catalog_revision", prefs.getLong("catalog_revision", 0L) + 1L).apply()
                 SourceRefreshWorker.markSuccessfulRefresh(this@MobileSourceManagerActivity, source.id)
-                runCatching { dialog.dismiss() }
+                showRefreshStep(source.id, null)
                 val summary = withContext(Dispatchers.IO) { com.techgorb.iptv.nativeapp.data.SourceCounts.summary(db, source) }
                 Toast.makeText(this@MobileSourceManagerActivity, "Refreshed · ${summary.ifBlank { "$imported items" }}", Toast.LENGTH_LONG).show()
                 render()
             } catch (cancel: kotlinx.coroutines.CancellationException) {
-                runCatching { if (dialog.isShowing) dialog.dismiss() } // screen may already be gone
+                showRefreshStep(source.id, null)
                 throw cancel
             } catch (error: Exception) {
-                runCatching { if (dialog.isShowing) dialog.dismiss() }
+                showRefreshStep(source.id, null)
                 Toast.makeText(this@MobileSourceManagerActivity,
                     "Refresh failed. Your previous library was retained.", Toast.LENGTH_LONG).show()
                 render()

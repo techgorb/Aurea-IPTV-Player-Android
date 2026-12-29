@@ -80,6 +80,7 @@ object TvPanels {
         override fun onAttachedToWindow() {
             original.onAttachedToWindow()
             opener = activity()?.currentFocus?.let { java.lang.ref.WeakReference(it) }
+            opener?.get()?.let { runCatching { TvFocus.dimWhileCovered(it) } }
             runCatching { if (isPanel(dialog)) dock(dialog) else TvFocus.attachWindow(dialog.window?.decorView) }
         }
 
@@ -90,7 +91,7 @@ object TvPanels {
             row.postDelayed({
                 // Only when the row is still there (a choice that rebuilt the page picks its own place).
                 if (host.isFinishing || !row.isAttachedToWindow || !row.isShown) return@postDelayed
-                if (host.currentFocus !== row) row.requestFocus()
+                if (host.currentFocus !== row) row.requestFocus() else TvFocus.restoreAfterCover(row)
             }, 60)
         }
     }

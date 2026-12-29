@@ -391,6 +391,9 @@ object MobileNavigation {
             var selectedTab: View? = null
             var expanded = false
             var stripWanted = false
+            // Another screen was opened from this menu: when this screen comes back, the menu is
+            // closed and the selection is on the screen (not on the menu's option for that screen).
+            var leftViaMenu = false
             val labels = mutableListOf<View>()
             val tabs = mutableListOf<View>()
             fun layoutDrawer() {
@@ -409,10 +412,10 @@ object MobileNavigation {
             fun backToScreen(): Boolean {
                 val back = lastContent?.get()?.takeIf { it.isAttachedToWindow && it.isShown && isInside(it, screen) }
                 closeMenu()
-                if (back != null && back.requestFocus()) return true
-                // The item it came from is hidden now (e.g. a category list that slid away):
-                // the screen picks the place, else its first item. Never nothing selected.
+                // Screens with a category list (Live, Movies, Series): Right from the menu goes one
+                // step, to the list with the current category selected, never straight to a channel.
                 if ((activity as? TvMenuReturn)?.focusFromMenu() == true) return true
+                if (back != null && back.requestFocus()) return true
                 return screen.requestFocus(View.FOCUS_RIGHT) || screen.requestFocus(View.FOCUS_DOWN) ||
                     ((screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD)?.firstOrNull { it.isShown }?.requestFocus() == true)
             }
@@ -439,7 +442,7 @@ object MobileNavigation {
                             // Settings opens as a panel over this screen: close the menu first so
                             // its dimming doesn't stay on top of the screen behind the panel.
                             destination.label == "Settings" -> { backToScreen(); navigate(activity, destination.label, liveSourceId, this) }
-                            else -> navigate(activity, destination.label, liveSourceId, this)
+                            else -> { leftViaMenu = true; navigate(activity, destination.label, liveSourceId, this) }
                         }
                     }
                 }
@@ -480,6 +483,12 @@ object MobileNavigation {
                         else -> false
                     }
                 }
+            }
+            room.viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
+                if (!hasFocus || !leftViaMenu) return@addOnWindowFocusChangeListener
+                leftViaMenu = false
+                val f = activity.currentFocus
+                if (expanded || f == null || isInside(f, rail)) backToScreen()
             }
             MenuTip.maybeShow(activity, room, drawer)
             // A screen with nothing to select opens the menu, so the remote is never stuck; a

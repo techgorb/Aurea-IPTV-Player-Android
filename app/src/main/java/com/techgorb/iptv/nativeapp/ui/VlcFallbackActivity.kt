@@ -1609,7 +1609,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             PlayerActionSheet.Item(label, selected = kotlin.math.abs(current - speed) < 0.01f) {
                 val changed = runCatching { player.setRate(speed); true }.getOrDefault(false)
                 if (changed) {
-                    getSharedPreferences("mobile_player", MODE_PRIVATE).edit().putFloat("playback_speed", speed).apply()
+                    // Not saved for every video: the speed goes back with this video's result only.
                     playerChrome.setSpeed(speed)
                 } else Toast.makeText(this, "Playback speed couldn't be changed.", Toast.LENGTH_SHORT).show()
                 showControls()
