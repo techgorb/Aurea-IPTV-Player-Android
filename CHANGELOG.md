@@ -2,12 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
-## 0.26.91
+## 0.26.92
 
 **Subtitle timing panel (player)**
 - **Stays open until you close it**, with an **×** at the top (Back on a remote). It used to close by itself after 5 seconds, before you could tell whether the timing was right.
-- **Play / pause inside the panel**, with the time under it. It also works with the remote's Play/Pause key.
-- **Skip back or forward 5 seconds** with Left / Right, or the remote's rewind / fast-forward keys, to replay a line while adjusting.
+- While it's open, the remote's **Play/Pause, rewind and fast-forward keys** still work on the video. On a phone, tap the video as usual. (No play button in the panel itself.)
 
 ## 0.26.90
 
