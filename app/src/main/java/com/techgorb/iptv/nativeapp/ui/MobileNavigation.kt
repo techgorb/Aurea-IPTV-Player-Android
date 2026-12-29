@@ -555,7 +555,8 @@ object MobileNavigation {
         if (now - lastNavigationAt < 600L) return
         lastNavigationAt = now
         when (tab) {
-            "Home" -> go(activity, Intent(activity, MobileHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), aboveHome = false)
+            "Home" -> go(activity, Intent(activity, MobileHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MobileHomeActivity.EXTRA_FROM_MENU, true), aboveHome = false)
             "Movies", "Series" -> go(activity, Intent(activity, MobileAllLibraryActivity::class.java).putExtra("kind", if (tab == "Movies") Kind.MOVIE.name else Kind.SERIES.name))
             // TV: Settings opens as a panel over this screen (Back closes it, back to here).
             "Settings" -> if (TvFocus.isTv(activity) && activity !is MobileSettingsActivity) go(activity, Intent(activity, MobileSourceManagerActivity::class.java), aboveHome = false)

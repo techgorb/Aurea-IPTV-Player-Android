@@ -103,6 +103,21 @@ class MobileHomeActivity : AppCompatActivity() {
         setIntent(intent)
         handleAutostart(intent)
         handleSearchTab(intent)
+        handleMenuHome(intent)
+    }
+
+    /** TV menu's Home: start at the top of Home (the menu was used to go "home", not back to a row). */
+    private fun handleMenuHome(start: Intent?) {
+        if (start?.getBooleanExtra(EXTRA_FROM_MENU, false) != true) return
+        start.removeExtra(EXTRA_FROM_MENU)
+        if (!TvFocus.isTvContextPublic(this) || !::body.isInitialized) return
+        lastTileKey = null; lastTileIndex = 0
+        body.setTag(com.techgorb.iptv.nativeapp.R.id.tv_last_focus, java.lang.ref.WeakReference<View>(null))
+        window.decorView.postDelayed({
+            if (isFinishing || isDestroyed || activeSearch.isNotBlank()) return@postDelayed
+            homeScroll.scrollTo(0, 0)
+            body.getFocusables(View.FOCUS_DOWN).firstOrNull { it.isShown }?.requestFocus()
+        }, 350)
     }
 
     /** TV menu's Search tab opened Home: go to the search box. */
@@ -1503,5 +1518,7 @@ class MobileHomeActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_SEARCH = "aurea_open_search"
+        /** TV menu's Home: Home opens at its top, not on the row last browsed. */
+        const val EXTRA_FROM_MENU = "aurea_home_from_menu"
     }
 }
