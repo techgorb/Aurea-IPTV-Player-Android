@@ -6,6 +6,7 @@ import com.techgorb.iptv.nativeapp.R
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -66,8 +67,22 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    // Play / Resume and Start over follow how far the movie was watched (updated on coming back).
+    private var continuing = false
+    private var playChipRef: TextView? = null
+    private var startOverChip: View? = null
+    private fun playLabel() = when { movieOfflineSaved -> "Play offline"; continuing -> "Resume"; else -> "Play" }
+    private fun refreshResumeButtons() {
+        if (!::item.isInitialized) return
+        val position = WatchHistory.resume(this, item.sourceId, item.uid, item.kind.name, item.id)
+        continuing = position >= 5_000L
+        playChipRef?.let { chip -> if (chip.text.toString() != playLabel()) { chip.text = playLabel(); chip.contentDescription = playLabel() } }
+        startOverChip?.visibility = if (continuing) View.VISIBLE else View.GONE
+    }
+
     override fun onResume() {
         super.onResume()
+        refreshResumeButtons()
         if (::item.isInitialized) {
             movieOfflineSaved = OfflineContentStore.find(this, item.sourceId, Kind.MOVIE, item.uid) != null
             if (!SourceSelection.isEnabled(this, item.sourceId) && !movieOfflineSaved) {
@@ -187,19 +202,22 @@ class MobileVodDetailsActivity : AppCompatActivity() {
         // One compact row: Play · Start over · Download · Cast · Open with
         actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val cursor = WatchHistory.resume(this, item.sourceId, item.uid, item.kind.name, item.id)
-        val continuing = cursor >= 5_000L
+        continuing = cursor >= 5_000L
         // TV: buttons as pills in one row (Play filled), not stretched across the screen.
         fun chipParams() = if (tv) LinearLayout.LayoutParams(-2, MobileUi.dp(this, 46)).apply { marginEnd = MobileUi.dp(this@MobileVodDetailsActivity, 10) }
             else LinearLayout.LayoutParams(0, -2, 1f)
-        val playChip = MobileUi.actionChip(this, R.drawable.ic_ui_play, when {
-            movieOfflineSaved -> "Play offline"; continuing -> "Resume"; else -> "Play" }, MobileUi.ACCENT_STRONG) {
+        val playChip = MobileUi.actionChip(this, R.drawable.ic_ui_play, playLabel(), MobileUi.ACCENT_STRONG) {
             launchPlayback(forceResume = continuing)
         }
+        playChipRef = playChip
         actions.addView(playChip, chipParams())
         // TV: the page opens on Play / Resume.
         if (tv) playChip.postDelayed({ if (!isFinishing) playChip.requestFocus() }, 150)
-        if (continuing) actions.addView(MobileUi.actionChip(this, R.drawable.ic_ui_restart, "Start over") {
-            launchPlayback(startFromBeginning = true) }, chipParams())
+        // Always made, shown only once the movie has been part-watched (so it can appear when
+        // you come back from the player without rebuilding the page).
+        startOverChip = MobileUi.actionChip(this, R.drawable.ic_ui_restart, "Start over") {
+            launchPlayback(startFromBeginning = true) }.apply { visibility = if (continuing) View.VISIBLE else View.GONE }
+        actions.addView(startOverChip, chipParams())
         fun laterLabel() = if (WatchLater.contains(this, item)) "On list" else "Watch later"
         val laterChip = MobileUi.actionChip(this, R.drawable.ic_ui_add, laterLabel()) { }
         laterChip.setOnClickListener {

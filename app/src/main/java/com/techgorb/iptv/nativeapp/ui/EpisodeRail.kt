@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
  * as a row of small pictures under the buttons. OK plays one, Up goes back to the buttons.
  *
  * - Before episode 1: a "previous season" card; after the last episode: "next season" (only
- *   when there is one). The row does not wrap round: at either end it simply stops.
+ *   when there is one). The row wraps round: Right on the last card goes to the first.
  * - A long season (a daily show with 1000+ episodes and no seasons) shows 60 at a time, with
  *   "earlier" / "later" cards at the ends of that window.
  * - Episode names come from TMDB (when it is set up) where the provider only says "Episode 4".
@@ -215,9 +215,26 @@ class EpisodeRail(private val activity: AppCompatActivity, private val chrome: U
         }
     }
 
-    private fun upCloses(v: View) = v.setOnKeyListener { _, code, event ->
-        // Up goes back to the buttons and closes the row.
-        if (code == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN) { hide(); true } else false
+    private fun upCloses(v: View) = v.setOnKeyListener { card, code, event ->
+        when (code) {
+            // Up goes back to the buttons and closes the row.
+            KeyEvent.KEYCODE_DPAD_UP -> { if (event.action == KeyEvent.ACTION_DOWN) hide(); true }
+            // Wraps round: Right on the last card goes to the first, Left on the first to the last.
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT -> {
+                val right = code == KeyEvent.KEYCODE_DPAD_RIGHT
+                val at = cards.indexOfChild(card)
+                val edge = if (right) at == cards.childCount - 1 else at == 0
+                if (!edge || cards.childCount < 2) return@setOnKeyListener false
+                // Only on a fresh press: holding the key stops at the end instead of spinning round.
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    val target = cards.getChildAt(if (right) 0 else cards.childCount - 1)
+                    strip.scrollTo(if (right) 0 else cards.width, 0)
+                    target.post { target.requestFocus() }
+                }
+                true
+            }
+            else -> false
+        }
     }
 
     /** A card at an end of the row: previous / next season, or earlier / later episodes. */

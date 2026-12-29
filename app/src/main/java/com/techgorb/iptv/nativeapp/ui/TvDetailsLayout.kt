@@ -65,7 +65,11 @@ object TvDetailsLayout {
     }
 
     /** The one large button. */
+    /** Marks a details page's Play button (Up from the trailer and the TMDB lines comes back to it). */
+    const val PLAY_TAG = "tv_details_play"
+
     fun play(chip: TextView) {
+        chip.tag = PLAY_TAG
         val d = chip.resources.displayMetrics.density
         chip.compoundDrawables[1]?.let { icon -> icon.mutate().setTint(MobileUi.PRIMARY_INK); chip.setCompoundDrawablesRelative(icon, null, null, null) }
         chip.compoundDrawablePadding = (10 * d).toInt()

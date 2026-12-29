@@ -2,6 +2,14 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.76
+
+- **Home: the magnifying glass beside the clock grows into the search bar** (one short animation) instead of a separate box appearing.
+- **Side menu: only the selected option is highlighted.** Options left highlighted from earlier (e.g. Search and Series) lose it. Home from the menu always closes the menu and starts at the top.
+- **Player episode row wraps round:** Right on the last card goes to the first, Left on the first goes to the last. Holding the key stops at the end.
+- **Movie page: Up from Watch trailer goes to Play.**
+- **Movie page: after watching part of a movie, Play becomes Resume and Start over appears,** as soon as you come back from the player.
+
 ## 0.26.75
 
 **Series**

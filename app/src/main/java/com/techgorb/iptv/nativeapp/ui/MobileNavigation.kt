@@ -334,6 +334,9 @@ object MobileNavigation {
 
     /** The side menu is open (its options selectable). */
     fun isTvMenuOpen(activity: android.app.Activity) = menuOpen[activity]?.invoke() == true
+    private val menuClosers = java.util.WeakHashMap<android.app.Activity, () -> Unit>()
+    /** TV: closes the side menu (if open) and clears any option left highlighted in it. */
+    fun closeTvMenu(activity: android.app.Activity) { menuClosers[activity]?.invoke() }
 
     /** Width of the slim (icons only) side menu, for screens that lay out beside it. */
     const val TV_STRIP_DP = 64
@@ -407,6 +410,9 @@ object MobileNavigation {
                 drawer.elevation = if (expanded) dp(12).toFloat() else 0f
                 drawer.visibility = if (expanded || stripWanted) View.VISIBLE else View.GONE
                 scrim.visibility = if (expanded) View.VISIBLE else View.GONE
+                // Only the selected option is highlighted: an option left highlighted when this
+                // screen opened another one (Series, then back to Home) loses it.
+                rail.post { TvFocus.clearStaleMarks(rail) }
             }
             fun closeMenu() { if (!expanded) return; expanded = false; layoutDrawer() }
             fun backToScreen(): Boolean {
@@ -421,7 +427,7 @@ object MobileNavigation {
             }
             fun openMenu() {
                 if (!expanded) { expanded = true; layoutDrawer() }
-                rail.post { (selectedTab ?: tabs.firstOrNull())?.requestFocus() }
+                rail.post { (selectedTab ?: tabs.firstOrNull())?.requestFocus(); TvFocus.clearStaleMarks(rail) }
             }
             scrim.setOnClickListener { backToScreen() }
             scrim.isFocusable = false
@@ -468,6 +474,7 @@ object MobileNavigation {
             content.addView(room, FrameLayout.LayoutParams(-1, -1))
             menuOpeners[activity] = { openMenu() }
             menuOpen[activity] = { expanded }
+            menuClosers[activity] = { leftViaMenu = false; closeMenu(); TvFocus.clearStaleMarks(rail) }
             stripSetters[activity] = { shown -> if (stripWanted != shown) { stripWanted = shown; layoutDrawer() } }
             // Keys inside the menu: Up / Down through the options (stopping at the ends), Right
             // back into the screen; Left stays.
@@ -485,6 +492,7 @@ object MobileNavigation {
                 }
             }
             room.viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
+                if (hasFocus) rail.post { TvFocus.clearStaleMarks(rail) }
                 if (!hasFocus || !leftViaMenu) return@addOnWindowFocusChangeListener
                 leftViaMenu = false
                 val f = activity.currentFocus

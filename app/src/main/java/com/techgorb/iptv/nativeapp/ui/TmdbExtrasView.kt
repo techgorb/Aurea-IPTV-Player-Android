@@ -117,7 +117,16 @@ object TmdbExtrasView {
                 return@launch
             }
             extras.trailerKey?.let { key ->
-                container.addView(MobileUi.button(activity, "▶\uFE0E  Watch trailer") { TrailerActivity.open(activity, key, metadata.title) },
+                container.addView(MobileUi.button(activity, "▶\uFE0E  Watch trailer") { TrailerActivity.open(activity, key, metadata.title) }.apply {
+                    // TV: Up goes to the page's Play button (not the nearest small icon above).
+                    if (TvFocus.isTvContextPublic(activity)) setOnKeyListener { v, code, event ->
+                        if (code != android.view.KeyEvent.KEYCODE_DPAD_UP) return@setOnKeyListener false
+                        val play = v.rootView.findViewWithTag<android.view.View>(TvDetailsLayout.PLAY_TAG)?.takeIf { it.isShown }
+                            ?: return@setOnKeyListener false
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN) play.requestFocus()
+                        true
+                    }
+                },
                     LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 42)).apply { topMargin = MobileUi.dp(activity, 11) })
             }
             if (extras.cast.isNotEmpty()) {

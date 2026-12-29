@@ -114,11 +114,19 @@ class MobileHomeActivity : AppCompatActivity() {
         if (!TvFocus.isTvContextPublic(this) || !::body.isInitialized) return
         lastTileKey = null; lastTileIndex = 0
         body.setTag(com.techgorb.iptv.nativeapp.R.id.tv_last_focus, java.lang.ref.WeakReference<View>(null))
-        window.decorView.postDelayed({
+        // Twice: Home redraws as it comes back, which can drop the selection onto the menu.
+        fun toTop(again: Boolean) = window.decorView.postDelayed({
             if (isFinishing || isDestroyed || activeSearch.isNotBlank()) return@postDelayed
-            homeScroll.scrollTo(0, 0)
-            body.getFocusables(View.FOCUS_DOWN).firstOrNull { it.isShown }?.requestFocus()
-        }, 350)
+            val f = currentFocus
+            val onScreen = f != null && generateSequence(f as View?) { it.parent as? View }.any { it === body }
+            if (!again || !onScreen) {
+                MobileNavigation.closeTvMenu(this)
+                homeScroll.scrollTo(0, 0)
+                body.getFocusables(View.FOCUS_DOWN).firstOrNull { it.isShown }?.requestFocus()
+            }
+            if (!again) toTop(true)
+        }, if (again) 450L else 350L)
+        toTop(false)
     }
 
     /** TV menu's Search tab opened Home: go to the search box. */
@@ -138,6 +146,7 @@ class MobileHomeActivity : AppCompatActivity() {
         tvSearchOpen = false
         tvSearchBack.isEnabled = false
         homeSearch.visibility = View.GONE
+        TvFocus.clockBar(this)?.findViewWithTag<View>("home_clock_search")?.let { it.isFocusable = true; it.animate().alpha(1f).setDuration(160).start() }
         if (spotlightShown != null) spotlightFrame?.visibility = View.VISIBLE
         if (homeRailsGone) { homeRailsGone = false; if (homeSearch.text.isNullOrBlank()) render() }
     }
@@ -167,14 +176,66 @@ class MobileHomeActivity : AppCompatActivity() {
             val pad = (7 * d).toInt(); setPadding(pad, pad, pad, pad)
             isFocusable = true; isClickable = true
             contentDescription = "Search movies, series and channels"
-            setOnClickListener {
-                if (!homeSearchAvailable) return@setOnClickListener
-                animate().alpha(0.35f).setDuration(140).withEndAction { alpha = 1f }.start()
-                focusSearchBox()
-            }
+            setOnClickListener { glass -> if (homeSearchAvailable) growIntoSearch(glass) }
         }
         val size = (32 * d).toInt()
         bar.addView(glass, 0, LinearLayout.LayoutParams(size, size).apply { marginEnd = (8 * d).toInt() })
+    }
+
+    /**
+     * TV: the magnifying glass grows into the search bar. A pill in the glass's look stretches
+     * from the glass to where the search box sits, then the box itself takes its place.
+     * One short animation of one view (cheap), about a quarter of a second.
+     */
+    private fun growIntoSearch(glass: View) {
+        val decor = window.decorView as? android.widget.FrameLayout ?: run { focusSearchBox(); return }
+        tvSearchOpen = true
+        tvSearchBack.isEnabled = true
+        spotlightFrame?.visibility = View.GONE
+        homeScroll.scrollTo(0, 0)
+        homeSearch.animate().cancel()
+        homeSearch.translationY = 0f
+        homeSearch.alpha = 0f
+        homeSearch.visibility = View.VISIBLE
+        homeSearch.post {
+            val from = IntArray(2).also { glass.getLocationInWindow(it) }
+            val to = IntArray(2).also { homeSearch.getLocationInWindow(it) }
+            val start = android.graphics.RectF(from[0].toFloat(), from[1].toFloat(), (from[0] + glass.width).toFloat(), (from[1] + glass.height).toFloat())
+            val end = android.graphics.RectF(to[0].toFloat(), to[1].toFloat(), (to[0] + homeSearch.width).toFloat(), (to[1] + homeSearch.height).toFloat())
+            if (end.width() <= 0f) { homeSearch.alpha = 1f; focusSearchBox(); return@post }
+            val pill = android.widget.ImageView(this).apply {
+                setImageResource(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_search)
+                setColorFilter(MobileUi.TEXT)
+                scaleType = android.widget.ImageView.ScaleType.FIT_START
+                val pad = (glass.width * 0.22f).toInt(); setPadding(pad, pad, pad, pad)
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(0x8C0B0D10.toInt()); cornerRadius = 999f }
+                elevation = 40f
+            }
+            val lp = android.widget.FrameLayout.LayoutParams(start.width().toInt(), start.height().toInt())
+            decor.addView(pill, lp)
+            pill.x = start.left; pill.y = start.top
+            glass.alpha = 0f; glass.isFocusable = false   // hidden while searching
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 240
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { a ->
+                    val t = a.animatedValue as Float
+                    pill.x = start.left + (end.left - start.left) * t
+                    pill.y = start.top + (end.top - start.top) * t
+                    lp.width = (start.width() + (end.width() - start.width()) * t).toInt()
+                    lp.height = (start.height() + (end.height() - start.height()) * t).toInt()
+                    pill.layoutParams = lp
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        homeSearch.alpha = 1f
+                        pill.animate().alpha(0f).setDuration(90).withEndAction { decor.removeView(pill) }.start()
+                        focusSearchBox()
+                    }
+                })
+                start()
+            }
+        }
     }
 
     fun focusSearchBox() {
