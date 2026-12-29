@@ -510,7 +510,11 @@ object MobileNavigation {
                 return (f == null || !isInside(f, screen)) && screen.findFocus() == null &&
                     (screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()
             }
-            room.postDelayed({
+            // Main tabs only: a page opened from somewhere (Downloads from "View downloads", a
+            // title…) never opens the menu by itself.
+            val autoOpenAllowed = activity is MobileHomeActivity || activity is MobileLiveActivity ||
+                activity is MobileAllLibraryActivity
+            if (autoOpenAllowed) room.postDelayed({
                 if (TvFocus.lastLeaveKeyAt > openedAt || TvFocus.lastUserKeyAt > openedAt || !nothingToSelect()) return@postDelayed
                 room.postDelayed({
                     if (TvFocus.lastLeaveKeyAt > openedAt || TvFocus.lastUserKeyAt > openedAt || !nothingToSelect() || expanded) return@postDelayed

@@ -1326,9 +1326,13 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             }
             // TV: a new category shows its first title's details and backdrop straight away,
             // while the remote is still in the category list.
-            if (tv) rows.firstOrNull()?.let { first ->
-                val focus = currentFocus
-                if (focus == null || !isInside(focus, list)) showTvDetails(first, 0)
+            if (tv) {
+                val first = rows.firstOrNull()
+                if (first == null) clearTvDetails()   // empty category (Downloads, Recent…): no old backdrop
+                else {
+                    val focus = currentFocus
+                    if (focus == null || !isInside(focus, list)) showTvDetails(first, 0)
+                }
             }
         }
         fun currentRows(): List<MediaEntry> = ArrayList(rows)

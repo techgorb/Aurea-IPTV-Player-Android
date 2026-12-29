@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.81
+
+**TV**
+- **Old backdrop no longer stays on an empty category.** Movies / Series: opening Downloads, Recent or any category with nothing in it clears the last title's picture and details.
+- **"View downloads" no longer opens the side menu by itself.** Only Home, Live TV, Movies and Series open the menu on their own (when they have nothing to select); pages opened from them never do. Left at the left edge still opens it.
+
 ## 0.26.80
 
 **Phone player, portrait (video on top, details below)**
