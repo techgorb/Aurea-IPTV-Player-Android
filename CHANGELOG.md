@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.83
+
+- **TV side menu download bubble: smaller, on one line.** A smaller ring, the title with speed and time left, and small Pause / Stop buttons beside them. When the size isn't known yet, it shows how much has been saved.
+
 ## 0.26.82
 
 **Downloads**

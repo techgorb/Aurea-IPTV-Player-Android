@@ -37,10 +37,10 @@ class TvMenuDownload(private val activity: AppCompatActivity, private val onUpFr
     private fun dp(v: Int) = MobileUi.dp(activity, v)
     private val ring = Ring(activity)
     private val ringLabel = TextView(activity).apply {
-        textSize = 9.5f; setTextColor(MobileUi.TEXT); gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
+        textSize = 7.5f; setTextColor(MobileUi.TEXT); gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
     }
-    private val title = MobileUi.text(activity, "", 12.5f, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    private val detail = MobileUi.text(activity, "", 10.5f).apply { setTextColor(MobileUi.MUTED); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val title = MobileUi.text(activity, "", 11.5f, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val detail = MobileUi.text(activity, "", 9.5f).apply { setTextColor(MobileUi.MUTED); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     private val pauseButton = roundButton("❚❚", "Pause download")
     private val stopButton = roundButton("■", "Stop download")
@@ -69,13 +69,15 @@ class TvMenuDownload(private val activity: AppCompatActivity, private val onUpFr
         val ringBox = android.widget.FrameLayout(activity)
         ringBox.addView(ring, android.widget.FrameLayout.LayoutParams(-1, -1))
         ringBox.addView(ringLabel, android.widget.FrameLayout.LayoutParams(-1, -1))
-        top.addView(ringBox, LinearLayout.LayoutParams(dp(40), dp(40)))
-        texts.addView(title); texts.addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
-        top.addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
+        // One line: ring · title and speed · small Pause / Stop beside them.
+        top.addView(ringBox, LinearLayout.LayoutParams(dp(28), dp(28)))
+        texts.addView(title); texts.addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(1) })
+        top.addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        buttons.addView(pauseButton, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(6) })
+        buttons.addView(stopButton, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(5) })
+        buttons.gravity = Gravity.CENTER_VERTICAL
+        top.addView(buttons, LinearLayout.LayoutParams(-2, -2))
         view.addView(top, LinearLayout.LayoutParams(-1, -2))
-        buttons.addView(pauseButton, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(50) })
-        buttons.addView(stopButton, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(10) })
-        view.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         pauseButton.setOnClickListener { act(if (paused) Action.RESUME else Action.PAUSE) }
         stopButton.setOnClickListener { act(Action.STOP) }
         val keys = View.OnKeyListener { v, code, event ->
@@ -154,7 +156,9 @@ class TvMenuDownload(private val activity: AppCompatActivity, private val onUpFr
             else -> listOfNotNull(
                 p?.speedBytesPerSecond?.takeIf { it > 0L }?.let { speed(it) },
                 p?.etaSeconds?.takeIf { it >= 0L }?.let { eta(it) }
-            ).joinToString(" · ").ifBlank { "Downloading…" }
+            ).joinToString(" · ").ifBlank {
+                p?.downloadedBytes?.takeIf { it > 0L }?.let { "%.0f MB saved".format(it / 1_000_000.0) } ?: "Downloading…"
+            }
         }
         view.contentDescription = "Downloading ${title.text}, ${detail.text}"
     }
@@ -183,7 +187,7 @@ class TvMenuDownload(private val activity: AppCompatActivity, private val onUpFr
     }
 
     private fun roundButton(glyph: String, description: String) = TextView(activity).apply {
-        text = glyph; textSize = 13f; gravity = Gravity.CENTER; setTextColor(MobileUi.TEXT)
+        text = glyph; textSize = 9f; gravity = Gravity.CENTER; setTextColor(MobileUi.TEXT)
         contentDescription = description
         isClickable = true; isFocusable = false
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF) }
@@ -204,13 +208,13 @@ class TvMenuDownload(private val activity: AppCompatActivity, private val onUpFr
     private class Ring(context: Context) : View(context) {
         var fraction = 0f; set(v) { field = v; invalidate() }
         private val d = context.resources.displayMetrics.density
-        private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * d; color = 0x33FFFFFF }
+        private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.2f * d; color = 0x33FFFFFF }
         private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 3 * d; color = MobileUi.ACCENT; strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.STROKE; strokeWidth = 2.2f * d; color = MobileUi.ACCENT; strokeCap = Paint.Cap.ROUND
         }
         private val box = RectF()
         override fun onDraw(canvas: Canvas) {
-            val inset = 2.5f * d
+            val inset = 1.6f * d
             box.set(inset, inset, width - inset, height - inset)
             canvas.drawOval(box, track)
             if (fraction >= 0f) canvas.drawArc(box, -90f, 360f * fraction.coerceIn(0f, 1f), false, arc)
