@@ -196,6 +196,7 @@ object TmdbExtrasView {
         items.forEach { (entry, tmdbPoster) ->
             val tile = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL; isClickable = true; isFocusable = true
+                tag = "title:${entry.sourceId}:${entry.kind.name}:${entry.uid}"   // to find it again after a refresh
                 setOnClickListener { open(activity, entry) }
             }
             val frame = FrameLayout(activity).apply { background = MobileUi.card(activity, 12); clipToOutline = true }

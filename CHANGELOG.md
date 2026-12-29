@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.85
+
+- **Actor / director page: the selection stays where you are while their titles load.** As more of their movies and series are found, the selection stays on the same poster, at the same spot, instead of jumping to the biography.
+
 ## 0.26.84
 
 **TV**

@@ -120,10 +120,44 @@ class PersonActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Rails are redrawn as more titles are found. The selection stays on the same title, at the
+     * same place on the screen (it used to jump to the biography above), and the page doesn't move.
+     */
     private fun showRails(host: LinearLayout, movies: List<Pair<MediaEntry, String>>, series: List<Pair<MediaEntry, String>>) {
+        val focus = currentFocus
+        val inRails = focus != null && generateSequence(focus as View?) { it.parent as? View }.any { it === host }
+        val key = if (inRails) generateSequence(focus as View?) { it.parent as? View }
+            .firstOrNull { (it.tag as? String)?.startsWith("title:") == true }?.tag as? String else null
+        val keyView = key?.let { k -> host.findViewWithTag<View>(k) }
+        val oldX = keyView?.let { IntArray(2).also { a -> it.getLocationInWindow(a) }[0] } ?: 0
+        val pageScroll = host.parent?.parent as? android.widget.ScrollView
+        val pageY = pageScroll?.scrollY ?: 0
+        if (inRails) {
+            // Hold the selection on the rails' box while the tiles are replaced.
+            host.isFocusable = true; host.isFocusableInTouchMode = true
+            host.descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            host.requestFocus()
+        }
         host.removeAllViews()
         if (movies.isNotEmpty()) addRail(host, "MOVIES · IN YOUR LIBRARY · ${movies.size}", movies)
         if (series.isNotEmpty()) addRail(host, "SERIES · IN YOUR LIBRARY · ${series.size}", series)
+        if (!inRails) return
+        host.post {
+            pageScroll?.scrollTo(0, pageY)
+            val tile = key?.let { host.findViewWithTag<View>(it) }
+            if (tile != null) {
+                val rail = generateSequence(tile.parent as? View) { it.parent as? View }
+                    .firstOrNull { it is android.widget.HorizontalScrollView } as? android.widget.HorizontalScrollView
+                val now = IntArray(2).also { tile.getLocationInWindow(it) }[0]
+                rail?.scrollBy(now - oldX, 0)
+                tile.requestFocus()
+            } else {
+                host.getFocusables(View.FOCUS_FORWARD).firstOrNull { it !== host }?.requestFocus()
+            }
+            host.isFocusable = false; host.isFocusableInTouchMode = false
+            pageScroll?.scrollTo(0, pageY)
+        }
     }
 
     private fun addRail(body: LinearLayout, title: String, items: List<Pair<MediaEntry, String>>) {
