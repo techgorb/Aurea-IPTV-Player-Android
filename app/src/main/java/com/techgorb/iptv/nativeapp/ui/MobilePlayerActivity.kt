@@ -1228,6 +1228,16 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         content.addView(View(this).apply { setBackgroundColor(MobileUi.STROKE) },
             LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(14); bottomMargin = dp(14) })
 
+        // Phone, portrait: what to watch next under the video (like YouTube). Episodes come
+        // first (right under the title); for a movie, its sequels and similar titles follow
+        // the details.
+        val upNextHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val playingSrc = playingSource
+        if (item != null && item.kind == Kind.SERIES && playingSrc != null && !TvFocus.isTv(this)) {
+            content.addView(upNextHost, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+            upNext.showEpisodes(upNextHost, playingSrc, item)
+        }
+
         val description = metadata.description
         if (description.isNotBlank()) content.addView(MobileUi.text(this, description, 13f).apply {
             setTextColor(MobileUi.MUTED)
@@ -1247,7 +1257,39 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         }
 
+        if (item != null && item.kind == Kind.MOVIE && !TvFocus.isTv(this)) {
+            content.addView(upNextHost, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+            upNext.showMovieExtras(upNextHost, item)
+        }
+
         renderPlayerTmdb(item, content)
+    }
+
+    private val upNext by lazy {
+        PortraitUpNext(this, db) { target -> if (target.kind == Kind.SERIES) playEpisode(target) else playOtherTitle(target) }
+    }
+
+    /** Another movie from the portrait "up next" lists: it plays here, in place of this one. */
+    private fun playOtherTitle(target: MediaEntry) {
+        if (target.uid == playingEntry?.uid && target.sourceId == playingSource?.id) return
+        saveCurrentHistory()
+        intent.putExtra("sourceId", target.sourceId)
+        intent.putExtra("kind", target.kind.name)
+        intent.putExtra("itemId", target.uid)
+        intent.putExtra("title", target.name)
+        intent.putExtra("categoryId", target.categoryId)
+        intent.removeExtra("parentId")
+        intent.removeExtra("startFromBeginning")
+        intent.removeExtra("forceResume")
+        intent.removeExtra("offlineOnly")
+        castOwnsPlayback = false
+        vodInfoScrollToTop()
+        startPlayback()
+    }
+
+    private fun vodInfoScrollToTop() {
+        (vodInfoContent?.parent as? android.widget.ScrollView)?.scrollTo(0, 0)
+        (vodInfoContent?.parent as? androidx.core.widget.NestedScrollView)?.scrollTo(0, 0)
     }
 
     /** TMDB enrichment remains optional and supplements (never replaces) provider metadata. */

@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.80
+
+**Phone player, portrait (video on top, details below)**
+- **Series: the season's episodes right under the title,** as a list with a picture, number, name and short summary. The playing one is marked, and season chips sit above when there are several. Tap an episode to play it. Long seasons show 30 at a time, with "Earlier episodes" / "More episodes". Names and summaries come from TMDB where the provider only numbers the episodes.
+- **Movies (with TMDB set up): "In this film series"** lists the other parts that are in your sources, in release order, marked "Sequel · next", "Prequel · before" and so on. **"More like this · in your library"** follows. Tap one to play it in place.
+
 ## 0.26.79
 
 **Downloads**
