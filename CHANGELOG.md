@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.94
+
+- **Series no longer shows Movies categories (and the other way round) right after an update or a refresh.**
+  - Stalker: a category whose saved titles are all movies stays out of Series, and the other way round, even before the portal's categories are checked again. Categories with both stay in both.
+  - Xtream / M3U: a category's name is no longer filled in from the other list. Movies and Series can share a category number, so Series briefly showed Movies names.
+
 ## 0.26.93
 
 **Favourites**

@@ -899,7 +899,8 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         }
         if(kind!=Kind.LIVE) runCatching { rawVodDirectory(sourceId).forEach {learn(it.id,it.name)} }
         runCatching {
-            readableDatabase.rawQuery("SELECT id,name FROM vod_categories WHERE source_id=?",arrayOf(sourceId.toString())).use {c ->
+            // This kind's names only: Movies and Series often reuse the same category numbers.
+            readableDatabase.rawQuery("SELECT id,name FROM vod_categories WHERE source_id=? AND kind=?",arrayOf(sourceId.toString(),kind.name)).use {c ->
                 while(c.moveToNext())learn(c.getString(0),c.getString(1))
             }
             readableDatabase.rawQuery("SELECT DISTINCT category_id,category_name FROM media_category_memberships WHERE source_id=? AND kind=? AND category_name NOT LIKE 'Group %' LIMIT 5000",
@@ -973,11 +974,24 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         }
         if(kind==Kind.LIVE)return indexed
         val known=indexed.associateBy {it.id}.toMutableMap()
+        // Stalker (route ids are unique per module): a category whose saved titles are all of the
+        // other kind belongs there, never here (while a refresh or an update re-read the portal,
+        // Series showed Movies groups until the routes were checked again).
+        val other=if(kind==Kind.MOVIE)Kind.SERIES else Kind.MOVIE
+        val otherOnly=runCatching { readableDatabase.rawQuery(
+            "WITH RECURSIVE cats(cid) AS (SELECT MIN(category_id) FROM media_category_memberships WHERE source_id=?1 AND kind=?2 " +
+            "UNION ALL SELECT (SELECT MIN(category_id) FROM media_category_memberships WHERE source_id=?1 AND kind=?2 AND category_id>cats.cid) FROM cats WHERE cats.cid IS NOT NULL) " +
+            "SELECT cid FROM cats WHERE cid IS NOT NULL",
+            arrayOf(sourceId.toString(),other.name)).use {c -> buildSet {while(c.moveToNext())add(c.getString(0))}} }
+            .getOrDefault(emptySet()) - known.keys
+        fun mine(list:Collection<Category>)=list.filter {it.id !in otherOnly}
         val routes=rawVodDirectory(sourceId)
         if(routes.isEmpty()) {
             // Xtream/M3U: list the provider's category directory as soon as it is
             // fetched, before titles are indexed (TiviMate-style); opening one loads it.
             vodCategories(sourceId,kind).forEach {known.putIfAbsent(it.id,it)}
+            // Xtream / M3U: Movies and Series can reuse a category number for different groups,
+            // so the provider's own list for this kind is kept as it is.
             return known.values.sortedBy {it.name.lowercase(Locale.ROOT)}
         }
         // Stalker: routes published for this kind by the directory seed.
@@ -991,7 +1005,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         routes.filter {it.id !in checked && routeNameKind(it.name).let { k -> k == null || k == kind }}.forEach {route ->
             known.putIfAbsent(route.id,Category(route.id,route.name,kind))
         }
-        return known.values.sortedBy {it.name.lowercase(Locale.ROOT)}
+        return mine(known.values).sortedBy {it.name.lowercase(Locale.ROOT)}
     }
     /** MOVIE or SERIES when a category name says only one of them, else null. */
     private fun routeNameKind(name:String):Kind? {
