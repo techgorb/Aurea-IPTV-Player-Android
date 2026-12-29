@@ -113,7 +113,31 @@ class MobileHomeActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.action == android.view.KeyEvent.ACTION_DOWN) lastKeyAt = android.os.SystemClock.uptimeMillis()
+        // TV: Left on the first poster of any row opens the side menu (never a poster in
+        // the row above or below).
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT && TvFocus.isTv(this) &&
+            !MobileNavigation.isTvMenuOpen(this) && firstInRow(currentFocus)) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) MobileNavigation.openTvMenu(this)
+            return true
+        }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** The first tile of a Home row (a horizontal list inside a sideways-scrolling row). */
+    private fun firstInRow(focus: View?): Boolean {
+        if (focus == null || !::body.isInitialized) return false
+        var child: View = focus
+        var parent = child.parent as? android.view.ViewGroup
+        while (parent != null && parent !== body) {
+            val row = parent
+            if (row is LinearLayout && row.orientation == LinearLayout.HORIZONTAL &&
+                row.parent is android.widget.HorizontalScrollView) {
+                val at = row.indexOfChild(child)
+                return (0 until at).none { i -> row.getChildAt(i).let { c -> c.isShown && c.isFocusable } }
+            }
+            child = parent; parent = parent.parent as? android.view.ViewGroup
+        }
+        return false
     }
 
     private fun handleMenuHome(start: Intent?) {

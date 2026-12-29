@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.88
+
+- **TV Home: Left on the first poster of any row opens the side menu** (it could land on a poster in another row instead).
+
 ## 0.26.87
 
 **Subtitles menu (player)**
