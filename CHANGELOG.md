@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.84
+
+**TV**
+- **Home search opens like Movies, Series and Live TV:** the magnifying glass left of the clock grows into a small search box right there (not a full-width bar). Results fill Home as before.
+- **Title pages: the button's name shows under that button.** "Open with", "Mark watched" and so on are centred under the selected round button instead of under Play.
+- **Side menu download bubble: Stop shows "Cancelled"** under the title for a few seconds, then the bubble goes.
+
 ## 0.26.83
 
 - **TV side menu download bubble: smaller, on one line.** A smaller ring, the title with speed and time left, and small Pause / Stop buttons beside them. When the size isn't known yet, it shows how much has been saved.

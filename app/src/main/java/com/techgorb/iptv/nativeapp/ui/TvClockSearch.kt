@@ -51,9 +51,13 @@ class TvClockSearch private constructor(
         }
     }
 
+    /** Called when the box shrinks back to the glass. */
+    var onClosed: (() -> Unit)? = null
+
     fun close(keepFocus: Boolean = false) {
         if (!isOpen) return
         isOpen = false
+        onClosed?.invoke()
         val hadFocus = box.hasFocus()
         box.visibility = View.GONE
         glass.visibility = View.VISIBLE

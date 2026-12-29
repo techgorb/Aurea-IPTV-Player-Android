@@ -157,8 +157,8 @@ class MobileHomeActivity : AppCompatActivity() {
         if (!TvFocus.isTvContextPublic(this) || !tvSearchOpen) return
         tvSearchOpen = false
         tvSearchBack.isEnabled = false
-        homeSearch.visibility = View.GONE
-        TvFocus.clockBar(this)?.findViewWithTag<View>("home_clock_search")?.let { it.isFocusable = true; it.animate().alpha(1f).setDuration(160).start() }
+        if (tvClock == null) homeSearch.visibility = View.GONE
+        tvClock?.close()
         if (spotlightShown != null) spotlightFrame?.visibility = View.VISIBLE
         if (homeRailsGone) { homeRailsGone = false; if (homeSearch.text.isNullOrBlank()) render() }
     }
@@ -166,9 +166,10 @@ class MobileHomeActivity : AppCompatActivity() {
     /** TV: Back while searching clears the search and returns to Home (not the menu). */
     private val tvSearchBack = object : androidx.activity.OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            if (homeSearch.text.isNullOrBlank()) { closeTvSearch(); homeScroll.scrollTo(0, 0); body.post { TvFocus.ensureInitialFocus(this@MobileHomeActivity) }; return }
-            homeSearch.setText("")   // the results go; the box stays, ready for a new search
-            homeSearch.requestFocus()
+            val box = tvClock?.box ?: homeSearch
+            if (box.text.isNullOrBlank()) { closeTvSearch(); homeScroll.scrollTo(0, 0); body.post { TvFocus.ensureInitialFocus(this@MobileHomeActivity) }; return }
+            box.setText("")   // the results go; the box stays, ready for a new search
+            box.requestFocus()
         }
     }
 
@@ -176,82 +177,53 @@ class MobileHomeActivity : AppCompatActivity() {
      * TV: a magnifying glass to the left of the clock, in the clock's style. OK opens the search
      * box at the top of Home (the glass fades as the bar slides in).
      */
+    /**
+     * TV: the same search as Movies, Series and Live TV: the magnifying glass left of the clock
+     * grows into a small search box there. Home's own (hidden) box takes its words, so the
+     * results work as before.
+     */
+    private var tvClock: TvClockSearch? = null
+
     private fun addClockSearchButton() {
-        val bar = TvFocus.clockBar(this) ?: return
-        if (bar.findViewWithTag<View>("home_clock_search") != null) return
-        val d = resources.displayMetrics.density
-        val glass = android.widget.ImageView(this).apply {
-            tag = "home_clock_search"
-            setImageResource(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_search)
-            setColorFilter(MobileUi.TEXT)
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(0x8C0B0D10.toInt()); shape = android.graphics.drawable.GradientDrawable.OVAL }
-            val pad = (7 * d).toInt(); setPadding(pad, pad, pad, pad)
-            isFocusable = true; isClickable = true
-            contentDescription = "Search movies, series and channels"
-            setOnClickListener { glass -> if (homeSearchAvailable) growIntoSearch(glass) }
+        if (tvClock != null) return
+        val box = MobileUi.input(this, "Search movies, series and channels")
+        box.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (::homeSearch.isInitialized && homeSearch.text.toString() != s.toString()) homeSearch.setText(s)
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        box.setOnFocusChangeListener { _, has ->
+            if (has) { spotlightFrame?.visibility = View.GONE; homeScroll.scrollTo(0, 0) }
         }
-        val size = (32 * d).toInt()
-        bar.addView(glass, 0, LinearLayout.LayoutParams(size, size).apply { marginEnd = (8 * d).toInt() })
+        TvClockSearch.install(this, box, emptyList(), "home") { clock ->
+            tvClock = clock
+            clock.glass.contentDescription = "Search movies, series and channels"
+            clock.glass.setOnClickListener { if (homeSearchAvailable) focusSearchBox() }
+            clock.onClosed = { closeTvSearch() }
+        }
     }
 
-    /**
-     * TV: the magnifying glass grows into the search bar. A pill in the glass's look stretches
-     * from the glass to where the search box sits, then the box itself takes its place.
-     * One short animation of one view (cheap), about a quarter of a second.
-     */
-    private fun growIntoSearch(glass: View) {
-        val decor = window.decorView as? android.widget.FrameLayout ?: run { focusSearchBox(); return }
-        tvSearchOpen = true
-        tvSearchBack.isEnabled = true
-        spotlightFrame?.visibility = View.GONE
-        homeScroll.scrollTo(0, 0)
-        homeSearch.animate().cancel()
-        homeSearch.translationY = 0f
-        homeSearch.alpha = 0f
-        homeSearch.visibility = View.VISIBLE
-        homeSearch.post {
-            val from = IntArray(2).also { glass.getLocationInWindow(it) }
-            val to = IntArray(2).also { homeSearch.getLocationInWindow(it) }
-            val start = android.graphics.RectF(from[0].toFloat(), from[1].toFloat(), (from[0] + glass.width).toFloat(), (from[1] + glass.height).toFloat())
-            val end = android.graphics.RectF(to[0].toFloat(), to[1].toFloat(), (to[0] + homeSearch.width).toFloat(), (to[1] + homeSearch.height).toFloat())
-            if (end.width() <= 0f) { homeSearch.alpha = 1f; focusSearchBox(); return@post }
-            val pill = android.widget.ImageView(this).apply {
-                setImageResource(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_search)
-                setColorFilter(MobileUi.TEXT)
-                scaleType = android.widget.ImageView.ScaleType.FIT_START
-                val pad = (glass.width * 0.22f).toInt(); setPadding(pad, pad, pad, pad)
-                background = android.graphics.drawable.GradientDrawable().apply { setColor(0x8C0B0D10.toInt()); cornerRadius = 999f }
-                elevation = 40f
-            }
-            val lp = android.widget.FrameLayout.LayoutParams(start.width().toInt(), start.height().toInt())
-            decor.addView(pill, lp)
-            pill.x = start.left; pill.y = start.top
-            glass.alpha = 0f; glass.isFocusable = false   // hidden while searching
-            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 240
-                interpolator = android.view.animation.DecelerateInterpolator()
-                addUpdateListener { a ->
-                    val t = a.animatedValue as Float
-                    pill.x = start.left + (end.left - start.left) * t
-                    pill.y = start.top + (end.top - start.top) * t
-                    lp.width = (start.width() + (end.width() - start.width()) * t).toInt()
-                    lp.height = (start.height() + (end.height() - start.height()) * t).toInt()
-                    pill.layoutParams = lp
-                }
-                addListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: android.animation.Animator) {
-                        homeSearch.alpha = 1f
-                        pill.animate().alpha(0f).setDuration(90).withEndAction { decor.removeView(pill) }.start()
-                        focusSearchBox()
-                    }
-                })
-                start()
-            }
-        }
-    }
+    /** The search box has the selection (the clock bar's on TV). */
+    private fun searchFocused(): Boolean =
+        (::homeSearch.isInitialized && homeSearch.hasFocus()) || tvClock?.box?.hasFocus() == true
 
     fun focusSearchBox() {
         if (!::homeSearch.isInitialized || !homeSearchAvailable) return
+        tvClock?.let { clock ->
+            tvSearchOpen = true
+            tvSearchBack.isEnabled = true
+            spotlightFrame?.visibility = View.GONE
+            homeScroll.scrollTo(0, 0)
+            clock.open()
+            TvFocus.noFullscreenKeyboard(clock.box)
+            clock.box.post {
+                (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                    ?.showSoftInput(clock.box, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
+            return
+        }
         if (TvFocus.isTvContextPublic(this) && homeSearch.visibility != View.VISIBLE) {
             // From the menu's magnifying glass: the box slides in at the top (a short, cheap fade).
             tvSearchOpen = true
@@ -579,7 +551,9 @@ class MobileHomeActivity : AppCompatActivity() {
         homeSearch.setSingleLine(true)
         homeSearchAvailable = sources.isNotEmpty()
         // TV: search lives in the top menu; the box only appears (at the top) while searching.
-        homeSearch.visibility = if (sources.isEmpty() || (tvHome && !tvSearchOpen)) View.GONE else View.VISIBLE
+        // TV with the clock search: this box stays hidden (it holds the clock box's words).
+        tvClock?.box?.text?.toString()?.takeIf { it.isNotBlank() }?.let { homeSearch.setText(it) }
+        homeSearch.visibility = if (sources.isEmpty() || (tvHome && (tvClock != null || !tvSearchOpen))) View.GONE else View.VISIBLE
         body.addView(homeSearch, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 48)).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 12) })
         RecentSearches.attach(homeSearch, "home")
         // TV: Down from the top buttons lands on the search box (not past it), Up from below returns to it.
@@ -1171,7 +1145,7 @@ class MobileHomeActivity : AppCompatActivity() {
         lastSearchRender = SearchRender(moviesInput, seriesInput, channelsInput, status)
         // TV: the remote is going through the results. New results are held back (no redraw
         // under the selection, no flicker) until the viewer goes back up to the search box.
-        if (TvFocus.isTv(this) && !homeSearch.hasFocus() && resultsHaveFocus()) {
+        if (TvFocus.isTv(this) && !searchFocused() && resultsHaveFocus()) {
             heldSearchRender = term
             watchForHeldSearchRender()
             return
@@ -1182,7 +1156,7 @@ class MobileHomeActivity : AppCompatActivity() {
         // focus) sends focus back to the search box and the page jumps to the top,
         // which looks as if the expanded list collapsed.
         val keepScrollY = homeScroll.scrollY
-        val typing = homeSearch.hasFocus()
+        val typing = searchFocused()
         // Where the remote is in the results (which row, which tile): put it back there after
         // the redraw. Without this the selection fell to the top of Home ("What should I watch?").
         val resultsStart = resultsStartIndex()
@@ -1263,7 +1237,7 @@ class MobileHomeActivity : AppCompatActivity() {
 
     private fun restoreResultSpot(spot: ResultSpot, resultsStart: Int) {
         // The viewer already moved on (e.g. up to the search box): leave them there.
-        if (currentFocus === homeSearch) return
+        if (searchFocused()) return
         val rows = (resultsStart until body.childCount).map { body.getChildAt(it) }
         val row = rows.firstOrNull { spot.row.isNotEmpty() && headingOf(it) == spot.row }
             ?: rows.getOrNull(spot.rowIndex.coerceAtMost(rows.size - 1)) ?: return
@@ -1305,7 +1279,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (heldWatch != null) return
         val l = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
             if (heldSearchRender == null) return@OnGlobalFocusChangeListener
-            if (homeSearch.hasFocus() || !resultsHaveFocus()) {
+            if (searchFocused() || !resultsHaveFocus()) {
                 val term = heldSearchRender; heldSearchRender = null
                 val r = lastSearchRender
                 if (term != null && term == activeSearch && r != null)

@@ -105,14 +105,21 @@ class TvMenuDownload(private val activity: AppCompatActivity, private val onUpFr
     fun setExpanded(open: Boolean) {
         expanded = open
         texts.visibility = if (open) View.VISIBLE else View.GONE
-        buttons.visibility = if (open) View.VISIBLE else View.GONE
+        buttons.visibility = if (open && work != null) View.VISIBLE else View.GONE
         buttonViews.forEach { it.isFocusable = open && view.visibility == View.VISIBLE }
     }
 
     /** Down from the last menu option: the download's buttons, when there is one. */
     fun focusButtons(): Boolean = view.visibility == View.VISIBLE && expanded && pauseButton.requestFocus()
 
+    /** After Stop: the title with "Cancelled" stays a few seconds, then the bubble goes. */
+    private var holdUntil = 0L
+    private var lastInfos: List<WorkInfo> = emptyList()
+
     private fun choose(infos: List<WorkInfo>) {
+        lastInfos = infos
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now < holdUntil) { handler.postDelayed({ choose(lastInfos) }, holdUntil - now + 50); return }
         val ctx = activity
         fun pausedOf(w: WorkInfo): Boolean {
             val m = OfflineDownloadManager.metadataFor(ctx, w) ?: return false
@@ -171,7 +178,16 @@ class TvMenuDownload(private val activity: AppCompatActivity, private val onUpFr
         when (action) {
             Action.PAUSE -> { paused = true; pauseButton.text = "▶"; detail.text = "Paused" }
             Action.RESUME -> { paused = false; pauseButton.text = "❚❚"; detail.text = "Resuming…" }
-            Action.STOP -> { view.visibility = View.GONE; buttonViews.forEach { it.isFocusable = false }; onUpFromButtons() }
+            Action.STOP -> {
+                holdUntil = android.os.SystemClock.uptimeMillis() + 3_000L
+                handler.removeCallbacks(tick)
+                work = null
+                detail.text = "Cancelled"; detail.setTextColor(MobileUi.DANGER)
+                ring.fraction = 0f; ringLabel.text = "✕"
+                onUpFromButtons()
+                buttons.visibility = View.GONE; buttonViews.forEach { it.isFocusable = false }
+                handler.postDelayed({ detail.setTextColor(MobileUi.MUTED); choose(lastInfos) }, 3_050L)
+            }
         }
         activity.lifecycleScope.launch {
             runCatching {

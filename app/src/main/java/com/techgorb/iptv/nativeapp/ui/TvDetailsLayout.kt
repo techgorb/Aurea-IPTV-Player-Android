@@ -64,6 +64,17 @@ object TvDetailsLayout {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(context, 10) }
     }
 
+    /** The caption sits centred under the selected button (not at the start of the row). */
+    private fun placeUnder(caption: TextView, button: View) {
+        caption.post {
+            val b = IntArray(2).also { button.getLocationInWindow(it) }
+            val c = IntArray(2).also { caption.getLocationInWindow(it) }
+            val textW = caption.paint.measureText(caption.text.toString())
+            val centre = b[0] - (c[0] - caption.translationX) + button.width / 2f
+            caption.translationX = (centre - caption.paddingLeft - textW / 2f).coerceAtLeast(0f)
+        }
+    }
+
     /** The one large button. */
     /** Marks a details page's Play button (Up from the trailer and the TMDB lines comes back to it). */
     const val PLAY_TAG = "tv_details_play"
@@ -116,7 +127,8 @@ object TvDetailsLayout {
         val previous = button.onFocusChangeListener
         button.setOnFocusChangeListener { v, has ->
             previous?.onFocusChange(v, has)
-            if (has) caption.text = label() else if (caption.text.toString() == label().toString()) caption.text = " "
+            if (has) { caption.text = label(); placeUnder(caption, button) }
+            else if (caption.text.toString() == label().toString()) caption.text = " "
         }
         button.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
