@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.73
+
+- **TV: Settings is a pane on the right again, with the screen you were on still showing beside it.** The TV app's own setup was missing the see-through style for Settings and its pages. Android then treated Settings as a full screen and stopped the screen behind it, so the left side went black (posters, the player, everything). The posters and the playing channel now stay in view behind the pane.
+- **TV: Home in the side menu opens Home at the top,** not on the row you last browsed. Coming back from a title still returns to that title.
+
 ## 0.26.72
 
 - **TV: the screen behind Settings stays in view.** Opening Settings from the side menu left the menu's dimming on, with the panel's own dimming on top, so posters and the player behind went black. The menu now closes first, and the panel dims only lightly.
