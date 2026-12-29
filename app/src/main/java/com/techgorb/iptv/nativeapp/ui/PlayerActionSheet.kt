@@ -289,10 +289,14 @@ class PlayerActionSheet(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(MobileUi.dp(context, 11), MobileUi.dp(context, 9), MobileUi.dp(context, 10), MobileUi.dp(context, 9))
+                // A row with a × (a downloaded subtitle) is never filled yellow: on the remote that
+                // looked like the selection and hid which of the row and the × was selected.
+                // Its ✓ and title colour show it's the one in use.
+                val filled = item.selected && item.trailingAction == null
                 background = GradientDrawable().apply {
-                    setColor(if (item.selected) 0x33F2B640 else MobileUi.PANEL_ALT)
+                    setColor(if (filled) 0x33F2B640 else MobileUi.PANEL_ALT)
                     cornerRadius = MobileUi.dp(context, 11).toFloat()
-                    setStroke(MobileUi.dp(context, 1), if (item.selected) MobileUi.ACCENT else MobileUi.STROKE)
+                    setStroke(MobileUi.dp(context, 1), if (filled) MobileUi.ACCENT else MobileUi.STROKE)
                 }
                 isClickable = true
                 isFocusable = true
@@ -348,6 +352,16 @@ class PlayerActionSheet(
                         setColor(MobileUi.PANEL_RAISED)
                         cornerRadius = MobileUi.dp(context, 9).toFloat()
                         setStroke(MobileUi.dp(context, 1), MobileUi.STROKE.toInt())
+                    }
+                    // Selected on the remote: solid red with a white ×, clearly not the row.
+                    setOnFocusChangeListener { v, has ->
+                        (v as android.widget.TextView).setTextColor(if (has) android.graphics.Color.WHITE else MobileUi.DANGER)
+                        v.background = GradientDrawable().apply {
+                            setColor(if (has) MobileUi.DANGER else MobileUi.PANEL_RAISED)
+                            cornerRadius = MobileUi.dp(context, 9).toFloat()
+                            setStroke(MobileUi.dp(context, if (has) 2 else 1), if (has) android.graphics.Color.WHITE else MobileUi.STROKE.toInt())
+                        }
+                        v.animate().scaleX(if (has) 1.12f else 1f).scaleY(if (has) 1.12f else 1f).setDuration(90).start()
                     }
                 }
                 row.addView(trailing, LinearLayout.LayoutParams(MobileUi.dp(context, 34), MobileUi.dp(context, 34)).apply {

@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.89
+
+- **Subtitles menu: the downloaded subtitle's row is no longer filled yellow** (the ✓ and its title colour show it's in use), so you can see whether the row or its × is selected. The × turns solid red with a white × when selected.
+
 ## 0.26.88
 
 - **TV Home: Left on the first poster of any row opens the side menu** (it could land on a poster in another row instead).
