@@ -482,7 +482,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
 
     private fun tvCategoryEntries(): List<Triple<Long?, String?, String>> {
         val entries = mutableListOf<Triple<Long?, String?, String>>(
-            Triple(null, null, "All"), Triple(null, "__recent__", "History"), Triple(null, "__offline__", "Downloaded"))
+            Triple(null, null, "All"), Triple(null, "__favorites__", "Favourites"), Triple(null, "__recent__", "History"), Triple(null, "__offline__", "Downloaded"))
         val many = sources.size > 1
         categoryOptions.forEach { (src, category) ->
             entries.add(Triple(src.id, category.id, if (many) "${category.name} · ${src.name}" else category.name))
@@ -833,6 +833,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         val label = when (selectedCategoryId) {
             "__recent__" -> "Recently played"
             "__offline__" -> "Offline content"
+            "__favorites__" -> "Favourites"
             else -> selected?.let { if (selectedSourceId == null) "${it.first.name} · ${it.second.name}" else it.second.name } ?: "All"
         }
         categoryButton.text = "Category · $label  ▾"
@@ -843,18 +844,20 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     private fun showCategoryMenu() {
         val entries = mutableListOf<Triple<Long?, String?, String>>()
         entries.add(Triple(null, null, "All"))
+        entries.add(Triple(null, "__favorites__", "Favourites"))
         entries.add(Triple(null, "__recent__", "Recently played"))
         entries.add(Triple(null, "__offline__", "Offline content"))
         categoryOptions.filter { selectedSourceId == null || it.first.id == selectedSourceId }
             .forEach { (src, category) -> entries.add(Triple(src.id, category.id, category.name)) }
         entries.add(Triple(null, "__clear_history__", "Clear all Recently Played"))
         val options = entries.mapIndexed { index, entry ->
-            val special = entry.second == "__recent__" || entry.second == "__offline__"
+            val special = entry.second == "__recent__" || entry.second == "__offline__" || entry.second == "__favorites__"
             val real = entry.first != null && entry.second != null && !entry.second!!.startsWith("__")
             MobileDropdown.Option(
                 title = if (real) CategoryActions.label(this, entry.first!!, kind, entry.second!!, entry.third) else entry.third,
                 detail = when (entry.second) {
                     "__recent__" -> "Titles played recently"
+                    "__favorites__" -> "Your favourites, from every source"
                     "__offline__" -> "Downloaded on this device"
                     "__clear_history__" -> "Remove playback history and resume positions"
                     null -> "All enabled sources"
@@ -889,7 +892,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                 return@show
             }
             selectedCategoryId = selected.second
-            if (selected.second == "__offline__" || selected.second == "__recent__") {
+            if (selected.second == "__offline__" || selected.second == "__recent__" || selected.second == "__favorites__") {
                 // These views are cross-source: offline media is device-owned,
                 // while recent history spans every currently enabled source.
                 selectedSourceId = null
@@ -956,7 +959,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
      */
     private fun startSmartSearch(token: Int, term: String) {
         if (term.isBlank() || !TmdbSettings.enabled(this)) return
-        if (selectedCategoryId == "__recent__" || selectedCategoryId == "__offline__") return
+        if (selectedCategoryId == "__recent__" || selectedCategoryId == "__offline__" || selectedCategoryId == "__favorites__") return
         val words = term.split(Regex("\\s+")).count { it.isNotBlank() }
         val aiPossible = GeminiAi.available(this) && words >= 3
         if (!SmartSearch.looksSmart(term) && !aiPossible) return
@@ -1044,7 +1047,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                 // durable category/page cursors and serializes overlapping requests.
                 val visibleSources = sources.filter { it.id in ids }
                 val stalkerSources = visibleSources.filter { it.type == SourceType.STALKER }
-                val specialCategory = selectedCategoryId in setOf("__recent__", "__offline__")
+                val specialCategory = selectedCategoryId in setOf("__recent__", "__offline__", "__favorites__")
                 // Titles already saved show at once; the provider is asked for more afterwards.
                 var early: List<MediaEntry> = emptyList()
                 if (reset && !specialCategory && stalkerSources.isNotEmpty()) {
@@ -1113,6 +1116,8 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                                 .filter { searchTerm.isBlank() || searchTerm.split(Regex("\\s+")).all { term -> it.name.contains(term, true) } }
                                 .drop(if (reset) 0 else offset).take(80)
                         }
+                        "__favorites__" -> db.mediaFromSources(ids, kind, onlyFavorites = true, limit = 80,
+                            offset = if (reset) 0 else offset, sort = selectedSort, query = searchTerm, prefixOnly = false)
                         "__offline__" -> OfflineContentStore.libraryEntries(
                             this@MobileAllLibraryActivity, kind
                         ).filter { searchTerm.isBlank() || searchTerm.split(Regex("\\s+")).all { term -> it.name.contains(term, true) } }

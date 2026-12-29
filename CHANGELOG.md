@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.93
+
+**Favourites**
+- **New Favourites screen in the menu** (side menu on TV, bottom bar on a phone). It has one row each for Movies, Series and Live TV from every source, newest first, scrolling sideways. A backdrop at the top shows the selected title with its year, rating and story when TMDB knows it. Press and hold a title for its options, for example to remove it from favourites.
+- **Movies and Series have a "Favourites" category** at the top of the category list, sorted with the same Sort options as other categories.
+- Live TV already had a Favourites category. Its channels show the same programme guide as any other category.
+
 ## 0.26.92
 
 **Subtitle timing panel (player)**

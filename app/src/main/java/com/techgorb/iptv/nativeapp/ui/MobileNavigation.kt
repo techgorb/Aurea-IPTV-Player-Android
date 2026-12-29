@@ -57,6 +57,7 @@ object MobileNavigation {
             Destination("Live", R.drawable.ic_nav_live),
             Destination("Movies", R.drawable.ic_nav_movies),
             Destination("Series", R.drawable.ic_nav_series),
+            Destination("Favourites", R.drawable.ic_nav_favorites),
             Destination("Settings", R.drawable.ic_nav_settings)
         )
         val tabs = LinearLayout(activity).apply {
@@ -311,7 +312,7 @@ object MobileNavigation {
 
     /** The screen a tab opens (not one of its sub-screens): tapping that tab again does nothing. */
     private fun isTabRoot(activity: AppCompatActivity) = activity is MobileHomeActivity || activity is MobileAllLibraryActivity ||
-        activity is MobileLiveActivity || activity is MobileSourceManagerActivity
+        activity is MobileLiveActivity || activity is MobileSourceManagerActivity || activity is FavoritesActivity
 
     private var lastNavigationAt = 0L
 
@@ -364,6 +365,7 @@ object MobileNavigation {
             Destination("Live", R.drawable.ic_nav_live),
             Destination("Movies", R.drawable.ic_nav_movies),
             Destination("Series", R.drawable.ic_nav_series),
+            Destination("Favourites", R.drawable.ic_nav_favorites),
             Destination("Settings", R.drawable.ic_nav_settings)
         )
         activity.window.decorView.post {
@@ -525,7 +527,7 @@ object MobileNavigation {
             // Main tabs only: a page opened from somewhere (Downloads from "View downloads", a
             // title…) never opens the menu by itself.
             val autoOpenAllowed = activity is MobileHomeActivity || activity is MobileLiveActivity ||
-                activity is MobileAllLibraryActivity
+                activity is MobileAllLibraryActivity || activity is FavoritesActivity
             if (autoOpenAllowed) room.postDelayed({
                 if (TvFocus.lastLeaveKeyAt > openedAt || TvFocus.lastUserKeyAt > openedAt || !nothingToSelect()) return@postDelayed
                 room.postDelayed({
@@ -545,7 +547,7 @@ object MobileNavigation {
             // tab (a title, a settings page, Add source) Back simply goes back.
             // (Settings is a panel on TV: Back closes it.)
             val mainTab = activity is MobileHomeActivity || activity is MobileLiveActivity ||
-                activity is MobileAllLibraryActivity
+                activity is MobileAllLibraryActivity || activity is FavoritesActivity
             var backStepped = false
             val original = activity.window.callback
             activity.window.callback = object : android.view.Window.Callback by original {
@@ -601,6 +603,7 @@ object MobileNavigation {
         when (tab) {
             "Home" -> go(activity, Intent(activity, MobileHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MobileHomeActivity.EXTRA_FROM_MENU, true), aboveHome = false)
+            "Favourites" -> go(activity, Intent(activity, FavoritesActivity::class.java))
             "Movies", "Series" -> go(activity, Intent(activity, MobileAllLibraryActivity::class.java).putExtra("kind", if (tab == "Movies") Kind.MOVIE.name else Kind.SERIES.name))
             // TV: Settings opens as a panel over this screen (Back closes it, back to here).
             "Settings" -> if (TvFocus.isTv(activity) && activity !is MobileSettingsActivity) go(activity, Intent(activity, MobileSourceManagerActivity::class.java), aboveHome = false)

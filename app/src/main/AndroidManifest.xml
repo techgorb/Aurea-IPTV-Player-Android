@@ -46,6 +46,7 @@
         <activity android:name=".ui.MobileUsageActivity" android:theme="@style/MobilePanelTheme" android:exported="false" />
         <activity android:name=".ui.MobileSettingsActivity" android:exported="false" android:theme="@style/MobilePanelTheme" />
         <activity android:name=".ui.DownloadsActivity" android:exported="false" />
+        <activity android:name=".ui.FavoritesActivity" android:exported="false" />
         <activity android:name=".ui.HiddenContentActivity" android:theme="@style/MobilePanelTheme" android:exported="false" />
         <activity android:name=".ui.MobileSecurityActivity" android:theme="@style/MobilePanelTheme" android:exported="false" />
         <activity android:name=".ui.AppLockActivity" android:exported="false" />
