@@ -791,6 +791,22 @@ def main():
     if not TV:
         screens.append(("MobileGuideGridActivity", "", "TV guide grid"))
     only = os.environ.get("ONLY", "").strip().lower()
+    if only == "probe":
+        # What is behind the Settings panel when it is opened from the side menu, as a viewer would.
+        for cls, args, name in (("MobileAllLibraryActivity", "kind=MOVIE", "Movies"), ("MobileLiveActivity", "", "Live")):
+            open_screen(cls, args)
+            time.sleep(4)
+            shot(f"probe_{name}_before")
+            for _ in range(4):
+                key(KEYS["LEFT"], 0.8)
+            navigate_to("Settings", 10, ("DOWN", "UP"))
+            key(OK, 4)
+            shot(f"probe_{name}_settings")
+            open(os.path.join(OUT, f"probe_{name}.txt"), "w").write(
+                sh("dumpsys", "activity", "activities") + "\n\n==== WINDOWS ====\n" + sh("dumpsys", "window", "windows"))
+            back_to((cls, 1))
+        finish()
+        return
     if only:
         screens = [sc for sc in screens if sc[2].lower().startswith(only) or sc[0] in (
             "MobileBackupActivity", "MobileSecurityActivity", "MobileUsageActivity", "HiddenContentActivity") and only == "settings"]
