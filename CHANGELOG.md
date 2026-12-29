@@ -2,6 +2,21 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.75
+
+**Series**
+- **The selected episode's name and summary are shown above the episode row,** so they are on screen with it. The name is TMDB's where the provider only numbers the episode. The summary is TMDB's, else the provider's own.
+
+**Player (TV, series)**
+- **Down from the buttons, or the Episodes button, opens the episode row** under the controls. A small "⌄ Episodes" hint under the buttons says so.
+- **Episode names come from TMDB** where the provider only says "Episode 4", with TMDB's picture where the provider has none.
+- **"Previous season" before episode 1 and "Next season" after the last episode,** only when there is one. The row stops at its ends and does not wrap round.
+- **Long seasons (daily shows with 1000+ episodes):** 60 episodes at a time, with "Earlier episodes" / "Later episodes" cards at the ends.
+
+**Search**
+- **Results no longer redraw under the selection while more arrive.** The new ones are added when you go back up to the search box.
+- **Home on TV: a magnifying glass beside the clock opens the search bar.**
+
 ## 0.26.74
 
 **Side menu**
