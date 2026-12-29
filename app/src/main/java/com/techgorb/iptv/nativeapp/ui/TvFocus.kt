@@ -455,6 +455,12 @@ object TvFocus {
     private val CLOCK_OVER_PICTURE = setOf("MobileHomeActivity", "MobileAllLibraryActivity", "MobileLiveActivity",
         "MobileVodDetailsActivity", "MobileSeriesActivity")
 
+    const val CLOCK_BAR_TAG = "tv_clock_bar"
+
+    /** The bar that holds the TV clock (null on a phone, a player or a Settings panel). */
+    fun clockBar(activity: Activity): android.widget.LinearLayout? =
+        activity.window?.decorView?.findViewWithTag(CLOCK_BAR_TAG)
+
     private fun addClock(activity: Activity) {
         val name = activity.javaClass.simpleName
         if (name in setOf("MobilePlayerActivity", "VlcFallbackActivity", "TrailerActivity", "ContinueFromHomeActivity",
@@ -477,7 +483,15 @@ object TvFocus {
             elevation = 30 * d
         }
         // Inside the TV's safe area (overscan), level with the top menu.
-        decor.addView(clock, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
+        // The clock sits in a small bar, so a screen can put a button beside it (Home: search).
+        val bar = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            tag = CLOCK_BAR_TAG
+            elevation = 30 * d
+            addView(clock, android.widget.LinearLayout.LayoutParams(-2, -2))
+        }
+        decor.addView(bar, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
             // Centred in the top strip, inside the TV's safe area (overscan).
             topMargin = (8 * d).toInt(); marginEnd = (28 * d).toInt()   // inside the 44 dp strip
         })
@@ -513,7 +527,7 @@ object TvFocus {
                 val content = activity.findViewById<View>(android.R.id.content) ?: return@addOnGlobalLayoutListener
                 val hide = coversScreen(content)
                 val want = if (hide) View.GONE else View.VISIBLE
-                if (clock.visibility != want) { clock.visibility = want; }
+                if (bar.visibility != want) { bar.visibility = want; }
             }
         }
     }

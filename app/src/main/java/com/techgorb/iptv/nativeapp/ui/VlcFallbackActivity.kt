@@ -278,7 +278,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 onToggleFullscreen = { toggleFullscreen() },
                 onPreviousEpisode = { stepEpisode(-1) },
                 onNextEpisode = { stepEpisode(1) },
-                onEpisodes = { if (isLive) showChannelList() else showEpisodeList() }
+                onEpisodes = { if (isLive) showChannelList() else if (TvFocus.isTv(this) && kindName == Kind.SERIES.name && parentId.isNotBlank()) openEpisodeRail() else showEpisodeList() }
             )
         )
         playerChrome.setEpisodeMode(!isLive && kindName == Kind.SERIES.name && parentId.isNotBlank())
@@ -750,6 +750,18 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     }
     private var episodeRailMade = false
     private val episodeRail by lazy { episodeRailMade = true; EpisodeRail(this, playerChrome) }
+
+    /** TV, series: the row of episodes under the buttons (Down, or the Episodes button). */
+    private fun openEpisodeRail() {
+        val fromUid = itemUid
+        lifecycleScope.launch {
+            val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
+            val current = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.SERIES, fromUid) } ?: return@launch
+            if (isFinishing || isDestroyed) return@launch
+            if (!controlsVisible) showControls()
+            episodeRail.show(db, source, current) { target -> setControlsVisible(false); playEpisode(target) }
+        }
+    }
 
     private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null, pageOverride: Int? = null) {
         if (kindName != Kind.SERIES.name || parentId.isBlank()) return
@@ -2646,13 +2658,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && TvFocus.isTv(this) &&
             controlsVisible && !isLive && kindName == Kind.SERIES.name && parentId.isNotBlank() && focusOnControlRow() &&
             !(::playerActionSheet.isInitialized && playerActionSheet.isShowing)) {
-            val fromUid = itemUid
-            lifecycleScope.launch {
-                val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
-                val current = withContext(Dispatchers.IO) { db.mediaById(sourceId, Kind.SERIES, fromUid) } ?: return@launch
-                if (isFinishing || isDestroyed || !controlsVisible) return@launch
-                episodeRail.show(db, source, current) { target -> setControlsVisible(false); playEpisode(target) }
-            }
+            openEpisodeRail()
             return true
         }
         if (event.action == KeyEvent.ACTION_DOWN && handlesRemoteKeysItself() && event.keyCode in TV_DPAD_KEYS &&   // not while a panel is open

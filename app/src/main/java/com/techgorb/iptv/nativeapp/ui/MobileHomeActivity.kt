@@ -74,6 +74,7 @@ class MobileHomeActivity : AppCompatActivity() {
         val bottomNavigation = MobileNavigation.create(this, "Home")
         shell.addView(bottomNavigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(shell)
+        if (TvFocus.isTv(this)) window.decorView.post { addClockSearchButton() }
         trackTiles()
         MobileIme.pinBottomNavigation(this, shell, bottomNavigation)
         onBackPressedDispatcher.addCallback(this, tvSearchBack)
@@ -148,6 +149,32 @@ class MobileHomeActivity : AppCompatActivity() {
             homeSearch.setText("")   // the results go; the box stays, ready for a new search
             homeSearch.requestFocus()
         }
+    }
+
+    /**
+     * TV: a magnifying glass to the left of the clock, in the clock's style. OK opens the search
+     * box at the top of Home (the glass fades as the bar slides in).
+     */
+    private fun addClockSearchButton() {
+        val bar = TvFocus.clockBar(this) ?: return
+        if (bar.findViewWithTag<View>("home_clock_search") != null) return
+        val d = resources.displayMetrics.density
+        val glass = android.widget.ImageView(this).apply {
+            tag = "home_clock_search"
+            setImageResource(com.techgorb.iptv.nativeapp.R.drawable.ic_ui_search)
+            setColorFilter(MobileUi.TEXT)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0x8C0B0D10.toInt()); shape = android.graphics.drawable.GradientDrawable.OVAL }
+            val pad = (7 * d).toInt(); setPadding(pad, pad, pad, pad)
+            isFocusable = true; isClickable = true
+            contentDescription = "Search movies, series and channels"
+            setOnClickListener {
+                if (!homeSearchAvailable) return@setOnClickListener
+                animate().alpha(0.35f).setDuration(140).withEndAction { alpha = 1f }.start()
+                focusSearchBox()
+            }
+        }
+        val size = (32 * d).toInt()
+        bar.addView(glass, 0, LinearLayout.LayoutParams(size, size).apply { marginEnd = (8 * d).toInt() })
     }
 
     fun focusSearchBox() {
@@ -1069,6 +1096,14 @@ class MobileHomeActivity : AppCompatActivity() {
     ) {
         if (activeSearch != term || isFinishing || isDestroyed) return
         lastSearchRender = SearchRender(moviesInput, seriesInput, channelsInput, status)
+        // TV: the remote is going through the results. New results are held back (no redraw
+        // under the selection, no flicker) until the viewer goes back up to the search box.
+        if (TvFocus.isTv(this) && !homeSearch.hasFocus() && resultsHaveFocus()) {
+            heldSearchRender = term
+            watchForHeldSearchRender()
+            return
+        }
+        heldSearchRender = null
         // Results are redrawn each time more arrive. Keep the reader where they are:
         // without this, removing the old tiles (and the "Show all" button that had
         // focus) sends focus back to the search box and the page jumps to the top,
@@ -1179,6 +1214,33 @@ class MobileHomeActivity : AppCompatActivity() {
             val focusables = row.getFocusables(View.FOCUS_DOWN)
             focusables.firstOrNull()?.requestFocus()
         }
+    }
+
+    /** The search whose newer results are waiting (TV, the remote in the results). */
+    private var heldSearchRender: String? = null
+    private var heldWatch: android.view.ViewTreeObserver.OnGlobalFocusChangeListener? = null
+
+    private fun resultsHaveFocus(): Boolean {
+        val start = resultsStartIndex()
+        val f = currentFocus ?: return false
+        var row: View? = f
+        while (row != null && row.parent !== body) row = row.parent as? View
+        return row != null && body.indexOfChild(row) >= start
+    }
+
+    private fun watchForHeldSearchRender() {
+        if (heldWatch != null) return
+        val l = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
+            if (heldSearchRender == null) return@OnGlobalFocusChangeListener
+            if (homeSearch.hasFocus() || !resultsHaveFocus()) {
+                val term = heldSearchRender; heldSearchRender = null
+                val r = lastSearchRender
+                if (term != null && term == activeSearch && r != null)
+                    body.post { renderHomeSearchResults(term, r.movies, r.series, r.channels, r.status) }
+            }
+        }
+        heldWatch = l
+        body.viewTreeObserver.addOnGlobalFocusChangeListener(l)
     }
 
     private data class SearchRender(val movies: List<MediaEntry>, val series: List<MediaEntry>, val channels: List<MediaEntry>, val status: String?)

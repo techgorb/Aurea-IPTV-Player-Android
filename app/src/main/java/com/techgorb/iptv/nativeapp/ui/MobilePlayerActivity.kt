@@ -319,7 +319,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 onToggleFullscreen = { toggleFullscreen() },
                 onPreviousEpisode = { stepEpisode(-1) },
                 onNextEpisode = { stepEpisode(1) },
-                onEpisodes = { if (isLivePlayback) showChannelList() else showEpisodeList() }
+                onEpisodes = { if (isLivePlayback) showChannelList() else if (!(TvFocus.isTv(this) && openEpisodeRail())) showEpisodeList() }
             )
         )
         castController = AureaCastController(this, playerChrome.castButton, object : AureaCastController.Listener {
@@ -3352,6 +3352,15 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private val episodeRail by lazy { episodeRailMade = true; EpisodeRail(this, playerChrome) }
 
     /** Season and episode list inside the player. */
+    /** TV, series: the row of episodes under the buttons (Down, or the Episodes button). */
+    private fun openEpisodeRail(): Boolean {
+        val s = playingSource; val e = playingEntry
+        if (s == null || e == null || e.kind != Kind.SERIES || e.parentId.isBlank()) return false
+        if (!controlsVisible) showPlayerControls()
+        episodeRail.show(db, s, e) { target -> setControlsVisible(false); playEpisode(target) }
+        return true
+    }
+
     private fun showEpisodeList(seasonOverride: EpisodeNavigator.SeasonRef? = null, pageOverride: Int? = null) {
         val source = playingSource ?: return
         val current = playingEntry ?: return
@@ -3701,11 +3710,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         // TV, series: Down from the buttons opens the row of episodes.
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && TvFocus.isTv(this) &&
             controlsVisible && !isLivePlayback && focusOnControlRow() && !(::playerActionSheet.isInitialized && playerActionSheet.isShowing)) {
-            val s = playingSource; val e = playingEntry
-            if (s != null && e != null && e.kind == Kind.SERIES && e.parentId.isNotBlank()) {
-                episodeRail.show(db, s, e) { target -> setControlsVisible(false); playEpisode(target) }
-                return true
-            }
+            if (openEpisodeRail()) return true
         }
         if (event.action == KeyEvent.ACTION_DOWN && handlesRemoteKeysItself() && event.keyCode in PLAYER_DPAD_KEYS &&   // not while a panel is open
             onKeyDown(event.keyCode, event)) return true

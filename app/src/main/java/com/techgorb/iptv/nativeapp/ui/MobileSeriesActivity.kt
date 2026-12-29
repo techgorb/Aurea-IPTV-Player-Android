@@ -150,10 +150,23 @@ class MobileSeriesActivity : AppCompatActivity() {
     private fun episodeOverviewFor(item:MediaEntry):String = episodeText[item.uid]?.second.orEmpty()
 
     /** TV: the selected card's summary, under the row (blank when there's none). */
+    private var episodeArea: LinearLayout? = null
     private fun showEpisodeSummary(item:MediaEntry?) {
         val view=episodeSummary ?: return
         summaryUid=item?.uid
-        view.text=item?.let { episodeOverviewFor(it) }.orEmpty()
+        if (item == null) { view.text = ""; return }
+        // Name (TMDB's where the provider only numbers it) in bold, then the summary: TMDB's,
+        // else the provider's own.
+        val name = episodeNameFor(item).ifBlank { item.name }
+        val about = episodeOverviewFor(item).ifBlank {
+            ownDescription.getOrPut(item.uid) { runCatching { VodMetadata.parse(item.stalkerMeta).description.trim() }.getOrDefault("") }
+        }
+        view.text = android.text.SpannableStringBuilder().apply {
+            append(name, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (about.isNotBlank()) append("\n").append(about)
+        }
+        // The name, summary and row stay on screen together.
+        episodeArea?.let { a -> a.post { a.requestRectangleOnScreen(android.graphics.Rect(0, 0, a.width, a.height), false) } }
     }
     private var fullEpisodes:List<MediaEntry> = emptyList()
     private val offlineOnly by lazy { intent.getBooleanExtra("offlineOnly", false) }
@@ -426,17 +439,21 @@ class MobileSeriesActivity : AppCompatActivity() {
         val listFrame = FrameLayout(this).apply { background = MobileUi.card(this@MobileSeriesActivity, 14); clipToOutline = true }
         listFrame.addView(list, FrameLayout.LayoutParams(-1, -1))
         if (tv) {
-            episodeBox.addView(listFrame, LinearLayout.LayoutParams(-1, MobileUi.dp(this, EPISODE_ROW_DP + if (tmdbEpisodesOn) 22 else 0)).apply {
-                topMargin = MobileUi.dp(this@MobileSeriesActivity, 6)
-            })
-            // The selected episode's summary; its three lines are kept so nothing moves.
+            // The selected episode's name and summary sit ABOVE the row (as on streaming apps),
+            // so they are on screen with it; their three lines are kept so nothing moves.
+            val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             episodeSummary = MobileUi.text(this, "", TvType.BODY - 1f).apply {
                 setTextColor(0xFFD5DDE4.toInt()); setLines(3); ellipsize = android.text.TextUtils.TruncateAt.END
                 maxWidth = (resources.displayMetrics.widthPixels * 0.62f).toInt()
             }
-            episodeBox.addView(episodeSummary, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = MobileUi.dp(this@MobileSeriesActivity, 4); marginStart = MobileUi.dp(this@MobileSeriesActivity, 8)
+            area.addView(episodeSummary, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = MobileUi.dp(this@MobileSeriesActivity, 8); marginStart = MobileUi.dp(this@MobileSeriesActivity, 8)
             })
+            area.addView(listFrame, LinearLayout.LayoutParams(-1, MobileUi.dp(this, EPISODE_ROW_DP + if (tmdbEpisodesOn) 22 else 0)).apply {
+                topMargin = MobileUi.dp(this@MobileSeriesActivity, 4)
+            })
+            episodeArea = area
+            episodeBox.addView(area, LinearLayout.LayoutParams(-1, -2))
         } else if (sideBySide) episodeBox.addView(listFrame,LinearLayout.LayoutParams(-1,0,1f).apply {
             topMargin=MobileUi.dp(this@MobileSeriesActivity,8)
         }) else {

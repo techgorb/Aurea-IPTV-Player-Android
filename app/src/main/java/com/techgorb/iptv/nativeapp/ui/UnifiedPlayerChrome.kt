@@ -76,6 +76,12 @@ class UnifiedPlayerChrome(
     /** The row of buttons under the timeline (Down from here opens the episode row). */
     lateinit var actionsRow: LinearLayout
     val episodeRailHost = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    /** TV, series: a small "⌄ Episodes" under the buttons, saying that Down shows them. */
+    val episodeHint: TextView = TextView(context).apply {
+        text = "⌄  Episodes"; textSize = 11f; setTextColor(0xB3FFFFFF.toInt()); gravity = Gravity.CENTER
+        isFocusable = false; visibility = View.GONE
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
     /** Live: the guide's now / next line under the title. */
     val infoView: TextView
     private val playPauseParams: LinearLayout.LayoutParams
@@ -295,6 +301,7 @@ class UnifiedPlayerChrome(
         bottomShade.addView(actions, LinearLayout.LayoutParams(-1, if (tv) -2 else dp(46)))
         actionsRow = actions
         // TV, series: Down from the controls shows the season's episodes here (EpisodeRail).
+        if (tv) bottomShade.addView(episodeHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         bottomShade.addView(episodeRailHost, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         bottomControls.addView(bottomShade, LinearLayout.LayoutParams(-1, -2))
         overlay.addView(bottomControls, LinearLayout.LayoutParams(-1, -2))
@@ -316,6 +323,7 @@ class UnifiedPlayerChrome(
         previousEpisodeButton.visibility = v
         nextEpisodeButton.visibility = v
         episodesButton.visibility = v
+        if (TvFocus.isTvContextPublic(episodeHint.context)) episodeHint.visibility = if (enabled && episodeRailHost.visibility != View.VISIBLE) View.VISIBLE else View.GONE
         val density = playPauseButton.resources.displayMetrics.density
         val tv = TvFocus.isTvContextPublic(playPauseButton.context)
         val margin = ((if (tv) 12 else if (enabled) 20 else 34) * density + 0.5f).toInt()
