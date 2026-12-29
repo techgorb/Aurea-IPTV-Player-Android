@@ -922,7 +922,8 @@ class MobileSettingsActivity : AppCompatActivity() {
         val all = com.techgorb.iptv.nativeapp.data.ContentLanguages.ALL
         val chosen = com.techgorb.iptv.nativeapp.data.ContentLanguages.selected(this).map { it.code }.toSet()
         val checked = BooleanArray(all.size) { all[it].code in chosen }
-        val names = all.map { if (it.code == "hi") "Hindi (with South Indian films dubbed in Hindi)" else it.name }.toTypedArray()
+        // Each language's row also takes in films dubbed into it (shown for Hindi, where it matters most).
+        val names = all.map { if (it.code == "hi") "Hindi + Hindi dubbed" else it.name }.toTypedArray()
         TvAlertBuilder(this)
             .setTitle("Preferred content languages")
             .setMultiChoiceItems(names, checked) { _, i, on -> checked[i] = on }

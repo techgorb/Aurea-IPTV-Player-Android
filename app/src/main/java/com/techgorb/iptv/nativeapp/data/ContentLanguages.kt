@@ -4,8 +4,8 @@ import android.content.Context
 
 /**
  * Settings: the languages you watch in. Home gets a "Top rated" movie row for each one
- * (TMDB's highest-rated films in that original language that your sources have). Hindi also
- * takes in South Indian films your provider has in Hindi ("(Hindi)", "Hindi Dubbed"…).
+ * (TMDB's highest-rated films in that original language that your sources have), plus top rated
+ * films from other languages your provider has dubbed into it ("(Hindi)", "Hindi Dubbed"…).
  */
 object ContentLanguages {
     data class Language(val code: String, val name: String, val minVotes: Int)

@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.90
+
+- **"Top rated Hindi movies" now includes every top-rated film your provider has dubbed in Hindi** (Hollywood, South Indian, Korean…), not only South Indian ones. It's the same for the other languages you pick, except English. In Settings the choice is now just "Hindi + Hindi dubbed".
+
 ## 0.26.89
 
 - **Subtitles menu: the downloaded subtitle's row is no longer filled yellow** (the ✓ and its title colour show it's in use), so you can see whether the row or its × is selected. The × turns solid red with a white × when selected.

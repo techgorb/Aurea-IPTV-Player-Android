@@ -148,10 +148,15 @@ object TmdbHomeRails {
         com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.findEach(context, db, sources,
             originals.map { Triple(Kind.MOVIE, it.title, it.year) }, budget, 20) { i, hit -> at[i] = hit }
         val main = at.values.toList()
-        if (language.code != "hi") return main
-        // Dubbed into Hindi: the provider's copy has to say so (title or category).
-        val southVotes = 150
-        val dubbedFrom = topRatedList(context, com.techgorb.iptv.nativeapp.data.ContentLanguages.HINDI_DUB_FROM.joinToString("|"), southVotes)
+        // English: an "English movies" category also holds foreign films with subtitles, so only originals.
+        if (language.code == "en") return main
+        // Dubbed into this language, from any other language (Hollywood, South Indian, Korean…):
+        // TMDB's top rated films overall plus the top South Indian ones, kept when the provider's
+        // copy says it is in this language (title or category, e.g. "(Hindi)", "Hindi Dubbed").
+        val dubbedFrom = (TmdbClient.list(context, "movie/top_rated", "movie", pages = 5) +
+            topRatedList(context, com.techgorb.iptv.nativeapp.data.ContentLanguages.HINDI_DUB_FROM.joinToString("|"), 150))
+            .distinctBy { it.tmdbId }
+            .filter { o -> originals.none { it.tmdbId == o.tmdbId } }
         val ids = sources.map { it.id }
         val ok = HiddenContentStore.visibleFilter(context)
         val hindi: (MediaEntry) -> Boolean = { ok(it) && ParentalControls.visibleMedia(context, it) &&
@@ -159,7 +164,7 @@ object TmdbHomeRails {
         val dubbed = ArrayList<MediaEntry>()
         val seen = main.map { "${it.sourceId}:${it.uid}" }.toMutableSet()
         for (rec in dubbedFrom) {
-            if (dubbed.size >= 12) break
+            if (dubbed.size >= 15) break
             var hit = com.techgorb.iptv.nativeapp.data.LibraryMatch.find(db, ids, Kind.MOVIE, rec.title, rec.year, "", hindi)
             if (hit == null && budget.remaining > 0 && sources.any { it.type == com.techgorb.iptv.nativeapp.data.SourceType.STALKER }) {
                 // A portal search brings the title (and its Hindi copy) into the library first.
