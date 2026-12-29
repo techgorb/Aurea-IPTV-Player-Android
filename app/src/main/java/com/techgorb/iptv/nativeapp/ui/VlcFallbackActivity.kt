@@ -1942,12 +1942,14 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (isLive) items += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
         if (!isLive && !TvFocus.isTv(this) && kindName == Kind.SERIES.name && parentId.isNotBlank())
             items += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
-        items += PlayerActionSheet.Item("Audio", action = { showAudioTracks(audioButton) })
-        if (!isLive) items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks(subtitleButton) })
-        items += PlayerActionSheet.Item("Playback speed", action = { showPlaybackSpeeds(speedButton) })
-        if (!isLive) items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
+        // TV: nothing the control buttons already do (Audio, Subtitles and their settings, speed).
+        val tvButtons = TvFocus.isTvContextPublic(this)
+        if (!tvButtons) items += PlayerActionSheet.Item("Audio", action = { showAudioTracks(audioButton) })
+        if (!isLive && !tvButtons) items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks(subtitleButton) })
+        if (!tvButtons) items += PlayerActionSheet.Item("Playback speed", action = { showPlaybackSpeeds(speedButton) })
+        if (!isLive && !tvButtons) items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
         if (hasVideoTracks) items += PlayerActionSheet.Item("Video quality", action = { showVideoTracks() })
-        if (!isLive) items += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSync() })
+        if (!isLive && !tvButtons) items += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSync() })
         items += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
         items += PlayerActionSheet.Item("Clock & time on screen", PlayerInfoChoices.summary(this), action = { showPlayerInfoChoices() })
         items += PlayerActionSheet.Item("Audio delay", audioDelayLabel(), action = { showAudioDelayChoices() })
@@ -2629,6 +2631,10 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         code == KeyEvent.KEYCODE_MEDIA_REWIND || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Subtitle timing control open: its keys (Up / Down / OK / Back) go to it, nothing else.
+        if (syncPill?.hasFocus == true &&
+            event.keyCode in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK)) return super.dispatchKeyEvent(event)
         // Seek button let go: seek now (holding only moved the target).
         if (event.action == KeyEvent.ACTION_UP && isSeekKey(event.keyCode) && remoteSeeker.active) { remoteSeeker.release(); return true }
         // Moving around the controls keeps them on screen.

@@ -83,9 +83,13 @@ class PlayerActionSheet(
             })
     }
 
+    /** The player button that opened the first panel: the selection goes back to it on close. */
+    private var opener: java.lang.ref.WeakReference<View>? = null
+
     fun dismiss() {
         removeSide()
         val wasShowing = panel != null || scrim != null
+        val back = opener?.get(); opener = null
         scrim?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         panel?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         parents.forEach { level -> (level.panel.parent as? android.view.ViewGroup)?.removeView(level.panel) }
@@ -99,6 +103,10 @@ class PlayerActionSheet(
         restoreIndex = -1
         atStart = false
         if (wasShowing) onDismissed?.invoke()
+        // TV: back on the button it was opened from (not the player's Back arrow at the top).
+        if (wasShowing && back != null && TvFocus.isTvContextPublic(context)) back.post {
+            if (panel == null && back.isAttachedToWindow && back.isShown && !back.isFocused) back.requestFocus()
+        }
     }
 
     /**
@@ -156,7 +164,9 @@ class PlayerActionSheet(
             panel = null; body = null; selectedRow = null; firstRow = null
         } else {
             val start = atStart   // set by the caller for this panel; dismiss() clears it
+            val from = host.rootView.findFocus()
             dismiss()
+            opener = from?.let { java.lang.ref.WeakReference(it) }
             atStart = start
         }
         currentTitle = title

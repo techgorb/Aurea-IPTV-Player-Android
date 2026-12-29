@@ -2,6 +2,30 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.74
+
+**Side menu**
+- **Choosing a screen in the side menu (Home, Movies, Live…) and coming back no longer leaves the selection on the menu.** Before, it sat on the option you had opened (e.g. Movies). Home from the menu opens at the top of Home.
+- **Right from the menu goes one step back: to the category list, with the current category selected.** It no longer jumps straight to a channel or poster.
+
+**Live TV**
+- **Live opens with the category list out,** on the category you were last watching (else All channels).
+- **Full screen from the preview (double OK): the controls time out by themselves.**
+- **The selection no longer jumps to the guide's ⋮ button** when the channel list refreshes.
+
+**Player**
+- **Closing a player menu puts the selection back on the button that opened it,** not on the Back arrow at the top.
+- **Progress bar: the selection stays on it while you seek,** even after the controls hide and come back.
+- **Down from the progress bar goes to Play / Pause.**
+- **Subtitle timing is a small control at the right edge:** + on top, the time in seconds in the middle, − below. It is selected as soon as it opens. Up / Down change it, OK resets it, Back closes it.
+- **More options (⋮) no longer repeats what the buttons do:** Audio, Subtitles, Subtitle settings, Subtitle timing, Playback speed and Episodes. Subtitle settings are under the Subtitles button.
+- **Playback speed is for that video only.** Other videos start at normal speed.
+
+**Library and Settings**
+- **A title watched over 95% leaves Continue watching** (it stays in Recently watched), on Home and on the TV home screen.
+- **Refreshing a source shows a small spinner and its step under the source** instead of a pop-up. Press Refresh again to stop it.
+- **Settings: one highlight at a time.** The row that opened a pop-up no longer stays highlighted beside the pop-up's own selection. Rows lose the arrow on the right and the box around the icon.
+
 ## 0.26.73
 
 - **TV: Settings is a pane on the right again, with the screen you were on still showing beside it.** The TV app's own setup was missing the see-through style for Settings and its pages. Android then treated Settings as a full screen and stopped the screen behind it, so the left side went black (posters, the player, everything). The posters and the playing channel now stay in view behind the pane.

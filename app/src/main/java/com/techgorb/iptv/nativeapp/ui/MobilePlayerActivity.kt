@@ -817,6 +817,9 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     /** Shared options panel used by the Media3 and LibVLC playback paths. */
     private fun showPlaybackOptionsPanel() {
         showSharedPlayerSheet("Player options", "Playback settings")
+        // TV: no touch lock, no screenshots to a gallery, and nothing the control buttons already
+        // do (Episodes, Audio, Subtitles and their settings, speed).
+        val tvPlayer = TvFocus.isTvContextPublic(this)
         val choices = mutableListOf<PlayerActionSheet.Item>()
         if (isLivePlayback) {
             // TV: the Channels button in the controls (or Left) opens the list; not repeated here.
@@ -824,18 +827,18 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             choices += PlayerActionSheet.Item("Go to channel number", "Type a channel number", action = { showChannelNumberPad() })
         }
         playingEntry?.takeIf { !TvFocus.isTv(this) && !isLivePlayback && it.kind == Kind.SERIES && it.parentId.isNotBlank() }?.let {
-            choices += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
+            if (!tvPlayer) choices += PlayerActionSheet.Item("Episodes", "Choose a season and episode", action = { showEpisodeList() })
         }
-        choices += PlayerActionSheet.Item("Audio", trackSummary(C.TRACK_TYPE_AUDIO), action = {
+        if (!tvPlayer) choices += PlayerActionSheet.Item("Audio", trackSummary(C.TRACK_TYPE_AUDIO), action = {
             showTrackChoices(C.TRACK_TYPE_AUDIO, playerChrome.audioButton)
         })
-        if (!isLivePlayback) choices += PlayerActionSheet.Item("Subtitles", action = {
+        if (!isLivePlayback && !tvPlayer) choices += PlayerActionSheet.Item("Subtitles", action = {
             showSubtitleMenu(playerChrome.subtitlesButton)
         })
-        choices += PlayerActionSheet.Item("Playback speed", playbackSpeedLabel(), action = {
+        if (!tvPlayer) choices += PlayerActionSheet.Item("Playback speed", playbackSpeedLabel(), action = {
             showPlaybackSpeedChoices()
         })
-        if (!isLivePlayback) choices += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = {
+        if (!isLivePlayback && !tvPlayer) choices += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = {
             showSubtitlePlayerSettings()
         })
         val hasSavedSubtitle = playingSource?.let { source ->
@@ -846,11 +849,10 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (videoCount > 1) choices += PlayerActionSheet.Item("Video quality", action = {
             showTrackChoices(C.TRACK_TYPE_VIDEO, playerChrome.moreButton)
         })
-        if (hasSavedSubtitle) choices += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSyncFloater() })
+        if (hasSavedSubtitle && !tvPlayer) choices += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSyncFloater() })
         choices += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
         choices += PlayerActionSheet.Item("Clock & time on screen", PlayerInfoChoices.summary(this), action = { showPlayerInfoChoices() })
         choices += PlayerActionSheet.Item("Sleep timer", SleepTimer.label(), action = { showSleepTimerChoices() })
-        val tvPlayer = TvFocus.isTvContextPublic(this)   // TV: no touch lock, no screenshots to a gallery
         if (!tvPlayer) choices += PlayerActionSheet.Item("Screenshot", "Save this frame to Pictures/AUREA", action = {
             runCatching { playerActionSheet.dismiss() }
             FrameGrab.capture(this, playerView.videoSurfaceView ?: FrameGrab.findSurface(playerView)) { ok ->
@@ -957,7 +959,11 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private fun scheduleControlsHide() {
         controlsHandler.removeCallbacks(hideControlsTask)
         controlsHandler.removeCallbacks(recheckHideTask)
-        if (player?.isPlaying == true && !userSeeking && optionsPanel == null &&
+        // TV: also when the player can't say it is playing (a stream handed over from the Live
+        // preview): the controls hide unless the video is paused.
+        val playingOrHandedOver = player?.isPlaying == true ||
+            (TvFocus.isTv(this) && player?.playWhenReady != false && player?.playbackState != Player.STATE_ENDED)
+        if (playingOrHandedOver && !userSeeking && optionsPanel == null &&
             !(::playerActionSheet.isInitialized && playerActionSheet.isShowing))
             // Test builds keep them longer so the phone test can read and tap them.
             controlsHandler.postDelayed(hideControlsTask, if (com.techgorb.iptv.nativeapp.BuildConfig.EMULATOR_TEST) 60_000L else 4_000L)
@@ -1516,6 +1522,9 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) enterImmersivePlaybackMode()
+        // TV: the controls always time out (e.g. full screen from the Live preview, where the
+        // stream is already playing and no "started" event comes).
+        if (hasFocus && TvFocus.isTv(this) && controlsVisible) scheduleControlsHide()
     }
 
     override fun onStart() {
@@ -2601,6 +2610,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 showSubtitleSyncFloater()
             }
         }
+        // Font size, colour and timing live here (not repeated in More options).
+        choices += PlayerPanelChoice("Subtitle settings", "Timing, font size and text colour") { showSubtitlePlayerSettings() }
         showPlayerChoicePanel("Subtitles", "Select a subtitle", choices)
     }
 
@@ -3676,6 +3687,10 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         code == KeyEvent.KEYCODE_MEDIA_REWIND || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Subtitle timing control open: its keys (Up / Down / OK / Back) go to it, nothing else.
+        if (syncPill?.hasFocus == true &&
+            event.keyCode in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK)) return super.dispatchKeyEvent(event)
         // Seek button let go: seek now (holding only moved the target).
         if (event.action == KeyEvent.ACTION_UP && isSeekKey(event.keyCode) && remoteSeeker.active) { remoteSeeker.release(); return true }
         // Moving around the controls keeps them on screen.

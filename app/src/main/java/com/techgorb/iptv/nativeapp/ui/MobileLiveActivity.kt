@@ -2093,6 +2093,18 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
 
     private inner class ChannelAdapter : RecyclerView.Adapter<ChannelAdapter.Holder>() {
         private val rows = ArrayList<MediaEntry>()
+        // Stable ids: a list refresh keeps each channel's row, so the selection stays on it
+        // (it used to drop to the guide's ⋮ button at the top for a moment).
+        private val stableIds = HashMap<String, Long>()
+        private val rowIds = ArrayList<Long>()
+        private val seenInList = HashSet<String>()
+        init { setHasStableIds(true) }
+        override fun getItemId(position: Int): Long = rowIds.getOrNull(position) ?: RecyclerView.NO_ID
+        private fun idsFor(items: List<MediaEntry>) = items.forEach { e ->
+            val key = "${e.sourceId}:${e.uid}"
+            // A channel listed twice gets a fresh id for its second row (ids must be unique).
+            rowIds += if (seenInList.add(key)) stableIds.getOrPut(key) { stableIds.size.toLong() + 1L } else -(rowIds.size.toLong() + 1L)
+        }
         private val favoritesBySource = HashMap<Long, MutableSet<String>>()
         private var selectedSourceId = -1L
         private var selectedUid = ""
@@ -2267,11 +2279,14 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         }
 
         override fun getItemCount() = rows.size
-        fun replace(items: List<MediaEntry>) { rows.clear(); rows.addAll(items); programmes = emptyList(); notifyDataSetChanged() }
+        fun replace(items: List<MediaEntry>) {
+            rows.clear(); rowIds.clear(); seenInList.clear()
+            rows.addAll(items); idsFor(items); programmes = emptyList(); notifyDataSetChanged()
+        }
         fun append(items: List<MediaEntry>) {
             if (items.isEmpty()) return
             val start = rows.size
-            rows.addAll(items)
+            rows.addAll(items); idsFor(items)
             notifyItemRangeInserted(start, items.size)
         }
         fun indexOfSelected(): Int = rows.indexOfFirst { it.sourceId == selectedSourceId && it.uid == selectedUid }

@@ -236,6 +236,11 @@ class UnifiedPlayerChrome(
         seekRow.addView(seekBar, LinearLayout.LayoutParams(0, dp(28), 1f))
         seekRow.addView(durationView, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
         bottomShade.addView(seekRow, LinearLayout.LayoutParams(-1, -2))
+        // TV: Down from the progress bar goes to Play / Pause (not the nearest button, Subtitles).
+        if (tv) {
+            if (playPauseButton.id == View.NO_ID) playPauseButton.id = View.generateViewId()
+            seekBar.nextFocusDownId = playPauseButton.id
+        }
 
         val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL or Gravity.END }
         subtitlesButton = icon(R.drawable.ic_ui_subtitles, "Subtitles", 10, callbacks.onSubtitles)
@@ -399,7 +404,11 @@ class UnifiedPlayerChrome(
         return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60)
     }
 
+    /** When the controls last hid with the progress bar selected (TV: they come back on it). */
+    private var seekHiddenAt = 0L
+
     fun setControlsVisible(visible: Boolean) {
+        if (!visible && controlsShown && seekBar.hasFocus()) seekHiddenAt = android.os.SystemClock.uptimeMillis()
         val appearing = visible && !shownBefore
         shownBefore = visible
         controlsShown = visible
@@ -413,7 +422,11 @@ class UnifiedPlayerChrome(
             (appearing || listOf(topShade, middleControls, bottomControls).none { it.hasFocus() })) playPauseButton.post {
             // Not when a player panel (subtitles, audio, options…) has the selection.
             val focused = playPauseButton.rootView.findFocus()
-            if (focused == null || generateSequence(focused as View?) { it.parent as? View }.any { it === overlay }) playPauseButton.requestFocus()
+            if (focused == null || generateSequence(focused as View?) { it.parent as? View }.any { it === overlay }) {
+                // Still seeking (the bar was selected a moment ago): stay on the bar.
+                val backToSeek = appearing && seekBar.isShown && android.os.SystemClock.uptimeMillis() - seekHiddenAt < 8_000L
+                if (backToSeek) seekBar.requestFocus() else playPauseButton.requestFocus()
+            }
         }
     }
 
