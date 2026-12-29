@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.77
+
+- **Series no longer lists movie categories while categories are being sorted (Stalker).** A category whose name says Movies, Film or Cinema is kept out of Series straight away; one that says Series, Show or Season is kept out of Movies. Names that say neither stay in both until their titles are checked.
+- **Home from the menu: Left opens the menu and it stays open.** It used to close again by itself when pressed soon after arriving.
+
 ## 0.26.76
 
 - **Home: the magnifying glass beside the clock grows into the search bar** (one short animation) instead of a separate box appearing.

@@ -985,10 +985,20 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         val checked=checkedVodRoutes(sourceId)
         // Keep failed/unverified routes visible so the user can open/retry them.
         // Once a route is classified, only the observed Movie or Series view owns it.
-        routes.filter {it.id !in checked}.forEach {route ->
+        // Not checked yet: a name that clearly says Movies (or Series) is kept out of the other
+        // list straight away ("AHA | TAMIL MOVIES" never shows under Series). Names that say
+        // neither (or both) stay in both until checked.
+        routes.filter {it.id !in checked && routeNameKind(it.name).let { k -> k == null || k == kind }}.forEach {route ->
             known.putIfAbsent(route.id,Category(route.id,route.name,kind))
         }
         return known.values.sortedBy {it.name.lowercase(Locale.ROOT)}
+    }
+    /** MOVIE or SERIES when a category name says only one of them, else null. */
+    private fun routeNameKind(name:String):Kind? {
+        val words=name.uppercase(Locale.ROOT).split(Regex("[^A-Z0-9]+")).filter {it.isNotEmpty()}.toSet()
+        val movie=words.any {it in MOVIE_WORDS}
+        val series=words.any {it in SERIES_WORDS}
+        return when { movie && !series -> Kind.MOVIE; series && !movie -> Kind.SERIES; else -> null }
     }
     fun count(sourceId: Long, kind: Kind): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM media WHERE source_id=? AND kind=?", arrayOf(sourceId.toString(),kind.name)).use { c -> c.moveToFirst();c.getInt(0) }
     /** Counts browsable parent titles, excluding cached Series episode children. */
@@ -1327,3 +1337,6 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         return true
     }
 }
+
+private val MOVIE_WORDS=setOf("MOVIE","MOVIES","FILM","FILMS","CINEMA","PELICULAS","FILMES")
+private val SERIES_WORDS=setOf("SERIES","SERIAL","SERIALS","SHOW","SHOWS","SEASON","SEASONS","TVSHOWS","WEBSERIES")

@@ -108,6 +108,14 @@ class MobileHomeActivity : AppCompatActivity() {
     }
 
     /** TV menu's Home: start at the top of Home (the menu was used to go "home", not back to a row). */
+    /** When the remote last sent a key (uptime ms). */
+    private var lastKeyAt = 0L
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) lastKeyAt = android.os.SystemClock.uptimeMillis()
+        return super.dispatchKeyEvent(event)
+    }
+
     private fun handleMenuHome(start: Intent?) {
         if (start?.getBooleanExtra(EXTRA_FROM_MENU, false) != true) return
         start.removeExtra(EXTRA_FROM_MENU)
@@ -115,8 +123,12 @@ class MobileHomeActivity : AppCompatActivity() {
         lastTileKey = null; lastTileIndex = 0
         body.setTag(com.techgorb.iptv.nativeapp.R.id.tv_last_focus, java.lang.ref.WeakReference<View>(null))
         // Twice: Home redraws as it comes back, which can drop the selection onto the menu.
+        // Never once the viewer has pressed a key (Left had just opened the menu, and this
+        // closed it again).
+        val arrivedAt = android.os.SystemClock.uptimeMillis()
         fun toTop(again: Boolean): Unit { window.decorView.postDelayed({
             if (isFinishing || isDestroyed || activeSearch.isNotBlank()) return@postDelayed
+            if (lastKeyAt >= arrivedAt) return@postDelayed
             val f = currentFocus
             val onScreen = f != null && generateSequence(f as View?) { it.parent as? View }.any { it === body }
             if (!again || !onScreen) {
