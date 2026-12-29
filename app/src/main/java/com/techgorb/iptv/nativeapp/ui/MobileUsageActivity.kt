@@ -25,6 +25,7 @@ class MobileUsageActivity : AppCompatActivity() {
     private lateinit var ledger: UsageLedger
     private lateinit var sources: List<com.techgorb.iptv.nativeapp.data.Source>
     private lateinit var page: LinearLayout
+    private var scroll: ScrollView? = null
     private var sourceIndex = 0
     private var activityIndex = 0
 
@@ -37,6 +38,7 @@ class MobileUsageActivity : AppCompatActivity() {
         ledger = UsageLedger(SharedPreferencesUsageStore(this))
         sources = db.sources()
         val scroll = ScrollView(this).apply { isFillViewport = true }
+        this.scroll = scroll
         page = MobileUi.vertical(this, 18)
         scroll.addView(page)
         val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.BG) }
@@ -52,7 +54,7 @@ class MobileUsageActivity : AppCompatActivity() {
     /** Rebuilt after every change; on TV the selection stays on the row you were on. */
     private fun render() {
         if (!::page.isInitialized) { renderRows(); return }
-        TvFocus.rebuildKeepingPlace(page, null) { renderRows() }
+        TvFocus.rebuildKeepingPlace(page, scroll) { renderRows() }   // same scroll: the page never jumps to the top
     }
 
     private fun renderRows() {

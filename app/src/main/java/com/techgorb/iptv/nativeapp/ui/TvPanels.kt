@@ -67,9 +67,31 @@ object TvPanels {
 
     private class DockOnAttach(private val original: android.view.Window.Callback, private val dialog: Dialog) :
         android.view.Window.Callback by original {
+        // The row that opened the pop-up: the selection goes back to it when the pop-up closes
+        // (it landed on the next row down at times).
+        private var opener: java.lang.ref.WeakReference<View>? = null
+
+        private fun activity(): android.app.Activity? {
+            var c: Context? = dialog.context
+            while (c is android.content.ContextWrapper) { if (c is android.app.Activity) return c; c = c.baseContext }
+            return dialog.ownerActivity
+        }
+
         override fun onAttachedToWindow() {
             original.onAttachedToWindow()
+            opener = activity()?.currentFocus?.let { java.lang.ref.WeakReference(it) }
             runCatching { if (isPanel(dialog)) dock(dialog) else TvFocus.attachWindow(dialog.window?.decorView) }
+        }
+
+        override fun onDetachedFromWindow() {
+            original.onDetachedFromWindow()
+            val row = opener?.get() ?: return
+            val host = activity() ?: return
+            row.postDelayed({
+                // Only when the row is still there (a choice that rebuilt the page picks its own place).
+                if (host.isFinishing || !row.isAttachedToWindow || !row.isShown) return@postDelayed
+                if (host.currentFocus !== row) row.requestFocus()
+            }, 60)
         }
     }
 }

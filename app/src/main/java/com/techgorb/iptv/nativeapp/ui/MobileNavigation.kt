@@ -436,6 +436,9 @@ object MobileNavigation {
                         when {
                             destination.label == "Search" -> { closeMenu(); openSearch(activity) }
                             active -> backToScreen()
+                            // Settings opens as a panel over this screen: close the menu first so
+                            // its dimming doesn't stay on top of the screen behind the panel.
+                            destination.label == "Settings" -> { backToScreen(); navigate(activity, destination.label, liveSourceId, this) }
                             else -> navigate(activity, destination.label, liveSourceId, this)
                         }
                     }

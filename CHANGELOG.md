@@ -2,6 +2,12 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.72
+
+- **TV: the screen behind Settings stays in view.** Opening Settings from the side menu left the menu's dimming on, with the panel's own dimming on top, so posters and the player behind went black. The menu now closes first, and the panel dims only lightly.
+- **TV: closing a pop-up (an API key, a limit, a choice) puts the selection back on the row that opened it,** not the row below.
+- **TV Settings › Data usage: setting a limit keeps the page where it was.** It no longer jumps to the top.
+
 ## 0.26.71
 
 - **TV Live and Movies / Series: the category list sits right at the left edge.** No more empty strip beside it until Left opens the menu. The menu slides in over it.

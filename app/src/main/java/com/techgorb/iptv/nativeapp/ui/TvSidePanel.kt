@@ -32,7 +32,7 @@ object TvSidePanel {
         content.removeView(page)
         val holder = FrameLayout(activity)
         holder.addView(View(activity).apply {
-            setBackgroundColor(if (dim) 0x99000000.toInt() else 0x00000000)
+            setBackgroundColor(if (dim) 0x4D000000 else 0x00000000)   // light: posters / the player stay visible
             // Never selectable with the remote (it would show as a grey block); a tap closes the panel.
             isFocusable = false; isFocusableInTouchMode = false
             setOnClickListener { activity.finish() }
