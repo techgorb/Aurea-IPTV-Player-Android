@@ -501,10 +501,21 @@ object MobileNavigation {
             MenuTip.maybeShow(activity, room, drawer)
             // A screen with nothing to select opens the menu, so the remote is never stuck; a
             // screen still loading gets a moment first (the menu no longer flashes up on start).
-            room.postDelayed({
+            // Only before the viewer has pressed anything, and only if the screen is still empty
+            // a second later (a screen redrawing its list, e.g. Downloads while a download
+            // runs, is briefly empty: the menu opened by itself there).
+            val openedAt = android.os.SystemClock.uptimeMillis()
+            fun nothingToSelect(): Boolean {
                 val f = activity.currentFocus
-                if ((f == null || !isInside(f, screen)) && screen.findFocus() == null &&
-                    (screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()) openMenu()
+                return (f == null || !isInside(f, screen)) && screen.findFocus() == null &&
+                    (screen as? android.view.ViewGroup)?.getFocusables(View.FOCUS_FORWARD).isNullOrEmpty()
+            }
+            room.postDelayed({
+                if (TvFocus.lastLeaveKeyAt > openedAt || TvFocus.lastUserKeyAt > openedAt || !nothingToSelect()) return@postDelayed
+                room.postDelayed({
+                    if (TvFocus.lastLeaveKeyAt > openedAt || TvFocus.lastUserKeyAt > openedAt || !nothingToSelect() || expanded) return@postDelayed
+                    openMenu()
+                }, 1000)
             }, 2500)
             // Remember the last item selected in the screen, for Right / Back from the menu; the
             // selection leaving the menu any other way (touch, the screen moving it) closes it.

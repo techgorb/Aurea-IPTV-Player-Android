@@ -87,6 +87,7 @@ object OfflineDownloadManager {
         // Call this from Dispatchers.IO so a storage/WorkManager failure cannot
         // block or crash the UI thread.
         clearPaused(context, item.sourceId, item.kind, item.uid)
+        markCancelled(context, item.sourceId, item.kind, item.uid, false)
         try {
             WorkManager.getInstance(context.applicationContext)
                 .enqueueUniqueWork(unique, ExistingWorkPolicy.KEEP, request)
@@ -125,6 +126,9 @@ object OfflineDownloadManager {
     fun cancel(context: Context, work: WorkInfo) {
         runCatching { AppLog.record(context, "DOWNLOAD", "DOWNLOAD_CANCELLED_BY_USER") }
         val metadata = metadataFor(context, work)
+        // Marked first: the running transfer checks this on every chunk and stops at once,
+        // even where WorkManager's own stop reaches it late.
+        metadata?.let { markCancelled(context, it.sourceId, it.kind, it.uid, true) }
         metadata?.let { setPaused(context, it.sourceId, it.kind, it.uid, false) }
         stopAll(context, work, metadata)
         metadata?.let {
@@ -153,6 +157,16 @@ object OfflineDownloadManager {
     private fun setPaused(context: Context, sourceId: Long, kind: Kind, uid: String, paused: Boolean) {
         context.getSharedPreferences(PAUSE_PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(pauseKey(sourceId, kind, uid), paused).apply()
+    }
+
+    /** Cancelled by the user (cleared when the title is downloaded again). */
+    fun isCancelled(context: Context, sourceId: Long, kind: Kind, uid: String): Boolean =
+        context.getSharedPreferences(PAUSE_PREFS, Context.MODE_PRIVATE).getBoolean("cancel:" + pauseKey(sourceId, kind, uid), false)
+
+    private fun markCancelled(context: Context, sourceId: Long, kind: Kind, uid: String, cancelled: Boolean) {
+        val prefs = context.getSharedPreferences(PAUSE_PREFS, Context.MODE_PRIVATE).edit()
+        if (cancelled) prefs.putBoolean("cancel:" + pauseKey(sourceId, kind, uid), true) else prefs.remove("cancel:" + pauseKey(sourceId, kind, uid))
+        prefs.commit()
     }
 
     private fun clearPaused(context: Context, sourceId: Long, kind: Kind, uid: String) =

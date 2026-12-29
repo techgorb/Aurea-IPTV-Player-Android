@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.79
+
+**Downloads**
+- **Cancel download stops the download at once.** The transfer checks for a cancel at every step (also for HLS / segmented downloads), and anything written after the cancel is removed. The row leaves the list as soon as you press Cancel.
+- **Clearer buttons on each download:** "❚❚ Pause" while it downloads or waits, "▶ Resume" when paused or interrupted, "↻ Retry" after it failed, and "✕ Cancel download". On TV they sit at the start of the row, under the progress bar, and are larger.
+- **The side menu no longer opens by itself while a download runs.** It only opens on its own for a screen that stays empty, before you have pressed anything.
+
 ## 0.26.78
 
 - **Player: the selection stays on the progress bar while seeking, from the very first seek.** Left / Right never move it off the bar. If it slips away without Up, Down, OK or Back (the video reloading after the seek, a button reappearing), it goes straight back.

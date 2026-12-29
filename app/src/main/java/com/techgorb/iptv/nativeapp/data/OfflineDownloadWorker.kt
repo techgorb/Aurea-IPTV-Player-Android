@@ -63,10 +63,21 @@ class OfflineDownloadWorker(context: Context, params: WorkerParameters) : Corout
             // cancellation reaches this coroutine as CancellationException, so persist
             // the last durable byte count here instead of overriding onStopped().
             runCatching { persistStoppedProgress() }
+            runCatching { removeIfCancelled() }
             throw cancel
         } finally {
             if (downloadLockAcquired) DOWNLOAD_MUTEX.unlock()
         }
+    }
+
+    /** Cancelled (not paused): what the transfer wrote after the cancel goes too. */
+    private fun removeIfCancelled() {
+        val sourceId = inputData.getLong(KEY_SOURCE, -1L)
+        val uid = inputData.getString(KEY_UID).orEmpty()
+        val kind = runCatching { Kind.valueOf(inputData.getString(KEY_KIND).orEmpty()) }.getOrNull() ?: return
+        if (!OfflineDownloadManager.isCancelled(applicationContext, sourceId, kind, uid)) return
+        OfflineContentStore.deletePartial(applicationContext, sourceId, kind, uid)
+        OfflineDownloadProgressStore.clear(applicationContext, sourceId, kind, uid)
     }
 
     /** Save a resumable queue snapshot when WorkManager pauses/stops this coroutine. */
@@ -765,6 +776,11 @@ class OfflineDownloadWorker(context: Context, params: WorkerParameters) : Corout
         return SegmentedMediaDownloader.download(
             applicationContext, cacheId, plan, sourceServer, headers,
             followRedirects, allowInsecureHttp,
+            stopRequested = {
+                OfflineDownloadManager.isCancelled(applicationContext, inputData.getLong(KEY_SOURCE, -1L),
+                    runCatching { Kind.valueOf(inputData.getString(KEY_KIND).orEmpty()) }.getOrDefault(Kind.MOVIE),
+                    inputData.getString(KEY_UID).orEmpty())
+            },
             onProgress = { contentLength, bytesDownloaded, percentDownloaded ->
             val wholeResource = plan.format == OfflineStreamFormat.PROGRESSIVE
             // For HLS/DASH/SmoothStreaming, SegmentDownloader's contentLength can
@@ -964,6 +980,9 @@ class OfflineDownloadWorker(context: Context, params: WorkerParameters) : Corout
         val sourceId = inputData.getLong(KEY_SOURCE, -1L)
         val kind = runCatching { Kind.valueOf(inputData.getString(KEY_KIND).orEmpty()) }.getOrDefault(Kind.MOVIE)
         val uid = inputData.getString(KEY_UID).orEmpty()
+        // Cancelled by the user: stop the transfer now (nothing more is written).
+        if (OfflineDownloadManager.isCancelled(applicationContext, sourceId, kind, uid))
+            throw CancellationException("Download cancelled by the user")
         val previousTotal = OfflineDownloadProgressStore.read(applicationContext, sourceId, kind, uid)?.totalBytes ?: 0L
         // Keep the size discovered by inspectStreamFormat when the transfer response
         // omits Content-Length. The UI/notification must not revert to an indeterminate

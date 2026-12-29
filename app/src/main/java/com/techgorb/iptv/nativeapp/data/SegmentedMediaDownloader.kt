@@ -187,6 +187,8 @@ object SegmentedMediaDownloader {
         followRedirects: Boolean,
         allowInsecureHttp: Boolean,
         onProgress: (contentLength: Long, bytesDownloaded: Long, percent: Float) -> Unit,
+        /** True once the user cancelled: the transfer stops at its next progress step. */
+        stopRequested: () -> Boolean = { false },
         resumeValidator: String? = null
     ): Long = withContext(Dispatchers.IO) {
         require(cacheId.isNotBlank()) { "Missing offline cache identity" }
@@ -310,6 +312,7 @@ object SegmentedMediaDownloader {
             runInterruptible {
                 downloader.download(object : Downloader.ProgressListener {
                     override fun onProgress(contentLength: Long, bytesDownloaded: Long, percentDownloaded: Float) {
+                        if (stopRequested()) { runCatching { downloaderRef.get()?.cancel() }; return }
                         val storageError = runCatching { OfflineStorageBudget.checkDuringTransfer(app) }.exceptionOrNull()
                         if (storageError is IOException) {
                             storageLimitError.compareAndSet(null, storageError)
@@ -350,9 +353,11 @@ object SegmentedMediaDownloader {
             cache.keys.filter { it.startsWith(namespace) }.forEach { key ->
                 if (cache.getCachedSpans(key).isEmpty()) cache.removeResource(key)
             }
+            if (stopRequested()) throw CancellationException("Download cancelled by the user")
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: InterruptedException) {
+            if (stopRequested()) throw CancellationException("Download cancelled by the user").apply { initCause(error) }
             storageLimitError.get()?.let { throw it }
             if (sizeExceeded.get()) throw IOException("This download exceeds the 20 GB offline-download limit", error)
             if (job?.isActive == false) throw CancellationException("Segmented download paused or cancelled").apply { initCause(error) }

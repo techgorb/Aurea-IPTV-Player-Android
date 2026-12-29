@@ -155,7 +155,8 @@ class DownloadsActivity : AppCompatActivity() {
                 metadata.createdAt
             )
         }
-        return rows.groupBy { "${it.sourceId}:${it.kind.name}:${it.uid}" }
+        return rows.filter { "${it.sourceId}:${it.kind.name}:${it.uid}" !in cancelledKeys }
+            .groupBy { "${it.sourceId}:${it.kind.name}:${it.uid}" }
             .values.mapNotNull { group ->
                 // The live job wins: a running download must never show as an old stopped one
                 // (that showed Resume while it was downloading, and Cancel hit the wrong job).
@@ -415,15 +416,29 @@ class DownloadsActivity : AppCompatActivity() {
         card.addView(progress, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 8)).apply { topMargin = MobileUi.dp(this@DownloadsActivity, 10) })
         val detail = MobileUi.text(this, progressDetail(item, initial), 11f).apply { setTextColor(MobileUi.MUTED) }
         card.addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@DownloadsActivity, 6) })
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        // The row's two actions, named for what they do now: Pause while it downloads or waits,
+        // Resume once paused or interrupted, Retry after it failed; then Cancel download.
+        val tvRow = TvFocus.isTv(this)
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = (if (tvRow) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
+        }
         val resumable = item.status == "Paused" || item.status == "Failed" || item.status == "Interrupted"
-        val pauseLabel = if (resumable) "Resume" else "Pause"
+        val pauseLabel = when {
+            item.status == "Failed" -> "↻  Retry"
+            resumable -> "▶  Resume"
+            else -> "❚❚  Pause"
+        }
+        val pad = MobileUi.dp(this, if (tvRow) 16 else 13)
+        val buttonHeight = MobileUi.dp(this, if (tvRow) 40 else 36)
         actions.addView(MobileUi.button(this, pauseLabel) { performAction(item, resume = resumable) }.apply {
-            textSize = 11.5f; setPadding(MobileUi.dp(this@DownloadsActivity, 13), MobileUi.dp(this@DownloadsActivity, 8), MobileUi.dp(this@DownloadsActivity, 13), MobileUi.dp(this@DownloadsActivity, 8))
-        }, LinearLayout.LayoutParams(-2, MobileUi.dp(this, 36)).apply { marginEnd = MobileUi.dp(this@DownloadsActivity, 7) })
-        actions.addView(MobileUi.button(this, "Cancel") { cancelItem(item) }.apply {
-            textSize = 11.5f; setTextColor(MobileUi.DANGER); setPadding(MobileUi.dp(this@DownloadsActivity, 13), MobileUi.dp(this@DownloadsActivity, 8), MobileUi.dp(this@DownloadsActivity, 13), MobileUi.dp(this@DownloadsActivity, 8))
-        }, LinearLayout.LayoutParams(-2, MobileUi.dp(this, 36)))
+            textSize = if (tvRow) 12.5f else 11.5f; setPadding(pad, 0, pad, 0)
+            contentDescription = pauseLabel.substringAfter("  ") + " " + item.title
+        }, LinearLayout.LayoutParams(-2, buttonHeight).apply { marginEnd = MobileUi.dp(this@DownloadsActivity, 8) })
+        actions.addView(MobileUi.button(this, "✕  Cancel download") { cancelItem(item) }.apply {
+            textSize = if (tvRow) 12.5f else 11.5f; setTextColor(MobileUi.DANGER); setPadding(pad, 0, pad, 0)
+            contentDescription = "Cancel download of " + item.title
+        }, LinearLayout.LayoutParams(-2, buttonHeight))
         card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@DownloadsActivity, 8) })
         content.addView(SwipeToDelete.wrap(this, card, "Cancel") { restore ->
             TvAlertBuilder(this).setTitle("Cancel ‘${item.title}’?")
@@ -542,12 +557,23 @@ class DownloadsActivity : AppCompatActivity() {
         }
     }
 
+    /** Cancelled here: hidden at once, while WorkManager stops the job. */
+    private val cancelledKeys = HashSet<String>()
+
     private fun cancelItem(item: QueueRow) {
+        val key = "${item.sourceId}:${item.kind.name}:${item.uid}"
+        cancelledKeys += key
+        render()
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { OfflineDownloadManager.cancel(this@DownloadsActivity, item.work) }
                 Toast.makeText(this@DownloadsActivity, "Download cancelled and partial file removed", Toast.LENGTH_SHORT).show()
+                // The job is gone by now; the title can be downloaded (and listed) again.
+                kotlinx.coroutines.delay(4_000L)
+                cancelledKeys -= key
             } catch (_: Exception) {
+                cancelledKeys -= key
+                render()
                 Toast.makeText(this@DownloadsActivity, "Could not cancel this download", Toast.LENGTH_LONG).show()
             }
         }
