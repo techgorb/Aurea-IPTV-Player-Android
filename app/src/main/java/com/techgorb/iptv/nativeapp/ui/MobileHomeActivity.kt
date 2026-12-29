@@ -115,7 +115,7 @@ class MobileHomeActivity : AppCompatActivity() {
         lastTileKey = null; lastTileIndex = 0
         body.setTag(com.techgorb.iptv.nativeapp.R.id.tv_last_focus, java.lang.ref.WeakReference<View>(null))
         // Twice: Home redraws as it comes back, which can drop the selection onto the menu.
-        fun toTop(again: Boolean) = window.decorView.postDelayed({
+        fun toTop(again: Boolean): Unit { window.decorView.postDelayed({
             if (isFinishing || isDestroyed || activeSearch.isNotBlank()) return@postDelayed
             val f = currentFocus
             val onScreen = f != null && generateSequence(f as View?) { it.parent as? View }.any { it === body }
@@ -125,7 +125,7 @@ class MobileHomeActivity : AppCompatActivity() {
                 body.getFocusables(View.FOCUS_DOWN).firstOrNull { it.isShown }?.requestFocus()
             }
             if (!again) toTop(true)
-        }, if (again) 450L else 350L)
+        }, if (again) 450L else 350L) }
         toTop(false)
     }
 
