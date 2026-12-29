@@ -285,6 +285,9 @@ class MobileSettingsActivity : AppCompatActivity() {
         page.addView(tmdbToggle, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 56)).apply { topMargin = MobileUi.dp(this@MobileSettingsActivity, 7) })
         page.addView(MobileUi.settingsRow(this, R.drawable.ic_ui_edit, "TMDB API key",
             if (TmdbSettings.apiKey(this).isBlank()) "Not set" else "Saved") { showTmdbKeyDialog() })
+        val languageRow = MobileUi.settingsRow(this, R.drawable.ic_ui_edit, "Preferred content languages", languagesLabel()) { showLanguagesDialog() }
+        languagesRow = languageRow
+        page.addView(languageRow)
         section(page, "AI HELP · GOOGLE GEMINI")
         addFeatureSwitch(page, "AI search",
             "Understands any search (\u201cthat movie where a man is stuck on Mars\u201d), powers \u201cWhat should I watch?\u201d and fixes messy titles TMDB can\u2019t match. Only your search words or a catalogue title are sent \u2014 never logins, addresses or history.",
@@ -906,6 +909,41 @@ class MobileSettingsActivity : AppCompatActivity() {
                     }
                 }
             }.show()
+    }
+
+    private var languagesRow: LinearLayout? = null
+
+    private fun languagesLabel(): String =
+        com.techgorb.iptv.nativeapp.data.ContentLanguages.selected(this).joinToString(", ") { it.name }
+            .ifBlank { "None · pick some for “Top rated” rows on Home" }
+
+    /** Languages you watch in: a "Top rated" movie row on Home for each (needs TMDB). */
+    private fun showLanguagesDialog() {
+        val all = com.techgorb.iptv.nativeapp.data.ContentLanguages.ALL
+        val chosen = com.techgorb.iptv.nativeapp.data.ContentLanguages.selected(this).map { it.code }.toSet()
+        val checked = BooleanArray(all.size) { all[it].code in chosen }
+        val names = all.map { if (it.code == "hi") "Hindi (with South Indian films dubbed in Hindi)" else it.name }.toTypedArray()
+        TvAlertBuilder(this)
+            .setTitle("Preferred content languages")
+            .setMultiChoiceItems(names, checked) { _, i, on -> checked[i] = on }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val before = languagesLabel()
+                com.techgorb.iptv.nativeapp.data.ContentLanguages.setSelected(this, all.filterIndexed { i, _ -> checked[i] }.map { it.code })
+                TmdbHomeRails.markStale(this)
+                val after = languagesLabel()
+                languagesRow?.let { row -> updateRowValue(row, before, after) }
+                Toast.makeText(this, if (TmdbSettings.enabled(this)) "Home rows will update shortly" else "Saved. Turn on TMDB for the Top rated rows", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
+    private fun updateRowValue(group: android.view.ViewGroup, old: String, new: String) {
+        for (i in 0 until group.childCount) {
+            val c = group.getChildAt(i)
+            if (c is TextView && c.text.toString() == old) { c.text = new; return }
+            if (c is android.view.ViewGroup) updateRowValue(c, old, new)
+        }
     }
 
     private fun showTmdbKeyDialog() {

@@ -841,7 +841,8 @@ class MobileHomeActivity : AppCompatActivity() {
     }
 
     private fun renderTmdbRails(sourceIds: List<Long>) {
-        val setKey = sourceIds.sorted().joinToString(",")
+        // The languages chosen in Settings are part of the rows (a change rebuilds them).
+        val setKey = sourceIds.sorted().joinToString(",") + "|" + com.techgorb.iptv.nativeapp.data.ContentLanguages.signature(this)
         val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(slot, LinearLayout.LayoutParams(-1, -2))
         tmdbSlot = slot

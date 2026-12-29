@@ -28,6 +28,8 @@ object TmdbHomeRails {
     /** True while the saved rows are less than 24 hours old (and for these sources). */
     fun isFresh(context: Context, sourceIds: List<Long>): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Languages changed in Settings: rebuild.
+        if (prefs.getString("langs", "") != com.techgorb.iptv.nativeapp.data.ContentLanguages.signature(context)) return false
         // Built for these sources or more (one was only switched off): still fresh.
         return savedIds(prefs).containsAll(sourceIds) && System.currentTimeMillis() - prefs.getLong("at", 0L) <= TTL_MS
     }
@@ -90,9 +92,11 @@ object TmdbHomeRails {
         // so posters never swap places on screen.
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = savedOrder(prefs)
-        val reorder = previous.isEmpty() || System.currentTimeMillis() - prefs.getLong("order_at", 0L) >= ORDER_MS
+        val reorder = previous.isEmpty() || System.currentTimeMillis() - prefs.getLong("order_at", 0L) >= ORDER_MS ||
+            prefs.getString("langs", "") != com.techgorb.iptv.nativeapp.data.ContentLanguages.signature(context)
         // Stalker sources are checked with portal searches: at most ~90 per rebuild.
-        val budget = com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.Budget(90, label = "home_rows")
+        val languages = com.techgorb.iptv.nativeapp.data.ContentLanguages.selected(context)
+        val budget = com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.Budget(90 + 25 * languages.size, label = "home_rows")
         // Each row appears as soon as it's ready (titles already in your library are
         // matched first; portal searches only fill the gaps), rather than all at the end.
         val rails = ArrayList<Rail>()
@@ -108,6 +112,16 @@ object TmdbHomeRails {
             // Rows appear one by one only the first time; a daily reorder is saved in one go at the end.
             if (!reorder || previous[title] == null) { savePartial(context, sourceIds, rail); runCatching { onRail() } }
         }
+        // "Top rated Hindi movies", "Top rated English movies"…: one row per language chosen in
+        // Settings. Hindi also takes in South Indian films your provider has in Hindi.
+        for (language in languages) {
+            val title = "Top rated ${language.name} movies"
+            val found = runCatching { topRatedIn(context, db, sources, language, budget) }.getOrDefault(emptyList())
+            val ordered = if (reorder) found else keepOrder(previous[title].orEmpty(), found)
+            val rail = Rail(title, HiddenContentStore.visible(context, ordered)).takeIf { it.entries.size >= 6 } ?: continue
+            rails += rail
+            if (!reorder || previous[title] == null) { savePartial(context, sourceIds, rail); runCatching { onRail() } }
+        }
         budget.report(context)
         // Stalker searches had to wait (mobile data / playing): try again in 30 minutes, not 12 hours.
         // A stable rebuild keeps rows it couldn't rebuild this time (and their place).
@@ -119,6 +133,49 @@ object TmdbHomeRails {
         save(context, sourceIds, finalRails, retrySoon = budget.skipped.isNotBlank())
         if (reorder) prefs.edit().putLong("order_at", System.currentTimeMillis()).apply()
         return finalRails
+    }
+
+    private fun topRatedList(context: Context, codes: String, minVotes: Int): List<TmdbClient.ListItem> =
+        TmdbClient.list(context, "discover/movie", "movie", mapOf(
+            "with_original_language" to codes, "sort_by" to "vote_average.desc",
+            "vote_count.gte" to minVotes.toString(), "include_adult" to "false"), pages = 3)
+
+    private suspend fun topRatedIn(context: Context, db: CatalogDatabase, sources: List<com.techgorb.iptv.nativeapp.data.Source>,
+                                   language: com.techgorb.iptv.nativeapp.data.ContentLanguages.Language,
+                                   budget: com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.Budget): List<MediaEntry> {
+        val originals = topRatedList(context, language.code, language.minVotes)
+        val at = java.util.TreeMap<Int, MediaEntry>()
+        com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.findEach(context, db, sources,
+            originals.map { Triple(Kind.MOVIE, it.title, it.year) }, budget, 20) { i, hit -> at[i] = hit }
+        val main = at.values.toList()
+        if (language.code != "hi") return main
+        // Dubbed into Hindi: the provider's copy has to say so (title or category).
+        val southVotes = 150
+        val dubbedFrom = topRatedList(context, com.techgorb.iptv.nativeapp.data.ContentLanguages.HINDI_DUB_FROM.joinToString("|"), southVotes)
+        val ids = sources.map { it.id }
+        val ok = HiddenContentStore.visibleFilter(context)
+        val hindi: (MediaEntry) -> Boolean = { ok(it) && ParentalControls.visibleMedia(context, it) &&
+            com.techgorb.iptv.nativeapp.data.ContentLanguages.saysLanguage(it, language) }
+        val dubbed = ArrayList<MediaEntry>()
+        val seen = main.map { "${it.sourceId}:${it.uid}" }.toMutableSet()
+        for (rec in dubbedFrom) {
+            if (dubbed.size >= 12) break
+            var hit = com.techgorb.iptv.nativeapp.data.LibraryMatch.find(db, ids, Kind.MOVIE, rec.title, rec.year, "", hindi)
+            if (hit == null && budget.remaining > 0 && sources.any { it.type == com.techgorb.iptv.nativeapp.data.SourceType.STALKER }) {
+                // A portal search brings the title (and its Hindi copy) into the library first.
+                com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.find(context, db, sources, Kind.MOVIE, rec.title, rec.year, budget, local = false)
+                hit = com.techgorb.iptv.nativeapp.data.LibraryMatch.find(db, ids, Kind.MOVIE, rec.title, rec.year, "", hindi)
+            }
+            if (hit != null && seen.add("${hit.sourceId}:${hit.uid}")) dubbed += hit
+        }
+        // Both lists are best first: two Hindi originals, then one dubbed film, and so on.
+        val out = ArrayList<MediaEntry>()
+        var a = 0; var b = 0
+        while (a < main.size || b < dubbed.size) {
+            repeat(2) { if (a < main.size) out += main[a++] }
+            if (b < dubbed.size) out += dubbed[b++]
+        }
+        return out
     }
 
     /** Titles already in the row stay where they are; newly found ones are added at the end. */
@@ -154,6 +211,7 @@ object TmdbHomeRails {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("for", key(sourceIds))
+            .putString("langs", com.techgorb.iptv.nativeapp.data.ContentLanguages.signature(context))
             .putLong("at", System.currentTimeMillis() - if (retrySoon) TTL_MS - 30 * 60 * 1000L else 0L)
             .putString("rails", arr.toString()).apply()
     }

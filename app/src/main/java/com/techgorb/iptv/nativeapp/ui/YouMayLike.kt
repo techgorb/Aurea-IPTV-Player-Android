@@ -11,8 +11,8 @@ import com.techgorb.iptv.nativeapp.data.CatalogDatabase
  * Recommendations from what you watched (playback history plus titles you marked as
  * watched): TMDB "people who liked this also liked", kept only when your own sources
  * have them, and never something you've already watched.
- *  - "Because you watched X" for your two most recent titles
- *  - "Top picks for you" mixing recommendations from up to eight recent titles
+ *  - one row, "Recommended for you", mixing picks from up to eight recent titles
+ *    (taken in turn, the most recent first), instead of a row per title
  * Computed off the main thread and cached for 6 hours (per profile and source set).
  */
 object YouMayLike {
@@ -69,7 +69,6 @@ object YouMayLike {
         }.distinctBy { it.third.tmdbId }.take(8).toList()
         if (seeds.isEmpty()) { store(cacheKey, emptyList()); return emptyList() }
 
-        val used = HashSet<String>()
         val sources = db.sources().filter { it.id in sourceIds }
         val budget = com.techgorb.iptv.nativeapp.data.ProviderTitleLookup.Budget(60, label = "recommendations")
         suspend fun picksFor(seedKind: Kind, match: TmdbClient.Metadata, limit: Int): List<MediaEntry> {
@@ -85,20 +84,16 @@ object YouMayLike {
             return out
         }
 
-        val rails = ArrayList<Rail>()
-        seeds.take(2).forEach { (owner, kind, match) ->
-            val picks = HiddenContentStore.visible(context, picksFor(kind, match, 14))
-            if (picks.size >= 3) {
-                rails += Rail("Because you watched ${match.title.ifBlank { owner.name }}", picks)
-                picks.forEach { used += it.uid }
-            }
-        }
+        // Taken in turn from each title (newest first), so no one title fills the row.
+        val perSeed = seeds.map { (_, kind, match) -> picksFor(kind, match, 8) }
         val mixed = LinkedHashMap<String, MediaEntry>()
-        seeds.drop(rails.size.coerceAtMost(2)).forEach { (_, kind, match) ->
-            picksFor(kind, match, 6).forEach { if (it.uid !in used && mixed.size < 16) mixed.putIfAbsent(it.uid, it) }
+        var round = 0
+        while (mixed.size < 24 && perSeed.any { round < it.size }) {
+            perSeed.forEach { list -> list.getOrNull(round)?.let { if (mixed.size < 24) mixed.putIfAbsent("${it.sourceId}:${it.uid}", it) } }
+            round++
         }
-        val top = HiddenContentStore.visible(context, mixed.values.toList())
-        if (top.size >= 3) rails += Rail("Top picks for you", top)
+        val picks = HiddenContentStore.visible(context, mixed.values.toList())
+        val rails = if (picks.size >= 3) listOf(Rail("Recommended for you · based on what you've watched", picks)) else emptyList()
         budget.report(context)
         store(cacheKey, rails)
         if (budget.skipped.isNotBlank()) cachedAt = System.currentTimeMillis() - TTL_MS + 30 * 60 * 1000L

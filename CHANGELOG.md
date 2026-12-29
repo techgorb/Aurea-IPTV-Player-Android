@@ -2,6 +2,14 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.86
+
+**Home rows**
+- **One "Recommended for you · based on what you've watched" row** replaces the separate "Because you watched …" rows and "Top picks for you". It takes picks from your recent titles in turn, most recent first, so no single title fills it.
+- **Top rated rows in your languages.** New in Settings › Library & artwork: **Preferred content languages** (Hindi, English, Gujarati, Marathi, Tamil, Telugu and more). Home gets a "Top rated Hindi movies", "Top rated English movies" … row for each language you pick: TMDB's highest-rated films in that language that your sources have. Smaller film industries count with a lower vote bar, so their rows aren't empty. A row only shows with at least 6 titles.
+- **Hindi includes South Indian films dubbed in Hindi** (Telugu, Tamil, Malayalam, Kannada), when your provider's copy says it is Hindi in its title or category ("Pushpa (Hindi)", "Hindi Dubbed"…). They are mixed in with the Hindi originals.
+- Built in the background and saved, like the other TMDB rows; changing the languages rebuilds them.
+
 ## 0.26.85
 
 - **Actor / director page: the selection stays where you are while their titles load.** As more of their movies and series are found, the selection stays on the same poster, at the same spot, instead of jumping to the biography.
