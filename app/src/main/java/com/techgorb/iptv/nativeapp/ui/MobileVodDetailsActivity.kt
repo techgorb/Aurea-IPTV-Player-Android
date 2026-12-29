@@ -308,14 +308,8 @@ class MobileVodDetailsActivity : AppCompatActivity() {
                             movieDownloadQueued = true
                             if (!isFinishing && !isDestroyed) {
                                 downloadButton.text = "Queued"
-                                TvAlertBuilder(this@MobileVodDetailsActivity)
-                                    .setTitle("Added to Downloads")
-                                    .setMessage("${item.name} is in your download queue. You can watch its progress, pause, resume or cancel it from Downloads.")
-                                    .setNegativeButton("Keep browsing", null)
-                                    .setPositiveButton("View downloads") { _, _ ->
-                                        startActivity(Intent(this@MobileVodDetailsActivity, DownloadsActivity::class.java))
-                                    }
-                                    .show()
+                                // Just a short note; progress, pause and cancel are in Downloads.
+                                Toast.makeText(this@MobileVodDetailsActivity, "Downloading… (see Downloads)", Toast.LENGTH_SHORT).show()
                             }
                         }
                     } catch (cancel: kotlinx.coroutines.CancellationException) {

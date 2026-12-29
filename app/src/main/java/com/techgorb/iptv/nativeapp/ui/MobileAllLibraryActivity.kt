@@ -236,16 +236,18 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         details.addView(tvPlot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         root.addView(details, FrameLayout.LayoutParams(((screenW - left) * 0.5f).toInt(), -2, Gravity.TOP or Gravity.START).apply { leftMargin = left; topMargin = dp(56) })
 
-        // Top right, beside the clock: this screen's own Search and Sort (Up from the posters).
-        tvControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+        // Top right, as on Home: Sort, then the magnifying glass beside the clock, which grows
+        // into this screen's search box (Up from the posters).
         search = MobileUi.input(this, "Search ${if (kind == Kind.MOVIE) "movies" else "series"}").apply { textSize = 13f }
-        searchColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        searchColumn.addView(search, LinearLayout.LayoutParams(-1, dp(38)))
-        RecentSearches.attach(search, "library_${kind.name}")   // recent searches under the box
-        tvControls.addView(searchColumn, LinearLayout.LayoutParams(dp(240), -2))
-        sortButton = MobileUi.button(this, sortLabel()) { showSortMenu() }.apply { textSize = 11.5f; setPadding(dp(12), 0, dp(12), 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(140) }
-        tvControls.addView(sortButton, LinearLayout.LayoutParams(-2, dp(36)).apply { marginStart = dp(8) })
-        root.addView(tvControls, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); rightMargin = dp(150) })
+        sortButton = MobileUi.button(this, sortLabel()) { showSortMenu() }.apply {
+            textSize = 11.5f; setPadding(dp(14), 0, dp(14), 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(150)
+            TvClockSearch.pill(this, resources.displayMetrics.density)
+        }
+        // Holds them until the clock bar takes them (it is the same bar once installed).
+        tvControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(sortButton); addView(search) }
+        TvClockSearch.install(this, search, listOf(sortButton), "library_${kind.name}") { installed ->
+            tvSearch = installed; tvControls = installed.bar
+        }
 
         // The posters along the bottom half: one category as a grid, or "All" as one row per category.
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -315,7 +317,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                 override fun onOpen(item: MediaEntry) = open(item)
                 override fun onLongPress(item: MediaEntry) { ContentActions.show(this@MobileAllLibraryActivity, item) { } }
                 override fun onLeftEdge() = focusSelectedCategory()
-                override fun onTopEdge() { search.requestFocus() }
+                override fun onTopEdge() { focusTopControls() }
             })
         bottom.addView(shelves.view, LinearLayout.LayoutParams(-1, dp(areaH)))
         // Nothing in the grid (a search with no results, an empty category): the picture and
@@ -392,7 +394,8 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     }
 
     private lateinit var tvControls: LinearLayout
-    private lateinit var searchColumn: LinearLayout
+    private var tvSearch: TvClockSearch? = null
+    private fun focusTopControls() { tvSearch?.focusEntry() ?: search.requestFocus() }
     private lateinit var tvLabelRow: LinearLayout
     private lateinit var shelves: TvShelves
     private var shelvesFocusedOnce = false
@@ -596,7 +599,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             when (event.keyCode) {
                 // Up from the top row of the grid: Search / Sort at the top right.
                 android.view.KeyEvent.KEYCODE_DPAD_UP -> if (pos in 0 until GRID_SPAN) {
-                    if (down && event.repeatCount == 0) search.requestFocus()
+                    if (down && event.repeatCount == 0) focusTopControls()
                     return true
                 }
                 // Down on the last row stays.
@@ -636,11 +639,10 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                 // Down from Search / Sort (or a recent search under the box): the posters.
                 android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
                     // From the box: its recent searches first, when shown.
-                    if (focus === search && searchColumn.getFocusables(View.FOCUS_DOWN).any { it !== search && it.isShown }) return false
+                    if (focus === search && tvSearch?.strip?.isShown == true) { if (down) tvSearch?.strip?.requestFocus(View.FOCUS_DOWN); return true }
                     if (down) focusPosterRow(); return true
                 }
-                android.view.KeyEvent.KEYCODE_DPAD_UP -> if (focus === search || focus === sortButton) return true
-                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (focus === sortButton) return true
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> return true
             }
         }
         return false

@@ -388,7 +388,9 @@ object MobileNavigation {
                 orientation = LinearLayout.VERTICAL
                 tag = TvFocus.RAIL_TAG
             }
-            drawer.addView(rail, LinearLayout.LayoutParams(-1, -2))
+            // Options centred; the download in progress (if any) at the bottom.
+            drawer.addView(rail, LinearLayout.LayoutParams(-1, -1))
+            rail.addView(View(activity), LinearLayout.LayoutParams(-1, 0, 1f))
             drawer.setTag(R.id.tv_menu_bar, true)
             var lastContent: java.lang.ref.WeakReference<View>? = null
             var selectedTab: View? = null
@@ -399,11 +401,13 @@ object MobileNavigation {
             var leftViaMenu = false
             val labels = mutableListOf<View>()
             val tabs = mutableListOf<View>()
+            var menuDownload: TvMenuDownload? = null
             fun layoutDrawer() {
                 val lp = drawer.layoutParams as? FrameLayout.LayoutParams ?: return
                 val w = dp(if (expanded) 236 else TV_STRIP_DP)
                 if (lp.width != w) { lp.width = w; drawer.layoutParams = lp }
                 labels.forEach { it.visibility = if (expanded) View.VISIBLE else View.GONE }
+                menuDownload?.setExpanded(expanded)
                 tabs.forEach { it.isFocusable = expanded }
                 drawer.background = if (expanded || stripWanted)
                     GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFA0B0E13.toInt(), 0xF20B0E13.toInt())) else null
@@ -472,6 +476,12 @@ object MobileNavigation {
             room.addView(scrim, FrameLayout.LayoutParams(-1, -1))
             room.addView(drawer, FrameLayout.LayoutParams(dp(TV_STRIP_DP), -1, Gravity.START))
             content.addView(room, FrameLayout.LayoutParams(-1, -1))
+            // The download bubble lives in the rail (so the menu stays open while it is selected).
+            menuDownload = TvMenuDownload(activity, onUpFromButtons = { tabs.lastOrNull()?.requestFocus() },
+                onRight = { backToScreen() }).also {
+                    rail.addView(View(activity), LinearLayout.LayoutParams(-1, 0, 1f))
+                    rail.addView(it.view, LinearLayout.LayoutParams(-1, -2))
+                }
             menuOpeners[activity] = { openMenu() }
             menuOpen[activity] = { expanded }
             menuClosers[activity] = { leftViaMenu = false; closeMenu(); TvFocus.clearStaleMarks(rail) }
@@ -484,7 +494,9 @@ object MobileNavigation {
                     val at = tabs.indexOf(v)
                     when (keyCode) {
                         android.view.KeyEvent.KEYCODE_DPAD_UP -> { tabs.getOrNull(at - 1)?.requestFocus(); true }
-                        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { tabs.getOrNull(at + 1)?.requestFocus(); true }
+                        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (at == tabs.size - 1) menuDownload?.focusButtons() else tabs.getOrNull(at + 1)?.requestFocus(); true
+                        }
                         android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { if (event.repeatCount == 0) backToScreen(); true }
                         android.view.KeyEvent.KEYCODE_DPAD_LEFT -> true
                         else -> false

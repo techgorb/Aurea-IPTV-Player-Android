@@ -156,7 +156,7 @@ object OfflineDownloadManager {
 
     private fun setPaused(context: Context, sourceId: Long, kind: Kind, uid: String, paused: Boolean) {
         context.getSharedPreferences(PAUSE_PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(pauseKey(sourceId, kind, uid), paused).apply()
+            .putBoolean(pauseKey(sourceId, kind, uid), paused).commit()
     }
 
     /** Cancelled by the user (cleared when the title is downloaded again). */

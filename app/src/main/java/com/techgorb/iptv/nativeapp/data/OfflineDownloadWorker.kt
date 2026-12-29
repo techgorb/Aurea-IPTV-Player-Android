@@ -777,9 +777,11 @@ class OfflineDownloadWorker(context: Context, params: WorkerParameters) : Corout
             applicationContext, cacheId, plan, sourceServer, headers,
             followRedirects, allowInsecureHttp,
             stopRequested = {
-                OfflineDownloadManager.isCancelled(applicationContext, inputData.getLong(KEY_SOURCE, -1L),
-                    runCatching { Kind.valueOf(inputData.getString(KEY_KIND).orEmpty()) }.getOrDefault(Kind.MOVIE),
-                    inputData.getString(KEY_UID).orEmpty())
+                val sid = inputData.getLong(KEY_SOURCE, -1L)
+                val k = runCatching { Kind.valueOf(inputData.getString(KEY_KIND).orEmpty()) }.getOrDefault(Kind.MOVIE)
+                val u = inputData.getString(KEY_UID).orEmpty()
+                OfflineDownloadManager.isCancelled(applicationContext, sid, k, u) ||
+                    OfflineDownloadManager.isPaused(applicationContext, sid, k, u)
             },
             onProgress = { contentLength, bytesDownloaded, percentDownloaded ->
             val wholeResource = plan.format == OfflineStreamFormat.PROGRESSIVE
@@ -983,6 +985,9 @@ class OfflineDownloadWorker(context: Context, params: WorkerParameters) : Corout
         // Cancelled by the user: stop the transfer now (nothing more is written).
         if (OfflineDownloadManager.isCancelled(applicationContext, sourceId, kind, uid))
             throw CancellationException("Download cancelled by the user")
+        // Paused: stop too (the part already saved stays, Resume carries on from it).
+        if (OfflineDownloadManager.isPaused(applicationContext, sourceId, kind, uid))
+            throw CancellationException("Download paused by the user")
         val previousTotal = OfflineDownloadProgressStore.read(applicationContext, sourceId, kind, uid)?.totalBytes ?: 0L
         // Keep the size discovered by inspectStreamFormat when the transfer response
         // omits Content-Length. The UI/notification must not revert to an indeterminate

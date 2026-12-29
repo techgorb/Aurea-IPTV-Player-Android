@@ -2,6 +2,16 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.82
+
+**Downloads**
+- **Pause now stops the download at once** (it kept going before). The part already saved stays, and Resume carries on from it.
+- **Download button: just a short "Downloading…" note**, no dialog to close.
+- **TV side menu: the download in progress at the bottom**, like a browser's download bubble. It shows a ring with the percentage (also in the slim icon strip). With the menu open it adds the title, speed and time left, and round Pause / Resume and Stop buttons (Down from the last menu option).
+
+**TV search, the same on every screen**
+- Movies, Series and Live TV now have the same magnifying glass as Home, just left of the clock. It grows into the search box and shrinks back when you leave it empty. Sort (Movies / Series) and the guide options (Live TV) sit left of it, in the same dark round style. Up from the top row of posters selects it.
+
 ## 0.26.81
 
 **TV**

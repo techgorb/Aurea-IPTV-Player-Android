@@ -84,6 +84,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
     private lateinit var channels: RecyclerView
     private lateinit var adapter: ChannelAdapter
     private lateinit var search: EditText
+    private var tvSearch: TvClockSearch? = null
     private lateinit var status: TextView
     private lateinit var empty: TextView
     private lateinit var skeleton: PlaceholderRows
@@ -537,7 +538,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         }, 700)
         androidx.core.view.ViewCompat.requestApplyInsets(window.decorView)
         skeleton = PlaceholderRows.after(empty, false, 2)
-        RecentSearches.attach(search, "live")
+        if (tvSearch == null) RecentSearches.attach(search, "live")   // TV guide: TvClockSearch attaches them
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -722,7 +723,6 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         tvCatColumn = column
         (search.parent as? android.view.ViewGroup)?.removeView(search)
         search.hint = "Search channels"
-        column.addView(search, LinearLayout.LayoutParams(-1, dp(42)))
         column.addView(catScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
         categoryButton.visibility = View.GONE
         // Preview window at the top, next to the categories.
@@ -743,8 +743,10 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         header.setPadding(0, 0, 0, 0)
         header.getChildAt(0)?.visibility = View.GONE   // Back: the remote's Back key does it
         header.getChildAt(1)?.visibility = View.GONE   // "LIVE TV / source" title: the screen says it already
-        // The guide options (⋮) only: small, at the top right, left of the clock.
-        root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { rightMargin = dp(140); topMargin = dp(8) })
+        // Top right, as on Home, Movies and Series: the guide options (⋮), then the magnifying
+        // glass beside the clock, which grows into the channel search box.
+        (header.getChildAt(header.childCount - 1))?.let { TvClockSearch.pill(it, resources.displayMetrics.density) }
+        TvClockSearch.install(this, search, listOf(header), "live") { tvSearch = it }
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tvInfoName = MobileUi.text(this, "", 13f, true).apply { setTextColor(MobileUi.ACCENT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         tvInfoTitle = MobileUi.text(this, "Choose a channel", 20f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -1065,7 +1067,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
                     // menu. Up from the search box opens the menu.
                     android.view.KeyEvent.KEYCODE_DPAD_UP ->
                         if (index == 0) {
-                            if (tvGuide && search.isShown) search.requestFocus()
+                            if (tvGuide) tvSearch?.focusEntry()
                             true
                         } else false
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN ->

@@ -1449,14 +1449,8 @@ class MobileSeriesActivity : AppCompatActivity() {
                             withContext(Dispatchers.IO) {
                                 OfflineDownloadManager.enqueue(this@MobileSeriesActivity, episode, series.uid, series.name, series.artwork)
                             }
-                            TvAlertBuilder(this@MobileSeriesActivity)
-                                .setTitle("Episode added to Downloads")
-                                .setMessage("${episode.name} is in the queue. You can track progress, pause, resume or cancel it from Downloads.")
-                                .setNegativeButton("Keep browsing", null)
-                                .setPositiveButton("View downloads") { _, _ ->
-                                    startActivity(Intent(this@MobileSeriesActivity, DownloadsActivity::class.java))
-                                }
-                                .show()
+                            // Just a short note; progress, pause and cancel are in Downloads.
+                            Toast.makeText(this@MobileSeriesActivity, "Downloading… (see Downloads)", Toast.LENGTH_SHORT).show()
                             if (holder.download.tag == episodeKey) {
                                 holder.download.text = "◷"
                                 holder.download.contentDescription = "Download queued for ${episode.name}"
