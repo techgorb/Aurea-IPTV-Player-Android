@@ -195,8 +195,9 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         isLive = kindName == Kind.LIVE.name
         requestedOrientation = if (isLive) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR
         enterImmersiveMode()
-        aspectModeIndex = getSharedPreferences("mobile_player", MODE_PRIVATE)
-            .getInt("aspect_ratio_index", 0).coerceIn(aspectModes.indices)
+        // Every title starts in Best fit (the whole picture, its own shape). Another size chosen
+        // with the size button lasts for this playback only.
+        aspectModeIndex = 0
         startPositionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L).coerceAtLeast(0L)
         lastKnownPositionMs = startPositionMs
 

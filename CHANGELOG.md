@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.98
+
+- **Player: every title starts in Best fit**, showing the whole picture in its own shape, in both players. A size you pick with the picture-size button (Fill, Stretch, 16:9…) lasts only for that playback. Before, the last size you picked stayed for everything.
+
 ## 0.26.97
 
 - **TV: Home in the side menu works while you're on Home.** After a search (smart or AI, results or none), choosing Home now ends the search and goes back to the top of Home. Before, it only closed the menu, because Home was already the open tab.

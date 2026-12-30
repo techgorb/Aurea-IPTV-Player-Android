@@ -229,8 +229,9 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         isLivePlayback = intent.getStringExtra("kind") == Kind.LIVE.name
         requestedOrientation = if (isLivePlayback) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR
         enterImmersivePlaybackMode()
-        ratioIndex = getSharedPreferences("mobile_player", MODE_PRIVATE)
-            .getInt("aspect_ratio_index", 0).coerceIn(ratioModes.indices)
+        // Every title starts in Best fit (the whole picture, its own shape). Another size chosen
+        // with the size button lasts for this playback only.
+        ratioIndex = 0
 
         playerRoot = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val root = playerRoot
