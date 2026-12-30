@@ -114,6 +114,30 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
     private var suppressSearchWatcher = false
     private var stalkerCategoryRecoveryJob: Job? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Preview window: a channel "buffering" with many seconds already downloaded has a stuck
+     *  decoder; reload it (at most once every 20 s). Checked every second while this screen shows. */
+    private var previewStalledSince = 0L
+    private var previewLastReloadAt = 0L
+    private val previewStallTask = object : Runnable {
+        override fun run() {
+            val p = previewPlayer
+            if (p != null && !handingOffToFullPlayer && !lentToGuide) {
+                val ahead = p.bufferedPosition - p.currentPosition
+                val stuck = p.playWhenReady && p.playbackState == Player.STATE_BUFFERING && ahead > 8_000L
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (!stuck) previewStalledSince = 0L
+                else if (previewStalledSince == 0L) previewStalledSince = now
+                else if (now - previewStalledSince >= 4_000L && now - previewLastReloadAt > 20_000L) {
+                    previewStalledSince = 0L; previewLastReloadAt = now
+                    PlaybackDiagnostics.record(this@MobileLiveActivity, "LIVE_PREVIEW_STALL_RELOAD", source.type.name, Kind.LIVE.name,
+                        p.currentPosition, p.bufferedPosition.coerceAtLeast(0L), 0, null, "aheadMs=$ahead")
+                    p.stop(); p.prepare(); p.play()
+                }
+            }
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
     private val clock by lazy { UiTime.format(this) }
     private val searchTask = Runnable {
         query = search.text.toString().trim()
@@ -1226,6 +1250,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
     }
 
     override fun onResume() {
+        mainHandler.removeCallbacks(previewStallTask); mainHandler.postDelayed(previewStallTask, 1_000L)
         super.onResume()
         if (lentToGuide) {
             // Back from the TV guide: the preview comes home (and plays again if Home paused it).
@@ -1353,6 +1378,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
     }
 
     override fun onPause() {
+        mainHandler.removeCallbacks(previewStallTask)
         mainHandler.removeCallbacks(guideRefresh)
         super.onPause()
     }

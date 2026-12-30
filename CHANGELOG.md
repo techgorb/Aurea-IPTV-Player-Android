@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.8
+
+- **Live TV no longer stays frozen.** A channel that stopped while many seconds were already downloaded (the picture stuck, "buffering" forever) is now reloaded after 4 seconds, in the preview window and full screen. If it freezes again within two minutes in full screen, the channel switches to VLC. Each freeze is logged with the decoder's frame counts (LIVE_STALL_RECOVERY, LIVE_PREVIEW_STALL_RELOAD).
+
 ## 0.27.7
 
 - **Frees space left by old downloads.** Downloads that were cancelled or removed could leave their data behind (1.26 GB on one TV whose Downloads screen was empty). On start, while no download is queued or running, data that no download refers to is deleted (ORPHAN_DOWNLOAD_DATA_REMOVED in the app log).

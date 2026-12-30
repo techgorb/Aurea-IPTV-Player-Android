@@ -217,22 +217,33 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private var liveStallLastRecoveryAt = 0L
 
     /** Live: "buffering" while many seconds are already downloaded means the decoder is stuck
-     *  (seen after the preview hands over to full screen). Flush and jump to the live edge. */
+     *  (jumping to the live point did not free it). First time: reload the channel. Again
+     *  within two minutes: hand the channel to VLC, which plays these streams more reliably. */
     private fun liveStallCheck(active: Player, now: Long) {
         val ahead = active.bufferedPosition - active.currentPosition
         val stuck = isLivePlayback && active.playWhenReady && active.playbackState == Player.STATE_BUFFERING && ahead > 8_000L
         if (!stuck) { liveStalledSince = 0L; return }
         if (liveStalledSince == 0L) { liveStalledSince = now; return }
-        if (now - liveStalledSince < 5_000L) return
+        if (now - liveStalledSince < 4_000L) return
         if (now - liveStallLastRecoveryAt > 120_000L) liveStallRecoveries = 0
         liveStallRecoveries++
         liveStallLastRecoveryAt = now
         liveStalledSince = 0L
-        PlaybackDiagnostics.record(this, "LIVE_STALL_RECOVERY", playingSource?.type?.name.orEmpty(),
-            playingEntry?.kind?.name.orEmpty(), active.currentPosition, active.bufferedPosition.coerceAtLeast(0L), liveStallRecoveries, null,
-            "aheadMs=$ahead action=" + if (liveStallRecoveries <= 2) "seek_live_edge" else "reload")
-        if (liveStallRecoveries <= 2) active.seekToDefaultPosition()
-        else { active.stop(); active.prepare(); active.seekToDefaultPosition(); active.play(); liveStallRecoveries = 0 }
+        val exo = active as? androidx.media3.exoplayer.ExoPlayer
+        val counters = exo?.videoDecoderCounters?.let { "videoRendered=${it.renderedOutputBufferCount} videoDropped=${it.droppedBufferCount} videoSkipped=${it.skippedOutputBufferCount}" }.orEmpty()
+        val audio = exo?.audioDecoderCounters?.let { "audioIn=${it.queuedInputBufferCount}" }.orEmpty() +
+            " audioFormat=${exo?.audioFormat?.sampleMimeType.orEmpty()} videoFormat=${exo?.videoFormat?.sampleMimeType.orEmpty()}"
+        val source = playingSource; val item = playingEntry
+        val toVlc = liveStallRecoveries >= 2 && exo != null && source != null && item != null && !isOfflinePlayback &&
+            !BackgroundPlaybackPreferences.enabled(this, source.id, Kind.LIVE, item.categoryId)
+        PlaybackDiagnostics.record(this, "LIVE_STALL_RECOVERY", source?.type?.name.orEmpty(),
+            item?.kind?.name.orEmpty(), active.currentPosition, active.bufferedPosition.coerceAtLeast(0L), liveStallRecoveries, null,
+            "aheadMs=$ahead $counters $audio action=" + if (toVlc) "libvlc" else "reload")
+        if (toVlc) {
+            liveStallRecoveries = 0
+            launchVlcFallback(exo!!, source!!, item!!, Kind.LIVE,
+                PlaybackException("Live picture stuck while buffered", null, PlaybackException.ERROR_CODE_TIMEOUT))
+        } else { active.stop(); active.prepare(); active.play() }
     }
 
     private var lastTimelineDiagnosticAtMs = 0L
