@@ -23,7 +23,7 @@ private const val YEAR_SQL = "(CASE WHEN instr(m.stalker_meta,'\"year\":\"')>0 T
     "WHEN instr(m.name,'(19')>0 THEN CAST(substr(m.name,instr(m.name,'(19')+1,4) AS INTEGER) ELSE -1 END)"
 
 class CatalogDatabase private constructor(context: Context, private val isShared: Boolean) :
-    SQLiteOpenHelper(context.applicationContext, "iptv_native.db", null, 21) {
+    SQLiteOpenHelper(context.applicationContext, "iptv_native.db", null, 22) {
     constructor(context: Context) : this(context, false)
     private val appContext=context.applicationContext
     fun applicationContext():Context = appContext
@@ -95,6 +95,8 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         db.execSQL("CREATE INDEX idx_media_cat ON media(source_id,kind,category_id,name COLLATE NOCASE)")
         db.execSQL("CREATE INDEX idx_media_browse ON media(source_id,kind,name COLLATE NOCASE)")
         db.execSQL("CREATE INDEX idx_media_raw ON media(source_id,kind,id)")
+        // A–Z across several sources at once, read in order straight from the index.
+        db.execSQL("CREATE INDEX idx_media_kind_name ON media(kind,name COLLATE NOCASE)")
         // Find episodes of a single show without scanning a 200K-title library.
         db.execSQL("CREATE INDEX idx_media_parent ON media(source_id,kind,parent_id,name COLLATE NOCASE)")
         db.execSQL("CREATE TABLE scan_media(session TEXT NOT NULL,source_id INTEGER NOT NULL,id TEXT NOT NULL,kind TEXT NOT NULL,category_id TEXT NOT NULL,category_name TEXT NOT NULL,name TEXT NOT NULL,url TEXT,artwork TEXT,extension TEXT,parent_id TEXT,subtitle TEXT,stalker_meta TEXT DEFAULT '',epg_id TEXT DEFAULT '',uid TEXT NOT NULL,provider_added_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(session,source_id,uid,kind))")
@@ -245,6 +247,9 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         }
         if (oldVersion < 21) {
             ensureColumn(db, "stalker_index_progress", "page_size", "INTEGER NOT NULL DEFAULT 0")
+        }
+        if (oldVersion < 22) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_kind_name ON media(kind,name COLLATE NOCASE)")
         }
 
         if (oldVersion < 18) {
@@ -1120,12 +1125,23 @@ class CatalogDatabase private constructor(context: Context, private val isShared
             " AND EXISTS(SELECT 1 FROM favorites f WHERE f.source_id=m.source_id AND f.kind=m.kind AND f.id=m.uid)" else ""
         val parent=if(kind==Kind.SERIES)" AND (m.parent_id IS NULL OR m.parent_id='')" else ""
         val selectedCategory=categoryId?.takeIf {it.isNotBlank() && query?.isBlank()!=false}
+        // A category: first collect its titles (from the title's own category and from the
+        // extra-category list), then sort only those. The old "this category OR listed in it"
+        // test could not use an index and checked every title of a 250,000-title source.
         val categoryFilter=if(selectedCategory!=null)
-            " AND (m.category_id=? OR EXISTS(SELECT 1 FROM media_category_memberships mc WHERE mc.source_id=m.source_id AND mc.kind=m.kind AND mc.uid=m.uid AND mc.category_id=?))"
+            " AND m.rowid IN (SELECT c1.rowid FROM media c1 WHERE c1.source_id IN ($placeholders) AND c1.kind=? AND c1.category_id=?" +
+                " UNION ALL SELECT c2.rowid FROM media_category_memberships mc JOIN media c2 ON c2.source_id=mc.source_id AND c2.uid=mc.uid AND c2.kind=mc.kind" +
+                " WHERE mc.source_id IN ($placeholders) AND mc.kind=? AND mc.category_id=?)"
             else ""
+        val categoryArgs:List<String> = if(selectedCategory==null) emptyList() else
+            sourceIds.map{it.toString()} + listOf(kind.name,selectedCategory) + sourceIds.map{it.toString()} + listOf(kind.name,selectedCategory)
+        // Several sources, A–Z: read the type+name index in order and filter by source, so a
+        // page of 80 needs no sort of the whole library ("+" keeps SQLite off the per-source index).
+        val multiNameOrder=sourceIds.size>1 && selectedCategory==null && (sort==VodSort.NAME_ASC || sort==VodSort.NAME_DESC)
+        val sourceColumn=if(multiNameOrder) "+m.source_id" else "m.source_id"
         val ordering=when(sort) {
-            VodSort.NAME_ASC->"m.name COLLATE NOCASE ASC, m.source_id, m.uid"
-            VodSort.NAME_DESC->"m.name COLLATE NOCASE DESC, m.source_id, m.uid"
+            VodSort.NAME_ASC->"m.name COLLATE NOCASE ASC, m.rowid ASC"
+            VodSort.NAME_DESC->"m.name COLLATE NOCASE DESC, m.rowid DESC"
             VodSort.RECENTLY_LOADED->"CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC, m.provider_added_at DESC, m.rowid DESC"
             VodSort.EARLIER_LOADED->"CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC, CASE WHEN m.provider_added_at>0 THEN m.provider_added_at ELSE m.rowid END ASC"
             VodSort.RATING->"$RATING_SQL DESC, m.name COLLATE NOCASE ASC"
@@ -1138,11 +1154,11 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         val fts=if(search.isNotBlank() && !oneChar)ftsExpression(search) else null
         fun likeTerm(term:String)=(if(oneChar) "" else "%")+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
         val args=if(fts!=null) arrayOf(fts)+sourceIds.map{it.toString()}.toTypedArray()+arrayOf(kind.name)+
-            (if(selectedCategory!=null) arrayOf(selectedCategory,selectedCategory) else emptyArray())+
+            categoryArgs.toTypedArray()+
             arrayOf(limit.coerceIn(1,500).toString(),offset.coerceAtLeast(0).toString())
             else sourceIds.map{it.toString()}.toMutableList().apply {
                 add(kind.name)
-                if(selectedCategory!=null) { add(selectedCategory);add(selectedCategory) }
+                addAll(categoryArgs)
                 if(search.isNotBlank()) search.split(Regex("\\s+")).filter {it.isNotBlank()}.take(8).forEach {term ->
                     add(likeTerm(term))
                 }
@@ -1151,11 +1167,11 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         fun readRows(useFts:Boolean):List<MediaEntry> {
             val activeFts=useFts && fts!=null
             val activeWhere=if(activeFts) "media_search MATCH ? AND m.source_id IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav"
-                else "m.source_id IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav" +
+                else "$sourceColumn IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav" +
                     (if(search.isBlank()) "" else search.split(Regex("\\s+")).filter {it.isNotBlank()}.take(8).joinToString("") {" AND m.name LIKE ? ESCAPE '\\'"})
             val activeArgs=if(activeFts) args else sourceIds.map{it.toString()}.toMutableList().apply {
                 add(kind.name)
-                if(selectedCategory!=null) { add(selectedCategory); add(selectedCategory) }
+                addAll(categoryArgs)
                 if(search.isNotBlank()) search.split(Regex("\\s+")).filter {it.isNotBlank()}.take(8).forEach {term ->
                     add(likeTerm(term))
                 }
