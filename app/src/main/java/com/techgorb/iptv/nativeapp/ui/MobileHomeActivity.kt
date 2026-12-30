@@ -143,7 +143,27 @@ class MobileHomeActivity : AppCompatActivity() {
     private fun handleMenuHome(start: Intent?) {
         if (start?.getBooleanExtra(EXTRA_FROM_MENU, false) != true) return
         start.removeExtra(EXTRA_FROM_MENU)
-        if (!TvFocus.isTvContextPublic(this) || !::body.isInitialized) return
+        if (!::body.isInitialized) return
+        // Home from the menu during a search (an AI search too): the search ends and Home comes
+        // back (it used to stay on the results, so choosing Home seemed to do nothing).
+        val searching = activeSearch.isNotBlank() || homeSearch.text.isNotBlank() ||
+            tvClock?.box?.text?.isNotBlank() == true || tvSearchOpen || smartPendingFor != null
+        if (searching) {
+            searchJob?.cancel(); searchHandler.removeCallbacks(searchDebounce)
+            forceAiFor = null; smartPendingFor = null; smartResult = null; lastSearchRender = null
+            tvClock?.box?.setText("")
+            homeSearch.setText("")
+            searchHandler.removeCallbacks(searchDebounce)
+            activeSearch = ""
+            closeTvSearch()
+            if (!TvFocus.isTvContextPublic(this)) {
+                currentFocus?.let { f -> (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(f.windowToken, 0) }
+                homeSearch.clearFocus()
+            }
+            render()
+            homeScroll.scrollTo(0, 0)
+        }
+        if (!TvFocus.isTvContextPublic(this)) return
         lastTileKey = null; lastTileIndex = 0
         body.setTag(com.techgorb.iptv.nativeapp.R.id.tv_last_focus, java.lang.ref.WeakReference<View>(null))
         // Twice: Home redraws as it comes back, which can drop the selection onto the menu.

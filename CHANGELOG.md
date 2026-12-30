@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.96
+
+- **Home from the menu now ends a search** (an AI search too) and goes back to the top of Home, on TV and phone. Before, it stayed on the results, so choosing Home seemed to do nothing.
+
 ## 0.26.95
 
 - **Home, "Recommended for you": the reason is now under the title** ("Because you watched X", like "10% watched" in Continue watching) instead of a label over the poster.

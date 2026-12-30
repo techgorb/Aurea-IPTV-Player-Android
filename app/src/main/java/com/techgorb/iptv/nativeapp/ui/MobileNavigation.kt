@@ -80,7 +80,10 @@ object MobileNavigation {
                     }
                     setPadding(0, MobileUi.dp(activity, 3), 0, MobileUi.dp(activity, 2))
                     contentDescription = if (active) "${destination.label}, selected" else destination.label
-                    setOnClickListener { if (!(active && isTabRoot(activity))) navigate(activity, destination.label, liveSourceId, this) }
+                    setOnClickListener {
+                        // Home on Home still goes "home" (ends a search, back to the top).
+                        if (!(active && isTabRoot(activity)) || activity is MobileHomeActivity) navigate(activity, destination.label, liveSourceId, this)
+                    }
                 }
                 val icon = ImageView(activity).apply {
                     setImageResource(destination.icon)
