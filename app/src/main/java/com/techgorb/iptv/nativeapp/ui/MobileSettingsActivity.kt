@@ -120,10 +120,7 @@ class MobileSettingsActivity : AppCompatActivity() {
                 setPadding(side, v, side, v)
                 isClickable = true
                 isFocusable = true
-                val selection = this@MobileSettingsActivity.obtainStyledAttributes(
-                    intArrayOf(android.R.attr.selectableItemBackground)
-                )
-                foreground = try { selection.getDrawable(0) } finally { selection.recycle() }
+                foreground = MobileUi.touchForeground(this@MobileSettingsActivity)
                 setOnClickListener { openedFrom = this; openCategory(host) }
             }
             val glyph = MobileUi.text(this, icon, 19f, true).apply {

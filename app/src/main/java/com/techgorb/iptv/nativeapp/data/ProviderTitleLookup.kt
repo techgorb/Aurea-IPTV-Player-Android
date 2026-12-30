@@ -80,7 +80,7 @@ object ProviderTitleLookup {
         // Automatic, no setting: searches the user starts always run; background ones
         // (TMDB home rows, recommendations) pause during playback and in Low data mode.
         if (!budget.interactive && FeaturePreferences.lowDataActive(context)) { budget.skipped = "low_data"; return null }
-        blockedReason(context, budget.interactive)?.let { budget.skipped = it; return null }
+        blockedReason(budget.interactive)?.let { budget.skipped = it; return null }
         val query = searchTerm(title)
         if (query.length < 2) return null
         val repository = CatalogRepository(db)
@@ -110,7 +110,7 @@ object ProviderTitleLookup {
      * Why background portal searches must wait right now, or null if they may run.
      * Only real playback counts: a paused player kept for the mini-player doesn't.
      */
-    private fun blockedReason(context: Context, interactive: Boolean): String? {
+    private fun blockedReason(interactive: Boolean): String? {
         if (interactive) return null
         // Mobile data is fine; users who want to save data turn on Low data mode.
         val playing = runCatching { com.techgorb.iptv.nativeapp.ui.PlayerBackgroundRuntime.isActivelyPlaying() }.getOrDefault(false)

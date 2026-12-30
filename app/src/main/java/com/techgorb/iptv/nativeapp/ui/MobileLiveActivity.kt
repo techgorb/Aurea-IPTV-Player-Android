@@ -1144,8 +1144,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                 if (compact && selected) background = GradientDrawable().apply { setColor(MobileUi.ACCENT_SOFT); cornerRadius = dp(10).toFloat() }
                 tag = if (selected) "selected" else null
-                val ta = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
-                foreground = try { ta.getDrawable(0) } finally { ta.recycle() }
+                foreground = MobileUi.touchForeground(this@MobileLiveActivity)
                 isClickable = true; isFocusable = true
                 setOnClickListener { onTap(); close() }
                 onLongPress?.let { action -> setOnLongClickListener { close(); action(); true } }

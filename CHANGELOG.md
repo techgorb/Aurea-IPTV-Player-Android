@@ -2,6 +2,16 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.99
+
+**Fixes from the app audit**
+- **TV Settings: one highlight only.** Pressing OK on a row no longer shows a second grey press shade under the selection. Phones keep their touch ripple.
+- **TV update: Cancel is no longer selected by itself.** After choosing Update, the download popup selects nothing, so an extra or long OK can't stop the update. To cancel, press an arrow or Back to select Cancel, then OK. The update popups now use the app's TV style.
+- **VLC player while casting:** the subtitle menu has "Subtitle settings" instead of the old "Subtitle timing". The phone's More menus no longer list "Subtitle timing" twice.
+- **Phone bottom bar:** tab names shrink slightly on narrow phones instead of being cut off.
+- Errors when loading seasons, episodes, or refreshing and deleting sources are now recorded in the app log.
+- Removed unused code: an old Movies/Series screen (about 650 lines) and other leftovers.
+
 ## 0.26.98
 
 - **Player: every title starts in Best fit**, showing the whole picture in its own shape, in both players. A size you pick with the picture-size button (Fill, Stretch, 16:9…) lasts only for that playback. Before, the last size you picked stayed for everything.

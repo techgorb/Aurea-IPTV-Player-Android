@@ -649,16 +649,6 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
     fun sources():List<Source> = sourceListCache ?: readableDatabase.rawQuery(
         "SELECT id,name,type,server,username,password,mac,m3u_mode,follow_redirects,allow_insecure_http FROM sources ORDER BY id",null
     ).use {c -> buildList {while(c.moveToNext())add(sourceRow(c))} }.also { sourceListCache = it }
-    /** Single-row lookup avoids decrypting every IPTV credential on each D-pad event. */
-    /** Live channels on the given sources sharing a TV-guide id (backup-channel matching). */
-    fun liveByEpgId(sourceIds:List<Long>,epgId:String,limit:Int=10):List<MediaEntry> {
-        if(sourceIds.isEmpty() || epgId.isBlank())return emptyList()
-        val ph=sourceIds.joinToString(",") {"?"}
-        val keys=readableDatabase.rawQuery("SELECT source_id,uid FROM media WHERE kind='LIVE' AND source_id IN ($ph) AND epg_id<>'' AND lower(epg_id)=lower(?) LIMIT $limit",
-            (sourceIds.map {it.toString()}+epgId).toTypedArray()).use { c -> buildList { while(c.moveToNext()) add(c.getLong(0) to c.getString(1)) } }
-        return keys.mapNotNull { (sid,uid) -> mediaById(sid,Kind.LIVE,uid) }
-    }
-
     fun epgProgramCount(sourceId:Long):Int = runCatching {
         DatabaseUtils.queryNumEntries(readableDatabase,"epg_programs","source_id=?",arrayOf(sourceId.toString())).toInt()
     }.getOrDefault(0)
@@ -1136,9 +1126,6 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                 }
                 add(limit.coerceIn(1,500).toString());add(offset.coerceAtLeast(0).toString())
             }.toTypedArray()
-        val where=if(fts!=null)"media_search MATCH ? AND m.source_id IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav"
-            else "m.source_id IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav" +
-                (if(search.isBlank())"" else search.split(Regex("\\s+")).filter {it.isNotBlank()}.take(8).joinToString("") {" AND m.name LIKE ? ESCAPE '\\'"})
         fun readRows(useFts:Boolean):List<MediaEntry> {
             val activeFts=useFts && fts!=null
             val activeWhere=if(activeFts) "media_search MATCH ? AND m.source_id IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav"
@@ -1168,31 +1155,6 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             else readRows(false)
         return if(indexed.isEmpty() && fts!=null) readRows(false) else indexed
     }
-    /** Keyset-paged search. OFFSET can skip items when provider search inserts
-     * new matches while the user is scrolling; rowid cursors remain stable. */
-    /** Stable, provider-arrival order for horizontal All-category shelves.
-     * Unlike OFFSET + ORDER BY name, membership insertion order never shifts
-     * when later remote pages add an alphabetically earlier movie. A title
-     * present in several categories retains an independent row in each shelf.
-     * Sorting a full remote category alphabetically is only possible when the
-     * provider offers such a server-side sort; the separate category view keeps
-     * its user-selected local sort.
-     */
-    fun railMedia(sourceId:Long,kind:Kind,category:String,limit:Int=80,offset:Int=0):List<MediaEntry> =
-        readableDatabase.rawQuery(
-            "SELECT m.source_id,m.id,m.kind,m.category_id,m.category_name,m.name,m.url,m.artwork,m.extension,m.parent_id,m.subtitle,m.stalker_meta,m.epg_id,m.uid " +
-            "FROM media_category_memberships mc JOIN media m ON m.source_id=mc.source_id AND m.kind=mc.kind AND m.uid=mc.uid " +
-            "WHERE mc.source_id=? AND mc.kind=? AND mc.category_id=? " +
-            "AND (m.kind<>'SERIES' OR m.parent_id IS NULL OR m.parent_id='') " +
-            "ORDER BY mc.rowid ASC LIMIT ? OFFSET ?",
-            arrayOf(sourceId.toString(),kind.name,category,limit.coerceIn(1,500).toString(),offset.coerceAtLeast(0).toString())
-        ).use {c -> buildList {
-            while(c.moveToNext())add(MediaEntry(c.getLong(0),c.getString(1),Kind.valueOf(c.getString(2)),
-                c.getString(3),c.getString(4),c.getString(5),c.getString(6)?:"",c.getString(7)?:"",
-                c.getString(8)?:"",c.getString(9)?:"",c.getString(10)?:"",c.getString(11)?:"",
-                c.getString(12)?:"",c.getString(13)?:c.getString(1)))
-        }}
-
     /**
      * Retrieves every indexed episode for one series across all provider
      * categories/seasons. Auto-next must not stop at the end of the current

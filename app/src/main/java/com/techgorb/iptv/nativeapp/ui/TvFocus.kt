@@ -39,7 +39,6 @@ object TvFocus {
     @Volatile var lastUserKeyAt = 0L
     /** Last Up / Down / OK / Back press (the keys that move the selection on purpose off a slider). */
     @Volatile var lastLeaveKeyAt = 0L
-    private var keyPresses = 0L
 
     @Volatile private var tvCache: Boolean? = null
     fun isTv(activity: Activity): Boolean = tvCache ?: AutoStart.isTv(activity).also { tvCache = it }
@@ -136,62 +135,6 @@ object TvFocus {
             it.getLocationOnScreen(loc); loc[1] + it.height <= top + 4 * d
         }.take(3).joinToString { v -> v.getLocationOnScreen(loc); "${v.javaClass.simpleName}'${v.contentDescription ?: (v as? android.widget.TextView)?.text ?: ""}'@${loc[1]}+${v.height}" }
         return "top=$top menu=${MobileNavigation.hasTvMenu(activity)} above=[$above] focus=${focus.javaClass.simpleName}"
-    }
-
-    /**
-     * A fresh Left that moved nothing (neither the selection nor the page): the left edge of
-     * the screen was reached, so the side menu opens. Text boxes with the cursor inside, the
-     * guide and seek bars use Left themselves.
-     */
-    private fun watchLeftAtEdge(activity: Activity) {
-        val focus = activity.currentFocus ?: return
-        if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar || focus is RecyclerView) return
-        if (focus is EditText && focus.selectionStart > 0) return
-        if (!MobileNavigation.hasTvMenu(activity) || MobileNavigation.isTvMenuOpen(activity)) return
-        // Settings panels: Left at a row does nothing (Back closes the panel).
-        if (activity.javaClass.simpleName in TvSidePanel.SCREENS) return
-        val before = IntArray(2); focus.getLocationOnScreen(before)
-        val pressedAt = keyPresses
-        focus.postDelayed({
-            if (activity.isFinishing || activity.currentFocus !== focus || keyPresses != pressedAt || !focus.isShown) return@postDelayed
-            val after = IntArray(2); focus.getLocationOnScreen(after)
-            if (after[0] == before[0] && after[1] == before[1]) MobileNavigation.openTvMenu(activity)
-        }, 200)
-    }
-
-    @Suppress("unused")
-    private fun watchUpAtTop(activity: Activity) {
-        val focus = activity.currentFocus ?: return
-        if (inTopMenu(focus) || focus is GuideGridView || focus is android.widget.SeekBar || focus is RecyclerView) return
-        val before = IntArray(2); focus.getLocationOnScreen(before)
-        val pressedAt = keyPresses
-        focus.postDelayed({
-            if (activity.isFinishing || activity.currentFocus !== focus || keyPresses != pressedAt || !focus.isShown) return@postDelayed
-            val after = IntArray(2); focus.getLocationOnScreen(after)
-            if (after[0] == before[0] && after[1] == before[1]) MobileNavigation.openTvMenu(activity)
-        }, 220)
-    }
-
-    /** The selected item has nothing selectable drawn above it on the screen (the top menu aside). */
-    @Suppress("unused")
-    private fun atScreenTop(activity: Activity): Boolean {
-        val focus = activity.currentFocus ?: return false
-        if (inTopMenu(focus) || !focus.isShown) return false
-        val content = activity.findViewById<View>(android.R.id.content) ?: return false
-        // In a list whose earlier rows aren't drawn yet (a list that can still scroll up): not
-        // the top. A plain scrolling page lays out all its items, so those are checked below
-        // by where they are, even scrolled off the screen.
-        var p: View? = focus.parent as? View
-        while (p != null && p !== content) { if (p is RecyclerView && p.canScrollVertically(-1)) return false; p = p.parent as? View }
-        val loc = IntArray(2)
-        focus.getLocationOnScreen(loc)
-        val top = loc[1]
-        val d = activity.resources.displayMetrics.density
-        return content.getFocusables(View.FOCUS_UP).none {
-            if (it === focus || !it.isShown || inTopMenu(it) || it.height == 0) return@none false
-            it.getLocationOnScreen(loc)
-            loc[1] + it.height <= top + 4 * d
-        }
     }
 
     private fun inTopMenu(v: View): Boolean {
@@ -723,29 +666,6 @@ object TvFocus {
         // screen edge can ever cut it off (a grown poster was clipped at its row's top and bottom).
     }
 
-    /**
-     * A selected picture grows a little and has an outline: its row (and the row's holders) must
-     * not cut it off at their edges. Set once per container; nothing changes while scrolling.
-     */
-    private fun unclip(view: View) {
-        var p = view.parent as? ViewGroup
-        var depth = 0
-        while (p != null && depth < 6 && p.id != android.R.id.content) {
-            if (p.getTag(R.id.tv_unclipped) == true) break
-            // A list that scrolls up/down (or a wide text, like the log) must keep its clip: its
-            // off-screen part would otherwise be drawn over the rest of the screen.
-            if (p is android.widget.ScrollView || p is androidx.core.widget.NestedScrollView || p.getTag(R.id.tv_keep_clip) == true) {
-                p = p.parent as? ViewGroup; depth++; continue
-            }
-            p.clipChildren = false
-            if (p is RecyclerView || p is HorizontalScrollView) p.clipToPadding = false
-            p.setTag(R.id.tv_unclipped, true)
-            p.invalidate()   // redraw without the old clip, or the change shows only later
-            p = p.parent as? ViewGroup
-            depth++
-        }
-    }
-
     /** Takes the outline off any item that isn't the selected one (left over after a redraw). */
     fun clearStaleMarks(root: View) {
         val focused = root.findFocus()
@@ -1108,7 +1028,6 @@ object TvFocus {
             if ((activity as? TvRemoteKeys)?.handlesRemoteKeysItself() == true) return original.dispatchKeyEvent(event)
             // Whatever the layout: a fresh Up that moved nothing (neither the selection nor the
             // page) means the top was reached, so the top menu opens.
-            if (event.action == KeyEvent.ACTION_DOWN) keyPresses++
             // A slider (subtitle size, volume…) keeps Left / Right to itself, even at its ends:
             // never off to a button somewhere else on the screen.
             val focusNow = activity.currentFocus

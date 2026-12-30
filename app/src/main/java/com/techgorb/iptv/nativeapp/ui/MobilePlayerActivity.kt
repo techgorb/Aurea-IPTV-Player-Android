@@ -312,7 +312,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 onPreviousChannel = { switchLiveChannel(-1) },
                 onNextChannel = { switchLiveChannel(1) },
                 onAudio = { showTrackChoices(C.TRACK_TYPE_AUDIO, it) },
-                onSubtitles = { showSubtitleMenu(it) },
+                onSubtitles = { showSubtitleMenu() },
                 onSpeed = { showPlaybackSpeedChoices() },
                 onAspectRatio = { setAspectRatio((ratioIndex + 1) % ratioModes.size) },
                 onMore = { showPlaybackOptionsPanel() },
@@ -561,7 +561,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private fun showCastPanel() {
         if (!::videoHost.isInitialized) return
         val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLivePlayback },
-            onSubtitles = { castPanel?.let { showSubtitleMenu(it) } },
+            onSubtitles = { castPanel?.let { showSubtitleMenu() } },
             onSync = { showSubtitleSyncFloater() },
             onStep = { direction -> if (isLivePlayback) switchLiveChannel(direction) else stepEpisode(direction) },
             canStep = { isLivePlayback || playingEntry?.let { it.kind == Kind.SERIES && it.parentId.isNotBlank() } == true }) {
@@ -834,7 +834,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             showTrackChoices(C.TRACK_TYPE_AUDIO, playerChrome.audioButton)
         })
         if (!isLivePlayback && !tvPlayer) choices += PlayerActionSheet.Item("Subtitles", action = {
-            showSubtitleMenu(playerChrome.subtitlesButton)
+            showSubtitleMenu()
         })
         if (!tvPlayer) choices += PlayerActionSheet.Item("Playback speed", playbackSpeedLabel(), action = {
             showPlaybackSpeedChoices()
@@ -842,15 +842,11 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (!isLivePlayback && !tvPlayer) choices += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = {
             showSubtitlePlayerSettings()
         })
-        val hasSavedSubtitle = playingSource?.let { source ->
-            playingEntry?.let { item -> SubtitleMemory.get(this, source.id, item.uid) != null }
-        } == true
         val videoCount = player?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_VIDEO }
             ?.sumOf { group -> (0 until group.length).count { group.isTrackSupported(it) } } ?: 0
         if (videoCount > 1) choices += PlayerActionSheet.Item("Video quality", action = {
             showTrackChoices(C.TRACK_TYPE_VIDEO, playerChrome.moreButton)
         })
-        if (hasSavedSubtitle && !tvPlayer) choices += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSyncFloater() })
         choices += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
         choices += PlayerActionSheet.Item("Clock & time on screen", PlayerInfoChoices.summary(this), action = { showPlayerInfoChoices() })
         choices += PlayerActionSheet.Item("Sleep timer", SleepTimer.label(), action = { showSleepTimerChoices() })
@@ -2602,7 +2598,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         })
     }
 
-    private fun showSubtitleMenu(anchor: View) {
+    private fun showSubtitleMenu() {
         val active = player
         if (active == null && !castOwnsPlayback) return
         val textGroups = active?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_TEXT }.orEmpty()
@@ -2792,7 +2788,6 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 override fun isPlaying() = player?.isPlaying == true
                 override fun toggle() { player?.let { if (it.isPlaying) it.pause() else it.play() } }
                 override fun seekBy(ms: Long) { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0L)) } }
-                override fun positionMs() = player?.currentPosition ?: 0L
             }).also { syncPill = it }
         val src = playingSource; val it = playingEntry
         if (src == null || it == null || SubtitleMemory.get(this, src.id, it.uid) == null) {

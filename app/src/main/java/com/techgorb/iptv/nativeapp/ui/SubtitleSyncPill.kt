@@ -3,8 +3,6 @@ package com.techgorb.iptv.nativeapp.ui
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -32,11 +30,9 @@ class SubtitleSyncPill(
         fun isPlaying(): Boolean
         fun toggle()
         fun seekBy(ms: Long)
-        fun positionMs(): Long
     }
 
     private val ctx = host.context
-    private val mainHandler = Handler(Looper.getMainLooper())
     private var before: java.lang.ref.WeakReference<View>? = null
     private val closeButton = label("✕", 13f).apply {
         contentDescription = "Close subtitle timing"

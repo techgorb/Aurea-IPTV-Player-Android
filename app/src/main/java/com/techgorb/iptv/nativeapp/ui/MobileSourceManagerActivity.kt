@@ -256,6 +256,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
                         Toast.LENGTH_LONG).show()
                     render()
                 } catch (error: Exception) {
+                    com.techgorb.iptv.nativeapp.data.AppLog.recordError(this@MobileSourceManagerActivity, "sources", "refresh schedule not saved", error)
                     Toast.makeText(this, "Could not update the refresh schedule", Toast.LENGTH_LONG).show()
                 }
             }
@@ -310,6 +311,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
                 showRefreshStep(source.id, null)
                 throw cancel
             } catch (error: Exception) {
+                com.techgorb.iptv.nativeapp.data.AppLog.recordError(this@MobileSourceManagerActivity, "sources", "refresh failed", error)
                 showRefreshStep(source.id, null)
                 Toast.makeText(this@MobileSourceManagerActivity,
                     "Refresh failed. Your previous library was retained.", Toast.LENGTH_LONG).show()
@@ -452,6 +454,7 @@ class MobileSourceManagerActivity : AppCompatActivity() {
                         Toast.makeText(this@MobileSourceManagerActivity, "Source deleted", Toast.LENGTH_SHORT).show()
                         render()
                     } catch (error: Exception) {
+                        com.techgorb.iptv.nativeapp.data.AppLog.recordError(this@MobileSourceManagerActivity, "sources", "delete failed", error)
                         Toast.makeText(this@MobileSourceManagerActivity, "Could not delete this source", Toast.LENGTH_LONG).show()
                     }
                 }

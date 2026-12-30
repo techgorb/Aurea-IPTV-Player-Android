@@ -134,13 +134,24 @@ object MobileUi {
         }
 
     /** Touch ripple kept inside the view: an unbounded ripple draws a giant moving circle on TV focus. */
-    fun ripple(context: Context): android.graphics.drawable.RippleDrawable =
+    fun ripple(context: Context): android.graphics.drawable.RippleDrawable {
         // No focus shade of its own: the TV selection highlight is the only one (two shades
-        // of grey on one row looked like two selections). A press still ripples.
-        android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList(
+        // of grey on one row looked like two selections). A press ripples on a phone only:
+        // on TV, OK on a selected row showed a second, offset shade under the highlight.
+        val press = if (TvFocus.isTvContextPublic(context)) 0x00FFFFFF else 0x33FFFFFF
+        return android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_focused), intArrayOf()),
-            intArrayOf(0x33FFFFFF, 0x00FFFFFF, 0x33FFFFFF)), null,
+            intArrayOf(press, 0x00FFFFFF, press)), null,
             GradientDrawable().apply { setColor(android.graphics.Color.WHITE); cornerRadius = dp(context, 12).toFloat() })
+    }
+
+    /** Touch feedback for a row's foreground: the system one on a phone, none on TV (the TV
+     * selection highlight is the only one there). */
+    fun touchForeground(context: Context): android.graphics.drawable.Drawable? {
+        if (TvFocus.isTvContextPublic(context)) return null
+        val a = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+        return try { a.getDrawable(0) } finally { a.recycle() }
+    }
 
     /** Borderless icon-only button (keeps TextView type so existing code can hold it). */
     fun iconButton(context: Context, res: Int, description: String, color: Int = TEXT, paddingDp: Int = 9,

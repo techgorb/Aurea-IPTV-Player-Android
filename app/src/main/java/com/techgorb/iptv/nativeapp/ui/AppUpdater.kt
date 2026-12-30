@@ -182,13 +182,13 @@ object AppUpdater {
                 val done = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
                 if (done != id) return
                 runCatching { app.unregisterReceiver(this) }
-                install(app, dm, id, release)
+                install(app, dm, id)
             }
         }
         ContextCompat.registerReceiver(app, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED)
     }
 
-    private fun install(context: Context, dm: DownloadManager, id: Long, release: Release) {
+    private fun install(context: Context, dm: DownloadManager, id: Long) {
         val ok = runCatching {
             dm.query(DownloadManager.Query().setFilterById(id)).use { c ->
                 c.moveToFirst() && c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL

@@ -271,10 +271,10 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 onPreviousChannel = { switchLiveChannel(-1) },
                 onNextChannel = { switchLiveChannel(1) },
                 onAudio = { showAudioTracks(it) },
-                onSubtitles = { showSubtitleTracks(it) },
-                onSpeed = { showPlaybackSpeeds(it) },
+                onSubtitles = { showSubtitleTracks() },
+                onSpeed = { showPlaybackSpeeds() },
                 onAspectRatio = { setAspectRatio((aspectModeIndex + 1) % aspectModes.size) },
-                onMore = { showAdvancedControls(it) },
+                onMore = { showAdvancedControls() },
                 onToggleRotationLock = { toggleRotationLock() },
                 onToggleFullscreen = { toggleFullscreen() },
                 onPreviousEpisode = { stepEpisode(-1) },
@@ -695,6 +695,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
+                com.techgorb.iptv.nativeapp.data.AppLog.recordError(this@VlcFallbackActivity, "player", "episode not loaded", failure)
                 setStatus("Couldn't load this episode")
                 showControls()
             }
@@ -1183,7 +1184,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     private fun showCastPanel() {
         if (!::videoHost.isInitialized) return
         val panel = castPanel ?: CastRemotePanel(this, { castController }, { isLive },
-            onSubtitles = { castPanel?.let { showSubtitleTracks(it) } },
+            onSubtitles = { castPanel?.let { showSubtitleTracks() } },
             onSync = { showSubtitleSync() },
             onStep = { direction -> if (isLive) switchLiveChannel(direction) else stepEpisode(direction) },
             canStep = { isLive || (kindName == Kind.SERIES.name && parentId.isNotBlank()) }) {
@@ -1250,7 +1251,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 trailingDescription = "Delete downloaded subtitle",
                 action = { sendSubtitleToCast() }
             )
-            items += PlayerActionSheet.Item("Subtitle timing", "Adjust subtitle timing", action = { showSubtitleSync() })
+            items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
         }
         playerActionSheet.addItems(items)
     }
@@ -1567,7 +1568,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         if (tracks.isEmpty()) items += PlayerActionSheet.Item("Default audio", "The stream exposes no alternate audio tracks", selected = true, action = { showControls() })
         playerActionSheet.addItems(items)
     }
-    private fun showSubtitleTracks(anchor: View) {
+    private fun showSubtitleTracks() {
         if (castOwnsPlayback) { showCastSubtitleMenu(); return }
         val player = mediaPlayer ?: return
         val tracks = runCatching { player.getSpuTracks()?.toList().orEmpty() }.getOrDefault(emptyList())
@@ -1612,7 +1613,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         items += PlayerActionSheet.Item("Subtitle settings", "Timing, font size and text colour", action = { showSubtitlePlayerSettings() })
         playerActionSheet.addItems(items)
     }
-    private fun showPlaybackSpeeds(anchor: View) {
+    private fun showPlaybackSpeeds() {
         val player = mediaPlayer ?: return
         val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
         val current = runCatching { player.getRate() }.getOrDefault(1.0f)
@@ -1947,8 +1948,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         runCatching { getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(input, 0) }
     }
 
-    private fun showAdvancedControls(anchor: View) {
-        val hasSavedSubtitle = sourceId > 0L && itemUid.isNotBlank() && SubtitleMemory.get(this, sourceId, itemUid) != null
+    private fun showAdvancedControls() {
         val hasVideoTracks = runCatching { mediaPlayer?.getVideoTracks()?.any { it.id != -1 } == true }.getOrDefault(false)
         val items = mutableListOf<PlayerActionSheet.Item>()
         if (isLive && !TvFocus.isTv(this)) items += PlayerActionSheet.Item("Channel list", "Channels in this category", action = { showChannelList() })
@@ -1958,11 +1958,10 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         // TV: nothing the control buttons already do (Audio, Subtitles and their settings, speed).
         val tvButtons = TvFocus.isTvContextPublic(this)
         if (!tvButtons) items += PlayerActionSheet.Item("Audio", action = { showAudioTracks(audioButton) })
-        if (!isLive && !tvButtons) items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks(subtitleButton) })
-        if (!tvButtons) items += PlayerActionSheet.Item("Playback speed", action = { showPlaybackSpeeds(speedButton) })
+        if (!isLive && !tvButtons) items += PlayerActionSheet.Item("Subtitles", action = { showSubtitleTracks() })
+        if (!tvButtons) items += PlayerActionSheet.Item("Playback speed", action = { showPlaybackSpeeds() })
         if (!isLive && !tvButtons) items += PlayerActionSheet.Item("Subtitle settings", "Sync, font size and text colour", action = { showSubtitlePlayerSettings() })
         if (hasVideoTracks) items += PlayerActionSheet.Item("Video quality", action = { showVideoTracks() })
-        if (!isLive && !tvButtons) items += PlayerActionSheet.Item("Subtitle timing", action = { showSubtitleSync() })
         items += PlayerActionSheet.Item("Volume boost", VolumeBoost.label(), action = { showVolumeBoostChoices() })
         items += PlayerActionSheet.Item("Clock & time on screen", PlayerInfoChoices.summary(this), action = { showPlayerInfoChoices() })
         items += PlayerActionSheet.Item("Audio delay", audioDelayLabel(), action = { showAudioDelayChoices() })
@@ -2088,7 +2087,6 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                 override fun isPlaying() = mediaPlayer?.isPlaying == true
                 override fun toggle() { mediaPlayer?.let { if (it.isPlaying) it.pause() else it.play() } }
                 override fun seekBy(ms: Long) { mediaPlayer?.let { it.time = (it.time + ms).coerceAtLeast(0L) } }
-                override fun positionMs() = mediaPlayer?.time ?: 0L
             }).also { syncPill = it }
         pill.show()
     }

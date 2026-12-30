@@ -1,7 +1,6 @@
 package com.techgorb.iptv.nativeapp.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -49,7 +48,7 @@ object TvUpdateInstaller {
 
     fun start(activity: Activity, url: String, version: String) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
-            AlertDialog.Builder(activity)
+            TvAlertBuilder(activity)
                 .setTitle("Allow updates")
                 .setMessage("To install updates, allow Aurea IPTV to install apps. On the next screen, switch it on, then press Back: the update carries on.")
                 .setPositiveButton("Open settings") { _, _ ->
@@ -68,7 +67,7 @@ object TvUpdateInstaller {
             !com.techgorb.iptv.nativeapp.data.AutoStart.askedOverlayForUpdate(activity) &&
             com.techgorb.iptv.nativeapp.data.AutoStart.permissionIntent(activity) != null) {
             com.techgorb.iptv.nativeapp.data.AutoStart.setAskedOverlayForUpdate(activity)
-            AlertDialog.Builder(activity)
+            TvAlertBuilder(activity)
                 .setTitle("Reopen after updating?")
                 .setMessage("The TV closes Aurea while it installs the update. To have Aurea open again by itself when the update is in, allow \"Display over other apps\" on the next screen, then press Back: the update carries on.")
                 .setPositiveButton("Allow") { _, _ ->
@@ -80,14 +79,34 @@ object TvUpdateInstaller {
                 .show()
             return
         }
-        val progress = AlertDialog.Builder(activity)
+        var cancelled = false
+        val progress = TvAlertBuilder(activity)
             .setTitle("Updating to $version")
             .setMessage("Downloading… 0%")
             .setCancelable(false)
+            .setNegativeButton("Cancel") { _, _ -> cancelled = true }
             .create()
         progress.show()
-        var cancelled = false
-        progress.setButton(AlertDialog.BUTTON_NEGATIVE, "Cancel") { _, _ -> cancelled = true }
+        // The OK that chose Update must never land on Cancel (it used to be selected at once, so
+        // one more press, or a long one, stopped the update). Nothing is selected at first; an
+        // arrow or Back selects Cancel, then OK cancels.
+        val cancel = progress.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)
+        cancel?.isFocusable = false
+        cancel?.isFocusableInTouchMode = false
+        progress.window?.decorView?.post { progress.currentFocus?.clearFocus() }
+        progress.setOnKeyListener { _, keyCode, event ->
+            if (cancel == null || cancel.isFocused) return@setOnKeyListener false
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                android.view.KeyEvent.KEYCODE_BACK -> {
+                    if (event.action == android.view.KeyEvent.ACTION_UP) { cancel.isFocusable = true; cancel.requestFocus() }
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> true
+                else -> false
+            }
+        }
         val app = activity.applicationContext
         val target = File(app.cacheDir, "update.apk")
         thread(name = "aurea-tv-update") {

@@ -99,6 +99,10 @@ object MobileNavigation {
                     setTextColor(tint)
                     setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
                     maxLines = 1
+                    // Six tabs: a long name ("Favourites") shrinks a little on a narrow phone
+                    // instead of being cut off.
+                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                        this, 8, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 }, LinearLayout.LayoutParams(-1, MobileUi.dp(activity, 17)))
                 addView(tab, LinearLayout.LayoutParams(0, MobileUi.dp(activity, 50), 1f).apply {
                     marginStart = MobileUi.dp(activity, 2)

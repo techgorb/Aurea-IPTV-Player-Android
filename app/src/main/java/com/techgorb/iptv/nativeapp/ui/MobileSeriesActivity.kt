@@ -747,6 +747,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                 loadEpisodes(found.first())
             } catch(e:CancellationException){throw e}
             catch(e:Exception) {
+                com.techgorb.iptv.nativeapp.data.AppLog.recordError(this@MobileSeriesActivity, "series", "seasons not loaded", e)
                 status.text="Could not load seasons. Check the source connection and try again."
                 retryButton.visibility=View.VISIBLE
             }
@@ -872,6 +873,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                 }
             } catch(e:CancellationException){throw e}
             catch(e:Exception) {
+                com.techgorb.iptv.nativeapp.data.AppLog.recordError(this@MobileSeriesActivity, "series", "episodes not loaded", e)
                 if(requestGeneration==generation && !isFinishing) {
                     status.text="Could not load episodes. Check the source connection and retry."
                     retryButton.visibility=View.VISIBLE
@@ -1214,10 +1216,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                 setPadding(MobileUi.dp(this@MobileSeriesActivity,4),MobileUi.dp(this@MobileSeriesActivity,5),
                     MobileUi.dp(this@MobileSeriesActivity,8),MobileUi.dp(this@MobileSeriesActivity,5))
                 isClickable=true;isFocusable=true
-                background=android.util.TypedValue().let { value ->
-                    this@MobileSeriesActivity.theme.resolveAttribute(android.R.attr.selectableItemBackground,value,true)
-                    androidx.core.content.ContextCompat.getDrawable(this@MobileSeriesActivity,value.resourceId)
-                }
+                background=MobileUi.touchForeground(this@MobileSeriesActivity)
             }
             val thumb=FrameLayout(this@MobileSeriesActivity).apply {
                 background=GradientDrawable().apply {setColor(MobileUi.PANEL_ALT);cornerRadius=MobileUi.dp(this@MobileSeriesActivity,10).toFloat()}
