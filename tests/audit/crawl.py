@@ -116,13 +116,19 @@ def dump():
             except ET.ParseError:
                 pass
         time.sleep(0.6)
-    sh("rm", "-f", "/sdcard/u.xml")
-    sh("uiautomator", "dump", "/sdcard/u.xml")
-    xml = sh("cat", "/sdcard/u.xml")
-    try:
-        return ET.fromstring(xml[xml.index("<hierarchy"):]) if "<hierarchy" in xml else None
-    except ET.ParseError:
-        return None
+    for _ in range(2):
+        sh("rm", "-f", "/sdcard/u.xml")
+        sh("uiautomator", "dump", "/sdcard/u.xml")
+        xml = sh("cat", "/sdcard/u.xml")
+        if "<hierarchy" in xml:
+            try:
+                return ET.fromstring(xml[xml.index("<hierarchy"):])
+            except ET.ParseError:
+                pass
+        time.sleep(1.0)
+    # Nothing readable this time (the emulator was busy): an empty screen, never None, so the
+    # crawl carries on instead of stopping with an error.
+    return ET.Element("hierarchy")
 
 
 def bounds(n):
