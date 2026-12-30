@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.12
+
+- **No more database rebuild after refreshes.** Since 0.27.6 a refresh could be followed by rebuilding the whole database (about 800 MB on a large library). While it ran, nothing could be saved, so Stalker portals were slow to show categories and titles. Removed: the database reuses its free space by itself.
+- **Log:** Stalker portal requests slower than 1.5 s (SLOW_PORTAL_REQUEST) and screen reads slower than 0.4 s (SLOW_READ) are recorded, to tell a slow portal from a slow app.
+
 ## 0.27.11
 
 - **Screens no longer wait for the library refresh.** Since 0.27.2 every screen shared the refresh's database connections, so with a big source on, lists and menus waited for the import (the Live list froze for 5 s). Screens now read through their own connections and never wait for the refresh.

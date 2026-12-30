@@ -724,6 +724,12 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         return "orphanSearchRows=${(before-after).coerceAtLeast(0)} staleScanRows=$staged"
     }
 
+    /** Screen reads slower than 400 ms go to the app log, to tell a slow app from a slow portal. */
+    private fun slowRead(what:String,details:String,started:Long) {
+        val took=System.currentTimeMillis()-started
+        if(took>400L) AppLog.record(appContext,"DB","SLOW_READ","what=$what tookMs=$took refreshing=${CatalogRefreshQueue.lock.isLocked} $details")
+    }
+
     fun clearStagedScans() {
         val db=writableDatabase
         runCatching { db.execSQL("DELETE FROM scan_media") }
@@ -949,7 +955,9 @@ class CatalogDatabase private constructor(context: Context, private val isShared
      * titles arrived before the provider's category directory, is replaced by the real name
      * from any table that knows it. The stand-in label used to stay forever. */
     fun categories(sourceId: Long, kind: Kind): List<Category> {
+        val started=System.currentTimeMillis()
         val list=categoriesStored(sourceId,kind)
+        slowRead("categories","kind=${kind.name} count=${list.size}",started)
         repairStandInNames(sourceId)
         if(list.none {isStandInName(it)})return list
         val real=HashMap<String,String>()
@@ -1102,7 +1110,9 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         }
     }
     fun media(sourceId: Long, kind: Kind, cat: String? = null, search: String? = null, onlyFavorites: Boolean = false, limit: Int = 300, offset: Int = 0, sort: VodSort = VodSort.NAME_ASC, prefixOnly:Boolean=false): List<MediaEntry> {
+        val started=System.currentTimeMillis()
         val rows=queryMedia(sourceId,kind,cat,search,onlyFavorites,limit,offset,sort,prefixOnly,viaMembership=cat!=null)
+        slowRead("source_page","kind=${kind.name} category=${cat!=null} search=${search!=null} offset=$offset rows=${rows.size}",started)
         // Legacy rows imported before memberships existed only carry media.category_id.
         if(cat!=null&&rows.isEmpty()&&offset==0)return queryMedia(sourceId,kind,cat,search,onlyFavorites,limit,offset,sort,prefixOnly,viaMembership=false)
         return rows
@@ -1249,9 +1259,12 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         // FTS can be stale after an interrupted import or an older database upgrade.
         // Fall back to a bounded LIKE search so a valid title is not hidden just
         // because its FTS row has not yet been rebuilt.
+        val started=System.currentTimeMillis()
         val indexed = if (fts != null) runCatching { readRows(true) }.getOrElse { readRows(false) }
             else readRows(false)
-        return if(indexed.isEmpty() && fts!=null) readRows(false) else indexed
+        return (if(indexed.isEmpty() && fts!=null) readRows(false) else indexed).also {
+            slowRead("library_page","sources=${sourceIds.size} kind=${kind.name} sort=${sort.name} category=${selectedCategory!=null} search=${search.isNotBlank()} offset=$offset rows=${it.size}",started)
+        }
     }
     /**
      * Retrieves every indexed episode for one series across all provider

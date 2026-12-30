@@ -547,7 +547,6 @@ class CatalogRepository(private val db: CatalogDatabase) {
                 AppLog.record(ctx, "SOURCE", "REFRESH_FINISHED",
                     "source=\"${source.name.take(40)}\" items=$count tookSec=${(System.currentTimeMillis() - started) / 1000}")
                 autoImportPlaylistGuide(ctx, source)
-                db.compactIfBloated(ctx)
                 // New titles may now match TMDB rows: rebuild them next time Home opens.
                 runCatching { com.techgorb.iptv.nativeapp.ui.TmdbHomeRails.markStale(ctx) }
             }

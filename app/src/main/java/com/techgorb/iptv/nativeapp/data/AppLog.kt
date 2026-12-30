@@ -33,6 +33,10 @@ object AppLog {
         Thread(r, "aurea-app-log").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
 
+    /** Set once at start-up, for code without a Context (provider requests). */
+    @Volatile var appContext: Context? = null
+    fun recordApp(area: String, event: String, details: String = "") { appContext?.let { record(it, area, event, details) } }
+
     fun record(context: Context, area: String, event: String, details: String = "") {
         val app = context.applicationContext
         val time = stamp.get()?.format(Date()) ?: ""

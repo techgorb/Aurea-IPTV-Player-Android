@@ -148,7 +148,18 @@ class StalkerProvider(private val source: Source) {
         }.getOrDefault(0L)
     }
 
+    /** Portal requests slower than 1.5 s go to the app log (action and time only). */
     private suspend fun call(type:String,action:String,extra:Map<String,String> = emptyMap()): JSONObject {
+        val started=System.currentTimeMillis()
+        try { return callInner(type,action,extra) }
+        finally {
+            val took=System.currentTimeMillis()-started
+            if(took>1_500L) com.techgorb.iptv.nativeapp.data.AppLog.recordApp("PORTAL","SLOW_PORTAL_REQUEST",
+                "type=$type action=$action page=${extra["p"].orEmpty()} tookMs=$took")
+        }
+    }
+
+    private suspend fun callInner(type:String,action:String,extra:Map<String,String> = emptyMap()): JSONObject {
         if(stale(activeSession))authMutex.withLock {
             if(stale(activeSession))authenticateLocked()
         }
