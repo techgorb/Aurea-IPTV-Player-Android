@@ -50,6 +50,7 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         fun shared(context: Context): CatalogDatabase = sharedHelper ?: synchronized(this) {
             sharedHelper ?: CatalogDatabase(context.applicationContext, true).also { sharedHelper = it }
         }
+        private val typeCounts=ConcurrentHashMap<String,Pair<Long,Long>>()
         @Volatile private var readerDb: SQLiteDatabase? = null
         @Volatile private var readerFailed = false
         private fun reader(context: Context): SQLiteDatabase? {
@@ -724,6 +725,18 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         return "orphanSearchRows=${(before-after).coerceAtLeast(0)} staleScanRows=$staged"
     }
 
+    /** Share of a type's titles held by these sources (counts kept for a minute). */
+    private fun chosenShare(sourceIds:List<Long>,kind:Kind):Double {
+        val now=System.currentTimeMillis()
+        fun countOf(id:Long):Long = typeCounts["$id:${kind.name}"]?.takeIf { now-it.second<60_000L }?.first
+            ?: runCatching { countBrowseTitles(id,kind) }.getOrDefault(0L).also { typeCounts["$id:${kind.name}"]=it to now }
+        val all=runCatching { readableDatabase.rawQuery("SELECT id FROM sources",null).use { c -> buildList { while(c.moveToNext()) add(c.getLong(0)) } } }
+            .getOrDefault(emptyList())
+        val total=all.sumOf { countOf(it) }
+        if(total<=0L) return 1.0
+        return sourceIds.distinct().sumOf { countOf(it) }.toDouble()/total
+    }
+
     /** Screen reads slower than 400 ms go to the app log, to tell a slow app from a slow portal. */
     private fun slowRead(what:String,details:String,started:Long) {
         val took=System.currentTimeMillis()-started
@@ -1207,7 +1220,10 @@ class CatalogDatabase private constructor(context: Context, private val isShared
             sourceIds.map{it.toString()} + listOf(kind.name,selectedCategory) + sourceIds.map{it.toString()} + listOf(kind.name,selectedCategory)
         // Several sources, A–Z: read the type+name index in order and filter by source, so a
         // page of 80 needs no sort of the whole library ("+" keeps SQLite off the per-source index).
-        val multiNameOrder=sourceIds.size>1 && selectedCategory==null && (sort==VodSort.NAME_ASC || sort==VodSort.NAME_DESC)
+        // Only when the chosen sources hold most of this type's titles: otherwise the walk would
+        // pass every title of a big source that isn't shown (small portals got slow).
+        val multiNameOrder=sourceIds.size>1 && selectedCategory==null && (sort==VodSort.NAME_ASC || sort==VodSort.NAME_DESC) &&
+            chosenShare(sourceIds,kind)>=0.6
         val sourceColumn=if(multiNameOrder) "+m.source_id" else "m.source_id"
         val ordering=when(sort) {
             VodSort.NAME_ASC->"m.name COLLATE NOCASE ASC, m.rowid ASC"
