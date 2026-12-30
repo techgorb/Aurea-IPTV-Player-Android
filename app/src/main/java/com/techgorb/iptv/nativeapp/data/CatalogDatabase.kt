@@ -699,10 +699,34 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         deleteOrphanSearchRows(db)
         val after=runCatching { DatabaseUtils.queryNumEntries(db,"media_search") }.getOrDefault(-1L)
         // Unfinished catalogue scans from the old version (nothing is scanning at launch).
-        val staged=runCatching { DatabaseUtils.queryNumEntries(db,"scan_media") }.getOrDefault(0L)
+        // Never while a refresh is importing: that would wipe its half-built copy.
+        val staged=if(CatalogRefreshQueue.lock.isLocked) 0L else runCatching { DatabaseUtils.queryNumEntries(db,"scan_media") }.getOrDefault(0L)
+        if(staged>0L) clearStagedScans()
+        return "orphanSearchRows=${(before-after).coerceAtLeast(0)} staleScanRows=$staged"
+    }
+
+    fun clearStagedScans() {
+        val db=writableDatabase
         runCatching { db.execSQL("DELETE FROM scan_media") }
         runCatching { db.execSQL("DELETE FROM scan_media_memberships") }
-        return "orphanSearchRows=${(before-after).coerceAtLeast(0)} staleScanRows=$staged"
+    }
+
+    /** After a refresh: when over 150 MB of the file is empty space (deleted rows), rebuild it
+     *  smaller. Only while nothing is playing; skipped if the device lacks room for the copy. */
+    fun compactIfBloated(context: Context) {
+        if(PlaybackActivity.watching) return
+        runCatching {
+            val db=writableDatabase
+            fun pragma(name:String)=db.rawQuery("PRAGMA $name",null).use { c -> if(c.moveToFirst()) c.getLong(0) else 0L }
+            val pageSize=pragma("page_size"); val free=pragma("freelist_count")*pageSize; val total=pragma("page_count")*pageSize
+            if(free<150L*1024*1024) return
+            val room=context.getDatabasePath("iptv_native.db").parentFile?.usableSpace ?: 0L
+            if(room<total*2) { AppLog.record(context,"APP","DB_COMPACT_SKIPPED","freeMb=${free/1048576} totalMb=${total/1048576} roomMb=${room/1048576}"); return }
+            val started=System.currentTimeMillis()
+            db.execSQL("VACUUM")
+            runCatching { db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)",null).use { it.moveToFirst() } }
+            AppLog.record(context,"APP","DB_COMPACTED","beforeMb=${total/1048576} afterMb=${pragma("page_count")*pageSize/1048576} tookSec=${(System.currentTimeMillis()-started)/1000}")
+        }.onFailure { AppLog.recordError(context,"APP","DB_COMPACT_FAILED",it) }
     }
 
     /** Search-index rows whose media row no longer exists (left by older builds). */

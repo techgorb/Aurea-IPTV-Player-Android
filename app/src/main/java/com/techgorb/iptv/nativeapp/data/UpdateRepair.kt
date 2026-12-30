@@ -61,6 +61,8 @@ object UpdateRepair {
         if (current <= 0L || previous == current) return
         // Mark first so a crash inside the repair can never loop on every launch.
         prefs.edit().putLong(KEY_VERSION, current).apply()
+        // The downloaded update (TV: cache/update.apk, ~65 MB) is installed now: remove it.
+        runCatching { java.io.File(app.cacheDir, "update.apk").delete() }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             val notes = mutableListOf<String>()
             runCatching {

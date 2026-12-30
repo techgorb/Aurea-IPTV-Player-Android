@@ -547,6 +547,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                 AppLog.record(ctx, "SOURCE", "REFRESH_FINISHED",
                     "source=\"${source.name.take(40)}\" items=$count tookSec=${(System.currentTimeMillis() - started) / 1000}")
                 autoImportPlaylistGuide(ctx, source)
+                db.compactIfBloated(ctx)
                 // New titles may now match TMDB rows: rebuild them next time Home opens.
                 runCatching { com.techgorb.iptv.nativeapp.ui.TmdbHomeRails.markStale(ctx) }
             }
@@ -580,6 +581,9 @@ class CatalogRepository(private val db: CatalogDatabase) {
     private suspend fun scanInner(source:Source,report:suspend(String)->Unit):Int = withContext(Dispatchers.IO) {
       sourceScanLocks.computeIfAbsent(source.id) { Mutex() }.withLock {
         var session=java.util.UUID.randomUUID().toString()
+        // Half-imported copies left by refreshes Android cut off (615,000 rows were found on a
+        // large library). Only one refresh runs at a time, so none of them is still in use.
+        db.clearStagedScans()
         val verifiedXtreamVod=mutableSetOf<Kind>()
         try {
             // Credentialed get.php URLs can be used to derive player_api.php credentials

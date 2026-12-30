@@ -34,6 +34,10 @@ class SourceRefreshWorker(context:Context,parameters:WorkerParameters):Coroutine
                     return Result.success()
                 }
                 val catalog=CatalogRepository(db)
+                // A big library takes longer than the ~10 minutes Android gives a background job;
+                // it was cut off and started again on every launch. Run it as a quiet foreground job.
+                runCatching { setForeground(foregroundInfo()) }
+                    .onFailure { AppLog.record(applicationContext,"SOURCE","REFRESH_FOREGROUND_UNAVAILABLE",it.javaClass.simpleName) }
                 catalog.scan(source) { /* Never leak credentials into worker logs. */ }
                 if(source.type==SourceType.STALKER) {
                     db.invalidateStalkerVodVerification(source.id)
@@ -51,7 +55,23 @@ class SourceRefreshWorker(context:Context,parameters:WorkerParameters):Coroutine
             else Result.retry() // transient failures retain existing titles
         }
     }
+    private fun foregroundInfo():androidx.work.ForegroundInfo {
+        val nm=applicationContext.getSystemService(android.app.NotificationManager::class.java)
+        if(android.os.Build.VERSION.SDK_INT>=26 && nm.getNotificationChannel(CHANNEL)==null)
+            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL,"Library refresh",android.app.NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
+        val notification=androidx.core.app.NotificationCompat.Builder(applicationContext,CHANNEL)
+            .setSmallIcon(com.techgorb.iptv.nativeapp.R.mipmap.ic_launcher)
+            .setContentTitle("Updating your library")
+            .setOngoing(true).setSilent(true)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MIN).build()
+        return if(android.os.Build.VERSION.SDK_INT>=29)
+            androidx.work.ForegroundInfo(NOTIFICATION_ID,notification,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else androidx.work.ForegroundInfo(NOTIFICATION_ID,notification)
+    }
+
     companion object {
+        private const val CHANNEL="library_refresh"
+        private const val NOTIFICATION_ID=4711
         private const val SOURCE_ID="source_id"
         private fun unique(sourceId:Long)="playlist_refresh_$sourceId"
         fun intervalHours(context:Context,sourceId:Long):Int =

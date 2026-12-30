@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.6
+
+- **Library refresh can finish on big libraries.** It now runs as a quiet foreground job ("Updating your library"), so Android no longer cuts it off after about 10 minutes and it no longer restarts on every launch.
+- **Smaller database.** Half-imported copies from cut-off refreshes (615,000 rows on one library) are removed at the start of each refresh. After a refresh, a database with over 150 MB of empty space is rebuilt smaller while nothing is playing.
+- **Fixed:** the clean-up after an app update could wipe a refresh that was importing at that moment.
+- **Update file removed after install** (TV: about 65 MB).
+
 ## 0.27.5
 
 - **No more endless library refreshes.** Every app update restarted a full refresh, and on very large libraries Android stopped the long refresh and the app started it again, so the TV was almost always busy importing. Now an update refreshes only if the list is older than a day, a running refresh is never restarted, and a source refreshed in the last 30 minutes isn't refreshed again.
