@@ -221,7 +221,8 @@ object UiAudit {
         val wrapped = backward && sameList(before, after)
         if (backward && !wrapped) report(activity, "BACKWARD", dir, from, label(after), "moved the opposite way (dx=$dx, dy=$dy)")
         val h = screen.height(); val w = screen.width()
-        when (dir) {
+        // Into or out of the side menu is its own way in and out, not a jump.
+        if (!inSideMenu(before) && !inSideMenu(after)) when (dir) {
             "LEFT", "RIGHT" -> if (Math.abs(dy) > h * 0.30f && !sameColumnish(a, b))
                 report(activity, "JUMP_ROW", dir, from, label(after), "sideways press landed in another row (dy=$dy)")
             // Up into the top menu (or Down out of it) is the menu's own way in and out.
@@ -299,6 +300,12 @@ object UiAudit {
         }
         return false
     }
+    /** Inside the TV side menu: it opens over the screen on purpose (Left at the edge, Back). */
+    private fun inSideMenu(v: View): Boolean {
+        var p: View? = v
+        while (p != null) { if (p.getTag(com.techgorb.iptv.nativeapp.R.id.tv_menu_bar) == true) return true; p = p.parent as? View }
+        return false
+    }
     private fun overlapsX(a: Rect, b: Rect) = a.left < b.right && b.left < a.right
     private fun overlapsY(a: Rect, b: Rect) = a.top < b.bottom && b.top < a.bottom
 
@@ -327,7 +334,7 @@ object UiAudit {
                     // Only something that takes the press counts (a plain picture lets it through), and
                     // not a bar floating over a list the viewer can still scroll the item out from under.
                     if (hit != null && hit !== v && !isAncestor(v, hit) && !isAncestor(hit, v) &&
-                        (hit.isClickable || hit.isFocusable) && !scrollsClear(v, hit))
+                        (hit.isClickable || hit.isFocusable) && !scrollsClear(v, hit) && !inSideMenu(hit))
                         report(activity, "COVERED", null, label(v), label(hit), "selectable item is under '${label(hit)}' ($why)")
                 }
                 if (tv && (r.width() < 28 * density || r.height() < 24 * density) && v !is RecyclerView)
@@ -369,6 +376,7 @@ object UiAudit {
         for (i in texts.indices) for (j in i + 1 until texts.size) {
             val a = texts[i]; val b = texts[j]
             if (isAncestor(a, b) || isAncestor(b, a)) continue
+            if (inSideMenu(a) != inSideMenu(b)) continue   // the menu drawn over the screen
             val ra = inkOf(a as TextView); val rb = inkOf(b as TextView)
             val inter = Rect()
             if (!inter.setIntersect(ra, rb) || !Rect.intersects(inter, screen)) continue
