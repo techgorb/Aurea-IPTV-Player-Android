@@ -127,10 +127,12 @@ object AppLog {
         if (value.isEmpty()) return value
         var safe = value
         sourceSecrets(context).forEach { secret -> if (safe.contains(secret)) safe = safe.replace(secret, "<hidden>") }
-        // Keep only scheme + host: Xtream URLs carry username/password in the path.
+        // Keep only the scheme: Xtream URLs carry username/password in the path, and the
+        // provider's server name is private too. Only the app's own local relay stays visible.
         safe = urlPattern.replace(safe) { m ->
             val host = m.groupValues[2].substringAfterLast('@')
-            "${m.groupValues[1].lowercase(Locale.ROOT)}://$host/…"
+            val local = host.substringBefore(':').let { it == "127.0.0.1" || it == "localhost" || it == "10.0.2.2" }
+            "${m.groupValues[1].lowercase(Locale.ROOT)}://${if (local) host else "<server>"}/…"
         }
         // Drop "|User-Agent=…&Cookie=…" request headers appended to stream URLs (may carry tokens).
         safe = headerSuffix.replace(safe, "/…")

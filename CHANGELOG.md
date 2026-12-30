@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.0
+
+**Finding freezes on large libraries**
+- **The app log now records freezes.** If the screen stops responding for more than 2½ seconds, the log notes the screen and what the app was busy with, and how long it lasted.
+- **The app log now says why the app was stopped last time** (out of memory, not responding, a crash in the video engine), on the next start. Before, those left no trace.
+- **Privacy:** the app log no longer shows your provider's server name, only that a server was used.
+
 ## 0.26.99
 
 **Fixes from the app audit**
