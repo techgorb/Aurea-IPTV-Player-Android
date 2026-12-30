@@ -26,6 +26,9 @@ class SourceRefreshWorker(context:Context,parameters:WorkerParameters):Coroutine
         return try {
             CatalogDatabase(applicationContext).use { db ->
                 val source=db.source(id) ?: return Result.success() // deleted playlist
+                // Refreshed in the last 30 minutes (by hand, or a run Android restarted): skip,
+                // so a big library is never imported over and over in a row.
+                if (System.currentTimeMillis()-lastSuccessfulRefresh(applicationContext,id) < 30L*60*1000) return Result.success()
                 if (UsageLedger(SharedPreferencesUsageStore(applicationContext)).backgroundOperationsPaused(id)) {
                     // Budget reached: skip optional catalogue refresh. Never stop a foreground stream.
                     return Result.success()
@@ -84,7 +87,7 @@ class SourceRefreshWorker(context:Context,parameters:WorkerParameters):Coroutine
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30L,TimeUnit.SECONDS).build()
             WorkManager.getInstance(context.applicationContext)
-                .enqueueUniqueWork("post_update_refresh_$sourceId",androidx.work.ExistingWorkPolicy.REPLACE,request)
+                .enqueueUniqueWork("post_update_refresh_$sourceId",androidx.work.ExistingWorkPolicy.KEEP,request)
         }
 
         /** Source switched off: stop auto refresh but keep its saved data, schedule and last-refresh time. */

@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.5
+
+- **No more endless library refreshes.** Every app update restarted a full refresh, and on very large libraries Android stopped the long refresh and the app started it again, so the TV was almost always busy importing. Now an update refreshes only if the list is older than a day, a running refresh is never restarted, and a source refreshed in the last 30 minutes isn't refreshed again.
+- **Live TV list is quick with large sources.** Choosing one category no longer reads through every channel of every source.
+- **Live channels recover from freezes.** If a channel shows "buffering" while many seconds are already downloaded, the player jumps back to the live point, and reloads the channel if that happens again.
+- **Smaller cache.** The old film cache (up to 384 MB), unused since 0.27.2, is deleted. The app log now lists what takes space (once a day, STORAGE_REPORT).
+
 ## 0.27.4
 
 - **Movies and Series grids fill quickly on very large libraries.** With several sources, every page of posters sorted the whole library (250,000+ titles) again, so the grid sat on grey cards. A–Z pages are now read in order from a new index. Opening a category now collects that category's titles first instead of checking every title. The index is built once, in the background, the first time 0.27.4 starts; that can take a few seconds.

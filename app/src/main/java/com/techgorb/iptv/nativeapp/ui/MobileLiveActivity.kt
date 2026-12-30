@@ -109,6 +109,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
     private var requestToken = 0
     private var previewToken = 0
     private val pageSize = 150
+    private val liveCounts = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     private var horizontalGuide = false
     private var suppressSearchWatcher = false
     private var stalkerCategoryRecoveryJob: Job? = null
@@ -1541,10 +1542,15 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
                             } catch (cancel: CancellationException) { throw cancel }
                               catch (_: Exception) { /* Local channel index remains the fallback. */ }
                         }
-                        val raw = db.media(provider.id, Kind.LIVE, null, query.takeIf { it.isNotBlank() }, limit = pageSize, offset = offset)
-                        indexed += db.count(provider.id, Kind.LIVE).toLong()
-                        if (raw.size == pageSize) more = true
                         val selectedCategories = LiveBrowsePreferences.selectedCategoryIds(this@MobileLiveActivity, provider.id)
+                        // A source set to show none of its categories: nothing to read.
+                        if (selectedCategories != null && selectedCategories.isEmpty()) return@forEach
+                        val raw = if (selectedCategories != null && selectedCategories.size <= 400)
+                            db.mediaInCategories(provider.id, Kind.LIVE, selectedCategories, query.takeIf { it.isNotBlank() }, pageSize, offset)
+                        else db.media(provider.id, Kind.LIVE, null, query.takeIf { it.isNotBlank() }, limit = pageSize, offset = offset)
+                        if (offset == 0) liveCounts[provider.id] = db.count(provider.id, Kind.LIVE).toLong()
+                        indexed += liveCounts[provider.id] ?: 0L
+                        if (raw.size == pageSize) more = true
                         rows.addAll(raw.filter { item -> (selectedCategories == null || item.categoryId in selectedCategories) &&
                             (query.isNotBlank() || ChannelCustomizations.key(item.sourceId, item.uid) !in numberedKeys) })
                     }

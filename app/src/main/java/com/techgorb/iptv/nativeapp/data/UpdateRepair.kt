@@ -77,7 +77,11 @@ object UpdateRepair {
                         com.techgorb.iptv.nativeapp.ui.SourceSelection.enabled(app, db.sources()).forEach { source ->
                             val hours = SourceRefreshWorker.intervalHours(app, source.id)
                             if (hours > 0) runCatching { SourceRefreshWorker.schedule(app, source.id, hours) }
-                            SourceRefreshWorker.refreshOnce(app, source.id)
+                            // Only when the saved list is older than a day: refreshing 250,000+
+                            // titles after every update kept the TV busy for long stretches.
+                            val last = SourceRefreshWorker.lastSuccessfulRefresh(app, source.id)
+                            if (last == 0L || System.currentTimeMillis() - last > 24L * 60 * 60 * 1000)
+                                SourceRefreshWorker.refreshOnce(app, source.id)
                         }
                         notes += "sourcesRefreshQueued"
                     }

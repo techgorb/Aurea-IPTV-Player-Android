@@ -211,6 +211,30 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private var controlsVisible = true
     private var userSeeking = false
     private var playerActivityResumed = false
+
+    private var liveStalledSince = 0L
+    private var liveStallRecoveries = 0
+    private var liveStallLastRecoveryAt = 0L
+
+    /** Live: "buffering" while many seconds are already downloaded means the decoder is stuck
+     *  (seen after the preview hands over to full screen). Flush and jump to the live edge. */
+    private fun liveStallCheck(active: Player, now: Long) {
+        val ahead = active.bufferedPosition - active.currentPosition
+        val stuck = isLivePlayback && active.playWhenReady && active.playbackState == Player.STATE_BUFFERING && ahead > 8_000L
+        if (!stuck) { liveStalledSince = 0L; return }
+        if (liveStalledSince == 0L) { liveStalledSince = now; return }
+        if (now - liveStalledSince < 5_000L) return
+        if (now - liveStallLastRecoveryAt > 120_000L) liveStallRecoveries = 0
+        liveStallRecoveries++
+        liveStallLastRecoveryAt = now
+        liveStalledSince = 0L
+        PlaybackDiagnostics.record(this, "LIVE_STALL_RECOVERY", playingSource?.type?.name.orEmpty(),
+            playingEntry?.kind?.name.orEmpty(), active.currentPosition, active.bufferedPosition.coerceAtLeast(0L), liveStallRecoveries, null,
+            "aheadMs=$ahead action=" + if (liveStallRecoveries <= 2) "seek_live_edge" else "reload")
+        if (liveStallRecoveries <= 2) active.seekToDefaultPosition()
+        else { active.stop(); active.prepare(); active.seekToDefaultPosition(); active.play(); liveStallRecoveries = 0 }
+    }
+
     private var lastTimelineDiagnosticAtMs = 0L
     private val controlsHandler = Handler(Looper.getMainLooper())
     private val hideControlsTask = Runnable { setControlsVisible(false) }
@@ -1085,6 +1109,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             skipEntry?.parentId.orEmpty(), position, if (hasDuration) duration else 0L) { target -> active?.seekTo(target) }
         if (active != null) {
             val now = android.os.SystemClock.elapsedRealtime()
+            liveStallCheck(active, now)
             if (now - lastTimelineDiagnosticAtMs >= 15_000L) {
                 lastTimelineDiagnosticAtMs = now
                 val safeDuration = if (hasDuration) duration else -1L

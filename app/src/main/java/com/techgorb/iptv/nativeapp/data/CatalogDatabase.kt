@@ -1041,6 +1041,23 @@ class CatalogDatabase private constructor(context: Context, private val isShared
         "SELECT COUNT(*) FROM media_category_memberships mc JOIN media m ON m.source_id=mc.source_id AND m.kind=mc.kind AND m.uid=mc.uid " +
             "WHERE mc.source_id=? AND mc.kind=? AND mc.category_id=? AND (m.kind<>'SERIES' OR m.parent_id IS NULL OR m.parent_id='')",
         arrayOf(sourceId.toString(),kind.name,category)).use {c->c.moveToFirst();c.getLong(0)}
+    /** Live channels of the chosen categories, A–Z, one page: filtered in the database so a
+     *  small category of a 50,000-channel source never pages through every channel. */
+    fun mediaInCategories(sourceId:Long,kind:Kind,categories:Set<String>,search:String?,limit:Int,offset:Int):List<MediaEntry> {
+        if(categories.isEmpty())return emptyList()
+        val args=mutableListOf(sourceId.toString(),kind.name)
+        args.addAll(categories)
+        val term=search?.trim().orEmpty()
+        val like=if(term.isBlank()) "" else " AND name LIKE ? ESCAPE '\\'"
+        if(term.isNotBlank()) args.add("%"+term.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%")
+        args.add(limit.coerceIn(1,500).toString()); args.add(offset.coerceAtLeast(0).toString())
+        return readableDatabase.rawQuery(
+            "SELECT source_id,id,kind,category_id,category_name,name,url,artwork,extension,parent_id,subtitle,stalker_meta,epg_id,uid FROM media " +
+                "WHERE source_id=? AND kind=? AND category_id IN (${categories.joinToString(","){"?"}})$like ORDER BY name COLLATE NOCASE ASC LIMIT ? OFFSET ?",
+            args.toTypedArray()).use { c ->
+            buildList { while(c.moveToNext()) add(MediaEntry(c.getLong(0),c.getString(1),Kind.valueOf(c.getString(2)),c.getString(3),c.getString(4),c.getString(5),c.getString(6)?:"",c.getString(7)?:"",c.getString(8)?:"",c.getString(9)?:"",c.getString(10)?:"",c.getString(11)?:"",c.getString(12)?:"",c.getString(13)?:c.getString(1))) }
+        }
+    }
     fun media(sourceId: Long, kind: Kind, cat: String? = null, search: String? = null, onlyFavorites: Boolean = false, limit: Int = 300, offset: Int = 0, sort: VodSort = VodSort.NAME_ASC, prefixOnly:Boolean=false): List<MediaEntry> {
         val rows=queryMedia(sourceId,kind,cat,search,onlyFavorites,limit,offset,sort,prefixOnly,viaMembership=cat!=null)
         // Legacy rows imported before memberships existed only carry media.category_id.
