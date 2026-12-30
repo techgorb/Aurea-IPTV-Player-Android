@@ -13,7 +13,6 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.datasource.HttpDataSource
-import com.techgorb.iptv.nativeapp.data.PlaybackStreamCache
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -122,11 +121,16 @@ object IptvPlaybackFactory {
         val loadControl=if (lowData && !live) DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 30_000, 1_500, 5_000)
             .setPrioritizeTimeOverSizeThresholds(true)
-            .build() else DefaultLoadControl.Builder()
-            // VOD gets a deeper forward buffer (60–90 seconds) so brief network
-            // interruptions can be hidden. Live TV remains responsive to channel changes.
-            .setBufferDurationsMs(if (live) 15_000 else 60_000, if (live) 45_000 else 90_000, if (live) 1_000 else 1_000, if (live) 3_000 else 4_000)
+            .build() else if (live) DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 45_000, 1_000, 3_000)
             .setPrioritizeTimeOverSizeThresholds(true)
+            .build() else DefaultLoadControl.Builder()
+            // Films: up to 50 s ahead, but never more than the memory budget. A time-first
+            // 90 s buffer meant 0.5–1 GB for a 4K/8K remux (50–100 Mbit/s): TV boxes ran out
+            // of memory and 4K/8K would not play. The byte limit wins now, as in other players.
+            .setBufferDurationsMs(15_000, 50_000, 2_000, 4_000)
+            .setTargetBufferBytes(if (com.techgorb.iptv.nativeapp.ui.TvFocus.isTvContextPublic(appContext)) 96 * 1024 * 1024 else 64 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         // A decoder retry is an ordered preference, never a codec whitelist. Both
         // hardware and software candidates remain available to Media3 for fallback.
@@ -220,13 +224,9 @@ object IptvPlaybackFactory {
             // Live TV is never cached: a channel's address never changes, so after a reconnect the
             // cache handed back the earlier minutes of the channel (stored under the same address)
             // instead of the live picture, and kept replaying them.
-            if (live) guardedDataSource else runCatching {
-                CacheDataSource.Factory()
-                    .setCache(PlaybackStreamCache.get(appContext))
-                    .setCacheKeyFactory(PlaybackStreamCache.cacheKeyFactory())
-                    .setUpstreamDataSourceFactory(guardedDataSource)
-                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-            }.getOrElse { guardedDataSource }
+            // Films are not copied into a disk cache while they play either: writing every
+            // byte of a 4K stream to storage as well competed with playback on TV boxes.
+            guardedDataSource
         }
         val sourceFactory = DefaultMediaSourceFactory(activeDataSource,extractors)
             .setLoadErrorHandlingPolicy(IptvLoadErrorPolicy())

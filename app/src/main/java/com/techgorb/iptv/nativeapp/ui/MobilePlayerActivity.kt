@@ -278,7 +278,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         PlaybackDiagnostics.record(
             this, "PHONE_PLAYER_SURFACE_SELECTED", intent.getStringExtra("sourceType").orEmpty(),
             intent.getStringExtra("kind").orEmpty(), 0L, 0L, 0, null,
-            "surface=texture_view"
+            if (TvFocus.isTv(this)) "surface=surface_view" else "surface=texture_view"
         )
         downloadedSubtitleOverlay = DownloadedSubtitleOverlay(this, videoHost) { player }
 
@@ -1768,7 +1768,11 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                     .getOrDefault("")
                 val vlcCanOpen = preferredVlcScheme in setOf("http", "https", "rtsp", "rtsps", "file", "content") &&
                     PlaybackBackendPolicy.canUseLibVlc(preferredVlcUrl, if (preferredVlcScheme in setOf("http", "https")) source.server else "")
-                if (!forceMedia3ForCurrentItem && !encryptedCacheOnly && !backgroundAllowed && vlcCanOpen) {
+                // Live TV opens in LibVLC first. Movies and episodes open in Media3 (the
+                // device's own video pipeline, smoothest for 4K/8K); LibVLC takes over if
+                // Media3 fails or shows no picture in time (see scheduleVodStartupFallback).
+                vodVlcAlreadyTried = forceMedia3ForCurrentItem
+                if (kind == Kind.LIVE && !forceMedia3ForCurrentItem && !encryptedCacheOnly && !backgroundAllowed && vlcCanOpen) {
                     val savedSubtitlePath = if (kind == Kind.LIVE) "" else withContext(Dispatchers.IO) {
                         SubtitleMemory.get(this@MobilePlayerActivity, source.id, item.uid)
                             ?.file?.takeIf { it.isFile }?.absolutePath.orEmpty()
@@ -2170,6 +2174,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             }
         }
         active.addListener(playbackUiListener!!)
+        if (kind != Kind.LIVE) scheduleVodStartupFallback(active, source, item, kind)
         videoSizeUiListener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 playerView.post { applyAspectRatio() }
@@ -2509,6 +2514,29 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         active.playWhenReady = true
         scheduleVideoFrameCheck()
         return true
+    }
+
+    private var vodVlcAlreadyTried = false
+    private var vodStartupGeneration = 0
+
+    /**
+     * Movies and episodes start in Media3. If no picture appears within 25 s (a stalled
+     * server, or a file Media3 can't read and doesn't report), hand the title to LibVLC at
+     * the same position, once. Paused or background sessions are left alone.
+     */
+    private fun scheduleVodStartupFallback(active: androidx.media3.exoplayer.ExoPlayer, source: Source, item: MediaEntry, kind: Kind) {
+        val generation = ++vodStartupGeneration
+        controlsHandler.postDelayed({
+            if (generation != vodStartupGeneration || player !== active || videoFrameRendered || isFinishing || isDestroyed) return@postDelayed
+            if (vodVlcAlreadyTried || isOfflinePlayback || !active.playWhenReady) return@postDelayed
+            if (BackgroundPlaybackPreferences.enabled(this, source.id, kind, item.categoryId)) return@postDelayed
+            vodVlcAlreadyTried = true
+            val error = PlaybackException("No picture within 25 s", null, PlaybackException.ERROR_CODE_TIMEOUT)
+            PlaybackDiagnostics.record(this, "MEDIA3_STARTUP_TIMEOUT", source.type.name, kind.name,
+                active.currentPosition.coerceAtLeast(0L), active.bufferedPosition.coerceAtLeast(0L), 0, null,
+                "state=${active.playbackState} nextEngine=libvlc")
+            launchVlcFallback(active, source, item, kind, error)
+        }, 25_000L)
     }
 
     private fun scheduleVideoFrameCheck() {

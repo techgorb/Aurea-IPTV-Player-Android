@@ -66,7 +66,8 @@ object CrashLog {
                     if (!reported && stuck >= 2_500) {
                         reported = true
                         AppLog.record(app, "FREEZE", "MAIN_THREAD_STUCK",
-                            "screen=$currentScreen stuckMs=$stuck at=${frames(Looper.getMainLooper().thread.stackTrace, 14)}")
+                            "screen=$currentScreen stuckMs=$stuck at=${frames(Looper.getMainLooper().thread.stackTrace, 8)} " +
+                                "app=${frames(Looper.getMainLooper().thread.stackTrace.filter { it.className.startsWith("com.techgorb") }.toTypedArray(), 6)}")
                     }
                 }
                 if (reported) AppLog.record(app, "FREEZE", "FREEZE_ENDED",

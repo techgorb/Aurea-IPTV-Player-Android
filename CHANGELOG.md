@@ -2,6 +2,17 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.2
+
+**Films open in Media3 first**
+- **Movies and episodes now play in Media3 first**, the device's own video pipeline (smoothest for 4K/8K). VLC takes over automatically if Media3 reports an error or shows no picture within 25 seconds. Live TV still opens in VLC first.
+- **4K/8K in Media3:** the player used to buffer 60–90 seconds ahead, whatever the size. For a 4K/8K remux that is 0.5–1 GB, more memory than a TV box has. It now buffers up to 50 seconds within a memory budget (96 MB on TV). Films are also no longer copied into a disk cache while they play.
+- **No more flicker when a film opens:** the app no longer opens its Media3 screen and then VLC on top of it.
+
+**Large libraries**
+- **Screens no longer freeze while a big source refreshes.** Each screen used to open its own database connection, which had to wait for the refresh's writes (4 seconds in one log). The app now opens one shared connection in the background at start-up.
+- The freeze line in the app log now names the app code that was waiting.
+
 ## 0.27.1
 
 **Smoother playback on large libraries**

@@ -22,11 +22,33 @@ private const val YEAR_SQL = "(CASE WHEN instr(m.stalker_meta,'\"year\":\"')>0 T
     "WHEN instr(m.name,'(20')>0 THEN CAST(substr(m.name,instr(m.name,'(20')+1,4) AS INTEGER) " +
     "WHEN instr(m.name,'(19')>0 THEN CAST(substr(m.name,instr(m.name,'(19')+1,4) AS INTEGER) ELSE -1 END)"
 
-class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native.db", null, 21) {
+class CatalogDatabase private constructor(context: Context, private val isShared: Boolean) :
+    SQLiteOpenHelper(context.applicationContext, "iptv_native.db", null, 21) {
+    constructor(context: Context) : this(context, false)
     private val appContext=context.applicationContext
     fun applicationContext():Context = appContext
     init {setWriteAheadLoggingEnabled(true)}
+
+    // Every screen and worker creates its own CatalogDatabase, but they all share ONE open
+    // database (one connection pool). Opening a fresh connection while a large refresh is
+    // writing waits for the write log, which froze screens for seconds on 250,000-title
+    // libraries. close() on a per-caller helper therefore does nothing.
+    override fun getWritableDatabase(): SQLiteDatabase =
+        if (isShared) super.getWritableDatabase() else shared(appContext).writableDatabase
+    override fun getReadableDatabase(): SQLiteDatabase =
+        if (isShared) super.getReadableDatabase() else shared(appContext).writableDatabase
+    override fun close() { if (isShared) super.close() }
+
     companion object {
+        @Volatile private var sharedHelper: CatalogDatabase? = null
+        fun shared(context: Context): CatalogDatabase = sharedHelper ?: synchronized(this) {
+            sharedHelper ?: CatalogDatabase(context.applicationContext, true).also { sharedHelper = it }
+        }
+        /** Open the database once, off the screen thread, as the app starts. */
+        fun warmUp(context: Context) {
+            val app = context.applicationContext
+            Thread({ runCatching { shared(app).writableDatabase } }, "aurea-db-open").apply { priority = Thread.NORM_PRIORITY }.start()
+        }
         private const val CLEANUP_PREFS = "aurea_source_cleanup"
         private const val CLEANUP_KEY = "pending_ids"
         private val REPAIRED = java.util.Collections.newSetFromMap(ConcurrentHashMap<Long,Boolean>())
