@@ -45,7 +45,7 @@ shots = 0
 # Not pressed during the crawl: they delete, reset or leave something changed for good.
 # Leaving the screen on purpose (its own Back, the menu tabs) is not an item to look into.
 LEAVE = re.compile(r"^\W*(back|navigate up|close|cancel|done|home|home, selected|live|live, selected|movies|movies, selected|"
-                   r"series|series, selected|search|search, selected|settings|settings, selected)$", re.I)
+                   r"series|series, selected|favourites|favourites, selected|search|search, selected|settings|settings, selected)$", re.I)
 DANGER = re.compile(r"(delete|remove|clear|erase|reset|sign out|log ?out|forget|restore|uninstall|"
                     r"factory|wipe|send to developer|check for updates|install|exit|quit|stop recording|"
                     r"cancel download|delete all|turn off app lock|set pin|change pin|lock now)", re.I)
@@ -569,16 +569,31 @@ def crawl_tv(screen, deep=True, limit=28):
 # ---------------------------------------------------------------- phone crawl
 
 def clickables(root):
+    """Tappable items, minus those whose centre sits under the bottom tab bar or the mini
+    player: a tap there lands on the overlay (a tab), not on the item."""
     out = []
     if root is None:
         return out
+    floor = None
+    for n in root.iter("node"):
+        if LEAVE.match(label(n) or "") and n.get("clickable") == "true":
+            t = bounds(n)[1]
+            if t > 1000 and (floor is None or t < floor):
+                floor = t
+        if (n.get("text") or "").strip().upper() == "NOW PLAYING":
+            t = bounds(n)[1] - 40
+            if t > 1000 and (floor is None or t < floor):
+                floor = t
     for n in root.iter("node"):
         if n.get("clickable") != "true" or n.get("enabled") == "false":
             continue
         l, t, r, b = bounds(n)
         if r - l < 10 or b - t < 10:
             continue
-        out.append((label(n), ((l + r) // 2, (t + b) // 2)))
+        cy = (t + b) // 2
+        if floor is not None and cy >= floor and not LEAVE.match(label(n) or ""):
+            continue
+        out.append((label(n), ((l + r) // 2, cy)))
     return out
 
 
