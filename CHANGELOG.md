@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.3
+
+- **Fixed a crash on TV in Movies and Series:** pressing the remote while the poster grid itself was selected (for example while posters were still loading) could close the app.
+
 ## 0.27.2
 
 **Films open in Media3 first**

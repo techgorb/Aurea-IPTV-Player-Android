@@ -588,6 +588,10 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
 
     private var gridMovingSince = 0L
 
+    /** A poster's place in the grid, or -1 for anything that isn't one of its posters. */
+    private fun gridPosition(view: View): Int =
+        if (view.parent !== list) -1 else runCatching { list.getChildAdapterPosition(view) }.getOrDefault(-1)
+
     private fun tvLayoutKey(event: android.view.KeyEvent): Boolean {
         if (tvCatPanel == null) return false
         // The rows of "All": a whole row at a time; Left on a row's first title, the categories.
@@ -595,7 +599,10 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         val focus = currentFocus ?: return false
         val down = event.action == android.view.KeyEvent.ACTION_DOWN
         if (inside(focus, list)) {
-            val pos = list.getChildAdapterPosition(list.findContainingItemView(focus) ?: focus)
+            // The selection can be on the grid itself (posters still loading), not on a poster:
+            // asking the grid for that "poster's" position crashed the app. Let Android handle it.
+            val item = list.findContainingItemView(focus) ?: return false
+            val pos = gridPosition(item)
             when (event.keyCode) {
                 // Up from the top row of the grid: Search / Sort at the top right.
                 android.view.KeyEvent.KEYCODE_DPAD_UP -> if (pos in 0 until GRID_SPAN) {
@@ -1007,7 +1014,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
 
     /** New rows without losing the place: same scroll, same poster selected. */
     private fun replaceKeepingPlace(rows: List<MediaEntry>) {
-        val focusedPos = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1
+        val focusedPos = list.focusedChild?.let { gridPosition(it) } ?: -1
         val lm = list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
         val first = lm?.findFirstVisibleItemPosition() ?: -1
         val edge = lm?.findViewByPosition(first)?.let { if (lm.orientation == androidx.recyclerview.widget.RecyclerView.HORIZONTAL) it.left else it.top } ?: 0
@@ -1323,7 +1330,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
             rows.clear(); seenIds.clear(); favoriteIds.clear()
             smartHits.forEach { if (seenIds.add(key(it))) rows.add(it) }
             items.forEach { if (seenIds.add(key(it))) rows.add(it) }
-            val focusedPos = if (tv) list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1 else -1
+            val focusedPos = if (tv) list.focusedChild?.let { gridPosition(it) } ?: -1 else -1
             notifyDataSetChanged()
             // TV: if the selected title went away, stay in the list (next tile), not the search box.
             if (focusedPos >= 0 && rows.isNotEmpty()) list.post {
