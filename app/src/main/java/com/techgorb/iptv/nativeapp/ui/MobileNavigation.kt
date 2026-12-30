@@ -453,6 +453,8 @@ object MobileNavigation {
                     setOnClickListener {
                         when {
                             destination.label == "Search" -> { closeMenu(); openSearch(activity) }
+                            // Home on Home still goes "home": ends a search, back to the top.
+                            active && activity is MobileHomeActivity -> { closeMenu(); navigate(activity, destination.label, liveSourceId, this) }
                             active -> backToScreen()
                             // Settings opens as a panel over this screen: close the menu first so
                             // its dimming doesn't stay on top of the screen behind the panel.

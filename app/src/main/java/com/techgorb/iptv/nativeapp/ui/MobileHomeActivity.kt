@@ -57,7 +57,11 @@ class MobileHomeActivity : AppCompatActivity() {
             val resultsStart = resultsStartIndex()
             while (body.childCount > resultsStart) body.removeViewAt(resultsStart)
             homeRailsGone = true
-        } else if (term.isBlank()) render() else searchHome(term)
+        } else if (term.isBlank()) render() else {
+            // Results (or none): the backdrop of the title selected before the search goes.
+            spotlightFrame?.visibility = View.GONE; spotlightShown = null
+            searchHome(term)
+        }
     }
     /** TV: Home's rows were replaced by search results; they're rebuilt when the search closes. */
     private var homeRailsGone = false
@@ -156,6 +160,7 @@ class MobileHomeActivity : AppCompatActivity() {
             searchHandler.removeCallbacks(searchDebounce)
             activeSearch = ""
             closeTvSearch()
+            spotlightFrame?.visibility = View.GONE; spotlightShown = null
             if (!TvFocus.isTvContextPublic(this)) {
                 currentFocus?.let { f -> (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(f.windowToken, 0) }
                 homeSearch.clearFocus()
@@ -203,7 +208,7 @@ class MobileHomeActivity : AppCompatActivity() {
         tvSearchBack.isEnabled = false
         if (tvClock == null) homeSearch.visibility = View.GONE
         tvClock?.close()
-        if (spotlightShown != null) spotlightFrame?.visibility = View.VISIBLE
+        if (spotlightShown != null && activeSearch.isBlank() && homeSearch.text.isNullOrBlank()) spotlightFrame?.visibility = View.VISIBLE
         if (homeRailsGone) { homeRailsGone = false; if (homeSearch.text.isNullOrBlank()) render() }
     }
 

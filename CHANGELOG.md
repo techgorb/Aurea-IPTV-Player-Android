@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.26.97
+
+- **TV: Home in the side menu works while you're on Home.** After a search (smart or AI, results or none), choosing Home now ends the search and goes back to the top of Home. Before, it only closed the menu, because Home was already the open tab.
+- **Search no longer leaves the previous title's backdrop on screen.** It goes as soon as a search runs, even when nothing is found.
+
 ## 0.26.96
 
 - **Home from the menu now ends a search** (an AI search too) and goes back to the top of Home, on TV and phone. Before, it stayed on the results, so choosing Home seemed to do nothing.
