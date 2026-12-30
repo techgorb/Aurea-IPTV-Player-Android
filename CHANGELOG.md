@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.10
+
+- **Changing channel on accounts that allow one stream:** when the provider refuses the new channel (401/403) because the previous channel's connection is still closing, the player asks again after 1.5 and 3 seconds instead of failing.
+- **Fixed:** after changing channel in full screen, a switch to VLC showed the first channel's name and saved it in history instead of the channel playing.
+
 ## 0.27.9
 
 - **Cancelled downloads now free their space.** The download kept writing for a moment after Cancel, and that data was never deleted. It is now removed when the download stops, and a clean-up runs after every cancel too, not only at start. Failed downloads still listed for retry keep their data so a retry can continue.

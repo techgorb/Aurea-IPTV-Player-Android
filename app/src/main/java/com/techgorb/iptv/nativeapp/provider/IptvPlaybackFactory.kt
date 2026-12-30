@@ -44,7 +44,7 @@ object IptvPlaybackFactory {
 
     /** Retry only transient transport/server failures. Bad requests and authorization
      * failures are surfaced promptly so MobilePlayerActivity can refresh the provider URL. */
-    private class IptvLoadErrorPolicy : DefaultLoadErrorHandlingPolicy(4) {
+    private class IptvLoadErrorPolicy(private val live: Boolean = false) : DefaultLoadErrorHandlingPolicy(4) {
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val error = loadErrorInfo.exception
             val responseCode = generateSequence<Throwable>(error) { it.cause }
@@ -55,6 +55,10 @@ object IptvPlaybackFactory {
                     if (loadErrorInfo.errorCount > 4) return androidx.media3.common.C.TIME_UNSET
                     return (500L shl (loadErrorInfo.errorCount - 1).coerceIn(0, 3)).coerceAtMost(4_000L)
                 }
+                // Live: a one-connection account refuses the new channel (401/403/458/509) while the
+                // previous channel's connection is still closing. Ask again shortly, twice.
+                if (live && responseCode in setOf(401, 403, 458, 509) && loadErrorInfo.errorCount <= 2)
+                    return 1_500L * loadErrorInfo.errorCount
                 // Do not repeatedly issue an identical rejected HTTP request.
                 if (responseCode in 400..499) return androidx.media3.common.C.TIME_UNSET
             }
@@ -229,7 +233,7 @@ object IptvPlaybackFactory {
             guardedDataSource
         }
         val sourceFactory = DefaultMediaSourceFactory(activeDataSource,extractors)
-            .setLoadErrorHandlingPolicy(IptvLoadErrorPolicy())
+            .setLoadErrorHandlingPolicy(IptvLoadErrorPolicy(live))
         android.util.Log.i("AUREADecoder", "source=$sourceId mode=$decoderMode")
         val player=ExoPlayer.Builder(appContext,renderers)
             // Keep the CPU/network path alive only when the user explicitly enabled

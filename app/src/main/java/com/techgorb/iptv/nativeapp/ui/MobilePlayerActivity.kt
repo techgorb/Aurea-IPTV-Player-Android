@@ -2342,12 +2342,16 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
      */
     private fun launchVlcFallback(
         failed: androidx.media3.exoplayer.ExoPlayer,
-        source: Source,
-        item: MediaEntry,
+        listenerSource: Source,
+        listenerItem: MediaEntry,
         kind: Kind,
         error: PlaybackException
     ) {
         if (player !== failed || isFinishing || isDestroyed) return
+        // After changing channel in full screen the same player plays a new channel, but its
+        // listeners still carry the first one: VLC opened with the old channel's name and history.
+        val item = playingEntry?.takeIf { it.kind == listenerItem.kind } ?: listenerItem
+        val source = playingSource?.takeIf { it.id == item.sourceId } ?: listenerSource
         val url = resolvedPlaybackUrl.takeIf { it.isNotBlank() }
         if (url == null) {
             message.text = "This stream couldn't be played. Try opening it again."
