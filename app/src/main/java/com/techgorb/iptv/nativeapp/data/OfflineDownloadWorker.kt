@@ -77,6 +77,9 @@ class OfflineDownloadWorker(context: Context, params: WorkerParameters) : Corout
         val kind = runCatching { Kind.valueOf(inputData.getString(KEY_KIND).orEmpty()) }.getOrNull() ?: return
         if (!OfflineDownloadManager.isCancelled(applicationContext, sourceId, kind, uid)) return
         OfflineContentStore.deletePartial(applicationContext, sourceId, kind, uid)
+        // What the transfer wrote between the cancel and stopping: without this the bytes
+        // stayed on the device (1.26 GB with an empty Downloads screen).
+        runCatching { OfflineMediaCache.remove(applicationContext, OfflineContentStore.stableCacheId(sourceId, kind, uid)) }
         OfflineDownloadProgressStore.clear(applicationContext, sourceId, kind, uid)
     }
 

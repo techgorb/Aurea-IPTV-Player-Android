@@ -137,6 +137,8 @@ object OfflineDownloadManager {
             OfflineDownloadProgressStore.clear(context, it.sourceId, it.kind, it.uid)
             removeMetadata(context, metadataTag(it.sourceId, it.kind, it.uid))
         }
+        // Anything no download refers to any more (also when this title's details were lost).
+        runCatching { OfflineMediaCache.removeOrphans(context) }
     }
 
     /** Stop every job for this title, not only the one the row shows: a resumed download

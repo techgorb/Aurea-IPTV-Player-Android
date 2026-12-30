@@ -53,12 +53,15 @@ object OfflineMediaCache {
     fun removeOrphans(context: Context): Long {
         val app = context.applicationContext
         if (!File(app.filesDir, CACHE_DIRECTORY).exists()) return 0L
-        val busy = runCatching {
+        val works = runCatching {
             androidx.work.WorkManager.getInstance(app).getWorkInfosByTag(OfflineDownloadManager.TAG_ALL).get()
-                .any { !it.state.isFinished }
-        }.getOrDefault(true)
-        if (busy) return 0L
-        val kept = OfflineContentStore.indexedRecords(app).map { it.cacheId }.filter { it.isNotBlank() }
+        }.getOrNull() ?: return 0L
+        if (works.any { !it.state.isFinished }) return 0L
+        // Kept: saved downloads, and failed ones still listed (their bytes let a retry resume).
+        val listed = works.filter { it.state != androidx.work.WorkInfo.State.CANCELLED }
+            .mapNotNull { runCatching { OfflineDownloadManager.metadataFor(app, it) }.getOrNull() }
+            .map { OfflineContentStore.stableCacheId(it.sourceId, it.kind, it.uid) }
+        val kept = (OfflineContentStore.indexedRecords(app).map { it.cacheId } + listed).filter { it.isNotBlank() }
             .map { namespace(it) }
         val cache = get(app)
         var freed = 0L
