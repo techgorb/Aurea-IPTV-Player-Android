@@ -44,6 +44,31 @@ object OfflineMediaCache {
         namespace(cacheId) + sha256(identity)
     }
 
+    /**
+     * Deletes download data that no saved download points to (left by downloads that were
+     * cancelled or removed: 1.26 GB on one TV with an empty Downloads screen). Skipped while
+     * any download is queued or running, so a download in progress is never touched.
+     */
+    @Synchronized
+    fun removeOrphans(context: Context): Long {
+        val app = context.applicationContext
+        if (!File(app.filesDir, CACHE_DIRECTORY).exists()) return 0L
+        val busy = runCatching {
+            androidx.work.WorkManager.getInstance(app).getWorkInfosByTag(OfflineDownloadManager.TAG_ALL).get()
+                .any { !it.state.isFinished }
+        }.getOrDefault(true)
+        if (busy) return 0L
+        val kept = OfflineContentStore.indexedRecords(app).map { it.cacheId }.filter { it.isNotBlank() }
+            .map { namespace(it) }
+        val cache = get(app)
+        var freed = 0L
+        cache.keys.filter { key -> key.startsWith("iptv-offline:") && kept.none { key.startsWith(it) } }.forEach { key ->
+            freed += runCatching { cache.getCachedSpans(key).sumOf { it.length } }.getOrDefault(0L)
+            runCatching { cache.removeResource(key) }
+        }
+        return freed
+    }
+
     @Synchronized
     fun remove(context: Context, cacheId: String) {
         if (cacheId.isBlank()) return

@@ -11,15 +11,22 @@ object StorageReport {
         Thread({ runCatching { run(app) } }, "aurea-storage").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun run(app: Context) {
         // The film byte cache (up to 384 MB) is no longer used since 0.27.2.
         File(app.cacheDir, "playback_stream_cache").takeIf { it.exists() }?.deleteRecursively()
         // Leftover restore folders from an interrupted backup restore.
         app.cacheDir.listFiles()?.filter { it.name.startsWith("iptv-backup-restore-") &&
             System.currentTimeMillis() - it.lastModified() > 60L * 60 * 1000 }?.forEach { it.deleteRecursively() }
+        // Download data that no download refers to any more.
+        runCatching { OfflineMediaCache.removeOrphans(app) }.getOrDefault(0L).takeIf { it > 0L }?.let {
+            AppLog.record(app, "APP", "ORPHAN_DOWNLOAD_DATA_REMOVED", "freedMb=${it / (1024 * 1024)}")
+        }
         val prefs = app.getSharedPreferences("aurea_app_log", Context.MODE_PRIVATE)
-        if (System.currentTimeMillis() - prefs.getLong("storage_report_at", 0L) < 24L * 60 * 60 * 1000) return
-        prefs.edit().putLong("storage_report_at", System.currentTimeMillis()).apply()
+        val version = com.techgorb.iptv.nativeapp.BuildConfig.VERSION_CODE
+        if (prefs.getInt("storage_report_version", 0) == version &&
+            System.currentTimeMillis() - prefs.getLong("storage_report_at", 0L) < 24L * 60 * 60 * 1000) return
+        prefs.edit().putLong("storage_report_at", System.currentTimeMillis()).putInt("storage_report_version", version).apply()
         fun mb(f: File?): Long = (f?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L) / (1024 * 1024)
         fun top(dir: File?): String = dir?.listFiles()?.map { it.name to mb(it) }?.filter { it.second > 0 }
             ?.sortedByDescending { it.second }?.take(6)?.joinToString(" ") { "${it.first}=${it.second}MB" }.orEmpty()

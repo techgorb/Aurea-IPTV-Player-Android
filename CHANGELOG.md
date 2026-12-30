@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.7
+
+- **Frees space left by old downloads.** Downloads that were cancelled or removed could leave their data behind (1.26 GB on one TV whose Downloads screen was empty). On start, while no download is queued or running, data that no download refers to is deleted (ORPHAN_DOWNLOAD_DATA_REMOVED in the app log).
+- The storage report (STORAGE_REPORT) is now also written after every update.
+
 ## 0.27.6
 
 - **Library refresh can finish on big libraries.** It now runs as a quiet foreground job ("Updating your library"), so Android no longer cuts it off after about 10 minutes and it no longer restarts on every launch.
