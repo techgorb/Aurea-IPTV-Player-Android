@@ -89,4 +89,7 @@ object FeaturePreferences {
     fun setAutoSubtitles(c: Context, v: Boolean) = setFlag(c, "auto_subtitles", v)
     fun skipIntro(c: Context) = flag(c, "skip_intro", true)
     fun setSkipIntro(c: Context, v: Boolean) = setFlag(c, "skip_intro", v)
+    /** TV: switch the screen's refresh rate to the film's frame rate (smooth 24p/25p). */
+    fun matchFrameRate(c: Context) = flag(c, "match_frame_rate", true)
+    fun setMatchFrameRate(c: Context, v: Boolean) = setFlag(c, "match_frame_rate", v)
 }

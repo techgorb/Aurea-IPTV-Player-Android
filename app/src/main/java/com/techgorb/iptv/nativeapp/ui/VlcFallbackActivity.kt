@@ -159,6 +159,61 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             returnToMedia3("startup_timeout")
         }
     }
+    private var frameRateChecked = false
+
+    /** TV: once the film's frame rate is known, switch the screen to a matching refresh rate. */
+    private fun matchFrameRate(player: MediaPlayer, attempt: Int) {
+        if (isLive || !TvFocus.isTv(this) || !com.techgorb.iptv.nativeapp.data.FeaturePreferences.matchFrameRate(this)) return
+        if (isFinishing || isDestroyed || mediaPlayer !== player) return
+        val track = runCatching { player.currentVideoTrack }.getOrNull()
+        val fps = if (track != null && track.frameRateDen > 0) track.frameRateNum.toFloat() / track.frameRateDen else 0f
+        if (fps <= 0f) {
+            if (attempt < 6) mainHandler.postDelayed({ matchFrameRate(player, attempt + 1) }, 500L)
+            return
+        }
+        val note = runCatching { FrameRateMatch.apply(this, fps) }.getOrNull() ?: return
+        com.techgorb.iptv.nativeapp.data.AppLog.record(this, "PLAYBACK", "FRAME_RATE_MATCH",
+            "fps=${"%.3f".format(fps)} size=${track?.width}x${track?.height} display=$note")
+    }
+
+    private var lastDisplayedFrames = -1
+    private var lastLostFrames = 0
+    private var lastFrameNoteAt = 0L
+
+    /** Every 15 s: if VLC dropped more than 3% of frames, note it with what else was busy. */
+    private val frameStatsTask = object : Runnable {
+        override fun run() {
+            val player = mediaPlayer ?: return
+            if (isFinishing || isDestroyed) return
+            runCatching {
+                val stats = player.media?.stats
+                if (stats != null && player.isPlaying) {
+                    val shown = stats.displayedPictures
+                    val lost = stats.lostPictures
+                    if (lastDisplayedFrames >= 0) {
+                        val dShown = shown - lastDisplayedFrames
+                        val dLost = lost - lastLostFrames
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (dLost > 0 && dLost * 100 > (dShown + dLost) * 3 && now - lastFrameNoteAt > 60_000L) {
+                            lastFrameNoteAt = now
+                            @Suppress("DEPRECATION")
+                            val hz = runCatching { (if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay)?.mode?.refreshRate }.getOrNull()
+                            val track = runCatching { player.currentVideoTrack }.getOrNull()
+                            val fps = if (track != null && track.frameRateDen > 0) track.frameRateNum.toFloat() / track.frameRateDen else 0f
+                            com.techgorb.iptv.nativeapp.data.AppLog.record(this@VlcFallbackActivity, "PLAYBACK", "VLC_FRAMES_DROPPED",
+                                "shown=$dShown dropped=$dLost fps=${"%.3f".format(fps)} size=${track?.width}x${track?.height} displayHz=$hz " +
+                                    "inputKbps=${(stats.inputBitrate * 8000f).toInt()} decoder=${PlayerDecoderPreference.get(this@VlcFallbackActivity)} " +
+                                    "libraryRefreshing=${com.techgorb.iptv.nativeapp.data.CatalogRefreshQueue.lock.isLocked}")
+                        }
+                    }
+                    lastDisplayedFrames = shown
+                    lastLostFrames = lost
+                }
+            }
+            mainHandler.postDelayed(this, FRAME_STATS_EVERY_MS)
+        }
+    }
+
     private val timelineTask = object : Runnable {
         override fun run() {
             updateTimeline()
@@ -292,7 +347,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                     castLoadPending = false
                     castPreviousLocalPlaying = false
                     lastKnownPositionMs = castController?.positionMs() ?: lastKnownPositionMs
-                    runCatching { mediaPlayer?.stop() }
+                    mediaPlayer?.let { local -> TEARDOWN.execute { runCatching { local.stop() } } }
                     updatePlayButton()
                     Toast.makeText(this@VlcFallbackActivity, "Connected to TV", Toast.LENGTH_SHORT).show()
                 } else {
@@ -456,6 +511,9 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                                 }
                                 primaryPlaybackStarted = true
                                 mainHandler.removeCallbacks(primaryStartupTimeout)
+                                if (!frameRateChecked) { frameRateChecked = true; matchFrameRate(player, 0) }
+                                mainHandler.removeCallbacks(frameStatsTask)
+                                mainHandler.postDelayed(frameStatsTask, FRAME_STATS_EVERY_MS)
                                 setStatus("")
                                 updatePlayButton()
                                 if (startPositionMs > 0L) {
@@ -887,6 +945,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
      */
     private fun vlcPlaybackUri(url: String, headers: Map<String, String>, agent: String): Uri {
         if (!LocalStreamProxy.shouldProxy(url)) return Uri.parse(url)
+        LocalStreamProxy.attach(this)
         return runCatching {
             val relayHeaders = LinkedHashMap<String, String>()
             headers.forEach { (k, v) -> if (!k.equals("User-Agent", true)) relayHeaders[k] = v }
@@ -1076,8 +1135,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         setResult(RESULT_RETRY_WITH_MEDIA3, result)
         // Free the provider connection before Media3 opens its own one; many
         // accounts allow a single concurrent stream.
-        runCatching { active?.stop() }
         releaseProxyUrls()
+        if (active != null) TEARDOWN.execute { runCatching { active.stop() } }
         finish()
         overridePendingTransition(0, 0)
     }
@@ -2686,6 +2745,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     override fun onStart() {
         super.onStart()
         activityStarted = true
+        com.techgorb.iptv.nativeapp.data.PlaybackActivity.enter()
         castController?.attach()
         schedulePrimaryStartupTimeout()
         if (castOwnsPlayback && castController?.hasSession() != true) {
@@ -2728,6 +2788,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
 
     override fun onStop() {
         activityStarted = false
+        com.techgorb.iptv.nativeapp.data.PlaybackActivity.leave()
+        mainHandler.removeCallbacks(frameStatsTask)
         castController?.detach()
         mainHandler.removeCallbacks(primaryStartupTimeout)
         saveHistory()
@@ -2765,18 +2827,32 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         mainHandler.removeCallbacks(liveInfoTask)
         mainHandler.removeCallbacks(primaryStartupTimeout)
         mainHandler.removeCallbacks(gestureHintHide)
-        runCatching { mediaPlayer?.stop() }
-        runCatching { mediaPlayer?.detachViews() }
-        runCatching { mediaPlayer?.release() }
-        mediaPlayer = null
-        runCatching { libVlc?.release() }
-        libVlc = null
+        mainHandler.removeCallbacks(frameStatsTask)
+        // Stopping LibVLC waits for its network read to end, which takes seconds (once
+        // 18 s) on a slow or stuck stream. Close the relay first so that read ends at once,
+        // then stop and release on a background thread: leaving the player never freezes.
         releaseProxyUrls()
+        val player = mediaPlayer
+        val vlc = libVlc
+        mediaPlayer = null
+        libVlc = null
+        runCatching { player?.setEventListener(null) }
+        runCatching { player?.detachViews() }
+        if (player != null || vlc != null) TEARDOWN.execute {
+            runCatching { player?.stop() }
+            runCatching { player?.release() }
+            runCatching { vlc?.release() }
+        }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
 
     companion object {
+        /** One background thread for LibVLC stop/release (they can block on the network). */
+        private val TEARDOWN = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "aurea-vlc-teardown").apply { isDaemon = true }
+        }
+        private const val FRAME_STATS_EVERY_MS = 15_000L
         const val RESULT_RETRY_WITH_MEDIA3 = 10101
         const val RESULT_USER_CLOSED = 10102
         const val EXTRA_RESULT_POSITION_MS = "vlc_result_position_ms"

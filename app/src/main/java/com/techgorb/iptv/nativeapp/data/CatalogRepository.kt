@@ -247,6 +247,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                 // Xtream category. Mark complete only after all bytes are parsed.
                 var imported=0
                 val total=XtreamProvider(apiSource).streamItems(kind,cat) { batch ->
+                                    PlaybackActivity.easeOff()
                     db.putMedia(batch)
                     imported+=batch.size
                     onProgress(imported)
@@ -614,6 +615,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                 report("Downloading M3U playlist")
                 var indexed=0
                 val emitBatch: suspend (List<MediaEntry>) -> Unit = { batch ->
+                    PlaybackActivity.easeOff()
                     db.putScanMedia(session,batch)
                     indexed+=batch.size
                     if(indexed%5_000<batch.size)
@@ -684,6 +686,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                             var globalError:Exception?=null
                             try {
                                 imported=p.streamItems(kind) {batch ->
+                                    PlaybackActivity.easeOff()
                                     val labelled=batch.map {row ->
                                         row.copy(categoryName=labels[row.categoryId] ?: row.categoryName)
                                     }
@@ -702,6 +705,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                                     currentCoroutineContext().ensureActive()
                                     try {
                                         imported+=p.streamItems(kind,category) {batch ->
+                                    PlaybackActivity.easeOff()
                                             writeMutex.withLock {db.putScanMedia(session,batch)}
                                         }
                                     } catch(cancel:CancellationException){throw cancel}
@@ -776,7 +780,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                             if(!hasVod)throw e
                             emptyList()
                         }
-                    rows.chunked(200).forEach {db.putScanMedia(session,it)}
+                    for(chunk in rows.chunked(200)) {PlaybackActivity.easeOff();db.putScanMedia(session,chunk)}
                     rows.size
                 }
               }

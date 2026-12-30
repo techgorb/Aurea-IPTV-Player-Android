@@ -60,6 +60,17 @@ object LocalStreamProxy {
     private val activeCalls = ConcurrentHashMap<String, Call>()
 
     @Volatile private var serverSocket: ServerSocket? = null
+    /** For the app log only (what the provider answered to each player request). */
+    @Volatile private var appContext: android.content.Context? = null
+    private val loggedPerTarget = ConcurrentHashMap<String, Int>()
+    fun attach(context: android.content.Context) { appContext = context.applicationContext }
+
+    private fun note(id: String, lan: Boolean, details: String) {
+        val ctx = appContext ?: return
+        val n = loggedPerTarget.merge(id, 1, Int::plus) ?: 1
+        if (n > 30) return
+        com.techgorb.iptv.nativeapp.data.AppLog.record(ctx, "RELAY", if (lan) "CAST_RELAY_REQUEST" else "PLAYER_RELAY_REQUEST", details)
+    }
     /** Second listener on the Wi-Fi address, used only for Chromecast hand-off. */
     @Volatile private var lanSocket: ServerSocket? = null
     private val acceptExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "aurea-proxy-accept").apply { isDaemon = true } }
@@ -233,6 +244,7 @@ object LocalStreamProxy {
     fun release(proxyUrl: String) {
         val id = idFromPath(Uri.parse(proxyUrl).path.orEmpty()) ?: return
         targets.remove(id)
+        loggedPerTarget.remove(id)
         activeCalls.remove(id)?.cancel()
     }
 
@@ -342,6 +354,13 @@ object LocalStreamProxy {
             // Keep at most one upstream transfer per item (single-connection accounts).
             // HLS children on the Cast relay are separate small requests: no cancelling.
             if (childUrl == null) activeCalls.put(id, call)?.cancel()
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            val range = clientHeaders["range"]?.removePrefix("bytes=").orEmpty().ifBlank { "all" }
+            var upstreamCode = 0
+            var tries = 0
+            var headersMs = -1L
+            val sent = longArrayOf(0L)
+            var outcome = "done"
             try {
                 // A seek opens a new request. Providers may refuse it briefly (the
                 // previous connection is still closing on 1-connection accounts) or
@@ -371,9 +390,12 @@ object LocalStreamProxy {
                     activeCalls.put(id, call)
                     first = call.execute()
                 }
+                tries = attempt
+                headersMs = android.os.SystemClock.elapsedRealtime() - startedAt
                 first.use { response ->
                     val body = response.body
                     val code = response.code
+                    upstreamCode = code
                     val upstreamType = response.header("Content-Type").orEmpty().lowercase()
                     val finalUrl = response.request.url.toString()
                     val looksHls = "mpegurl" in upstreamType ||
@@ -415,15 +437,19 @@ object LocalStreamProxy {
                     out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
                     out.flush()
                     if (method == "HEAD" || body == null) return
-                    pipe(body.byteStream(), out)
+                    pipe(body.byteStream(), out, sent)
                 }
             } catch (_: SocketException) {
-                // LibVLC closed the connection (seek/stop): nothing to report.
-            } catch (_: IOException) {
+                // LibVLC closed the connection (seek/stop): normal.
+                outcome = "player_closed"
+            } catch (error: IOException) {
+                outcome = if (call.isCanceled()) "replaced_or_stopped" else "upstream_error:${error.javaClass.simpleName}"
                 runCatching { writeSimple(out, 502, "Bad Gateway") }
             } finally {
                 call.cancel()
                 activeCalls.remove(id, call)
+                if (childUrl == null) note(id, lan, "range=$range upstream=$upstreamCode retries=$tries headersMs=$headersMs " +
+                    "sentKb=${sent[0] / 1024} tookMs=${android.os.SystemClock.elapsedRealtime() - startedAt} end=$outcome")
             }
         }
     }
@@ -441,12 +467,13 @@ object LocalStreamProxy {
         return buffer.toByteArray()
     }
 
-    private fun pipe(input: InputStream, out: OutputStream) {
+    private fun pipe(input: InputStream, out: OutputStream, sent: LongArray) {
         val buffer = ByteArray(64 * 1024)
         while (true) {
             val read = input.read(buffer)
             if (read < 0) break
             out.write(buffer, 0, read)
+            sent[0] += read
         }
         out.flush()
     }

@@ -549,6 +549,9 @@ class MobileSettingsActivity : AppCompatActivity() {
         if (!tvUi) addFeatureSwitch(page, "Picture-in-picture",
             "Keep watching in a small window when you press Home.",
             { com.techgorb.iptv.nativeapp.data.FeaturePreferences.pictureInPicture(it) }, { c, v -> com.techgorb.iptv.nativeapp.data.FeaturePreferences.setPictureInPicture(c, v) })
+        if (tvUi) addFeatureSwitch(page, "Match frame rate",
+            "Films play at the TV's matching refresh rate for smooth motion. The screen may go dark for a moment when a film starts.",
+            { FeaturePreferences.matchFrameRate(it) }, { c, v -> FeaturePreferences.setMatchFrameRate(c, v) })
         addFeatureSwitch(page, "Skip intro button",
             "Skip once; later episodes offer Skip intro.",
             { FeaturePreferences.skipIntro(it) }, { c, v -> FeaturePreferences.setSkipIntro(c, v) })

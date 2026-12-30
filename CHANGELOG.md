@@ -2,6 +2,14 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.1
+
+**Smoother playback on large libraries**
+- **Leaving a film no longer freezes the app.** Closing the VLC player used to wait for the stream to stop on the screen thread, once for 18 seconds. The player now closes at once and finishes stopping in the background.
+- **Match frame rate (TV, on by default).** Films switch the TV to a matching refresh rate (24p films at 24 Hz, 25 fps at 50 Hz), so motion is even instead of juddering. The screen may go dark for a moment as a film starts. Turn it off in Settings › Playback.
+- **A library refresh steps aside while you watch.** Importing a very large source (250,000+ titles) now pauses briefly between batches while a video plays, so it doesn't take processor time from the picture.
+- **Better app log for playback problems:** each request the player makes through the app's relay (what the provider answered, how much arrived, how it ended), and dropped video frames with the frame rate, screen refresh rate and whether a refresh was running.
+
 ## 0.27.0
 
 **Finding freezes on large libraries**

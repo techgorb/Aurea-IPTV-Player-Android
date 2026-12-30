@@ -1568,6 +1568,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
 
     override fun onStart() {
         super.onStart()
+        com.techgorb.iptv.nativeapp.data.PlaybackActivity.enter()
         castController?.attach()
         if (castOwnsPlayback && castController?.hasSession() != true) {
             castOwnsPlayback = false; hideCastPanel()
@@ -3818,6 +3819,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     }
 
     override fun onStop() {
+        com.techgorb.iptv.nativeapp.data.PlaybackActivity.leave()
         castController?.detach()
         playerActivityResumed = false
         PlayerBackgroundRuntime.setPlayerUiVisible(false)
