@@ -137,7 +137,7 @@ object FullBackupManager {
                 put("files", JSONArray(exportedFolders))
             }.toString())
 
-            val snapshot = db.readableDatabase
+            val snapshot = db.writableDatabase
             snapshot.beginTransactionNonExclusive()
             try {
                 onProgress("Saving source accounts securely…")

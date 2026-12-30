@@ -213,6 +213,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private var playerActivityResumed = false
 
     private var liveStalledSince = 0L
+    private var bufferingSinceMs = 0L
+    private var bufferingAheadAtStart = 0L
     private var liveStallRecoveries = 0
     private var liveStallLastRecoveryAt = 0L
 
@@ -2120,6 +2122,17 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             }
             override fun onPlaybackStateChanged(state: Int) {
                 updateScreenOnForPlayback(active)
+                // Every buffering spell over 1.5 s: how long, and how much was already downloaded.
+                val nowMs = android.os.SystemClock.elapsedRealtime()
+                if (state == Player.STATE_BUFFERING && bufferingSinceMs == 0L) {
+                    bufferingSinceMs = nowMs; bufferingAheadAtStart = active.bufferedPosition - active.currentPosition
+                } else if (state != Player.STATE_BUFFERING && bufferingSinceMs != 0L) {
+                    val took = nowMs - bufferingSinceMs
+                    bufferingSinceMs = 0L
+                    if (took > 1_500L) PlaybackDiagnostics.record(this@MobilePlayerActivity, "BUFFERING_SPELL", playingSource?.type?.name.orEmpty(),
+                        playingEntry?.kind?.name.orEmpty(), active.currentPosition, active.bufferedPosition.coerceAtLeast(0L), 0, null,
+                        "tookMs=$took aheadAtStartMs=$bufferingAheadAtStart endState=$state live=$isLivePlayback")
+                }
                 if (state == Player.STATE_READY) {
                     applyPendingPrimaryVlcTrackHints(active)
                     message.visibility = View.GONE
@@ -3587,13 +3600,17 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         val categoryId = if (intent.hasExtra("categoryId")) intent.getStringExtra("categoryId")?.takeIf { it.isNotBlank() }
             else playingEntry?.categoryId?.takeIf { it.isNotBlank() }
         lifecycleScope.launch {
-            val target = EpisodeNavigator.channelByNumber(this@MobilePlayerActivity, db, source, categoryId, number)
+            // The number shown in the Live list (its order), else the category's A–Z order.
+            val target = LivePreviewHandoff.channelOrder.getOrNull(number - 1)
+                ?: EpisodeNavigator.channelByNumber(this@MobilePlayerActivity, db, source, categoryId, number)
+            val targetSource = if (target != null && target.sourceId != source.id)
+                withContext(Dispatchers.IO) { db.source(target.sourceId) } ?: source else source
             if (isFinishing || isDestroyed) return@launch
             if (target == null) { onMissing(); return@launch }
             runCatching { playerActionSheet.dismiss() }
             if (target.uid == playingEntry?.uid || switchingLiveChannel) return@launch
             switchingLiveChannel = true
-            try { tuneLive(source, target); announceChannel(source, target) }
+            try { tuneLive(targetSource, target); announceChannel(targetSource, target) }
             catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 Toast.makeText(this@MobilePlayerActivity, UserError.text(error, "Could not switch channel"), Toast.LENGTH_LONG).show()

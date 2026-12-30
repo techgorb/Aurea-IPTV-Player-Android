@@ -1583,6 +1583,11 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
                 }
                 PageResult(ChannelCustomizations.apply(this@MobileLiveActivity, HiddenContentStore.visible(this@MobileLiveActivity, rows)), more, indexed)
             }
+            // Favourite marks, read here in the background instead of while drawing each row.
+            val needFavs = page.rows.map { it.sourceId }.distinct().filterNot { adapter.knowsFavorites(it) }
+            if (needFavs.isNotEmpty()) withContext(Dispatchers.IO) {
+                needFavs.associateWith { runCatching { db.favoriteIds(it, Kind.LIVE) }.getOrDefault(emptySet()) }
+            }.forEach { (id, ids) -> adapter.putFavorites(id, ids) }
             if (myRevision != revision || isFinishing) return
             if (offset == 0) {
                 adapter.replace(page.rows)
@@ -1643,6 +1648,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         PlayerBackgroundRuntime.keep(active, activeSource, channel, previewResolvedUrl, previewMimeType)
         PlayerBackgroundRuntime.lastLiveChannel = null
         handingOffToFullPlayer = true
+        LivePreviewHandoff.channelOrder = adapter.snapshot()
         // The full player owns playback now: this screen must not react to its buffering, errors
         // or READY (a backup-channel switch or a second full-screen open would take the player away).
         autoFullScreen = false
@@ -2139,6 +2145,8 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
             rowIds += if (seenInList.add(key)) stableIds.getOrPut(key) { stableIds.size.toLong() + 1L } else -(rowIds.size.toLong() + 1L)
         }
         private val favoritesBySource = HashMap<Long, MutableSet<String>>()
+        fun knowsFavorites(sourceId: Long) = favoritesBySource.containsKey(sourceId)
+        fun putFavorites(sourceId: Long, ids: Set<String>) { favoritesBySource.getOrPut(sourceId) { ids.toMutableSet() } }
         private var selectedSourceId = -1L
         private var selectedUid = ""
         private var programmes: List<EpgProgram> = emptyList()
@@ -2324,6 +2332,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         }
         fun indexOfSelected(): Int = rows.indexOfFirst { it.sourceId == selectedSourceId && it.uid == selectedUid }
         fun entryAt(index: Int): MediaEntry? = rows.getOrNull(index)
+        fun snapshot(): List<MediaEntry> = ArrayList(rows)
         fun setSelected(sourceId: Long, uid: String, schedule: List<EpgProgram>) {
             val old = rows.indexOfFirst { it.sourceId == selectedSourceId && it.uid == selectedUid }
             val next = rows.indexOfFirst { it.sourceId == sourceId && it.uid == uid }

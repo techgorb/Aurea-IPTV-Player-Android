@@ -12,5 +12,8 @@ object LivePreviewHandoff {
     /** The guide paused the player when it left the screen (Home pressed): resume on return. */
     @Volatile var pausedByGuide: Boolean = false
 
+    /** The Live list as shown when full screen opened: number keys there use these numbers. */
+    @Volatile var channelOrder: List<com.techgorb.iptv.nativeapp.data.MediaEntry> = emptyList()
+
     fun clear() { player = null; title = ""; pausedByGuide = false }
 }

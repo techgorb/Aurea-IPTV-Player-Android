@@ -182,6 +182,9 @@ object EpisodeNavigator {
     /** Live channel by number: its place (1, 2, 3 … from the top) in the current category list. */
     suspend fun channelByNumber(context: android.content.Context, db: CatalogDatabase, source: Source, categoryId: String?, number: Int): MediaEntry? = withContext(Dispatchers.IO) {
         if (number <= 0) return@withContext null
-        db.media(source.id, Kind.LIVE, categoryId?.takeIf { it.isNotBlank() }, null, limit = 1, offset = number - 1).firstOrNull()
+        val cat = categoryId?.takeIf { it.isNotBlank() }
+        // The category's own titles (Stalker portals list channels only there), then the extra-category list.
+        (if (cat != null) db.mediaInCategories(source.id, Kind.LIVE, setOf(cat), null, 1, number - 1).firstOrNull() else null)
+            ?: db.media(source.id, Kind.LIVE, cat, null, limit = 1, offset = number - 1).firstOrNull()
     }
 }

@@ -1809,7 +1809,8 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
     private fun goToChannelNumber(number: Int, onMissing: () -> Unit) {
         lifecycleScope.launch {
             val source = withContext(Dispatchers.IO) { db.source(sourceId) } ?: return@launch
-            val target = EpisodeNavigator.channelByNumber(this@VlcFallbackActivity, db, source, categoryId, number)
+            val target = LivePreviewHandoff.channelOrder.getOrNull(number - 1)?.takeIf { it.sourceId == source.id }
+                ?: EpisodeNavigator.channelByNumber(this@VlcFallbackActivity, db, source, categoryId, number)
             if (isFinishing || isDestroyed) return@launch
             if (target == null) { onMissing(); return@launch }
             runCatching { playerActionSheet.dismiss() }

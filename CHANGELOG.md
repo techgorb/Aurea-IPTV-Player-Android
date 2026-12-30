@@ -2,6 +2,13 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.11
+
+- **Screens no longer wait for the library refresh.** Since 0.27.2 every screen shared the refresh's database connections, so with a big source on, lists and menus waited for the import (the Live list froze for 5 s). Screens now read through their own connections and never wait for the refresh.
+- **Live list:** favourite marks are read in the background instead of while each row is drawn.
+- **Number keys in full screen** use the numbers shown in the Live list. Before, the player counted channels differently and found no channel (or another one) on Stalker portals.
+- **Log:** every buffering spell in full screen over 1.5 s is recorded (BUFFERING_SPELL), with how long it took and how much was already downloaded.
+
 ## 0.27.10
 
 - **Changing channel on accounts that allow one stream:** when the provider refuses the new channel (401/403) because the previous channel's connection is still closing, the player asks again after 1.5 and 3 seconds instead of failing.
