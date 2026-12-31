@@ -2189,9 +2189,12 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 if (isLivePlayback) PlaybackRecoveryManager.setStuckPictureHandler(active) {
                     val src = playingSource; val entry = playingEntry
                     if (player === active && src != null && entry != null && !isOfflinePlayback &&
-                        !BackgroundPlaybackPreferences.enabled(this@MobilePlayerActivity, src.id, Kind.LIVE, entry.categoryId))
+                        !BackgroundPlaybackPreferences.enabled(this@MobilePlayerActivity, src.id, Kind.LIVE, entry.categoryId)) {
+                        // VLC's hardware decoder freezes on the same channels, so it decodes this one in software.
+                        com.techgorb.iptv.nativeapp.provider.PlayerDecoderPreference.markSoftwareVideo(this@MobilePlayerActivity, src.id, entry.uid)
                         launchVlcFallback(active, src, entry, Kind.LIVE,
                             PlaybackException("Live picture stuck while sound plays", null, PlaybackException.ERROR_CODE_DECODING_FAILED))
+                    }
                 }
                 // Live channel whose picture format this device can't decode at all (for example
                 // MPEG-2 on a TV without that decoder): Media3 plays only the sound on a black

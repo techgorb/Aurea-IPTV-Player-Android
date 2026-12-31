@@ -214,6 +214,50 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         }
     }
 
+    private var stuckShown = -1
+    private var stuckAudio = -1
+    private var stuckChecks = 0
+
+    /** Live: the picture stops while sound plays (an interlaced SD channel sent as separate
+     * fields with no keyframes froze VLC's hardware decoder, and Media3's). Reopen it once in
+     * software and remember that for the channel. */
+    private val stuckPictureTask = object : Runnable {
+        override fun run() {
+            val player = mediaPlayer ?: return
+            if (isFinishing || isDestroyed || !isLive) return
+            if (PlayerDecoderPreference.needsSoftwareVideo(this@VlcFallbackActivity, sourceId, itemUid)) return
+            val stats = runCatching { player.media?.stats }.getOrNull()
+            val hasVideo = runCatching { player.videoTracksCount > 0 }.getOrDefault(false)
+            if (stats != null && player.isPlaying && hasVideo) {
+                val shown = stats.displayedPictures
+                val audio = stats.decodedAudio
+                stuckChecks = if (stuckShown >= 0 && audio > stuckAudio && shown - stuckShown < 2) stuckChecks + 1 else 0
+                stuckShown = shown
+                stuckAudio = audio
+                if (stuckChecks >= 4) {
+                    val vlc = libVlc ?: return
+                    com.techgorb.iptv.nativeapp.data.AppLog.record(this@VlcFallbackActivity, "PLAYBACK", "VLC_PICTURE_STUCK",
+                        "shown=$shown decodedVideo=${stats.decodedVideo} decodedAudio=$audio title=\"${title.take(60)}\" next=software")
+                    PlayerDecoderPreference.markSoftwareVideo(this@VlcFallbackActivity, sourceId, itemUid)
+                    runCatching {
+                        val media = createVlcMedia(vlc, currentRawUrl)
+                        player.setMedia(media)
+                        media.release()
+                        player.play()
+                    }
+                    return
+                }
+            } else stuckChecks = 0
+            mainHandler.postDelayed(this, 2_000L)
+        }
+    }
+
+    private fun startStuckPictureWatch() {
+        mainHandler.removeCallbacks(stuckPictureTask)
+        stuckShown = -1; stuckAudio = -1; stuckChecks = 0
+        if (isLive) mainHandler.postDelayed(stuckPictureTask, 2_000L)
+    }
+
     private val timelineTask = object : Runnable {
         override fun run() {
             updateTimeline()
@@ -513,7 +557,9 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
                                 mainHandler.removeCallbacks(primaryStartupTimeout)
                                 if (!frameRateChecked) { frameRateChecked = true; matchFrameRate(player, 0) }
                                 mainHandler.removeCallbacks(frameStatsTask)
+        mainHandler.removeCallbacks(stuckPictureTask)
                                 mainHandler.postDelayed(frameStatsTask, FRAME_STATS_EVERY_MS)
+                                startStuckPictureWatch()
                                 setStatus("")
                                 updatePlayButton()
                                 if (startPositionMs > 0L) {
@@ -571,7 +617,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             val media = Media(vlc, playUri)
             // The user's global Hardware (default), Software or Auto choice is
             // applied to both the first LibVLC media and every alternate URL.
-            PlayerDecoderPreference.applyTo(media, this)
+            if (PlayerDecoderPreference.applyTo(media, this, sourceId, itemUid)) logSoftwareVideo()
             media.addOption(":network-caching=$networkCachingMs")
             media.addOption(":file-caching=1500")
             media.addOption(":no-http-forward-cookies")
@@ -909,6 +955,11 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         }
     }
 
+    private fun logSoftwareVideo() {
+        com.techgorb.iptv.nativeapp.data.AppLog.record(this, "PLAYBACK", "VLC_SOFTWARE_VIDEO",
+            "reason=picture_stuck_on_hardware title=\"${title.take(60)}\"")
+    }
+
     private fun createVlcMedia(vlc: LibVLC, rawUrl: String): Media {
         val request = PlaylistUrls.parse(rawUrl)
         val preferredAgent = getSharedPreferences("native_tv_playback_network", MODE_PRIVATE)
@@ -918,7 +969,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
             validHeader(preferredAgent).ifBlank { IptvRequestProfiles.aureaUserAgent(android.os.Build.VERSION.RELEASE) }
         }
         val media = Media(vlc, vlcPlaybackUri(request.url, request.headers, agent))
-        PlayerDecoderPreference.applyTo(media, this)
+        if (PlayerDecoderPreference.applyTo(media, this, sourceId, itemUid)) logSoftwareVideo()
         media.addOption(":network-caching=${networkCachingMs()}")
         media.addOption(":file-caching=1500")
         media.addOption(":no-http-forward-cookies")
@@ -2791,6 +2842,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         activityStarted = false
         com.techgorb.iptv.nativeapp.data.PlaybackActivity.leave()
         mainHandler.removeCallbacks(frameStatsTask)
+        mainHandler.removeCallbacks(stuckPictureTask)
         castController?.detach()
         mainHandler.removeCallbacks(primaryStartupTimeout)
         saveHistory()
@@ -2829,6 +2881,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         mainHandler.removeCallbacks(primaryStartupTimeout)
         mainHandler.removeCallbacks(gestureHintHide)
         mainHandler.removeCallbacks(frameStatsTask)
+        mainHandler.removeCallbacks(stuckPictureTask)
         // Stopping LibVLC waits for its network read to end, which takes seconds (once
         // 18 s) on a slow or stuck stream. Close the relay first so that read ends at once,
         // then stop and release on a background thread: leaving the player never freezes.
