@@ -551,7 +551,12 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                     }
                     true
                 }
-                setOnKeyListener { _, keyCode, event ->
+                setOnKeyListener { v, keyCode, event ->
+                    // Down on the last category goes round to the search at the top (as on Live TV).
+                    if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && event.action == android.view.KeyEvent.ACTION_DOWN &&
+                        lastTvCategoryRow() === v && tvSearch != null) {
+                        return@setOnKeyListener tvSearch?.focusEntry() == true
+                    }
                     // Left: the side menu (never a poster half under the list).
                     if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
                         if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) MobileNavigation.openTvMenu(this@MobileAllLibraryActivity)
@@ -664,10 +669,25 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
                     if (focus === search && tvSearch?.strip?.isShown == true) { if (down) tvSearch?.strip?.requestFocus(View.FOCUS_DOWN); return true }
                     if (down) focusPosterRow(); return true
                 }
-                android.view.KeyEvent.KEYCODE_DPAD_UP -> return true
+                // Up from the search goes round to the last category (as on Live TV).
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> {
+                    val fromSearch = tvSearch?.let { focus === it.box || focus === it.glass } == true
+                    if (fromSearch && down && event.repeatCount == 0) focusLastTvCategory()
+                    return true
+                }
             }
         }
         return false
+    }
+
+    private fun lastTvCategoryRow(): View? = (0 until tvCategories.childCount).map { tvCategories.getChildAt(it) }.lastOrNull { it.isFocusable }
+
+    private fun focusLastTvCategory() {
+        if (!::tvCategories.isInitialized || !tvCategories.isShown) return
+        val row = lastTvCategoryRow() ?: return
+        mainHandler.removeCallbacks(tvCategoryPick)
+        TvFocus.centreNow(tvCategoryScroll, row)
+        row.requestFocus()
     }
 
     private fun inside(view: View, ancestor: View): Boolean {

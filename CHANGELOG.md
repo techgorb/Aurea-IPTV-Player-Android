@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.31
+- TV lists that keep the selection in the middle (Live TV and Movies/Series categories, channel lists): holding Up/Down no longer makes the list leap about. A glide still under way is stopped before the list jumps to the next row; category lists use a short glide of their own that can be stopped.
+- TV Movies/Series categories wrap round through the search, as on Live TV: Down on the last category goes to Search, Up from Search goes to the last category.
+
 ## 0.27.30
 - Adding or editing a source: while it saves and imports, a moving progress bar shows, the step it is on is shown larger in white, and the button reads "Importing library…" (or "Saving…"). Before, only the buttons dimmed and a small grey line changed, so it was unclear whether anything was happening.
 

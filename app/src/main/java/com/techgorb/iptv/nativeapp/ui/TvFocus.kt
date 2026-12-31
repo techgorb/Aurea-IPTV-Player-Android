@@ -32,6 +32,7 @@ object TvFocus {
     private const val TAG_ATTACHED = R.id.tv_focus_attached
     private const val TAG_FOREGROUND = R.id.tv_focus_foreground
     private const val TAG_CENTRED = R.id.tv_focus_centred
+    private const val TAG_GLIDE = R.id.tv_focus_glide
     /** One focus motion for the whole TV app: short, consistent. */
     const val FOCUS_MS = 160L
     private var lastMove = 0L
@@ -716,7 +717,9 @@ object TvFocus {
         val list = row?.parent as? RecyclerView
         if (row != null && list != null && list.getTag(TAG_CENTRED) == true) {
             val dy = (row.top + row.height / 2) - list.height / 2
-            if (dy != 0) { if (quick) list.scrollBy(0, dy) else list.smoothScrollBy(0, dy) }
+            // Holding the button: stop a glide still under way first. Jumping while it ran
+            // made the list leap back and forth.
+            if (dy != 0) { if (quick) { list.stopScroll(); list.scrollBy(0, dy) } else list.smoothScrollBy(0, dy) }
             return true
         }
         var child: View = view
@@ -730,7 +733,18 @@ object TvFocus {
                     if (!view.isFocused) return@post
                     val top = run { var y = 0; var v: View? = view; while (v != null && v !== p) { y += v.top; v = v.parent as? View }; y }
                     val y = (top + view.height / 2 - p.height / 2).coerceAtLeast(0)
-                    if (y != p.scrollY) { if (quick) p.scrollTo(0, y) else p.smoothScrollTo(0, y) }
+                    // Our own short glide (one that can be stopped): holding the button jumped
+                    // while ScrollView's glide was still running, so the list leapt about.
+                    (p.getTag(TAG_GLIDE) as? android.animation.ValueAnimator)?.cancel()
+                    if (y != p.scrollY) {
+                        if (quick) p.scrollTo(0, y)
+                        else android.animation.ValueAnimator.ofInt(p.scrollY, y).apply {
+                            duration = 180L
+                            addUpdateListener { p.scrollTo(0, it.animatedValue as Int) }
+                            p.setTag(TAG_GLIDE, this)
+                            start()
+                        }
+                    }
                 }
                 return true
             }
@@ -751,6 +765,7 @@ object TvFocus {
 
     /** Scroll [scroll] so [row] (inside it) sits in the middle, at once. */
     fun centreNow(scroll: ScrollView, row: View) {
+        (scroll.getTag(TAG_GLIDE) as? android.animation.ValueAnimator)?.cancel()
         var y = 0; var v: View? = row
         while (v != null && v !== scroll) { y += v.top; v = v.parent as? View }
         scroll.scrollTo(0, (y + row.height / 2 - scroll.height / 2).coerceAtLeast(0))
