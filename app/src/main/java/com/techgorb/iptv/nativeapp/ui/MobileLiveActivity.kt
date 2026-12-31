@@ -771,7 +771,16 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         // Top right, as on Home, Movies and Series: the guide options (⋮), then the magnifying
         // glass beside the clock, which grows into the channel search box.
         (header.getChildAt(header.childCount - 1))?.let { TvClockSearch.pill(it, resources.displayMetrics.density) }
-        TvClockSearch.install(this, search, listOf(header), "live") { tvSearch = it }
+        TvClockSearch.install(this, search, listOf(header), "live") { found ->
+            tvSearch = found
+            // Up from the search goes round to the last category, as the channel list wraps.
+            val upToLastCategory = View.OnKeyListener { _, keyCode, event ->
+                keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && event.action == android.view.KeyEvent.ACTION_DOWN &&
+                    event.repeatCount == 0 && focusLastCategory()
+            }
+            found.glass.setOnKeyListener(upToLastCategory)
+            found.box.setOnKeyListener(upToLastCategory)
+        }
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tvInfoName = MobileUi.text(this, "", 13f, true).apply { setTextColor(MobileUi.ACCENT); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         tvInfoTitle = MobileUi.text(this, "Choose a channel", 20f, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -1095,8 +1104,11 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
                             if (tvGuide) tvSearch?.focusEntry()
                             true
                         } else false
+                    // Down on the last category goes round to the search at the top (TV guide).
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
-                        if (index == rows.size - 1 && rows.size > 1) rows.first().requestFocus() else false
+                        if (index == rows.size - 1 && rows.size > 1) {
+                            if (tvGuide && tvSearch != null) tvSearch?.focusEntry() ?: false else rows.first().requestFocus()
+                        } else false
                     android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { if (event.repeatCount == 0) MobileNavigation.openTvMenu(this); true }
                     android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> focusChannelList()
                     else -> false
@@ -1137,6 +1149,15 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
 
     // Coming back from the side menu: the category list it was opened from.
     override fun focusFromMenu(): Boolean { focusSelectedCategory(); return currentFocus != null }
+
+    /** TV: the last category, when the category column is on screen. */
+    private fun focusLastCategory(): Boolean {
+        val list = categoryPaneList ?: return false
+        if (!list.isShown) return false
+        val target = (0 until list.childCount).map { list.getChildAt(it) }.lastOrNull { it.isFocusable } ?: return false
+        categoryPaneScroll?.let { TvFocus.centreNow(it, target) }
+        return target.requestFocus()
+    }
 
     private fun focusSelectedCategory() {
         val list = categoryPaneList ?: return

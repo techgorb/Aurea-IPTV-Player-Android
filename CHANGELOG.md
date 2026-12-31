@@ -2,6 +2,9 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.27
+- TV Live TV: the category list wraps round through the search at the top. Down on the last category goes to Search, and Up from Search goes to the last category; Up from the first category still goes to Search.
+
 ## 0.27.26
 - Live TV: VLC watches for a picture that stops while sound plays. It reopens that channel once with software video decoding and remembers it (VLC_PICTURE_STUCK, VLC_SOFTWARE_VIDEO). A channel moved from Media3 to VLC for a stuck picture also decodes in software. The case was an interlaced SD channel sent as separate fields with no keyframes, which froze the TV's hardware decoder in every player tried (Media3, VLC and another IPTV app); a software decoder plays it.
 
