@@ -191,7 +191,34 @@ object IptvPlaybackFactory {
                 else -> available
             }
         }
-        val renderers=DefaultRenderersFactory(appContext)
+        // TV, Live: Qualcomm video decoders that move their output from one screen surface to
+        // another (full screen -> the Live preview window) kept showing an old frame between new
+        // ones, so the preview shook. Media3's own remedy for such decoders: start the decoder
+        // afresh on the new surface. Live on TV only; films and phones are unchanged.
+        val restartDecoderOnSurfaceChange = live &&
+            appContext.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+        val renderers=object : DefaultRenderersFactory(appContext) {
+            override fun buildVideoRenderers(
+                context: android.content.Context, extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
+                eventHandler: android.os.Handler, eventListener: androidx.media3.exoplayer.video.VideoRendererEventListener,
+                allowedVideoJoiningTimeMs: Long, out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>
+            ) {
+                super.buildVideoRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback,
+                    eventHandler, eventListener, allowedVideoJoiningTimeMs, out)
+                if (!restartDecoderOnSurfaceChange) return
+                val at = out.indexOfFirst { it.javaClass == androidx.media3.exoplayer.video.MediaCodecVideoRenderer::class.java }
+                if (at < 0) return
+                out[at] = object : androidx.media3.exoplayer.video.MediaCodecVideoRenderer(
+                    context, codecAdapterFactory, mediaCodecSelector, allowedVideoJoiningTimeMs, enableDecoderFallback,
+                    eventHandler, eventListener, DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY
+                ) {
+                    override fun codecNeedsSetOutputSurfaceWorkaround(name: String): Boolean =
+                        name.startsWith("c2.qti.", ignoreCase = true) || name.startsWith("OMX.qcom.", ignoreCase = true) ||
+                            super.codecNeedsSetOutputSurfaceWorkaround(name)
+                }
+            }
+        }
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(decoderSelector)
             // Enable optional Media3 extension renderers when present. Core Android

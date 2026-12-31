@@ -2,6 +2,9 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.34
+- TV Live: back from full screen, the preview window no longer shakes. The TV's Qualcomm video decoder, moved from the full-screen surface to the preview window while running, kept showing an old frame between new ones. On TV, Live playback now starts the decoder afresh when the picture moves to another surface (Media3's own remedy for such decoders): the picture pauses briefly on the switch, then plays smoothly. Films, series and phones are unchanged.
+
 ## 0.27.33
 - Series page: the Play / Resume / Next episode / Watch again button shows only the season and episode number (e.g. "Resume · S02 E01"), not the provider's episode name, which repeated the series title.
 
