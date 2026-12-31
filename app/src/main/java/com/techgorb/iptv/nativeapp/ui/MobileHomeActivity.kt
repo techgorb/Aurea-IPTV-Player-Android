@@ -1504,10 +1504,17 @@ class MobileHomeActivity : AppCompatActivity() {
         } else {
             (railTarget ?: body).addView(MobileUi.label(this, title), LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 23) })
         }
+        // Set below: adds the next page of a long row (search) when the end comes near.
+        var nearEnd: () -> Unit = {}
         val rail = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
-            setOnScrollChangeListener { _, scrollX, _, _, _ -> homeRailScrollPositions[title] = scrollX }
+            setOnScrollChangeListener { v, scrollX, _, _, _ ->
+                homeRailScrollPositions[title] = scrollX
+                // Touch scrolling: three posters from the end, add the next page.
+                val content = (v as android.widget.HorizontalScrollView).getChildAt(0)
+                if (content != null && scrollX + v.width >= content.width - v.width / 2) nearEnd()
+            }
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1515,27 +1522,28 @@ class MobileHomeActivity : AppCompatActivity() {
             if (TvFocus.isTvContextPublic(this@MobileHomeActivity)) MobileUi.dp(this@MobileHomeActivity, 8).let { setPadding(it, it, it, it) }
         }
         val tileWidth = MobileUi.dp(this, if (TvFocus.isTvContextPublic(this)) 112 else 126)
-        // Search can match thousands of titles: draw a page at a time (a "More" tile adds the next),
-        // never every poster at once (that froze and crashed TV boxes on a one-letter search).
+        // Search can match thousands of titles: draw a page at a time, never every poster at once
+        // (that froze and crashed TV boxes on a one-letter search). The next page is added as
+        // the remote (or a finger) nears the end of what is drawn, so the row just keeps going.
         var shown = 0
         lateinit var addPage: () -> Unit
         addPage = {
+            val from = shown
             val next = visibleEntries.subList(shown, minOf(visibleEntries.size, shown + pageSize))
-            next.forEach { item ->
-                row.addView(posterTile(item, tileWidth, title), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
+            next.forEachIndexed { i, item ->
+                val tile = posterTile(item, tileWidth, title)
+                val index = from + i
+                val own = tile.onFocusChangeListener
+                tile.setOnFocusChangeListener { v, has ->
+                    own?.onFocusChange(v, has)
+                    // Five posters from the end: add the next page (after this focus change settles).
+                    if (has && index >= shown - 5 && shown < visibleEntries.size) v.post { nearEnd() }
+                }
+                row.addView(tile, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = MobileUi.dp(this@MobileHomeActivity, 9) })
             }
             shown += next.size
-            if (shown < visibleEntries.size) {
-                val more = MobileUi.button(this, "More\n${visibleEntries.size - shown} left") { }
-                more.setOnClickListener {
-                    val firstNew = row.childCount - 1
-                    row.removeView(more)
-                    addPage()
-                    row.getChildAt(firstNew)?.requestFocus()
-                }
-                row.addView(more, LinearLayout.LayoutParams(tileWidth, -1))
-            }
         }
+        nearEnd = { if (shown < visibleEntries.size) addPage() }
         addPage()
         rail.addView(row)
         (railTarget ?: body).addView(rail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileHomeActivity, 10) })

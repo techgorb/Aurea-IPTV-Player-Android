@@ -654,11 +654,16 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
             else {
                 val here = list.firstOrNull { it.startMs <= cursor && it.endMs > cursor }
                 val after = here?.endMs ?: (Math.floorDiv(cursor, half) + 1) * half
-                (list.firstOrNull { it.startMs >= after }?.startMs?.takeIf { it - after < half } ?: after)
+                // Nothing later in this channel's guide (or no guide at all): stay put. Moving on
+                // through empty hours changed nothing on screen, so the remote seemed stuck, and
+                // every press had to be undone with Left.
+                if (list.none { it.endMs > after }) null
+                else (list.firstOrNull { it.startMs >= after }?.startMs?.takeIf { it - after < half } ?: after)
                     .takeIf { it <= now + 24 * 3_600_000L }
             }
         } else {
-            if (cursor == null || cursor <= now) null
+            // Nothing earlier (still on) in this channel's guide: straight back to the channel names.
+            if (cursor == null || cursor <= now || list.none { it.startMs < cursor && it.endMs > now }) null
             else {
                 val here = list.firstOrNull { it.startMs <= cursor && it.endMs > cursor }
                 val before = (here?.startMs ?: cursor) - 1

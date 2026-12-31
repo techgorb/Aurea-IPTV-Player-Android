@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.28
+- TV guide: Right stops at a channel's last programme instead of moving on through empty hours (on rows with no programme information nothing changed on screen, so the remote seemed stuck), and Left goes straight back to the channel names when there is nothing earlier.
+- Home search: a long results row keeps loading as you move along it (a page at a time, five posters before the end) instead of a "More … left" tile that had to be pressed.
+
 ## 0.27.27
 - TV Live TV: the category list wraps round through the search at the top. Down on the last category goes to Search, and Up from Search goes to the last category; Up from the first category still goes to Search.
 
