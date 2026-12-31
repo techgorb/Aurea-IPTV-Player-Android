@@ -91,7 +91,14 @@ class MobileSourceManagerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshProgress.clear(); refreshProgress.putAll(com.techgorb.iptv.nativeapp.data.ManualRefresh.progress)
+        com.techgorb.iptv.nativeapp.data.ManualRefresh.addListener(refreshListener)
         render()
+    }
+
+    override fun onPause() {
+        com.techgorb.iptv.nativeapp.data.ManualRefresh.removeListener(refreshListener)
+        super.onPause()
     }
 
     /** Rebuilt after every change; the selection stays on the row you were on (TV). */
@@ -267,7 +274,6 @@ class MobileSourceManagerActivity : AppCompatActivity() {
     /** Each source row's refresh line (spinner + step), and the refreshes running. */
     private val refreshLines = HashMap<Long, Pair<View, android.widget.TextView>>()
     private val refreshProgress = HashMap<Long, String>()
-    private val refreshJobs = HashMap<Long, kotlinx.coroutines.Job>()
 
     private fun showRefreshStep(sourceId: Long, step: String?) {
         if (step == null) refreshProgress.remove(sourceId) else refreshProgress[sourceId] = step
@@ -277,8 +283,8 @@ class MobileSourceManagerActivity : AppCompatActivity() {
 
     private fun refreshSourceNow(source: Source) {
         // Refresh again while it runs: stops it (the previous library stays).
-        refreshJobs[source.id]?.takeIf { it.isActive }?.let { job ->
-            job.cancel(); showRefreshStep(source.id, null)
+        if (com.techgorb.iptv.nativeapp.data.ManualRefresh.isRunning(source.id)) {
+            com.techgorb.iptv.nativeapp.data.ManualRefresh.stop(source.id)
             Toast.makeText(this, "Refresh stopped", Toast.LENGTH_SHORT).show()
             return
         }
@@ -286,37 +292,16 @@ class MobileSourceManagerActivity : AppCompatActivity() {
             Toast.makeText(this, "Enable this source before refreshing it", Toast.LENGTH_LONG).show()
             return
         }
-        // Ask the provider for the expiry date again too (e.g. after renewing).
-        com.techgorb.iptv.nativeapp.data.AccountExpiry.markStale(this, source.id)
-        showRefreshStep(source.id, "Connecting…  ·  Refresh again to stop")
-        refreshJobs[source.id] = lifecycleScope.launch {
-            try {
-                val repository = CatalogRepository(db)
-                val imported = repository.scan(source) { progress ->
-                    withContext(Dispatchers.Main) { showRefreshStep(source.id, progress) }
-                }
-                if (source.type == SourceType.STALKER) {
-                    withContext(Dispatchers.IO) { db.invalidateStalkerVodVerification(source.id) }
-                    showRefreshStep(source.id, "Refreshing movie & series categories…")
-                    repository.quickStalkerSetup(source)
-                }
-                val prefs = getSharedPreferences("native_tv_sources", MODE_PRIVATE)
-                prefs.edit().putLong("catalog_revision", prefs.getLong("catalog_revision", 0L) + 1L).apply()
-                SourceRefreshWorker.markSuccessfulRefresh(this@MobileSourceManagerActivity, source.id)
-                showRefreshStep(source.id, null)
-                val summary = withContext(Dispatchers.IO) { com.techgorb.iptv.nativeapp.data.SourceCounts.summary(db, source) }
-                Toast.makeText(this@MobileSourceManagerActivity, "Refreshed · ${summary.ifBlank { "$imported items" }}", Toast.LENGTH_LONG).show()
-                render()
-            } catch (cancel: kotlinx.coroutines.CancellationException) {
-                showRefreshStep(source.id, null)
-                throw cancel
-            } catch (error: Exception) {
-                com.techgorb.iptv.nativeapp.data.AppLog.recordError(this@MobileSourceManagerActivity, "sources", "refresh failed", error)
-                showRefreshStep(source.id, null)
-                Toast.makeText(this@MobileSourceManagerActivity,
-                    "Refresh failed. Your previous library was retained.", Toast.LENGTH_LONG).show()
-                render()
-            }
+        // Runs in the app, not in this screen: going back to browse or play keeps it going.
+        com.techgorb.iptv.nativeapp.data.ManualRefresh.start(this, source)
+        Toast.makeText(this, "Refreshing ${source.name}. You can keep browsing.", Toast.LENGTH_SHORT).show()
+    }
+
+    private val refreshListener = com.techgorb.iptv.nativeapp.data.ManualRefresh.Listener { sourceId, step, finished ->
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            showRefreshStep(sourceId, step)
+            if (finished) render()
         }
     }
 

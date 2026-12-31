@@ -57,6 +57,11 @@ object PlaybackRecoveryManager {
         var hevcInventoryLogged: Boolean = false
         var softwareFallbackVerificationPending: Boolean = false
         var softwareFallbackFrameLogged: Boolean = false
+        var audioDecoder: String = ""
+        var audioFormat: String = ""
+        var watchdog: Job? = null
+        var freezeRestarts = 0
+        var freezeWindowStartedAt = 0L
         lateinit var listener: Player.Listener
         lateinit var analyticsListener: AnalyticsListener
     }
@@ -141,6 +146,36 @@ object PlaybackRecoveryManager {
                 }
             }
 
+            override fun onAudioDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long
+            ) {
+                state.audioDecoder = decoderName.filter { it.isLetterOrDigit() || it in "._-" }.take(100)
+                PlaybackDiagnostics.record(
+                    state.context, "AUDIO_DECODER_INITIALIZED", state.source.type.name,
+                    state.item.kind.name, player.currentPosition, bufferAhead(player), 0, null,
+                    "decoder=${state.audioDecoder}"
+                )
+            }
+
+            override fun onAudioInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?
+            ) {
+                state.audioFormat = listOfNotNull(
+                    format.sampleMimeType, format.codecs,
+                    format.channelCount.takeIf { it > 0 }?.let { "${it}ch" },
+                    format.sampleRate.takeIf { it > 0 }?.let { "${it}Hz" }
+                ).joinToString(" ").filter { it.isLetterOrDigit() || it in "._-/ " }.take(100)
+                PlaybackDiagnostics.record(
+                    state.context, "AUDIO_INPUT_FORMAT_CHANGED", state.source.type.name,
+                    state.item.kind.name, player.currentPosition, bufferAhead(player), 0, null,
+                    "format=${state.audioFormat}"
+                )
+            }
         }
         player.addAnalyticsListener(state.analyticsListener)
         state.listener = object : Player.Listener {
@@ -185,6 +220,52 @@ object PlaybackRecoveryManager {
         }
         states[player] = state
         player.addListener(state.listener)
+        if (item.kind == com.techgorb.iptv.nativeapp.data.Kind.LIVE && !offline) startFreezeWatch(state)
+    }
+
+    /**
+     * Live only: a channel that says it is playing, has video waiting, but whose position does not
+     * move for 6 s is frozen (seen on Xtream: the first picture stayed on screen, no error, no
+     * buffering). It is re-tuned from the live edge, at most three times a minute, and logged with
+     * the audio and video formats so the cause is visible in the app log.
+     */
+    private fun startFreezeWatch(state: State) {
+        state.watchdog?.cancel()
+        state.watchdog = scope.launch {
+            val player = state.player
+            var lastPosition = -1L
+            var stillSince = 0L
+            var idleChecks = 0
+            while (true) {
+                delay(2_000L)
+                if (states[player] !== state) return@launch
+                // Released (or stopped for good) without detach: stop watching after a minute so
+                // this loop never keeps an old player alive.
+                idleChecks = if (runCatching { player.playbackState == Player.STATE_IDLE }.getOrDefault(true)) idleChecks + 1 else 0
+                if (idleChecks >= 30) return@launch
+                val position = runCatching { player.currentPosition }.getOrDefault(0L)
+                val ahead = runCatching { bufferAhead(player) }.getOrDefault(0L)
+                val frozenCandidate = runCatching {
+                    player.playWhenReady && player.playbackState == Player.STATE_READY && ahead > 2_000L
+                }.getOrDefault(false)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (!frozenCandidate || position != lastPosition) {
+                    lastPosition = position; stillSince = now; continue
+                }
+                if (now - stillSince < 6_000L) continue
+                if (now - state.freezeWindowStartedAt > 60_000L) { state.freezeWindowStartedAt = now; state.freezeRestarts = 0 }
+                stillSince = now
+                if (state.freezeRestarts >= 3) continue
+                state.freezeRestarts++
+                PlaybackDiagnostics.record(
+                    state.context, "LIVE_FROZEN_RESTART", state.source.type.name,
+                    state.item.kind.name, position, ahead, state.freezeRestarts, null,
+                    "audio=${state.audioFormat.ifBlank { "none" }} audioDecoder=${state.audioDecoder.ifBlank { "none" }} " +
+                        "video=${state.videoFormat.ifBlank { "unknown" }} videoDecoder=${state.decoderName.ifBlank { "unknown" }}"
+                )
+                runCatching { player.seekToDefaultPosition(); player.prepare(); player.play() }
+            }
+        }
     }
 
     @Synchronized
@@ -198,6 +279,7 @@ object PlaybackRecoveryManager {
 
     @Synchronized
     fun detach(player: ExoPlayer?) {
+        player?.let { states[it]?.watchdog?.cancel() }
         if (player == null) return
         val state = states.remove(player) ?: return
         state.retryJob?.cancel()

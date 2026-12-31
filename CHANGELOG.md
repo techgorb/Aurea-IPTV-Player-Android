@@ -2,6 +2,16 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.21
+- Live TV: an FFmpeg audio decoder is bundled and used first for live channels (AC3 / E-AC3 / MP2 / AAC). Xtream channels froze on their first picture when the device's own audio decoder lacked or stalled on the channel's audio. Films keep the device decoders.
+- Live TV: a channel that says it is playing but does not move for 6 s is re-tuned automatically (at most 3 times a minute) and logged as LIVE_FROZEN_RESTART with its audio and video formats. Audio decoder and format are now logged for every stream.
+- Live TV: switching channel no longer leaves the previous channel's picture on screen while the new one loads.
+- Refresh: the Refresh button's refresh keeps running when you leave the Sources screen to browse or play (leaving the screen used to stop it and throw the half-loaded copy away). A message says when it has finished.
+- Refresh: the staged copy is cleared in one step after saving (it kept the refresh going ~30 s longer).
+- Movies/Series on TV: the category list always shows every source, each under its own heading. Opening a category of one source made a later reload list only that source (Trial's movie categories disappeared). One source failing no longer empties the list; the number of categories per source is logged.
+- Series: "All episodes" is ordered by season, then episode (it listed every season's E10 together).
+- TMDB: the same title asked for twice at once is looked up once.
+
 ## 0.27.20
 - Search: results come from the search index first (searches took from 11 s to several minutes on big libraries and often showed nothing). The index is completed and compacted once after this update and after each refresh.
 - Newly added sorting reads a date index instead of sorting every title.

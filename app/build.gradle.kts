@@ -8,8 +8,8 @@ android {
         applicationId = "com.techgorb.iptvplayer.native"
         minSdk = 29
         targetSdk = 34
-        versionCode = 392
-        versionName = "0.27.20"
+        versionCode = 393
+        versionName = "0.27.21"
         // Phones are ARM. Dropping the x86/x86_64 emulator copies of
         // LibVLC halves the APK; armeabi-v7a stays for older 32-bit phones.
         // -PaureaEmulatorTest adds x86 for the phone emulator test only (never released).
@@ -89,6 +89,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-rtsp:1.5.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.5.1")
     implementation("androidx.media3:media3-database:1.5.1")
+    // Audio decoder for Live TV (AC3 / E-AC3 / MP2 / AAC) built for Media3 1.5: ~1.4 MB per ABI.
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
     // Google Cast sender; keep the stable Cast SDK / MediaRouter line (avoid the 23.0.0 beta MediaRouter dependency).

@@ -193,7 +193,12 @@ object IptvPlaybackFactory {
             // Enable optional Media3 extension renderers when present. Core Android
             // MediaCodec renderers remain available; ON lets extensions provide a
             // fallback for formats the device platform cannot decode.
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            // Live TV: the bundled FFmpeg audio decoder goes first. Live channels often carry AC3 /
+            // MP2 audio that the device's own decoder either lacks or stalls on, which froze the
+            // picture on its first frame (the player clock follows the audio). Films keep the device
+            // decoders first (and so audio pass-through to a receiver).
+            .setExtensionRendererMode(if (live && offlineCacheId.isNullOrBlank() && !offlineFilePlayback)
+                DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // Enforce the per-source HTTP choice on every fetched resource, not only
         // the top-level stream URL. HLS/DASH manifests may reference separate
         // absolute HTTP segment URLs even when the manifest itself is HTTPS.

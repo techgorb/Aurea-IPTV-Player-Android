@@ -1826,7 +1826,11 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         previewPlayer = active
         previewResolvedUrl = ""
         previewMimeType = channel.extension
+        // A different channel: drop the previous channel's last picture (it stayed on screen
+        // while the new one buffered). Coming back from full screen still keeps its picture.
+        previewPlayerView.setKeepContentOnPlayerReset(false)
         previewPlayerView.player = active
+        previewPlayerView.setKeepContentOnPlayerReset(true)
         if (backgroundAllowed) {
             PlayerBackgroundRuntime.keep(active, activeSource, channel, "", channel.extension)
             try {

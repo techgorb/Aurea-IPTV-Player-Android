@@ -954,8 +954,13 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                     arrayOf<Any>(session,sourceId,k))
             }
             AppLog.recordApp("SOURCE","LIBRARY_CHANGES","added=$added updated=$updated removed=$removed kinds=${kinds.joinToString("+")}")
-            db.delete("scan_media_memberships","session=?",arrayOf(session))
-            db.delete("scan_media","session=?",arrayOf(session))
+            // Staged copy: emptied in one step when it holds only this refresh (one refresh runs at a
+            // time). Deleting ~280,000 staged rows one by one kept the refresh going ~30 s longer.
+            for(table in listOf("scan_media_memberships","scan_media")) {
+                val onlyThis=db.rawQuery("SELECT MIN(session),MAX(session) FROM $table",null).use { c ->
+                    !c.moveToFirst() || c.isNull(0) || (c.getString(0)==session && c.getString(1)==session) }
+                if(onlyThis) db.execSQL("DELETE FROM $table") else db.delete(table,"session=?",arrayOf(session))
+            }
             db.setTransactionSuccessful()
         } finally {db.endTransaction()}
         if(oldToNew.isNotEmpty())WatchHistory.remapIds(appContext,sourceId,oldToNew)

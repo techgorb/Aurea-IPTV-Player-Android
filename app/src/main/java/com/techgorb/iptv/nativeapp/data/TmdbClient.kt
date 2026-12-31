@@ -70,7 +70,17 @@ object TmdbClient {
     fun lookup(context: Context, sourceId: Long, kind: Kind, itemUid: String, title: String, yearHint: String = ""): Metadata? =
         lookup(context, sourceId, kind, itemUid, title, JSONObject().put("year", yearHint))
 
+    private val lookupLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    /** The same title asked for twice at once (poster row and details) was looked up twice: the
+     *  second caller now waits for the first and then reads its saved result. */
     private fun lookup(context: Context, sourceId: Long, kind: Kind, itemUid: String, title: String, hintsJson: JSONObject): Metadata? {
+        val key = "$sourceId|${kind.name}|$itemUid"
+        val lock = lookupLocks.computeIfAbsent(key) { Any() }
+        return try { synchronized(lock) { lookupOnce(context, sourceId, kind, itemUid, title, hintsJson) } }
+            finally { lookupLocks.remove(key, lock) }
+    }
+
+    private fun lookupOnce(context: Context, sourceId: Long, kind: Kind, itemUid: String, title: String, hintsJson: JSONObject): Metadata? {
         if (kind != Kind.MOVIE && kind != Kind.SERIES) return null
         if (!TmdbSettings.enabled(context)) return null
         val apiKey = TmdbSettings.apiKey(context).takeIf { it.isNotBlank() } ?: return null

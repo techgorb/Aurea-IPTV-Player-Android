@@ -116,6 +116,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     }
 
     private val tv by lazy { TvFocus.isTv(this) }
+    private val TV_SOURCE_HEADER = "__source_header__"
 
     private fun buildUi() {
         if (tv) { buildTvUi(); return }
@@ -483,9 +484,13 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     private fun tvCategoryEntries(): List<Triple<Long?, String?, String>> {
         val entries = mutableListOf<Triple<Long?, String?, String>>(
             Triple(null, null, "All"), Triple(null, "__favorites__", "Favourites"), Triple(null, "__recent__", "History"), Triple(null, "__offline__", "Downloaded"))
+        // Several sources: each source's categories under its own heading (they were one long
+        // list, so the second source's categories sat hundreds of rows down).
         val many = sources.size > 1
+        var lastSource: Long? = null
         categoryOptions.forEach { (src, category) ->
-            entries.add(Triple(src.id, category.id, if (many) "${category.name} · ${src.name}" else category.name))
+            if (many && src.id != lastSource) { entries.add(Triple(src.id, TV_SOURCE_HEADER, src.name)); lastSource = src.id }
+            entries.add(Triple(src.id, category.id, category.name))
         }
         return entries
     }
@@ -510,6 +515,16 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     private fun buildTvCategoryRows(entries: List<Triple<Long?, String?, String>>) {
         tvCategories.removeAllViews()
         entries.forEach { e ->
+            if (e.second == TV_SOURCE_HEADER) {
+                tvCategories.addView(TextView(this).apply {
+                    text = e.third.uppercase(); textSize = 11f; maxLines = 1
+                    setTextColor(MobileUi.ACCENT); letterSpacing = 0.08f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    gravity = Gravity.BOTTOM; setPadding(dp(12), 0, dp(10), dp(4))
+                    isFocusable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                }, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(8) })
+                return@forEach
+            }
             val selected = isSelected(e)
             val real = e.first != null && e.second != null
             val row = TextView(this).apply {
@@ -698,6 +713,7 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
         val entries = tvCategoryEntries()
         if (entries.size != tvCategories.childCount) { tvCategoryKeys = emptyList(); renderTvCategories(); return }
         entries.forEachIndexed { i, e ->
+            if (e.second == TV_SOURCE_HEADER) return@forEachIndexed
             val row = tvCategories.getChildAt(i) as? TextView ?: return@forEachIndexed
             val selected = isSelected(e)
             row.setTextColor(if (selected) MobileUi.ACCENT else 0xFFD5DDE4.toInt())
@@ -820,15 +836,26 @@ class MobileAllLibraryActivity : AppCompatActivity(), TvFocus.ScreenKeysFirst, M
     }
 
     private fun loadCategoriesForSelectedSource() {
-        val sourceId = selectedSourceId
+        // TV: the category pane always lists every source. Opening a category sets the source
+        // filter to that category's source, and a later reload then listed only that source
+        // (Trial's movie categories disappeared once an IPTV category had been opened).
+        val sourceId = if (tv) null else selectedSourceId
         categoryButton.text = "Category · Loading…  ▾"
         lifecycleScope.launch {
             val options = withContext(Dispatchers.IO) {
                 sources.filter { sourceId == null || it.id == sourceId }.flatMap { src ->
-                    db.categories(src.id, kind).filterNot { HiddenContentStore.isCategoryHidden(this@MobileAllLibraryActivity, src.id, kind, it.id, it.name) }.map { src to it }
+                    // One source failing must not empty the whole list.
+                    runCatching { db.categories(src.id, kind) }.getOrElse {
+                        com.techgorb.iptv.nativeapp.data.AppLog.record(this@MobileAllLibraryActivity, "DB", "CATEGORIES_FAILED",
+                            "kind=${kind.name} source=${src.type.name} error=${it.javaClass.simpleName}")
+                        emptyList()
+                    }.filterNot { HiddenContentStore.isCategoryHidden(this@MobileAllLibraryActivity, src.id, kind, it.id, it.name) }.map { src to it }
                 }
             }
-            if (selectedSourceId != sourceId || isFinishing) return@launch
+            com.techgorb.iptv.nativeapp.data.AppLog.record(this@MobileAllLibraryActivity, "DB", "CATEGORY_LIST",
+                "kind=${kind.name} " + sources.filter { sourceId == null || it.id == sourceId }.joinToString(" ") { src ->
+                    "${src.type.name}=${options.count { it.first.id == src.id }}" })
+            if ((if (tv) null else selectedSourceId) != sourceId || isFinishing) return@launch
             categoryOptions = options
             categoriesLoaded = true
             renderCategoryTabs()
