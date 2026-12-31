@@ -334,7 +334,11 @@ class CatalogRepository(private val db: CatalogDatabase) {
         val categoriesByModule=runCatching { db.rawVodDirectory(source.id)
             .groupingBy { com.techgorb.iptv.nativeapp.provider.StalkerVodRoute.decode(it.id).first }.eachCount() }.getOrDefault(emptyMap())
         // The three modules are asked at the same time, so the counts appear in seconds.
-        val headers=coroutineScope { listOf("vod","movie","series").map {module -> async(Dispatchers.IO) {
+        // Only modules the portal's category list uses: a portal on "vod" answered the "movie" and
+        // "series" requests with nothing on every refresh (two failed requests each time).
+        val modules=listOf("vod","movie","series").filter { categoriesByModule.isEmpty() || (categoriesByModule[it] ?: 0)>0 }
+            .ifEmpty { listOf("vod","movie","series") }
+        val headers=coroutineScope { modules.map {module -> async(Dispatchers.IO) {
             module to try {p.catalogHeader(module)}
                 catch(cancel:CancellationException){throw cancel}
                 catch(error:Exception){

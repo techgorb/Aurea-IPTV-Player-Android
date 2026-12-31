@@ -2,6 +2,16 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.24
+- Movies/Series "All" with several sources showed nothing and took seconds: the A–Z query compared source ids passed as text with a column that had lost its type, so no title ever matched (checked on a 250,000-title test library: 0 rows, now 80 at once).
+- Opening a small category is now immediate: its titles are fetched directly and sorted, instead of SQLite reading every title of the type in name order (1.8 s on a TV for a 1-title category). Big categories keep the name-order read.
+- Live TV: pressing Back from full screen keeps the same stream. The Live screen came back before the player had handed the channel over, tuned it a second time (a second connection, which one-connection accounts refuse) and left the old player stopped but never released.
+- Live TV: a channel whose picture format this device can't decode at all (sound on a black screen, no error) now opens in VLC (LIVE_VIDEO_UNSUPPORTED).
+- After an update, the search-index check is skipped when its counts match (it took 21 s and slowed every screen during the update's refresh).
+- Stalker: refreshes ask only for the catalogue modules the portal uses (portals on "vod" failed the "movie" and "series" requests every time).
+- TMDB: an episode is looked up as its series ("Show (2024) - S01E01 - The Beginning" matched an unrelated show by its episode title), so all its episodes share one lookup; a title with no match is not looked up again for 10 minutes.
+- TV: Watch Next is no longer retried (or logged at every start) on TVs that don't have it.
+
 ## 0.27.23
 - Live TV: a channel that shows no picture (or stops) while seconds of it are downloaded is reloaded with its frames split the other way (LIVE_FRAME_SPLIT_SWITCHED). Most channels mark each frame; a few SD channels (for example 576-line channels with MP2 sound) mark none and needed the old setting.
 - Live TV starts after half a second of stream instead of one second, and resumes after 2 s instead of 3 s when it had to wait.

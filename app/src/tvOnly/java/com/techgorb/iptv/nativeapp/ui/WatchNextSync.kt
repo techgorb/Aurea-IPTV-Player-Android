@@ -52,15 +52,24 @@ object WatchNextSync {
     private const val WATCH_NEXT_CONTINUE = 0
     private const val RATIO_2_3 = 4
 
+    @Volatile private var unsupported = false
+
     fun request(context: Context) {
         val app = context.applicationContext
+        // This TV has no Watch Next provider: stop asking (it failed after every played title).
+        if (unsupported) return
         synchronized(this) {
             pending?.cancel()
             pending = scope.launch {
                 delay(4_000)
                 runCatching { sync(app) }.onFailure { error ->
-                    if (!failureLogged) {
+                    if (error is IllegalArgumentException && error.message.orEmpty().contains("Unknown URL")) unsupported = true
+                    // Logged once per app version, not on every start.
+                    val prefs = app.getSharedPreferences("aurea_app_log", Context.MODE_PRIVATE)
+                    val version = com.techgorb.iptv.nativeapp.BuildConfig.VERSION_CODE
+                    if (!failureLogged && prefs.getInt("watch_next_logged_version", 0) != version) {
                         failureLogged = true
+                        prefs.edit().putInt("watch_next_logged_version", version).apply()
                         AppLog.record(app, "HOME_SCREEN", "WATCH_NEXT_UNAVAILABLE", error.javaClass.simpleName + ": " + error.message.orEmpty().take(120))
                     }
                 }

@@ -40,8 +40,15 @@ object TmdbClient {
         .callTimeout(12, TimeUnit.SECONDS)
         .build()
 
+    private val episodeMarker = Regex("""(?i)\s*[-|:·]?\s*\bS\d{1,3}\s*E\d{1,5}\b.*$""")
+
     fun lookup(context: Context, item: MediaEntry): Metadata? = try {
-        lookup(context, item.sourceId, item.kind, item.uid, item.name, providerMetadata(item.stalkerMeta))
+        // An episode ("Show (2024) - S01E01 - The Beginning") is looked up as its series: its own
+        // title alone matched unrelated shows, and every episode was a lookup of its own.
+        val seriesName = if (item.kind == Kind.SERIES && item.parentId.isNotBlank())
+            item.name.replace(episodeMarker, "").trim().takeIf { it.length >= 2 } else null
+        if (seriesName != null) lookup(context, item.sourceId, item.kind, item.parentId, seriesName, providerMetadata(item.stalkerMeta))
+        else lookup(context, item.sourceId, item.kind, item.uid, item.name, providerMetadata(item.stalkerMeta))
             ?: aiAssistedLookup(context, item)
     } catch (e: Throwable) {
         // Never fail silently: an unexpected error used to look like "TMDB shows nothing".
@@ -71,13 +78,24 @@ object TmdbClient {
         lookup(context, sourceId, kind, itemUid, title, JSONObject().put("year", yearHint))
 
     private val lookupLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val recentMisses = java.util.concurrent.ConcurrentHashMap<String, Long>()
     /** The same title asked for twice at once (poster row and details) was looked up twice: the
      *  second caller now waits for the first and then reads its saved result. */
     private fun lookup(context: Context, sourceId: Long, kind: Kind, itemUid: String, title: String, hintsJson: JSONObject): Metadata? {
         val key = "$sourceId|${kind.name}|$itemUid"
         val lock = lookupLocks.computeIfAbsent(key) { Any() }
-        return try { synchronized(lock) { lookupOnce(context, sourceId, kind, itemUid, title, hintsJson) } }
-            finally { lookupLocks.remove(key, lock) }
+        val now = System.currentTimeMillis()
+        // No match a moment ago: the same title opened again (row, then details) asked TMDB again.
+        recentMisses[key]?.let { if (now - it < 10 * 60_000L) return null else recentMisses.remove(key) }
+        return try { synchronized(lock) {
+            if (recentMisses[key]?.let { System.currentTimeMillis() - it < 10 * 60_000L } == true) null
+            else lookupOnce(context, sourceId, kind, itemUid, title, hintsJson).also { found ->
+                if (found == null && TmdbSettings.enabled(context) && TmdbSettings.apiKey(context).isNotBlank()) {
+                    if (recentMisses.size > 2000) recentMisses.clear()
+                    recentMisses[key] = System.currentTimeMillis()
+                }
+            }
+        } } finally { lookupLocks.remove(key, lock) }
     }
 
     private fun lookupOnce(context: Context, sourceId: Long, kind: Kind, itemUid: String, title: String, hintsJson: JSONObject): Metadata? {
@@ -290,7 +308,9 @@ object TmdbClient {
     fun cachedMatch(context: Context, item: MediaEntry): Metadata? {
         if (item.kind != Kind.MOVIE && item.kind != Kind.SERIES) return null
         val key = digest("${item.sourceId}|${item.kind.name}|${item.uid}")
-        return readCache(context, "v2_item_$key")
+        return readCache(context, "v2_item_$key") ?: item.parentId.takeIf { item.kind == Kind.SERIES && it.isNotBlank() }?.let {
+            readCache(context, "v2_item_" + digest("${item.sourceId}|${item.kind.name}|$it"))
+        }
     }
 
     /** Cached runtime only; no TMDB request is performed from the playback ticker. */

@@ -213,6 +213,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     private var playerActivityResumed = false
 
     private var liveStalledSince = 0L
+    private var liveUnsupportedVideoHandled = false
     private var bufferingSinceMs = 0L
     private var bufferingAheadAtStart = 0L
     private var liveStallRecoveries = 0
@@ -2185,6 +2186,23 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 applyPendingPrimaryVlcTrackHints(active)
+                // Live channel whose picture format this device can't decode at all (for example
+                // MPEG-2 on a TV without that decoder): Media3 plays only the sound on a black
+                // screen and reports no error. Hand it to VLC, which decodes it in software.
+                val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+                val src = playingSource; val entry = playingEntry
+                if (isLivePlayback && !liveUnsupportedVideoHandled && videoGroups.isNotEmpty() &&
+                    videoGroups.none { g -> (0 until g.length).any { g.isTrackSupported(it) } } &&
+                    src != null && entry != null && !isOfflinePlayback && player === active &&
+                    !BackgroundPlaybackPreferences.enabled(this@MobilePlayerActivity, src.id, Kind.LIVE, entry.categoryId)) {
+                    liveUnsupportedVideoHandled = true
+                    val fmt = videoGroups.first().getTrackFormat(0)
+                    PlaybackDiagnostics.record(this@MobilePlayerActivity, "LIVE_VIDEO_UNSUPPORTED", src.type.name, Kind.LIVE.name,
+                        active.currentPosition, active.bufferedPosition.coerceAtLeast(0L), 0, null,
+                        "format=${fmt.sampleMimeType.orEmpty()} ${fmt.codecs.orEmpty()} ${fmt.width}x${fmt.height} nextEngine=libvlc")
+                    launchVlcFallback(active, src, entry, Kind.LIVE,
+                        PlaybackException("This device cannot decode the channel's picture", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED))
+                }
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val runtime = PlayerBackgroundRuntime.snapshot()?.takeIf { it.player === active }
@@ -3758,6 +3776,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         // first-frame flag, causing fallback against the wrong stream.
         liveCandidates = LiveStreamPolicy.candidates(XtreamM3uApiCapability.effectiveType(this@MobilePlayerActivity, source, nextItem), nextItem, url)
         liveCandidateIndex = 0
+        liveUnsupportedVideoHandled = false
         videoFrameRendered = false
         ++frameCheckGeneration
         playingSource = source
@@ -3934,6 +3953,22 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (isInPictureInPictureMode) {
             runCatching { playerChrome.setControlsVisible(false) }
             runCatching { if (::playerActionSheet.isInitialized) playerActionSheet.dismiss() }
+        }
+    }
+
+    /** Leaving for the Live TV screen: hand the channel back now. The Live screen starts again
+     *  before this screen's onStop, saw no channel and tuned it a second time (a second
+     *  connection to the provider, and this player was left stopped but never released). */
+    override fun onPause() {
+        super.onPause()
+        val active = player ?: return
+        val source = playingSource ?: return
+        val item = playingEntry ?: return
+        if (isFinishing && isLivePlayback && !castOwnsPlayback && item.kind == Kind.LIVE &&
+            intent.getBooleanExtra(EXTRA_FROM_LIVE_PREVIEW, false) &&
+            runCatching { active.playbackState != Player.STATE_ENDED && active.playbackState != Player.STATE_IDLE }.getOrDefault(false)) {
+            PlayerBackgroundRuntime.lastLiveChannel = item
+            PlayerBackgroundRuntime.keep(active, source, item, resolvedPlaybackUrl, activeMimeType, activeOfflineCacheKey, isOfflinePlayback, activeOfflineCacheId)
         }
     }
 

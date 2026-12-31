@@ -740,9 +740,20 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         // "Newly added" rows read this instead of sorting every title (2-28 s on big libraries).
         // Built here, in the background, not in the upgrade, which runs on whichever screen opens first.
         if(repair) db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_added ON media(source_id,kind,provider_added_at)")
+        // Repair only when the counts disagree: comparing every title with the index took 21 s
+        // after an update and slowed every screen while the update's refresh was running.
+        val needsRepair=repair && runCatching {
+            DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM media",null) !=
+                DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM media_search_docsize",null)
+        }.getOrDefault(true)
+        // Repair mode merges only a badly split index; the merge after each refresh does the rest.
+        if(repair && !needsRepair && before in 0..20) {
+            AppLog.record(appContext,"DB","SEARCH_INDEX","repair=true skipped=counts_match segments=$before tookMs=${System.currentTimeMillis()-started}")
+            return
+        }
         db.beginTransaction()
         try {
-            if(repair) {
+            if(needsRepair) {
                 removed=db.compileStatement("DELETE FROM media_search WHERE rowid NOT IN (SELECT rowid FROM media)").use { it.executeUpdateDelete().toLong() }
                 added=db.compileStatement("INSERT INTO media_search(rowid,source_id,kind,uid,name) SELECT m.rowid,m.source_id,m.kind,m.uid,m.name FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_search f WHERE f.rowid=m.rowid)").use { it.executeUpdateDelete().toLong() }
             }
@@ -1208,6 +1219,17 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         } } }.getOrDefault(emptyList())
     }
 
+    /** Titles in a category (its own titles plus extra listings), counted from the indexes. -1 if unknown. */
+    private fun categorySize(sourceIds:List<Long>,kind:Kind,categoryId:String):Int = runCatching {
+        val ph=sourceIds.joinToString(",") { "?" }
+        val ids=sourceIds.map { it.toString() }
+        val args=(ids+listOf(kind.name,categoryId)+ids+listOf(kind.name,categoryId)).toTypedArray()
+        readableDatabase.rawQuery(
+            "SELECT (SELECT COUNT(*) FROM media WHERE source_id IN ($ph) AND kind=? AND category_id=?)+" +
+                "(SELECT COUNT(*) FROM media_category_memberships WHERE source_id IN ($ph) AND kind=? AND category_id=?)", args
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else -1 }
+    }.getOrDefault(-1)
+
     fun mediaFromSources(sourceIds:List<Long>,kind:Kind,onlyFavorites:Boolean=false,
         limit:Int=150,offset:Int=0,sort:VodSort=VodSort.NAME_ASC,query:String?=null,
         prefixOnly:Boolean=false,categoryId:String?=null):List<MediaEntry> {
@@ -1220,6 +1242,9 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                 .sortedByDescending { it.providerAddedAt }.drop(offset.coerceAtLeast(0)).take(limit.coerceIn(1,500))
         }
         val placeholders=sourceIds.joinToString(",") { "?" }
+        // With "+m.source_id" the column has no type, so the ids (passed as text) must be cast:
+        // otherwise nothing matched and "All" read every title to show none (6.6 s, rows=0).
+        val castPlaceholders=sourceIds.joinToString(",") { "CAST(? AS INTEGER)" }
         val fav=if(onlyFavorites)
             " AND EXISTS(SELECT 1 FROM favorites f WHERE f.source_id=m.source_id AND f.kind=m.kind AND f.id=m.uid)" else ""
         val parent=if(kind==Kind.SERIES)" AND (m.parent_id IS NULL OR m.parent_id='')" else ""
@@ -1242,7 +1267,15 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         // test the words would leave Home's results blank for seconds on a big library.
         val multiNameOrder=sourceIds.size>1 && selectedCategory==null && query.isNullOrBlank() && (sort==VodSort.NAME_ASC || sort==VodSort.NAME_DESC) &&
             chosenShare(sourceIds,kind)>=0.6
-        val sourceColumn=if(multiNameOrder) "+m.source_id" else "m.source_id"
+        // A small category: fetch its titles by row id and sort just those. Otherwise SQLite walked
+        // every title of the type in name order looking for them (1.8 s on a TV for a 1-title
+        // category of a 250,000-title source). A big category keeps the name-order walk, which
+        // finds a first page quickly. "+" stops SQLite choosing the name index; the source ids are
+        // cast because Android passes them as text and a "+" column has no type to convert them.
+        val smallCategory=selectedCategory!=null && fav.isEmpty() &&
+            (sort==VodSort.NAME_ASC || sort==VodSort.NAME_DESC) &&
+            categorySize(sourceIds,kind,selectedCategory) in 0..4000
+        val sourceColumn=if(multiNameOrder || smallCategory) "+m.source_id" else "m.source_id"
         val ordering=when(sort) {
             VodSort.NAME_ASC->"m.name COLLATE NOCASE ASC, m.rowid ASC"
             VodSort.NAME_DESC->"m.name COLLATE NOCASE DESC, m.rowid DESC"
@@ -1274,7 +1307,8 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             // SQLite (without statistics) walked every title in name order and tested each one
             // against the index: 17-50 s on a desktop for a rare word, minutes on a TV.
             val activeWhere=if(activeFts) "m.rowid IN (SELECT rowid FROM media_search WHERE media_search MATCH ?) AND m.source_id IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav"
-                else "$sourceColumn IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav" +
+                else if(smallCategory) "+m.source_id IN ($castPlaceholders) AND +m.kind=? $parent $categoryFilter"
+                else "$sourceColumn IN (${if(multiNameOrder) castPlaceholders else placeholders}) AND m.kind=? $parent $categoryFilter $fav" +
                     (if(search.isBlank()) "" else search.split(Regex("\\s+")).filter {it.isNotBlank()}.take(8).joinToString("") {" AND m.name LIKE ? ESCAPE '\\'"})
             val activeArgs=if(activeFts) args else sourceIds.map{it.toString()}.toMutableList().apply {
                 add(kind.name)
