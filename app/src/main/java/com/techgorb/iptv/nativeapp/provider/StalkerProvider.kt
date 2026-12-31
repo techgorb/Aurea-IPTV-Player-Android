@@ -248,7 +248,6 @@ class StalkerProvider(private val source: Source) {
             }
         }
         }
-        }
         if(authorizationRejected)
             throw ProviderAuthException("Stalker API reached, but authorization was rejected")
         if(handshakeTokenReceived && profileRejected)
