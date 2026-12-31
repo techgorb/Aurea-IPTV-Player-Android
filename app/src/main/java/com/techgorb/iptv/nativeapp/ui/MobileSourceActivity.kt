@@ -279,6 +279,14 @@ class MobileSourceActivity : AppCompatActivity() {
         addField(root, "M3U content type", mode)
 
 
+        // While saving or importing: a moving bar and the step it is on, in plain sight (a dimmed
+        // button and a small grey line looked as if nothing was happening).
+        busyBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(MobileUi.ACCENT)
+            visibility = View.GONE
+        }
+        root.addView(busyBar, LinearLayout.LayoutParams(-1, MobileUi.dp(this, 6)).apply { topMargin = MobileUi.dp(this@MobileSourceActivity, 14) })
         status = MobileUi.text(this, "", 13f).apply { setTextColor(MobileUi.MUTED) }
         root.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = MobileUi.dp(this@MobileSourceActivity, 10) })
         saveButton = MobileUi.primaryButton(this, if (editing == null) "Save and import library" else "Save and refresh library") { saveAndScan() }
@@ -414,7 +422,7 @@ class MobileSourceActivity : AppCompatActivity() {
         if (busy) return
         val source = buildSource() ?: return
         val isNewSource = editing == null
-        setBusy(true)
+        setBusy(true, "Saving…")
         status.text = "Saving source…"
         lifecycleScope.launch {
             try {
@@ -566,10 +574,19 @@ class MobileSourceActivity : AppCompatActivity() {
         }
     }
 
-    private fun setBusy(value: Boolean) {
+    private var busyBar: android.widget.ProgressBar? = null
+    private var idleSaveLabel: CharSequence? = null
+    private var busyLabel = ""
+
+    private fun setBusy(value: Boolean, label: String = "Importing library…") {
         busy = value
         saveButton.isEnabled = !value
         saveButton.alpha = if (value) 0.55f else 1f
+        busyBar?.visibility = if (value) View.VISIBLE else View.GONE
+        status.textSize = if (value) 15f else 13f
+        status.setTextColor(if (value) android.graphics.Color.WHITE else MobileUi.MUTED)
+        if (value) { if (idleSaveLabel == null) idleSaveLabel = saveButton.text; saveButton.text = label; busyLabel = label }
+        else idleSaveLabel?.let { if (saveButton.text == busyLabel) saveButton.text = it; idleSaveLabel = null }
         if (::saveOnlyButton.isInitialized) {
             saveOnlyButton.isEnabled = !value
             saveOnlyButton.alpha = if (value) 0.55f else 1f

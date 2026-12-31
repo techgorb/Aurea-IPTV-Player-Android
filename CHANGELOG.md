@@ -2,6 +2,9 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.30
+- Adding or editing a source: while it saves and imports, a moving progress bar shows, the step it is on is shown larger in white, and the button reads "Importing library…" (or "Saving…"). Before, only the buttons dimmed and a small grey line changed, so it was unclear whether anything was happening.
+
 ## 0.27.29
 - Live (VLC): quick channel up/down no longer opens a stream for every channel passed. The first press tunes at once; further presses within a moment only move the banner, and the channel you stop on is tuned 0.35 s after the last press. Picking from the list or by number is unchanged.
 - Live TV category list: kept in memory and reused while a quick check on the category tables still matches (it took 0.4-1.6 s on every open).
