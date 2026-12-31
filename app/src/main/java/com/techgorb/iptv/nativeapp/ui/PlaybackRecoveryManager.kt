@@ -275,6 +275,18 @@ object PlaybackRecoveryManager {
                         "video=${state.videoFormat.ifBlank { "unknown" }} videoDecoder=${state.decoderName.ifBlank { "unknown" }} " +
                         "stuck=" + (if (pictureStuck) "picture" else "clock")
                 )
+                // Second stuck picture in a minute: Media3 can't show this channel (seen on SD 576-line
+                // channels even with both frame splittings). The full-screen player hands it to VLC.
+                if (pictureStuck && state.freezeRestarts >= 2) {
+                    val handler = stuckPictureHandlers[player]
+                    if (handler != null) {
+                        PlaybackDiagnostics.record(state.context, "LIVE_PICTURE_TO_VLC", state.source.type.name,
+                            state.item.kind.name, position, ahead, state.freezeRestarts, null,
+                            "video=${state.videoFormat.ifBlank { "unknown" }} videoDecoder=${state.decoderName.ifBlank { "unknown" }}")
+                        runCatching { handler() }
+                        continue
+                    }
+                }
                 // A stuck picture: the next attempt splits the channel's frames the other way.
                 val split = pictureStuck && runCatching { com.techgorb.iptv.nativeapp.provider.IptvPlaybackFactory.toggleAccessUnitDetection(player) }.getOrDefault(false)
                 if (split) PlaybackDiagnostics.record(state.context, "LIVE_FRAME_SPLIT_SWITCHED", state.source.type.name,
@@ -292,6 +304,13 @@ object PlaybackRecoveryManager {
             if (url.isNotBlank()) state.url = url
             state.cacheKey = ""
         }
+    }
+
+    private val stuckPictureHandlers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ExoPlayer, () -> Unit>())
+
+    /** The full-screen player: what to do when Media3 can't show a live channel's picture. */
+    fun setStuckPictureHandler(player: ExoPlayer, handler: (() -> Unit)?) {
+        if (handler == null) stuckPictureHandlers.remove(player) else stuckPictureHandlers[player] = handler
     }
 
     @Synchronized

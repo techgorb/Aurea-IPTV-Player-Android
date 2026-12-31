@@ -2,6 +2,9 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.25
+- Live TV: a channel whose picture stays stuck after a second automatic restart (sound playing) is handed to VLC in full screen (LIVE_PICTURE_TO_VLC). Seen on an SD 576-line channel that stayed frozen with both frame splittings.
+
 ## 0.27.24
 - Movies/Series "All" with several sources showed nothing and took seconds: the A–Z query compared source ids passed as text with a column that had lost its type, so no title ever matched (checked on a 250,000-title test library: 0 rows, now 80 at once).
 - Opening a small category is now immediate: its titles are fetched directly and sorted, instead of SQLite reading every title of the type in name order (1.8 s on a TV for a 1-title category). Big categories keep the name-order read.

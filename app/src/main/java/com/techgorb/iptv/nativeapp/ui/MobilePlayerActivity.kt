@@ -2186,6 +2186,13 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 applyPendingPrimaryVlcTrackHints(active)
+                if (isLivePlayback) PlaybackRecoveryManager.setStuckPictureHandler(active) {
+                    val src = playingSource; val entry = playingEntry
+                    if (player === active && src != null && entry != null && !isOfflinePlayback &&
+                        !BackgroundPlaybackPreferences.enabled(this@MobilePlayerActivity, src.id, Kind.LIVE, entry.categoryId))
+                        launchVlcFallback(active, src, entry, Kind.LIVE,
+                            PlaybackException("Live picture stuck while sound plays", null, PlaybackException.ERROR_CODE_DECODING_FAILED))
+                }
                 // Live channel whose picture format this device can't decode at all (for example
                 // MPEG-2 on a TV without that decoder): Media3 plays only the sound on a black
                 // screen and reports no error. Hand it to VLC, which decodes it in software.
@@ -3993,6 +4000,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (active != null && source != null && item != null) saveCurrentHistory()
         if (isLivePlayback && item != null && item.kind == Kind.LIVE) PlayerBackgroundRuntime.lastLiveChannel = item
         if (active != null) {
+            PlaybackRecoveryManager.setStuckPictureHandler(active, null)
             usageAnalyticsListener?.let(active::removeAnalyticsListener)
             playbackUiListener?.let(active::removeListener)
             videoSizeUiListener?.let(active::removeListener)
