@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
@@ -578,7 +579,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; AppLog.recordError(ctx, "SOURCE", "GUIDE_IMPORT_FAILED", it) }
     }
 
-    private suspend fun scanInner(source:Source,report:suspend(String)->Unit):Int = withContext(Dispatchers.IO) {
+    private suspend fun scanInner(source:Source,report:suspend(String)->Unit):Int = withContext(RefreshThreads.dispatcher) {
       sourceScanLocks.computeIfAbsent(source.id) { Mutex() }.withLock {
         var session=java.util.UUID.randomUUID().toString()
         // Half-imported copies left by refreshes Android cut off (615,000 rows were found on a
@@ -651,7 +652,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                     // too, then stream the three full catalogues concurrently.
                     val contentKinds=listOf(Kind.LIVE,Kind.MOVIE,Kind.SERIES)
                     val categoryResults=coroutineScope {
-                        contentKinds.map { kind -> async(Dispatchers.IO) {
+                        contentKinds.map { kind -> async(RefreshThreads.dispatcher) {
                             val categories=try {p.categories(kind)}
                                 catch(cancel:CancellationException){throw cancel}
                                 catch(_:Exception){emptyList()}
@@ -683,7 +684,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                     // keeps each response bounded to small batches in memory.
                     val writeMutex=Mutex()
                     val importResults=coroutineScope {
-                        contentKinds.map {kind -> async(Dispatchers.IO) {
+                        contentKinds.map {kind -> async(RefreshThreads.dispatcher) {
                             val categories=categoryMap[kind].orEmpty()
                             val labels=categories.associate {it.id to it.name}
                             var imported=0
@@ -704,19 +705,29 @@ class CatalogRepository(private val db: CatalogDatabase) {
                             // duplicate a partially streamed global response.
                             if((globalError!=null || imported==0) && categories.isNotEmpty()) {
                                 imported=0
-                                var failures=0
-                                for(category in categories) {
-                                    currentCoroutineContext().ensureActive()
-                                    try {
-                                        imported+=p.streamItems(kind,category) {batch ->
-                                    
-                                            writeMutex.withLock {db.putScanMedia(session,batch)}
-                                        }
-                                    } catch(cancel:CancellationException){throw cancel}
-                                      catch(_:Exception){failures++}
+                                var failed=categories
+                                // Busy providers drop a request now and then: failed categories
+                                // get one more try after a short pause.
+                                for(attempt in 0..1) {
+                                    if(attempt>0) kotlinx.coroutines.delay(2_000L)
+                                    val again=mutableListOf<Category>()
+                                    for(category in failed) {
+                                        currentCoroutineContext().ensureActive()
+                                        try {
+                                            imported+=p.streamItems(kind,category) {batch ->
+                                                writeMutex.withLock {db.putScanMedia(session,batch)}
+                                            }
+                                        } catch(cancel:CancellationException){throw cancel}
+                                          catch(_:Exception){again+=category}
+                                    }
+                                    failed=again
+                                    if(failed.isEmpty()) break
                                 }
-                                if(failures>0)throw IOException("Xtream ${kind.name.lowercase()} categories were incomplete")
-                                globalError=null
+                                // Still incomplete: this section keeps its previous copy (it is
+                                // left out of the commit) and the other sections are saved.
+                                // Before, the whole refresh failed, Live and Movies included.
+                                globalError=if(failed.isEmpty()) null else IOException("Xtream ${kind.name.lowercase()}: ${failed.size} of ${categories.size} categories did not load")
+                                if(failed.isNotEmpty()) AppLog.recordApp("SOURCE","SECTION_KEPT","kind=${kind.name} failedCategories=${failed.size}/${categories.size}")
                             }
                             val available=globalError==null
                             // A VOD-only Xtream account may reject an absent
@@ -752,6 +763,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                     // catalogue passed validation. A failed get.php companion scan
                     // must leave the previously committed catalogue untouched.
                     for(kind in listOf(Kind.MOVIE,Kind.SERIES)) {
+                        if(byKind[kind]?.available==false) continue
                         db.putVodCategories(source.id,kind,categoryMap[kind].orEmpty())
                     }
                     val importedTotal = importedLive + importedVod
@@ -807,6 +819,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                 else -> if(count>0)setOf(Kind.LIVE) else emptySet()
             }
             db.commitScan(session,source.id,kinds)
+            runCatching { db.maintainSearchIndex(repair=false) }
             if (source.type == SourceType.M3U) {
                 XtreamM3uApiCapability.setApiEnabled(db.applicationContext(), source, useM3uXtreamApi)
             }
@@ -900,4 +913,18 @@ class CatalogRepository(private val db: CatalogDatabase) {
 /** Process-wide queue so only one source refresh writes the catalogue at a time. */
 object CatalogRefreshQueue {
     val lock = kotlinx.coroutines.sync.Mutex()
+}
+
+/**
+ * Refresh work (reading the provider's lists, saving them) runs on background-priority threads,
+ * so the screens and the player keep the CPU while a large library refreshes. Plain IO threads
+ * have the same priority as the screen and competed with it on TVs and emulators.
+ */
+internal object RefreshThreads {
+    val dispatcher: kotlinx.coroutines.CoroutineDispatcher = java.util.concurrent.Executors.newFixedThreadPool(4) { task ->
+        Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            task.run()
+        }, "aurea-refresh").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
 }

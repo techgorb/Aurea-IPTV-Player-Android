@@ -1211,10 +1211,9 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
                 content.addView(View(this).apply { setBackgroundColor(MobileUi.STROKE) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
             }
             if (!visible) return@forEach
-            val categories = categoriesBySource[provider.id].orEmpty().ifEmpty {
-                runCatching { db.categories(provider.id, Kind.LIVE).filterNot {
-                    HiddenContentStore.isCategoryHidden(this, provider.id, Kind.LIVE, it.id, it.name) } }.getOrDefault(emptyList())
-            }
+            // Loaded in the background for every source when the screen opens; reading them here
+            // ran on the main thread and froze the pane for up to 9 s while a refresh was saving.
+            val categories = categoriesBySource[provider.id].orEmpty()
             val orderedCategories = ChannelCustomizations.orderCategories(this, provider.id, categories)
             if (categories.isEmpty()) {
                 content.addView(MobileUi.text(this, "Categories appear after the first refresh.", 11f).apply {
@@ -2161,8 +2160,19 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
             return rows[(index + direction).mod(rows.size)]
         }
 
-        private fun favoritesFor(sourceId: Long): MutableSet<String> =
-            favoritesBySource.getOrPut(sourceId) { db.favoriteIds(sourceId, Kind.LIVE).toMutableSet() }
+        private val favoritesLoading = mutableSetOf<Long>()
+        /** Never reads the database while drawing a row (it froze the list for 5 s while a refresh
+         *  was saving): an unknown source shows no hearts, loads in the background and redraws. */
+        private fun favoritesFor(sourceId: Long): Set<String> {
+            favoritesBySource[sourceId]?.let { return it }
+            if (favoritesLoading.add(sourceId)) lifecycleScope.launch {
+                val ids = withContext(Dispatchers.IO) { runCatching { db.favoriteIds(sourceId, Kind.LIVE) }.getOrDefault(emptySet()) }
+                favoritesLoading.remove(sourceId)
+                putFavorites(sourceId, ids)
+                notifyDataSetChanged()
+            }
+            return emptySet()
+        }
 
         inner class Holder(
             val root: LinearLayout,
@@ -2237,8 +2247,7 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val item = rows[position]
             val selected = item.sourceId == selectedSourceId && item.uid == selectedUid
-            val providerName = availableSources.firstOrNull { it.id == item.sourceId }?.name
-                ?: db.source(item.sourceId)?.name ?: "Source"
+            val providerName = availableSources.firstOrNull { it.id == item.sourceId }?.name ?: "Source"
             val channelNumber = position + 1
             holder.logo?.let { logo ->
                 logo.dispose()
@@ -2265,10 +2274,12 @@ class MobileLiveActivity : AppCompatActivity(), MobileNavigation.TvMenuLeft, Mob
             holder.favorite.setTextColor(if (isFavorite) MobileUi.ACCENT else Color.WHITE)
             holder.favorite.contentDescription = if (isFavorite) "Remove ${item.name} from favourites" else "Add ${item.name} to favourites"
             holder.favorite.setOnClickListener {
-                val added = db.toggleFavorite(item)
-                if (added) favorites.add(item.uid) else favorites.remove(item.uid)
-                holder.favorite.text = if (added) "♥\uFE0E" else "♡"
-                holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
+                lifecycleScope.launch {
+                    val added = withContext(Dispatchers.IO) { db.toggleFavorite(item) }
+                    favoritesBySource[item.sourceId]?.let { if (added) it.add(item.uid) else it.remove(item.uid) }
+                    holder.favorite.text = if (added) "♥\uFE0E" else "♡"
+                    holder.favorite.setTextColor(if (added) MobileUi.ACCENT else Color.WHITE)
+                }
             }
             holder.programmeInfo.visibility = if (selected || horizontalGuide) View.VISIBLE else View.GONE
             // TV rows: Now / Next is under the preview window, so the name has the whole row.

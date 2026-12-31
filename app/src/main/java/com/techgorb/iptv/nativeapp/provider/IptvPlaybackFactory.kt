@@ -261,7 +261,32 @@ object IptvPlaybackFactory {
                 .build()
         }
         if (offlineCacheId.isNullOrBlank()) synchronized(httpFactories) {httpFactories[player]=HttpProfile(dataSource,agent)}
+        if (live) stopOtherLiveStreams(appContext, player)
         return player
+    }
+
+    private val livePlayers = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ExoPlayer, Boolean>())
+    /**
+     * One live stream at a time. Most IPTV accounts allow a single connection: when a new live
+     * player started while an earlier one (the preview, or one kept for the way back) was still
+     * downloading, the provider cut one of them and the picture froze after a few seconds.
+     * The earlier player is stopped (its connection closes), not released, so its owner can
+     * still prepare it again.
+     */
+    private fun stopOtherLiveStreams(context: Context, newest: ExoPlayer) {
+        val others = synchronized(livePlayers) { livePlayers.toList().also { livePlayers.add(newest) } }
+        others.filter { it !== newest }.forEach { old ->
+            val stop = Runnable {
+                runCatching {
+                    if (old.playbackState != androidx.media3.common.Player.STATE_IDLE) {
+                        old.stop()
+                        com.techgorb.iptv.nativeapp.data.AppLog.record(context, "PLAYBACK", "EARLIER_LIVE_STREAM_STOPPED", "")
+                    }
+                }
+            }
+            if (android.os.Looper.myLooper() == old.applicationLooper) stop.run()
+            else android.os.Handler(old.applicationLooper).post(stop)
+        }
     }
 
     private fun isKnownSoftwareCodec(codecName: String): Boolean {

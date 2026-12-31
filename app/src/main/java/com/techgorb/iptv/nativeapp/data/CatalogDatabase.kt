@@ -79,6 +79,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         db.execSQL("CREATE INDEX idx_media_kind_name ON media(kind,name COLLATE NOCASE)")
         // Find episodes of a single show without scanning a 200K-title library.
         db.execSQL("CREATE INDEX idx_media_parent ON media(source_id,kind,parent_id,name COLLATE NOCASE)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_added ON media(source_id,kind,provider_added_at)")
         db.execSQL("CREATE TABLE scan_media(session TEXT NOT NULL,source_id INTEGER NOT NULL,id TEXT NOT NULL,kind TEXT NOT NULL,category_id TEXT NOT NULL,category_name TEXT NOT NULL,name TEXT NOT NULL,url TEXT,artwork TEXT,extension TEXT,parent_id TEXT,subtitle TEXT,stalker_meta TEXT DEFAULT '',epg_id TEXT DEFAULT '',uid TEXT NOT NULL,provider_added_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(session,source_id,uid,kind))")
         createMembershipTable(db)
         createScanMembershipTable(db)
@@ -727,6 +728,29 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         }.onFailure { AppLog.recordError(context,"APP","DB_COMPACT_FAILED",it) }
     }
 
+    /** Keeps the search index complete and compact. [repair] also adds any title missing from
+     *  it and removes rows of deleted titles (once after each app update); compacting merges the
+     *  index's pieces, which every refresh adds to. Logged as SEARCH_INDEX. */
+    fun maintainSearchIndex(repair:Boolean) {
+        val started=System.currentTimeMillis()
+        val db=writableDatabase
+        var added=0L; var removed=0L
+        fun segments()=runCatching { DatabaseUtils.queryNumEntries(db,"media_search_segdir") }.getOrDefault(-1L)
+        val before=segments()
+        // "Newly added" rows read this instead of sorting every title (2-28 s on big libraries).
+        // Built here, in the background, not in the upgrade, which runs on whichever screen opens first.
+        if(repair) db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_added ON media(source_id,kind,provider_added_at)")
+        db.beginTransaction()
+        try {
+            if(repair) {
+                removed=db.compileStatement("DELETE FROM media_search WHERE rowid NOT IN (SELECT rowid FROM media)").use { it.executeUpdateDelete().toLong() }
+                added=db.compileStatement("INSERT INTO media_search(rowid,source_id,kind,uid,name) SELECT m.rowid,m.source_id,m.kind,m.uid,m.name FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_search f WHERE f.rowid=m.rowid)").use { it.executeUpdateDelete().toLong() }
+            }
+            db.execSQL("INSERT INTO media_search(media_search) VALUES('optimize')")
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        AppLog.record(appContext,"DB","SEARCH_INDEX","repair=$repair added=$added removed=$removed segments=$before->${segments()} tookMs=${System.currentTimeMillis()-started}")
+    }
     /** Search-index rows whose media row no longer exists (left by older builds). */
     private fun deleteOrphanSearchRows(db:SQLiteDatabase) {
         runCatching { db.execSQL("DELETE FROM media_search WHERE rowid NOT IN (SELECT rowid FROM media)") }
@@ -1136,7 +1160,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         val ordering=when(sort) {
             VodSort.NAME_ASC->"m.name COLLATE NOCASE ASC$tie"
             VodSort.NAME_DESC->"m.name COLLATE NOCASE DESC$tie"
-            VodSort.RECENTLY_LOADED->"CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC, m.provider_added_at DESC, m.rowid DESC"
+            VodSort.RECENTLY_LOADED->"m.provider_added_at DESC, m.rowid DESC"
             VodSort.EARLIER_LOADED->"CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC, CASE WHEN m.provider_added_at>0 THEN m.provider_added_at ELSE m.rowid END ASC"
             VodSort.RATING->"$RATING_SQL DESC, m.name COLLATE NOCASE ASC"
             VodSort.RELEASE_YEAR->"$YEAR_SQL DESC, m.name COLLATE NOCASE ASC"
@@ -1183,6 +1207,13 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         limit:Int=150,offset:Int=0,sort:VodSort=VodSort.NAME_ASC,query:String?=null,
         prefixOnly:Boolean=false,categoryId:String?=null):List<MediaEntry> {
         if(sourceIds.isEmpty())return emptyList()
+        // Several sources, newest first: each source reads its own date index and the lists are
+        // merged (one query over several sources has to sort all their titles).
+        if(sourceIds.size>1 && sort==VodSort.RECENTLY_LOADED && query.isNullOrBlank() && categoryId.isNullOrBlank() && offset+limit<=2000) {
+            val each=offset.coerceAtLeast(0)+limit.coerceIn(1,500)
+            return sourceIds.distinct().flatMap { mediaFromSources(listOf(it),kind,onlyFavorites,each,0,sort,null,prefixOnly,null) }
+                .sortedByDescending { it.providerAddedAt }.drop(offset.coerceAtLeast(0)).take(limit.coerceIn(1,500))
+        }
         val placeholders=sourceIds.joinToString(",") { "?" }
         val fav=if(onlyFavorites)
             " AND EXISTS(SELECT 1 FROM favorites f WHERE f.source_id=m.source_id AND f.kind=m.kind AND f.id=m.uid)" else ""
@@ -1210,7 +1241,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         val ordering=when(sort) {
             VodSort.NAME_ASC->"m.name COLLATE NOCASE ASC, m.rowid ASC"
             VodSort.NAME_DESC->"m.name COLLATE NOCASE DESC, m.rowid DESC"
-            VodSort.RECENTLY_LOADED->"CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC, m.provider_added_at DESC, m.rowid DESC"
+            VodSort.RECENTLY_LOADED->"m.provider_added_at DESC, m.rowid DESC"
             VodSort.EARLIER_LOADED->"CASE WHEN m.provider_added_at>0 THEN 1 ELSE 0 END DESC, CASE WHEN m.provider_added_at>0 THEN m.provider_added_at ELSE m.rowid END ASC"
             VodSort.RATING->"$RATING_SQL DESC, m.name COLLATE NOCASE ASC"
             VodSort.RELEASE_YEAR->"$YEAR_SQL DESC, m.name COLLATE NOCASE ASC"
@@ -1234,7 +1265,10 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             }.toTypedArray()
         fun readRows(useFts:Boolean):List<MediaEntry> {
             val activeFts=useFts && fts!=null
-            val activeWhere=if(activeFts) "media_search MATCH ? AND m.source_id IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav"
+            // The search index is read first and only its matches are sorted. Written as a join,
+            // SQLite (without statistics) walked every title in name order and tested each one
+            // against the index: 17-50 s on a desktop for a rare word, minutes on a TV.
+            val activeWhere=if(activeFts) "m.rowid IN (SELECT rowid FROM media_search WHERE media_search MATCH ?) AND m.source_id IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav"
                 else "$sourceColumn IN ($placeholders) AND m.kind=? $parent $categoryFilter $fav" +
                     (if(search.isBlank()) "" else search.split(Regex("\\s+")).filter {it.isNotBlank()}.take(8).joinToString("") {" AND m.name LIKE ? ESCAPE '\\'"})
             val activeArgs=if(activeFts) args else sourceIds.map{it.toString()}.toMutableList().apply {
@@ -1245,7 +1279,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                 }
                 add(limit.coerceIn(1,500).toString()); add(offset.coerceAtLeast(0).toString())
             }.toTypedArray()
-            val from=if(activeFts) "media_search JOIN media m ON m.rowid=media_search.rowid" else "media m"
+            val from="media m"
             val sql="SELECT m.source_id,m.id,m.kind,m.category_id,m.category_name,m.name,m.url,m.artwork,m.extension,m.parent_id,m.subtitle,m.stalker_meta,m.epg_id,m.uid,m.provider_added_at FROM $from WHERE $activeWhere ORDER BY $ordering LIMIT ? OFFSET ?"
             return readableDatabase.rawQuery(sql,activeArgs).use {c -> buildList {
                 while(c.moveToNext()) add(MediaEntry(c.getLong(0),c.getString(1),Kind.valueOf(c.getString(2)),
@@ -1258,10 +1292,11 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         // Fall back to a bounded LIKE search so a valid title is not hidden just
         // because its FTS row has not yet been rebuilt.
         val started=System.currentTimeMillis()
-        val indexed = if (fts != null) runCatching { readRows(true) }.getOrElse { readRows(false) }
+        var fallback=false
+        val indexed = if (fts != null) runCatching { readRows(true) }.getOrElse { fallback=true; readRows(false) }
             else readRows(false)
-        return (if(indexed.isEmpty() && fts!=null) readRows(false) else indexed).also {
-            slowRead("library_page","sources=${sourceIds.size} kind=${kind.name} sort=${sort.name} category=${selectedCategory!=null} search=${search.isNotBlank()} offset=$offset rows=${it.size}",started)
+        return (if(indexed.isEmpty() && fts!=null && !fallback) { fallback=true; readRows(false) } else indexed).also {
+            slowRead("library_page","sources=${sourceIds.size} kind=${kind.name} sort=${sort.name} category=${selectedCategory!=null} search=${search.isNotBlank()} fallback=$fallback offset=$offset rows=${it.size}",started)
         }
     }
     /**

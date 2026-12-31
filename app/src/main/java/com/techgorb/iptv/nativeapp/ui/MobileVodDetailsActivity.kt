@@ -30,6 +30,7 @@ import com.techgorb.iptv.nativeapp.data.OfflineDownloadManager
 import com.techgorb.iptv.nativeapp.data.TmdbClient
 import com.techgorb.iptv.nativeapp.data.TmdbSettings
 import com.techgorb.iptv.nativeapp.data.SourceType
+import com.techgorb.iptv.nativeapp.data.Source
 import com.techgorb.iptv.nativeapp.provider.SourceMediaResolver
 import com.techgorb.iptv.nativeapp.provider.XtreamVodExtensionPolicy
 import com.techgorb.iptv.nativeapp.provider.XtreamM3uApiCapability
@@ -110,14 +111,34 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             finish()
             return
         }
-        item = db.mediaById(sourceId, Kind.MOVIE, itemId) ?: offline?.mediaEntry() ?: run { finish(); return }
-        render()
-        if (!offlineOnlyRequested && !movieOfflineSaved) prefetchXtreamMovieExtension()
+        // Read on a background thread: on the main thread this froze the screen for 5 s while a
+        // refresh was saving (the page now shows a moment later instead).
+        lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                val found = runCatching { db.mediaById(sourceId, Kind.MOVIE, itemId) }.getOrNull() ?: offline?.mediaEntry()
+                found?.let { it to runCatching { db.favorite(it) }.getOrDefault(false) }
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (loaded == null) { finish(); return@launch }
+            item = loaded.first
+            isFavorite = loaded.second
+            render()
+            refreshResumeButtons()
+            if (!offlineOnlyRequested && !movieOfflineSaved) prefetchXtreamMovieExtension()
+        }
     }
+
+    private var isFavorite = false
 
     private fun prefetchXtreamMovieExtension() {
         val current = item
-        val source = db.source(current.sourceId) ?: return
+        lifecycleScope.launch {
+            val source = withContext(Dispatchers.IO) { runCatching { db.source(current.sourceId) }.getOrNull() } ?: return@launch
+            prefetchXtreamMovieExtension(current, source)
+        }
+    }
+
+    private fun prefetchXtreamMovieExtension(current: MediaEntry, source: Source) {
         val hasVerifiedXtreamApi = XtreamM3uApiCapability.providerSource(this, source) != null &&
             (source.type == SourceType.XTREAM || current.url.isBlank())
         if (!XtreamVodExtensionPolicy.shouldPrefetch(hasVerifiedXtreamApi, current.kind)) return
@@ -246,18 +267,22 @@ class MobileVodDetailsActivity : AppCompatActivity() {
             }
         })
         favoriteButton = TextView(this).apply {
-            text = if (db.favorite(item)) "♥\uFE0E" else "♡"
+            text = if (isFavorite) "♥\uFE0E" else "♡"
             textSize = 19f; gravity = Gravity.CENTER
-            setTextColor(if (db.favorite(item)) MobileUi.ACCENT else Color.WHITE)
+            setTextColor(if (isFavorite) MobileUi.ACCENT else Color.WHITE)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC141920.toInt()); setStroke(MobileUi.dp(this@MobileVodDetailsActivity, 1), 0x88707B85.toInt()) }
             elevation = MobileUi.dp(this@MobileVodDetailsActivity, 5).toFloat()
-            contentDescription = if (db.favorite(item)) "Remove from favourites" else "Add to favourites"
-            setOnClickListener {
-                val saved = db.toggleFavorite(item)
-                text = if (saved) "♥\uFE0E" else "♡"
-                setTextColor(if (saved) MobileUi.ACCENT else Color.WHITE)
-                contentDescription = if (saved) "Remove from favourites" else "Add to favourites"
-                Toast.makeText(this@MobileVodDetailsActivity, if (saved) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
+            contentDescription = if (isFavorite) "Remove from favourites" else "Add to favourites"
+            setOnClickListener { button ->
+                val target = item
+                lifecycleScope.launch {
+                    val saved = withContext(Dispatchers.IO) { db.toggleFavorite(target) }
+                    isFavorite = saved
+                    (button as TextView).text = if (saved) "♥\uFE0E" else "♡"
+                    button.setTextColor(if (saved) MobileUi.ACCENT else Color.WHITE)
+                    button.contentDescription = if (saved) "Remove from favourites" else "Add to favourites"
+                    Toast.makeText(this@MobileVodDetailsActivity, if (saved) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
+                }
             }
         }
         hero.addView(favoriteButton, FrameLayout.LayoutParams(MobileUi.dp(this, 36), MobileUi.dp(this, 36), Gravity.TOP or Gravity.END).apply {

@@ -36,6 +36,8 @@ class StalkerProvider(private val source: Source) {
     private fun stale(session:Session?):Boolean = session==null ||
         (System.nanoTime()-session.establishedAtNanos) > java.util.concurrent.TimeUnit.MINUTES.toNanos(45)
     private class ExpiredSessionResponse:IOException("Stalker session needs refreshing")
+    private class UnsupportedAction(type:String,action:String):IOException("Stalker $type $action: not offered by this portal")
+    private val unsupportedActions=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     @Volatile private var activeSession:Session? = null
     private val authMutex=Mutex()
     private fun headersFor(token:String=""):Map<String,String> = buildMap {
@@ -121,8 +123,15 @@ class StalkerProvider(private val source: Source) {
         // An unsupported short-EPG action may legitimately return js:false;
         // do not re-login for every highlighted Live channel without EPG.
         if(type!="stb" && action!="get_short_epg" &&
-            (js==false || js==null || js==JSONObject.NULL))
+            (js==false || js==null || js==JSONObject.NULL)) {
+            // js:false is also how a portal says "no such section" (e.g. type=movie / series on
+            // portals that keep both under vod). Logging in again for those cost ~1.5 s per request
+            // (5-6 extra requests each): only a session older than two minutes is treated as expired,
+            // and an action that still fails right after a fresh login is not retried again.
+            val young=System.nanoTime()-session.establishedAtNanos < java.util.concurrent.TimeUnit.MINUTES.toNanos(2)
+            if(young || "$type/$action" in unsupportedActions) throw UnsupportedAction(type,action)
             throw ExpiredSessionResponse()
+        }
         val text=when(js) {
             is String -> js
             is JSONObject -> listOf(js.optString("error"), js.optString("message"))
@@ -183,6 +192,7 @@ class StalkerProvider(private val source: Source) {
                 requestCurrent(type,action,extra)
             } catch(second:Exception) {
                 if(second is CancellationException)throw second
+                if(second is UnsupportedAction) { unsupportedActions.add("$type/$action"); throw second }
                 if(second is ProviderAuthException)throw second
                 throw IOException("Stalker $action: request failed after a fresh portal login",second)
             }
@@ -195,7 +205,12 @@ class StalkerProvider(private val source: Source) {
         var authorizationRejected=false
         var handshakeTokenReceived=false
         var profileRejected=false
-        for(api in candidates()) {
+        // A new login goes straight to the address that worked last time; the portal address
+        // probes (landing pages, other paths: 5-6 requests) run only when that fails.
+        val known=activeSession?.endpoint
+        for(pass in 0..1) {
+        val order=if(pass==0) listOfNotNull(known) else candidates().filter { it!=known }
+        for(api in order) {
             try {
                 val reply=Network.json("$api?type=stb&action=handshake&token=&JsHttpRequest=1-xml",
                     headersFor(),"Stalker handshake",source.followRedirects,source.allowInsecureHttp)
@@ -231,6 +246,8 @@ class StalkerProvider(private val source: Source) {
                 if(e is CancellationException)throw e
                 if(authorizationError(e))authorizationRejected=true
             }
+        }
+        }
         }
         if(authorizationRejected)
             throw ProviderAuthException("Stalker API reached, but authorization was rejected")

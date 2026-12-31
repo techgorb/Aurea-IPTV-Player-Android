@@ -2,6 +2,14 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.20
+- Search: results come from the search index first (searches took from 11 s to several minutes on big libraries and often showed nothing). The index is completed and compacted once after this update and after each refresh.
+- Newly added sorting reads a date index instead of sorting every title.
+- Live TV (Xtream): only one live stream at a time. A second player could connect while the preview was still streaming, and providers that allow one connection cut the picture after a few seconds.
+- Stalker: a portal without separate Movies/Series sections no longer makes the app log in again before every request (5-6 extra requests, about 1.5 s each). A new login goes straight to the portal address that worked.
+- Smooth while refreshing: refresh work runs at background priority; movie details, Live TV favourites and the Live category pane no longer read the database on the main thread.
+- Xtream refresh: categories that fail get one more try; if a section is still incomplete only that section keeps its previous copy, instead of the whole refresh failing.
+
 ## 0.27.19
 
 - **Library refresh writes only what changed.** Each refresh used to delete every title of a source and copy all of them back, then rebuild the whole search index and category links. Now titles are compared with what's saved: only new, changed and removed ones are written, and unchanged titles keep their place. The log line LIBRARY_CHANGES shows the counts.

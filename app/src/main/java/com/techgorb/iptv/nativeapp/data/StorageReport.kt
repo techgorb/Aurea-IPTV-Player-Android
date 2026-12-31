@@ -24,6 +24,12 @@ object StorageReport {
         }
         val prefs = app.getSharedPreferences("aurea_app_log", Context.MODE_PRIVATE)
         val version = com.techgorb.iptv.nativeapp.BuildConfig.VERSION_CODE
+        // Once per version: complete and compact the search index (searches took minutes).
+        if (prefs.getInt("search_index_version", 0) != version && !CatalogRefreshQueue.lock.isLocked) {
+            runCatching { CatalogDatabase(app).maintainSearchIndex(repair = true) }
+                .onFailure { AppLog.record(app, "DB", "SEARCH_INDEX_FAILED", it.javaClass.simpleName) }
+            prefs.edit().putInt("search_index_version", version).apply()
+        }
         if (prefs.getInt("storage_report_version", 0) == version &&
             System.currentTimeMillis() - prefs.getLong("storage_report_at", 0L) < 24L * 60 * 60 * 1000) return
         prefs.edit().putLong("storage_report_at", System.currentTimeMillis()).putInt("storage_report_version", version).apply()
