@@ -1,0 +1,18 @@
+# Startup profile: Android compiles these ahead of time at install, instead of running them
+# slowly and optimising over the following days (lists, player and screens felt choppy
+# after every update). Same file in tv/src/main/baseline-prof.txt.
+HSPLcom/techgorb/iptv/nativeapp/**;->**(**)**
+Lcom/techgorb/iptv/nativeapp/**;
+HSPLandroidx/recyclerview/**;->**(**)**
+Landroidx/recyclerview/**;
+HSPLandroidx/media3/**;->**(**)**
+Landroidx/media3/**;
+HSPLkotlinx/coroutines/**;->**(**)**
+Lkotlinx/coroutines/**;
+HSPLokhttp3/**;->**(**)**
+Lokhttp3/**;
+HSPLcoil/**;->**(**)**
+Lcoil/**;
+HSPLandroidx/core/**;->**(**)**
+HSPLandroidx/appcompat/**;->**(**)**
+HSPLandroidx/lifecycle/**;->**(**)**

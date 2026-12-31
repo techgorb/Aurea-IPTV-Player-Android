@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.18
+
+- **Smoother from the first run after an update.** The app now carries a startup profile: Android compiles the screens, lists and player ahead of time when the app is installed, instead of running them slowly and optimising over the following days.
+
 ## 0.27.17
 
 - **Home search shows results again on large libraries.** Since 0.27.4, searches could walk every title in name order to test the words, so the results stayed blank for a long time. That shortcut now applies only to browsing.
