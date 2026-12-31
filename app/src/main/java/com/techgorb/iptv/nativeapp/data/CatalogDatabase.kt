@@ -890,26 +890,46 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
             }
             // Remove stale search rows left by older builds before row ids are reused.
             if(kinds.isNotEmpty())deleteOrphanSearchRows(db)
+            // Apply only the differences. This used to delete every title of the source and copy
+            // all of them back (276,000 rows, plus the whole search index and category links)
+            // on every refresh, keeping the database busy for minutes. Unchanged titles keep
+            // their row, so nothing is rewritten for them.
+            val cols="id,category_id,category_name,name,url,artwork,extension,parent_id,subtitle,stalker_meta,epg_id,provider_added_at"
+            val changed=cols.split(",").joinToString(" OR ") {"s.$it IS NOT media.$it"}
+            val sameRow="s.session=? AND s.source_id=media.source_id AND s.uid=media.uid AND s.kind=media.kind"
+            val sameRowM="s.session=? AND s.source_id=m.source_id AND s.uid=m.uid AND s.kind=m.kind"
+            var removed=0L; var updated=0L; var added=0L
             for(kind in kinds) {
-                db.execSQL("DELETE FROM media_search WHERE rowid IN (SELECT rowid FROM media WHERE source_id=? AND kind=?)",arrayOf<Any>(sourceId,kind.name))
-                db.delete("media","source_id=? AND kind=?",arrayOf(sourceId.toString(),kind.name))
-                db.delete("media_category_memberships","source_id=? AND kind=?",arrayOf(sourceId.toString(),kind.name))
-            }
-            db.execSQL("INSERT INTO media(source_id,id,kind,category_id,category_name,name,url,artwork,extension,parent_id,subtitle,stalker_meta,epg_id,uid,provider_added_at) SELECT source_id,id,kind,category_id,category_name,name,url,artwork,extension,parent_id,subtitle,stalker_meta,epg_id,uid,provider_added_at FROM scan_media WHERE session=? AND source_id=?",arrayOf(session,sourceId))
-            for(kind in kinds) {
-                // Defensive: clear any search row already holding a reused rowid.
-                db.execSQL("DELETE FROM media_search WHERE rowid IN (SELECT rowid FROM media WHERE source_id=? AND kind=?)",arrayOf<Any>(sourceId,kind.name))
-                db.execSQL("INSERT INTO media_search(rowid,source_id,kind,uid,name) SELECT rowid,source_id,kind,uid,name FROM media WHERE source_id=? AND kind=?",arrayOf<Any>(sourceId,kind.name))
-            }
-            // Only memberships for replaced kinds. Retain both primary and
-            // secondary category relations from the staging table.
-            for(kind in kinds) {
+                val k=kind.name
+                // Titles the provider no longer lists.
+                db.execSQL("DELETE FROM media_search WHERE rowid IN (SELECT m.rowid FROM media m WHERE m.source_id=? AND m.kind=? AND NOT EXISTS (SELECT 1 FROM scan_media s WHERE $sameRowM))",
+                    arrayOf<Any>(sourceId,k,session))
+                removed+=db.compileStatement("DELETE FROM media WHERE source_id=? AND kind=? AND NOT EXISTS (SELECT 1 FROM scan_media s WHERE $sameRow)").use {
+                    it.bindLong(1,sourceId); it.bindString(2,k); it.bindString(3,session); it.executeUpdateDelete().toLong() }
+                // Renamed titles: their search row is written again below.
+                db.execSQL("DELETE FROM media_search WHERE rowid IN (SELECT m.rowid FROM media m JOIN scan_media s ON $sameRowM WHERE m.source_id=? AND m.kind=? AND s.name IS NOT m.name)",
+                    arrayOf<Any>(session,sourceId,k))
+                // Changed titles, updated in place (same row, so pages and search stay put).
+                updated+=db.compileStatement("UPDATE media SET ($cols)=(SELECT $cols FROM scan_media s WHERE $sameRow) WHERE source_id=? AND kind=? AND EXISTS (SELECT 1 FROM scan_media s WHERE $sameRow AND ($changed))").use {
+                    it.bindString(1,session); it.bindLong(2,sourceId); it.bindString(3,k); it.bindString(4,session); it.executeUpdateDelete().toLong() }
+                // New titles.
+                added+=db.compileStatement("INSERT INTO media(source_id,uid,kind,$cols) SELECT s.source_id,s.uid,s.kind,${cols.split(",").joinToString(",") {"s.$it"}} FROM scan_media s WHERE s.session=? AND s.source_id=? AND s.kind=? AND NOT EXISTS (SELECT 1 FROM media m WHERE m.source_id=s.source_id AND m.uid=s.uid AND m.kind=s.kind)").use {
+                    it.bindString(1,session); it.bindLong(2,sourceId); it.bindString(3,k); it.executeUpdateDelete().toLong() }
+                // Search rows for new and renamed titles (and any that went missing).
+                db.execSQL("INSERT INTO media_search(rowid,source_id,kind,uid,name) SELECT m.rowid,m.source_id,m.kind,m.uid,m.name FROM media m WHERE m.source_id=? AND m.kind=? AND NOT EXISTS (SELECT 1 FROM media_search f WHERE f.rowid=m.rowid)",
+                    arrayOf<Any>(sourceId,k))
+                // Category links: drop the ones gone or renamed, add the new ones.
+                db.execSQL("""DELETE FROM media_category_memberships WHERE source_id=? AND kind=? AND NOT EXISTS (SELECT 1 FROM scan_media_memberships s
+                    WHERE s.session=? AND s.source_id=media_category_memberships.source_id AND s.kind=media_category_memberships.kind
+                    AND s.uid=media_category_memberships.uid AND s.category_id=media_category_memberships.category_id
+                    AND s.category_name=media_category_memberships.category_name)""", arrayOf<Any>(sourceId,k,session))
                 db.execSQL("""INSERT OR IGNORE INTO media_category_memberships
                     (source_id,kind,uid,category_id,category_name)
                     SELECT source_id,kind,uid,category_id,category_name
                     FROM scan_media_memberships WHERE session=? AND source_id=? AND kind=?""",
-                    arrayOf<Any>(session,sourceId,kind.name))
+                    arrayOf<Any>(session,sourceId,k))
             }
+            AppLog.recordApp("SOURCE","LIBRARY_CHANGES","added=$added updated=$updated removed=$removed kinds=${kinds.joinToString("+")}")
             db.delete("scan_media_memberships","session=?",arrayOf(session))
             db.delete("scan_media","session=?",arrayOf(session))
             db.setTransactionSuccessful()

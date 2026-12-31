@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.19
+
+- **Library refresh writes only what changed.** Each refresh used to delete every title of a source and copy all of them back, then rebuild the whole search index and category links. Now titles are compared with what's saved: only new, changed and removed ones are written, and unchanged titles keep their place. The log line LIBRARY_CHANGES shows the counts.
+
 ## 0.27.18
 
 - **Smoother from the first run after an update.** The app now carries a startup profile: Android compiles the screens, lists and player ahead of time when the app is installed, instead of running them slowly and optimising over the following days.
