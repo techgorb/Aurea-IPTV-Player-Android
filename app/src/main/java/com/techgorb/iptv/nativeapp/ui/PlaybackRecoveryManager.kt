@@ -275,6 +275,10 @@ object PlaybackRecoveryManager {
                         "video=${state.videoFormat.ifBlank { "unknown" }} videoDecoder=${state.decoderName.ifBlank { "unknown" }} " +
                         "stuck=" + (if (pictureStuck) "picture" else "clock")
                 )
+                // A stuck picture: the next attempt splits the channel's frames the other way.
+                val split = pictureStuck && runCatching { com.techgorb.iptv.nativeapp.provider.IptvPlaybackFactory.toggleAccessUnitDetection(player) }.getOrDefault(false)
+                if (split) PlaybackDiagnostics.record(state.context, "LIVE_FRAME_SPLIT_SWITCHED", state.source.type.name,
+                    state.item.kind.name, position, ahead, state.freezeRestarts, null, "after=stuck_picture")
                 // stop() rebuilds the decoders as well as the connection.
                 runCatching { player.stop(); player.prepare(); player.play() }
             }

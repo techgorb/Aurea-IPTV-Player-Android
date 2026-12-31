@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.23
+- Live TV: a channel that shows no picture (or stops) while seconds of it are downloaded is reloaded with its frames split the other way (LIVE_FRAME_SPLIT_SWITCHED). Most channels mark each frame; a few SD channels (for example 576-line channels with MP2 sound) mark none and needed the old setting.
+- Live TV starts after half a second of stream instead of one second, and resumes after 2 s instead of 3 s when it had to wait.
+
 ## 0.27.22
 - Live TV (Xtream): the picture no longer freezes a moment after a channel starts while the sound carries on. The app's TS reader setting "detect access units" made Media3 turn every frame marker of these channels into an extra empty picture (1,727 pictures instead of 845 on a captured channel); hardware decoders showed about 13 and stopped. Stalker channels arrive as HLS and never used it.
 - Live TV: a channel whose picture stops while the sound keeps going is now also restarted automatically (LIVE_FROZEN_RESTART stuck=picture), and the restart rebuilds the decoders.

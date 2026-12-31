@@ -245,7 +245,12 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
             liveStallRecoveries = 0
             launchVlcFallback(exo!!, source!!, item!!, Kind.LIVE,
                 PlaybackException("Live picture stuck while buffered", null, PlaybackException.ERROR_CODE_TIMEOUT))
-        } else { active.stop(); active.prepare(); active.play() }
+        } else {
+            // Nothing shown at all although seconds are downloaded: split the frames the other way.
+            if (exo != null && (exo.videoDecoderCounters?.renderedOutputBufferCount ?: 0) == 0 && exo.videoFormat != null)
+                runCatching { com.techgorb.iptv.nativeapp.provider.IptvPlaybackFactory.toggleAccessUnitDetection(exo) }
+            active.stop(); active.prepare(); active.play()
+        }
     }
 
     private var lastTimelineDiagnosticAtMs = 0L

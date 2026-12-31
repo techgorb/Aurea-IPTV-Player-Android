@@ -130,7 +130,7 @@ object IptvPlaybackFactory {
             .setBufferDurationsMs(15_000, 30_000, 1_500, 5_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build() else if (live) DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 45_000, 1_000, 3_000)
+            .setBufferDurationsMs(15_000, 45_000, 500, 2_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build() else DefaultLoadControl.Builder()
             // Films: up to 50 s ahead, but never more than the memory budget. A time-first
@@ -271,7 +271,25 @@ object IptvPlaybackFactory {
         }
         if (offlineCacheId.isNullOrBlank()) synchronized(httpFactories) {httpFactories[player]=HttpProfile(dataSource,agent)}
         if (live) stopOtherLiveStreams(appContext, player)
+        if (live) synchronized(tsSettings) { tsSettings[player] = extractors }
         return player
+    }
+
+    private val tsSettings = java.util.WeakHashMap<ExoPlayer, DefaultExtractorsFactory>()
+    private val accessUnitDetection = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ExoPlayer, Boolean>())
+
+    /**
+     * A live channel whose picture is stuck: switch how its TS frames are split and let the caller
+     * reload. Channels that mark every frame need "detect access units" off (the default); a few
+     * SD channels mark none and show nothing without it. Each call flips it. False for non-live.
+     */
+    fun toggleAccessUnitDetection(player: ExoPlayer): Boolean = synchronized(tsSettings) {
+        val extractors = tsSettings[player] ?: return false
+        val on = !accessUnitDetection.contains(player)
+        if (on) accessUnitDetection.add(player) else accessUnitDetection.remove(player)
+        extractors.setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+            (if (on) DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS else 0))
+        true
     }
 
     private val livePlayers = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ExoPlayer, Boolean>())
