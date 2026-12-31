@@ -2,6 +2,15 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.16
+
+Three database and refresh changes made since 0.26.99 are restored to how 0.26.99 worked:
+- Each screen opens its own database connection again (no shared pool, no separate read connection).
+- The library refresh no longer pauses briefly while something is playing.
+- The library refresh runs as an ordinary background job again (no "Updating your library" notification).
+
+Kept: the fast Movies/Series grid, the faster Live list, freeing space left by downloads, no repeated refresh after updates, episode lists shown at once, and the crash, episode-change and channel-number fixes.
+
 ## 0.27.15
 
 - **Episode lists open at once.** A season's episodes were saved to the library before they were shown, and saving waits behind a running library refresh, so even 4–5 episodes could take a long time. They now show as soon as the portal sends them and are saved in the background (series page and the player's episode row).

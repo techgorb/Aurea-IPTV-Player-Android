@@ -34,10 +34,6 @@ class SourceRefreshWorker(context:Context,parameters:WorkerParameters):Coroutine
                     return Result.success()
                 }
                 val catalog=CatalogRepository(db)
-                // A big library takes longer than the ~10 minutes Android gives a background job;
-                // it was cut off and started again on every launch. Run it as a quiet foreground job.
-                runCatching { setForeground(foregroundInfo()) }
-                    .onFailure { AppLog.record(applicationContext,"SOURCE","REFRESH_FOREGROUND_UNAVAILABLE",it.javaClass.simpleName) }
                 catalog.scan(source) { /* Never leak credentials into worker logs. */ }
                 if(source.type==SourceType.STALKER) {
                     db.invalidateStalkerVodVerification(source.id)

@@ -22,53 +22,13 @@ private const val YEAR_SQL = "(CASE WHEN instr(m.stalker_meta,'\"year\":\"')>0 T
     "WHEN instr(m.name,'(20')>0 THEN CAST(substr(m.name,instr(m.name,'(20')+1,4) AS INTEGER) " +
     "WHEN instr(m.name,'(19')>0 THEN CAST(substr(m.name,instr(m.name,'(19')+1,4) AS INTEGER) ELSE -1 END)"
 
-class CatalogDatabase private constructor(context: Context, private val isShared: Boolean) :
-    SQLiteOpenHelper(context.applicationContext, "iptv_native.db", null, 22) {
-    constructor(context: Context) : this(context, false)
+class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native.db", null, 22) {
     private val appContext=context.applicationContext
     fun applicationContext():Context = appContext
     init {setWriteAheadLoggingEnabled(true)}
 
-    // Every screen and worker creates its own CatalogDatabase, but they all share ONE open
-    // database (one connection pool). Opening a fresh connection while a large refresh is
-    // writing waits for the write log, which froze screens for seconds on 250,000-title
-    // libraries. close() on a per-caller helper therefore does nothing.
-    override fun getWritableDatabase(): SQLiteDatabase =
-        if (isShared) super.getWritableDatabase() else shared(appContext).writableDatabase
-    // Screens read through their own read-only connections, outside the pool the refresh
-    // writes with: a 250,000-title import kept that pool busy and the Live list waited 5 s for
-    // one connection. A thread inside a write transaction keeps reading its own changes.
-    override fun getReadableDatabase(): SQLiteDatabase {
-        if (isShared) return super.getReadableDatabase()
-        val writer = shared(appContext).writableDatabase
-        return if (writer.inTransaction()) writer else reader(appContext) ?: writer
-    }
-    override fun close() { if (isShared) super.close() }
-
     companion object {
-        @Volatile private var sharedHelper: CatalogDatabase? = null
-        fun shared(context: Context): CatalogDatabase = sharedHelper ?: synchronized(this) {
-            sharedHelper ?: CatalogDatabase(context.applicationContext, true).also { sharedHelper = it }
-        }
         private val typeCounts=ConcurrentHashMap<String,Pair<Long,Long>>()
-        @Volatile private var readerDb: SQLiteDatabase? = null
-        @Volatile private var readerFailed = false
-        private fun reader(context: Context): SQLiteDatabase? {
-            readerDb?.takeIf { it.isOpen }?.let { return it }
-            if (readerFailed) return null
-            return synchronized(this) {
-                readerDb?.takeIf { it.isOpen } ?: runCatching {
-                    shared(context).writableDatabase // created / upgraded first
-                    SQLiteDatabase.openDatabase(context.getDatabasePath("iptv_native.db").path, null,
-                        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
-                }.onFailure { readerFailed = true }.getOrNull()?.also { readerDb = it }
-            }
-        }
-        /** Open the database once, off the screen thread, as the app starts. */
-        fun warmUp(context: Context) {
-            val app = context.applicationContext
-            Thread({ runCatching { shared(app).writableDatabase; reader(app) } }, "aurea-db-open").apply { priority = Thread.NORM_PRIORITY }.start()
-        }
         private const val CLEANUP_PREFS = "aurea_source_cleanup"
         private const val CLEANUP_KEY = "pending_ids"
         private val REPAIRED = java.util.Collections.newSetFromMap(ConcurrentHashMap<Long,Boolean>())
