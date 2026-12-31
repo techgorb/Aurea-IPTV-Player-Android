@@ -38,6 +38,9 @@ import kotlinx.coroutines.withContext
 /** TV: height of the sideways episode row (picture, title and one line). */
 private const val EPISODE_ROW_DP = 236
 
+/** Season ids made here from the episodes' own season numbers (Xtream / M3U). */
+private const val LOCAL_SEASON = "__xs_"
+
 class MobileSeriesActivity : AppCompatActivity() {
     private lateinit var db:CatalogDatabase
     private lateinit var repository:CatalogRepository
@@ -169,6 +172,9 @@ class MobileSeriesActivity : AppCompatActivity() {
         episodeArea?.let { a -> a.post { a.requestRectangleOnScreen(android.graphics.Rect(0, 0, a.width, a.height), false) } }
     }
     private var fullEpisodes:List<MediaEntry> = emptyList()
+    /** Xtream / M3U: the whole episode list, split into seasons here (the provider sends it in one go). */
+    private var localAllEpisodes:List<MediaEntry> = emptyList()
+    private var localSeasonsChosen=false
     private val offlineOnly by lazy { intent.getBooleanExtra("offlineOnly", false) }
     private val offlineGroupKey by lazy { intent.getStringExtra("offlineGroupKey").orEmpty() }
 
@@ -567,8 +573,9 @@ class MobileSeriesActivity : AppCompatActivity() {
     private fun toggleSeriesWatched() {
         val watched = !WatchedTitles.isWatched(this, series)
         // Playlists/Xtream load every episode at once; portals load one season at a time.
-        val complete = fullEpisodes.isNotEmpty() && !virtualStalkerList && source.type != SourceType.STALKER
-        val episodes = (fullEpisodes + providerEntries.values).map { it.uid }.distinct()
+        val everyEpisode = localAllEpisodes.ifEmpty { fullEpisodes }
+        val complete = everyEpisode.isNotEmpty() && !virtualStalkerList && source.type != SourceType.STALKER
+        val episodes = (everyEpisode + providerEntries.values).map { it.uid }.distinct()
         WatchedTitles.set(this, series, watched, episodes, episodeListComplete = complete)
         watchedButton?.text = watchedLabel()
         followButton?.text = followLabel()
@@ -595,7 +602,8 @@ class MobileSeriesActivity : AppCompatActivity() {
                     if (source.type == SourceType.STALKER) {
                         val season = selectedSeason
                         if (season != null) repository.seriesEpisodePages(source, series, season) { } else emptyList()
-                    } else if (fullEpisodes.isNotEmpty() && !virtualStalkerList) fullEpisodes
+                    } else if (localAllEpisodes.isNotEmpty() && !virtualStalkerList) localAllEpisodes
+                    else if (fullEpisodes.isNotEmpty() && !virtualStalkerList) fullEpisodes
                     else FollowedSeries.allEpisodes(db, source, series)
                 }
             } catch (e: Exception) {
@@ -650,7 +658,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val known = runCatching {
                 withContext(Dispatchers.IO) {
-                    if (fullEpisodes.isNotEmpty() && !virtualStalkerList && source.type != SourceType.STALKER) fullEpisodes
+                    if (fullEpisodes.isNotEmpty() && !virtualStalkerList && source.type != SourceType.STALKER) localAllEpisodes.ifEmpty { fullEpisodes }
                     else FollowedSeries.allEpisodes(db, source, series)
                 }
             }.getOrDefault(emptyList())
@@ -714,6 +722,7 @@ class MobileSeriesActivity : AppCompatActivity() {
         ) { index ->
             val season = seasons.getOrNull(index) ?: return@show
             if (season.id != selectedSeason?.id) {
+                localSeasonsChosen = true
                 selectedSeason = season
                 seasonButton.text = "Season · ${season.title}  ▾"
                 loadEpisodes(season)
@@ -847,6 +856,9 @@ class MobileSeriesActivity : AppCompatActivity() {
                     // of background work, so a rapid hold never waits behind page 2.
                     enqueueKnownEpisodePages()
                     list.post {prefetchVisiblePages(); updateJumpButtonVisibility()}
+                } else if(season.id.startsWith(LOCAL_SEASON) && localAllEpisodes.isNotEmpty()) {
+                    // One season of a list already loaded: no request.
+                    showLocalSeason(season)
                 } else {
                     // The episodes saved last time are shown at once; the provider's list follows
                     // and only redraws the row if it's different.
@@ -857,6 +869,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                         adapter.setFull(saved,newestFirst)
                         updatePlayButton()
                         status.text="${saved.size} episodes · ${season.title} · checking for new ones…"
+                        if(splitIntoSeasons(saved)) return@launch
                     }
                     val all=try { withContext(Dispatchers.IO){repository.seriesEpisodePages(source,series,season) { }} }
                         catch(e:CancellationException){throw e}
@@ -864,6 +877,7 @@ class MobileSeriesActivity : AppCompatActivity() {
                     if(requestGeneration!=generation || isFinishing)return@launch
                     if(all.isEmpty() && saved.isNotEmpty()) { status.text="${saved.size} episodes · ${season.title} (saved)"; return@launch }
                     val same=saved.size==all.size && saved.map { it.uid }.toSet()==all.map { it.uid }.toSet()
+                    if(splitIntoSeasons(all)) return@launch
                     fullEpisodes=all
                     if(!same) adapter.setFull(all,newestFirst)
                     updatePlayButton()
@@ -880,6 +894,51 @@ class MobileSeriesActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun localSeasonNumber(e:MediaEntry)=
+        SeasonEpisodeOrder.episodeSeasonNumber(e.name,e.subtitle,e.stalkerMeta,e.categoryId)
+
+    /**
+     * Xtream and M3U send every episode at once, each with its season. With more than one season
+     * the season menu lists them (as TiviMate does) and opens on the first one; "All episodes"
+     * stays at the end. False when there is a single season: the list is shown as it is.
+     */
+    private fun splitIntoSeasons(all:List<MediaEntry>):Boolean {
+        val numbers=all.map { localSeasonNumber(it) }.distinct().sorted()
+        if(numbers.size<2) return false
+        localAllEpisodes=all
+        val counts=all.groupingBy { localSeasonNumber(it) }.eachCount()
+        seasons=numbers.map { n ->
+            StalkerSeason(LOCAL_SEASON+n, (if(n==Int.MAX_VALUE) "Other episodes" else "Season $n")+" (${counts[n] ?: 0})", if(n==Int.MAX_VALUE) 0 else n)
+        } + StalkerSeason("__all__","All episodes (${all.size})",1)
+        val current=selectedSeason
+        val pick=when {
+            current!=null && current.id.startsWith(LOCAL_SEASON) -> seasons.firstOrNull { it.id==current.id }
+            localSeasonsChosen && current?.id=="__all__" -> null
+            else -> seasons.first()
+        }
+        if(pick==null) {
+            // The person chose "All episodes": keep showing everything.
+            selectedSeason=seasons.last(); seasonButton.text="Season · ${seasons.last().title}  ▾"
+            fullEpisodes=all; adapter.setFull(all,newestFirst); updatePlayButton()
+            status.text="${all.size} episodes · ${numbers.size} seasons"
+            return true
+        }
+        showLocalSeason(pick)
+        return true
+    }
+
+    private fun showLocalSeason(season:StalkerSeason) {
+        val n=season.id.removePrefix(LOCAL_SEASON).toIntOrNull() ?: return
+        selectedSeason=season
+        seasonButton.text="Season · ${season.title}  ▾"
+        val episodes=localAllEpisodes.filter { localSeasonNumber(it)==n }
+        fullEpisodes=episodes
+        adapter.setFull(episodes,newestFirst)
+        updatePlayButton()
+        status.text="${episodes.size} episodes · ${season.title.substringBefore(" (")}"
+        retryButton.visibility=View.GONE
     }
 
     private fun episodeMeta(entry:MediaEntry)=runCatching {JSONObject(entry.stalkerMeta)}.getOrDefault(JSONObject())

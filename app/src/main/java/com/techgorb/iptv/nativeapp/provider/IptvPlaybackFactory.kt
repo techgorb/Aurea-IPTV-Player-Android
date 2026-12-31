@@ -111,7 +111,11 @@ object IptvPlaybackFactory {
             .setUserAgent(agent)
             .setDefaultRequestProperties(IptvRequestProfiles.mediaHeaders(android.os.Build.VERSION.RELEASE) + mapOf("User-Agent" to agent))
         val extractors=DefaultExtractorsFactory()
-            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+            // No FLAG_DETECT_ACCESS_UNITS: on streams that mark every frame (an AUD, as broadcast TS does)
+            // Media3 1.5.1 then also emitted each 6-byte marker as a picture of its own with the same
+            // time. Hardware decoders showed ~13 pictures and stopped while the sound went on: the
+            // Xtream Live freeze (checked on a captured channel: 1727 samples instead of 845).
+            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
             // Seeking by estimated bitrate is for files. A live TS channel has no length: treated
             // as seekable, a reconnect asked the server for an old byte position (IPTV servers
             // ignore it and replay from their buffer), so the same clip played again and again.

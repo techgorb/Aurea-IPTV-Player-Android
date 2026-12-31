@@ -234,6 +234,7 @@ object PlaybackRecoveryManager {
         state.watchdog = scope.launch {
             val player = state.player
             var lastPosition = -1L
+            var lastFrames = -2L
             var stillSince = 0L
             var idleChecks = 0
             while (true) {
@@ -249,9 +250,19 @@ object PlaybackRecoveryManager {
                     player.playWhenReady && player.playbackState == Player.STATE_READY && ahead > 2_000L
                 }.getOrDefault(false)
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (!frozenCandidate || position != lastPosition) {
+                // Pictures leaving the video decoder (shown, dropped or skipped). Sound can keep the
+                // clock moving while the picture is stuck: that counts as frozen too.
+                val frames = runCatching {
+                    if (player.videoFormat == null) -1L else player.videoDecoderCounters?.let {
+                        it.ensureUpdated(); (it.renderedOutputBufferCount + it.droppedBufferCount + it.skippedOutputBufferCount).toLong()
+                    } ?: -1L
+                }.getOrDefault(-1L)
+                val pictureStuck = frames >= 0 && frames == lastFrames && position != lastPosition
+                lastFrames = frames
+                if (!frozenCandidate || (position != lastPosition && !pictureStuck)) {
                     lastPosition = position; stillSince = now; continue
                 }
+                lastPosition = position
                 if (now - stillSince < 6_000L) continue
                 if (now - state.freezeWindowStartedAt > 60_000L) { state.freezeWindowStartedAt = now; state.freezeRestarts = 0 }
                 stillSince = now
@@ -261,9 +272,11 @@ object PlaybackRecoveryManager {
                     state.context, "LIVE_FROZEN_RESTART", state.source.type.name,
                     state.item.kind.name, position, ahead, state.freezeRestarts, null,
                     "audio=${state.audioFormat.ifBlank { "none" }} audioDecoder=${state.audioDecoder.ifBlank { "none" }} " +
-                        "video=${state.videoFormat.ifBlank { "unknown" }} videoDecoder=${state.decoderName.ifBlank { "unknown" }}"
+                        "video=${state.videoFormat.ifBlank { "unknown" }} videoDecoder=${state.decoderName.ifBlank { "unknown" }} " +
+                        "stuck=" + (if (pictureStuck) "picture" else "clock")
                 )
-                runCatching { player.seekToDefaultPosition(); player.prepare(); player.play() }
+                // stop() rebuilds the decoders as well as the connection.
+                runCatching { player.stop(); player.prepare(); player.play() }
             }
         }
     }

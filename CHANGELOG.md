@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.22
+- Live TV (Xtream): the picture no longer freezes a moment after a channel starts while the sound carries on. The app's TS reader setting "detect access units" made Media3 turn every frame marker of these channels into an extra empty picture (1,727 pictures instead of 845 on a captured channel); hardware decoders showed about 13 and stopped. Stalker channels arrive as HLS and never used it.
+- Live TV: a channel whose picture stops while the sound keeps going is now also restarted automatically (LIVE_FROZEN_RESTART stuck=picture), and the restart rebuilds the decoders.
+- Series (Xtream / M3U): episodes are listed by season, as the provider sends them. The season menu shows Season 1, Season 2, … with their episode counts and opens on the first season; "All episodes" is still at the end. Downloads, Watched and Follow still cover every season.
+
 ## 0.27.21
 - Live TV: an FFmpeg audio decoder is bundled and used first for live channels (AC3 / E-AC3 / MP2 / AAC). Xtream channels froze on their first picture when the device's own audio decoder lacked or stalled on the channel's audio. Films keep the device decoders.
 - Live TV: a channel that says it is playing but does not move for 6 s is re-tuned automatically (at most 3 times a minute) and logged as LIVE_FROZEN_RESTART with its audio and video formats. Audio decoder and format are now logged for every stream.
