@@ -2,6 +2,9 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.33
+- Series page: the Play / Resume / Next episode / Watch again button shows only the season and episode number (e.g. "Resume · S02 E01"), not the provider's episode name, which repeated the series title.
+
 ## 0.27.32
 - TV full-screen Live channel list goes round: Up on the top row goes to the last channel, Down on the last channel to the top. Before, both fell sideways into the schedule pane.
 - TV full-screen series: Down while watching (controls hidden) brings up the row of episodes, as Down from the buttons already did.

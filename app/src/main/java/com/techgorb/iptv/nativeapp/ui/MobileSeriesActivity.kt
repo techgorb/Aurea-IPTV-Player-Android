@@ -212,11 +212,11 @@ class MobileSeriesActivity : AppCompatActivity() {
                     val episode = last?.let { db.mediaById(src.id, Kind.SERIES, it.id) }
                     when {
                         last != null && episode != null && (last.duration <= 0L || last.position < last.duration * 92 / 100) ->
-                            episode to "▶  Resume  ·  ${episode.name.take(34)}"
+                            episode to "▶  Resume" + code(episode)
                         last != null && episode != null ->
-                            (AutoNextEpisodeResolver.findNext(db, src, episode)?.let { it to "▶  Next  ·  ${it.name.take(34)}" }
-                                ?: (episode to "▶  Watch again  ·  ${episode.name.take(30)}"))
-                        firstLoaded != null -> firstLoaded to "▶  Play  ·  ${firstLoaded.name.take(34)}"
+                            (AutoNextEpisodeResolver.findNext(db, src, episode)?.let { it to "▶  Next episode" + code(it) }
+                                ?: (episode to "▶  Watch again" + code(episode)))
+                        firstLoaded != null -> firstLoaded to "▶  Play" + code(firstLoaded)
                         else -> null to "▶  Play"
                     }
                 }.getOrDefault(firstLoaded to "▶  Play")
@@ -224,6 +224,18 @@ class MobileSeriesActivity : AppCompatActivity() {
             if (isFinishing || isDestroyed) return@launch
             playTarget = target
             button.text = label
+        }
+    }
+
+    /** "  ·  S02 E01" for the button: the episode's number only (its provider name repeats
+     *  the series title, e.g. "S02 E01 | TVF Pitchers Episode 01"). Empty when unknown. */
+    private fun code(e: MediaEntry): String {
+        val season = SeasonEpisodeOrder.episodeSeasonNumber(e.name, e.subtitle, e.stalkerMeta, e.categoryId).takeIf { it in 1..999 }
+        val episode = SeasonEpisodeOrder.episodeNumberFromMetadata(e.name, e.subtitle, e.stalkerMeta).takeIf { it in 1..9999 }
+        return when {
+            episode == null -> ""
+            season == null -> "  ·  E%02d".format(episode)
+            else -> "  ·  S%02d E%02d".format(season, episode)
         }
     }
 
