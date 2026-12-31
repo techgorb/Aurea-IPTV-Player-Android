@@ -54,6 +54,7 @@ class EpisodeRail(private val activity: AppCompatActivity, private val chrome: U
     private val strip = HorizontalScrollView(activity).apply {
         isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false
         addView(cards)
+        TvFocus.wrapsRound(this)
     }
     private fun dp(v: Int) = MobileUi.dp(activity, v)
 

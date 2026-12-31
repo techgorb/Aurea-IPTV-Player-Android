@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.32
+- TV full-screen Live channel list goes round: Up on the top row goes to the last channel, Down on the last channel to the top. Before, both fell sideways into the schedule pane.
+- TV full-screen series: Down while watching (controls hidden) brings up the row of episodes, as Down from the buttons already did.
+- TV full-screen episode row: Right on the last card now goes round to the first (Left on the first already went to the last). A general rule that holds Right at the end of rows of titles had stopped it.
+
 ## 0.27.31
 - TV lists that keep the selection in the middle (Live TV and Movies/Series categories, channel lists): holding Up/Down no longer makes the list leap about. A glide still under way is stopped before the list jumps to the next row; category lists use a short glide of their own that can be stopped.
 - TV Movies/Series categories wrap round through the search, as on Live TV: Down on the last category goes to Search, Up from Search goes to the last category.

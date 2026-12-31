@@ -3846,6 +3846,8 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         if (!controlsVisible && TvFocus.isTv(this)) when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> if (isLivePlayback) { switchLiveChannel(1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN -> if (isLivePlayback) { switchLiveChannel(-1); return true }
+                // Series, watching: Down brings up the row of episodes.
+                else if (event?.repeatCount == 0 && openEpisodeRail()) return true
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val back = keyCode == KeyEvent.KEYCODE_DPAD_LEFT
                 if (!isLivePlayback) remoteSeek(!back, event)

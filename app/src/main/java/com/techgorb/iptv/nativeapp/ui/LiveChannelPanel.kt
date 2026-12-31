@@ -47,7 +47,12 @@ object LiveChannelPanel {
             if (activity.isFinishing || activity.isDestroyed || !sheet.isShowing) return@launch
             val categoryName = categories.firstOrNull { it.id == categoryId }?.name ?: if (categoryId == null) "All channels" else "This category"
             sheet.atStart = true
-            open("Channels", "${channels.size} channels · Right for the schedule")
+            val list = open("Channels", "${channels.size} channels · Right for the schedule")
+            // The list goes round: Up on the top row goes to the last channel, Down on the last
+            // channel to the top (they used to fall sideways into the schedule).
+            fun endRow(first: Boolean): View? = (0 until list.childCount).map { list.getChildAt(it) }
+                .filter { it.isFocusable && it.isShown }.let { if (first) it.firstOrNull() else it.lastOrNull() }
+            fun goRound(first: Boolean): Boolean { val row = endRow(first) ?: return false; row.requestFocus(); return true }
             val schedule = SchedulePane(activity, source, onClose = { sheet.dismiss() }) { channel -> onPick(channel, categoryId) }
             var scheduleJob: Job? = null
             var shownUid: String? = null
@@ -70,7 +75,9 @@ object LiveChannelPanel {
             }
             val items = ArrayList<PlayerActionSheet.Item>()
             // Category, like a drop-down: opens the list of categories; choosing one shows its channels.
-            items += PlayerActionSheet.Item("Category: $categoryName  ▾", "Choose another category", action = {
+            items += PlayerActionSheet.Item("Category: $categoryName  ▾", "Choose another category",
+                onKey = { code -> code == android.view.KeyEvent.KEYCODE_DPAD_UP && channels.isNotEmpty() && goRound(first = false) },
+                action = {
                 sheet.atStart = true
                 open("Categories", "")
                 sheet.addItems((listOf<Pair<String?, String>>(null to "All channels") + categories.map { it.id to it.name }).map { (id, name) ->
@@ -86,7 +93,8 @@ object LiveChannelPanel {
                 items += PlayerActionSheet.Item("$number   ${channel.name}", selected = channel.uid == currentUid,
                     onFocus = { showSchedule(channel, number) },
                     // Right: into this channel's programmes, on the one on now.
-                    onKey = { code -> code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && schedule.focusNow() },
+                    onKey = { code -> (code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && schedule.focusNow()) ||
+                        (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN && index == channels.lastIndex && goRound(first = true)) },
                     action = { onPick(channel, categoryId) })
             }
             sheet.addItems(items)

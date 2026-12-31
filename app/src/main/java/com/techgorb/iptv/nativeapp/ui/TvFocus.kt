@@ -33,6 +33,7 @@ object TvFocus {
     private const val TAG_FOREGROUND = R.id.tv_focus_foreground
     private const val TAG_CENTRED = R.id.tv_focus_centred
     private const val TAG_GLIDE = R.id.tv_focus_glide
+    private const val TAG_WRAPS = R.id.tv_focus_wraps
     /** One focus motion for the whole TV app: short, consistent. */
     const val FOCUS_MS = 160L
     private var lastMove = 0L
@@ -764,6 +765,9 @@ object TvFocus {
     }
 
     /** Scroll [scroll] so [row] (inside it) sits in the middle, at once. */
+    /** A row of cards whose ends go round to each other (its cards handle Left / Right at the ends). */
+    fun wrapsRound(row: android.widget.HorizontalScrollView) { row.setTag(TAG_WRAPS, true) }
+
     fun centreNow(scroll: ScrollView, row: View) {
         (scroll.getTag(TAG_GLIDE) as? android.animation.ValueAnimator)?.cancel()
         var y = 0; var v: View? = row
@@ -961,6 +965,8 @@ object TvFocus {
                 val row = ancestorRow(current)
                 val finder = android.view.FocusFinder.getInstance()
                 if (row != null) {
+                    // A row that goes round itself (the player's episodes): its own keys decide.
+                    if (row.getTag(TAG_WRAPS) == true) return null
                     if (direction == View.FOCUS_RIGHT && finder.findNextFocus(row, current, direction) == null) return true
                 } else if (root != null && !inRecycler(current)) {
                     // (Not for list rows: their screens use Left / Right themselves, e.g. the

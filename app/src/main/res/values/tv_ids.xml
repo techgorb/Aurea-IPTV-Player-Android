@@ -4,6 +4,7 @@
     <item name="tv_focus_foreground" type="id" />
     <item name="tv_focus_centred" type="id" />
     <item name="tv_focus_glide" type="id" />
+    <item name="tv_focus_wraps" type="id" />
     <item name="tv_focus_room" type="id" />
     <item name="tv_focus_first" type="id" />
     <item name="tv_initial_focus" type="id" />
