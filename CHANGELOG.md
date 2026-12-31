@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.14
+
+- **Changing episode works again** (player buttons and the episode list). Since films and episodes open in the regular player first (0.27.2), it looked each chosen episode up again in the saved library. Stalker episodes fetched from the portal often aren't saved there, so it stayed on the current episode. It now plays the episode it was given, as VLC does.
+
 ## 0.27.13
 
 - **Smaller sources are quick again.** Since 0.27.4, the A–Z grid of several sources walked one list of every source's titles, including a big source that wasn't being shown, so small portals got slow. That walk is now used only when the sources shown hold most of the titles.

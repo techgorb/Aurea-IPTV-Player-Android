@@ -1679,7 +1679,9 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
                 val source = withContext(Dispatchers.IO) {
                     db.source(sourceId) ?: offlineRecord?.let { Source(id = it.sourceId, name = it.sourceName.ifBlank { "Offline library" }, type = SourceType.M3U, server = "") }
                 } ?: error("Missing source")
-                val item = withContext(Dispatchers.IO) { db.mediaById(sourceId, kind, itemId) } ?: offlineRecord?.mediaEntry() ?: error("Media item not found")
+                val handed = pendingEpisodeEntry?.takeIf { it.sourceId == sourceId && it.uid == itemId }
+                pendingEpisodeEntry = null
+                val item = withContext(Dispatchers.IO) { db.mediaById(sourceId, kind, itemId) } ?: handed ?: offlineRecord?.mediaEntry() ?: error("Media item not found")
                 playingSource = source
                 playingEntry = item
                 if (castRestorePending || (castController?.isConnected() == true && castController?.isPlayingTitle(item.name) == true)) {
@@ -3432,8 +3434,13 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         intent.removeExtra("startFromBeginning")
         AutoNextEpisodeGuard.activate(source.id, target.uid)
         castOwnsPlayback = false   // a live cast session sends it straight to the TV
+        // Played from this entry, as VLC does: Stalker episodes fetched from the portal are often
+        // not in the saved library, and looking them up again failed ("Media item not found").
+        pendingEpisodeEntry = target
+        playbackStartJob?.cancel()
         startPlayback()
     }
+    private var pendingEpisodeEntry: MediaEntry? = null
 
     private var episodeLookupRunning = false
 
