@@ -920,6 +920,7 @@ class MobileHomeActivity : AppCompatActivity() {
         if (setKey in tmdbRailsRequested || !TmdbSettings.enabled(this)) return
         tmdbRailsRequested += setKey
         lifecycleScope.launch {
+            waitForStartUp()
             withContext(Dispatchers.IO) {
                 runCatching {
                     TmdbHomeRails.build(this@MobileHomeActivity, db, sourceIds) {
@@ -930,6 +931,14 @@ class MobileHomeActivity : AppCompatActivity() {
             }
             if (!isFinishing && !isDestroyed) reload()
         }
+    }
+
+    /** Background TMDB rows wait until the app has been open ~6 s: their library and portal
+     * lookups (1-2.7 s reads, a 2 s portal search) competed with the first screen you open.
+     * Saved rows still show at once; only rows that must be worked out again wait. */
+    private suspend fun waitForStartUp() {
+        val open = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
+        if (open < 6_000L) kotlinx.coroutines.delay(6_000L - open)
     }
 
     private val youMayLikeRequested = HashSet<String>()
@@ -946,6 +955,7 @@ class MobileHomeActivity : AppCompatActivity() {
         youMayLikeRequested += setKey
         if (spotlightTitle != null) slot.addView(skeletonRail())
         lifecycleScope.launch {
+            waitForStartUp()
             val picks = withContext(Dispatchers.IO) { runCatching { YouMayLike.compute(this@MobileHomeActivity, db, sourceIds) }.getOrDefault(emptyList()) }
             if (isFinishing || isDestroyed) return@launch
             if (picks.isNotEmpty() && activeSearch.isBlank()) {

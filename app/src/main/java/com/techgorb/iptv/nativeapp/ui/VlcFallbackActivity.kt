@@ -42,6 +42,7 @@ import com.techgorb.iptv.nativeapp.provider.LiveStreamPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import com.techgorb.iptv.nativeapp.data.Kind
 import com.techgorb.iptv.nativeapp.data.ChannelCustomizations
 import com.techgorb.iptv.nativeapp.data.Source
@@ -1889,7 +1890,59 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         ChannelDigitEntry(this) { number -> goToChannelNumber(number) { Toast.makeText(this, "No channel $number", Toast.LENGTH_SHORT).show() } }
     }
 
+    // Quick channel up/down: the first press tunes at once; further presses within a moment only
+    // move the banner, and the channel you stop on is tuned 0.35 s after the last press. Each
+    // tune opens a stream at the provider, and passing nine channels in two seconds opened nine
+    // (a one-connection account can then stall the one you wanted).
+    private var zapTarget: MediaEntry? = null
+    private var lastZapPressAt = 0L
+    private val zapLock = kotlinx.coroutines.sync.Mutex()
+    private val zapCommit = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            if (switchingLiveChannel || zapLock.isLocked) { mainHandler.postDelayed(this, 120L); return }
+            val target = zapTarget ?: return
+            zapTarget = null
+            switchLiveChannelNow(0, target)
+        }
+    }
+
     private fun switchLiveChannel(direction: Int, target: MediaEntry? = null) {
+        if (target != null || direction == 0) { cancelPendingZap(); switchLiveChannelNow(direction, target); return }
+        if (!isLive || sourceId <= 0L || itemUid.isBlank()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val quick = zapTarget != null || switchingLiveChannel || now - lastZapPressAt < 800L
+        lastZapPressAt = now
+        if (!quick) { switchLiveChannelNow(direction, null); return }
+        val category = categoryId.takeIf { it.isNotBlank() }
+        lifecycleScope.launch {
+            zapLock.withLock {
+                // A tune still under way: count from the channel it lands on, not the old one.
+                var waited = 0
+                while (switchingLiveChannel && waited < 60) { kotlinx.coroutines.delay(30L); waited++ }
+                val from = zapTarget?.uid ?: itemUid
+                val next = withContext(Dispatchers.IO) {
+                    runCatching {
+                        db.mediaNeighbor(sourceId, Kind.LIVE, from, category, direction)?.takeIf { it.uid != from }
+                            ?: category?.let { db.mediaNeighbor(sourceId, Kind.LIVE, from, null, direction)?.takeIf { it.uid != from } }
+                    }.getOrNull()
+                } ?: return@withLock
+                if (isFinishing || isDestroyed) return@withLock
+                zapTarget = next
+                val source = withContext(Dispatchers.IO) { db.source(sourceId) }
+                if (source != null && zapTarget === next) announceChannel(source, next)
+            }
+            mainHandler.removeCallbacks(zapCommit)
+            mainHandler.postDelayed(zapCommit, 350L)
+        }
+    }
+
+    private fun cancelPendingZap() {
+        zapTarget = null
+        mainHandler.removeCallbacks(zapCommit)
+    }
+
+    private fun switchLiveChannelNow(direction: Int, target: MediaEntry? = null) {
         if (!isLive || switchingLiveChannel || sourceId <= 0L || itemUid.isBlank()) return
         if (target != null && target.uid == itemUid) return
         switchingLiveChannel = true
@@ -2843,6 +2896,7 @@ class VlcFallbackActivity : AppCompatActivity(), TvRemoteKeys {
         com.techgorb.iptv.nativeapp.data.PlaybackActivity.leave()
         mainHandler.removeCallbacks(frameStatsTask)
         mainHandler.removeCallbacks(stuckPictureTask)
+        cancelPendingZap()
         castController?.detach()
         mainHandler.removeCallbacks(primaryStartupTimeout)
         saveHistory()

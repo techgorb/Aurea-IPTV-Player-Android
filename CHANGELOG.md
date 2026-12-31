@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.29
+- Live (VLC): quick channel up/down no longer opens a stream for every channel passed. The first press tunes at once; further presses within a moment only move the banner, and the channel you stop on is tuned 0.35 s after the last press. Picking from the list or by number is unchanged.
+- Live TV category list: kept in memory and reused while a quick check on the category tables still matches (it took 0.4-1.6 s on every open).
+- Home: background TMDB rows and recommendations wait until the app has been open about 6 s, so their library lookups and portal search don't compete with the first screen. Saved rows still show at once.
+
 ## 0.27.28
 - TV guide: Right stops at a channel's last programme instead of moving on through empty hours (on rows with no programme information nothing changed on screen, so the remote seemed stuck), and Left goes straight back to the channel names when there is nothing earlier.
 - Home search: a long results row keeps loading as you move along it (a page at a time, five posters before the end) instead of a "More … left" tile that had to be pressed.

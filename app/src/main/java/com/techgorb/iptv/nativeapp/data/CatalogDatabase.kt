@@ -28,6 +28,8 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
     init {setWriteAheadLoggingEnabled(true)}
 
     companion object {
+        /** Live category lists by source, with the table check they were read at (see categories()). */
+        private val liveCategoryCache=java.util.concurrent.ConcurrentHashMap<Long,Pair<String,List<Category>>>()
         private val typeCounts=ConcurrentHashMap<String,Pair<Long,Long>>()
         private const val CLEANUP_PREFS = "aurea_source_cleanup"
         private const val CLEANUP_KEY = "pending_ids"
@@ -988,6 +990,28 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
      * titles arrived before the provider's category directory, is replaced by the real name
      * from any table that knows it. The stand-in label used to stay forever. */
     fun categories(sourceId: Long, kind: Kind): List<Category> {
+        // Live: the list took 0.4-1.6 s on every open (it groups every channel's category links).
+        // Kept in memory, and reused only while a quick check on the two tables (row counts and
+        // newest row numbers) still matches; any refresh, edit or rename changes one of them.
+        if(kind!=Kind.LIVE)return categoriesFresh(sourceId,kind)
+        val check=runCatching { liveCategoryCheck(sourceId) }.getOrNull() ?: return categoriesFresh(sourceId,kind)
+        liveCategoryCache[sourceId]?.let { (seen,list) -> if(seen==check)return list }
+        val list=categoriesFresh(sourceId,kind)
+        // Read again: a stand-in name repair inside categoriesFresh changes the names it saved.
+        val after=runCatching { liveCategoryCheck(sourceId) }.getOrNull()
+        if(after!=null)liveCategoryCache[sourceId]=after to list
+        return list
+    }
+
+    private fun liveCategoryCheck(sourceId: Long): String =
+        readableDatabase.rawQuery("SELECT (SELECT COUNT(*) FROM vod_categories WHERE source_id=?1 AND kind='LIVE')," +
+            "(SELECT total(length(name)) FROM vod_categories WHERE source_id=?1 AND kind='LIVE'),(SELECT MAX(rowid) FROM vod_categories)," +
+            "(SELECT COUNT(*) FROM media_category_memberships WHERE source_id=?1 AND kind='LIVE'),(SELECT MAX(rowid) FROM media_category_memberships)",
+            arrayOf(sourceId.toString())).use { c ->
+            if(!c.moveToFirst())"" else (0 until 5).joinToString("|") { c.getString(it).orEmpty() }
+        }
+
+    private fun categoriesFresh(sourceId: Long, kind: Kind): List<Category> {
         val started=System.currentTimeMillis()
         val list=categoriesStored(sourceId,kind)
         slowRead("categories","kind=${kind.name} count=${list.size}",started)
@@ -1041,6 +1065,7 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
                     val marks=stand.joinToString(",") { "?" }
                     db.execSQL("UPDATE media SET category_name=? WHERE source_id=? AND category_id=? AND category_name IN ($marks)", arrayOf<Any>(name,sourceId,id,*stand))
                     db.execSQL("UPDATE media_category_memberships SET category_name=? WHERE source_id=? AND category_id=? AND category_name IN ($marks)", arrayOf<Any>(name,sourceId,id,*stand))
+                    liveCategoryCache.remove(sourceId)
                 }
                 }
             } }
