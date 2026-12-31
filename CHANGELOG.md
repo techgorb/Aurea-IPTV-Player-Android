@@ -2,6 +2,11 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.17
+
+- **Home search shows results again on large libraries.** Since 0.27.4, searches could walk every title in name order to test the words, so the results stayed blank for a long time. That shortcut now applies only to browsing.
+- **Subtitles no longer cover the player controls or the episode row.** While they show, subtitles move up above them (provider subtitles and downloaded ones).
+
 ## 0.27.16
 
 Three database and refresh changes made since 0.26.99 are restored to how 0.26.99 worked:

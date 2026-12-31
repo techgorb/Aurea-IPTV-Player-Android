@@ -1008,11 +1008,32 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
     }
     private val recheckHideTask = Runnable { if (controlsVisible) scheduleControlsHide() }
 
+    private var subtitleLiftPx = -1
+    /** Subtitles move above the controls and episode row while those show (they covered them). */
+    private fun updateSubtitleLift() {
+        if (!::playerView.isInitialized) return
+        val rootH = playerView.height.takeIf { it > 0 } ?: return
+        var lift = 0
+        if (controlsVisible && ::playerChrome.isInitialized) {
+            val loc = IntArray(2); val rootLoc = IntArray(2)
+            playerView.getLocationInWindow(rootLoc)
+            val tops = runCatching { listOfNotNull(seekBar.takeIf { it.isShown },
+                playerChrome.episodeRailHost.takeIf { it.isShown }, playerChrome.actionsRow.takeIf { it.isShown })
+                .map { it.getLocationInWindow(loc); loc[1] - rootLoc[1] } }.getOrDefault(emptyList())
+            tops.minOrNull()?.let { top -> lift = (rootH - top + (8 * resources.displayMetrics.density).toInt()).coerceIn(0, rootH * 3 / 4) }
+        }
+        if (lift == subtitleLiftPx) return
+        subtitleLiftPx = lift
+        playerView.subtitleView?.setBottomPaddingFraction(if (lift > 0) lift.toFloat() / rootH else androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+        downloadedSubtitleOverlay?.setLift(if (lift > 0) (lift - (28 * resources.displayMetrics.density).toInt()).coerceAtLeast(0) else 0)
+    }
+
     private fun setControlsVisible(visible: Boolean) {
         controlsVisible = visible
         if (visible && TvFocus.isTv(this)) { zapBanner.dismiss(); tvSeekOsd.dismiss() }
         if (::playerChrome.isInitialized) playerChrome.setControlsVisible(visible)
         if (!visible && episodeRailMade) episodeRail.hide()
+        playerView.post { updateSubtitleLift() }
         if (!visible) {
             closePlaybackOptionsPanel()
             closeSubtitleSearchPanel()
@@ -1120,6 +1141,7 @@ class MobilePlayerActivity : AppCompatActivity(), TvRemoteKeys {
         }
         introSkipper?.update(skipEntry?.kind == Kind.SERIES && !isLivePlayback, skipEntry?.sourceId ?: -1L,
             skipEntry?.parentId.orEmpty(), position, if (hasDuration) duration else 0L) { target -> active?.seekTo(target) }
+        updateSubtitleLift()
         if (active != null) {
             val now = android.os.SystemClock.elapsedRealtime()
             liveStallCheck(active, now)

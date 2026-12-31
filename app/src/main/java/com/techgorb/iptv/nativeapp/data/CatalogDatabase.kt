@@ -1182,7 +1182,9 @@ class CatalogDatabase(context: Context) : SQLiteOpenHelper(context, "iptv_native
         // page of 80 needs no sort of the whole library ("+" keeps SQLite off the per-source index).
         // Only when the chosen sources hold most of this type's titles: otherwise the walk would
         // pass every title of a big source that isn't shown (small portals got slow).
-        val multiNameOrder=sourceIds.size>1 && selectedCategory==null && (sort==VodSort.NAME_ASC || sort==VodSort.NAME_DESC) &&
+        // Browsing only: a search matches few titles, so walking every title in name order to
+        // test the words would leave Home's results blank for seconds on a big library.
+        val multiNameOrder=sourceIds.size>1 && selectedCategory==null && query.isNullOrBlank() && (sort==VodSort.NAME_ASC || sort==VodSort.NAME_DESC) &&
             chosenShare(sourceIds,kind)>=0.6
         val sourceColumn=if(multiNameOrder) "+m.source_id" else "m.source_id"
         val ordering=when(sort) {

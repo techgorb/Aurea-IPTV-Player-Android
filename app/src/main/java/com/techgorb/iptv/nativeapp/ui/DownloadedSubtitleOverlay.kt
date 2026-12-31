@@ -89,6 +89,12 @@ class DownloadedSubtitleOverlay(
         })
     }
 
+    /** Raised above the player controls / episode row while they show, and drawn under them. */
+    fun setLift(px: Int) {
+        label.translationY = -px.toFloat()
+        label.elevation = if (px > 0) 0f else dp(18).toFloat()
+    }
+
     fun refreshAppearance() = applyAppearance()
 
     private fun applyAppearance() {
