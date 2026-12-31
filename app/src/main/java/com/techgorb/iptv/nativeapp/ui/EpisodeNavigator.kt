@@ -90,12 +90,12 @@ object EpisodeNavigator {
         return positioned(stored, current, emptyList()).also { if (it.isNotEmpty() && memo[key] == null) put(key, it) }
     }
 
-    private suspend fun loadStalkerSeason(db: CatalogDatabase, repo: CatalogRepository, source: Source, series: MediaEntry, season: StalkerSeason) {
+    /** The season from the portal. Saved in the background: the row shows these at once
+     *  instead of waiting for the save (which waits behind a running library refresh). */
+    private suspend fun loadStalkerSeason(db: CatalogDatabase, repo: CatalogRepository, source: Source, series: MediaEntry, season: StalkerSeason): List<MediaEntry> =
         try {
-            val entries = repo.stalkerEpisodePages(source, series, season) { page -> if (page.entries.isNotEmpty()) db.putMedia(page.entries) }
-            if (entries.isNotEmpty()) db.putMedia(entries)
-        } catch (c: CancellationException) { throw c } catch (_: Exception) { }
-    }
+            repo.stalkerEpisodePages(source, series, season) { }.also { if (it.isNotEmpty()) repo.saveLater(it) }
+        } catch (c: CancellationException) { throw c } catch (_: Exception) { emptyList() }
 
     /** Seasons of the playing episode's series, oldest first. */
     suspend fun seasons(db: CatalogDatabase, source: Source, current: MediaEntry): List<SeasonRef> = withContext(Dispatchers.IO) {
@@ -120,18 +120,19 @@ object EpisodeNavigator {
         val repo = CatalogRepository(db)
         val series = db.mediaById(source.id, Kind.SERIES, current.parentId)
         val stalkerAll = cachedStalkerSeasons(repo, source, series)
-        fun read() = positioned(db.episodesForSeries(source.id, current.parentId), current, stalkerAll).filter { it.season == season.number }
+        fun read(fetched: List<MediaEntry> = emptyList()) = positioned((db.episodesForSeries(source.id, current.parentId) + fetched).distinctBy { it.uid },
+            current, stalkerAll).filter { it.season == season.number }
         // Episodes saved by the series page show at once; the full season is fetched behind
         // them (a 1000+ episode season is many provider pages) and used from the next opening.
         val saved = read()
         if (saved.isNotEmpty()) {
             if (series != null && refreshing.add(key)) background.launch {
-                try { loadStalkerSeason(db, repo, source, series, season.stalker); put(key, read()) } finally { refreshing.remove(key) }
+                try { val fetched = loadStalkerSeason(db, repo, source, series, season.stalker); put(key, read(fetched)) } finally { refreshing.remove(key) }
             }
             return@withContext saved
         }
-        if (series != null) loadStalkerSeason(db, repo, source, series, season.stalker)
-        read().also { if (it.isNotEmpty()) put(key, it) }
+        val fetched = if (series != null) loadStalkerSeason(db, repo, source, series, season.stalker) else emptyList()
+        read(fetched).also { if (it.isNotEmpty()) put(key, it) }
     }
 
     /** Long seasons (daily shows) are listed 100 at a time, so the list opens at once. */

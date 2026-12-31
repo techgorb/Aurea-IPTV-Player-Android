@@ -24,6 +24,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
     companion object {
         /** Cross-activity/process-session guard: one catalogue replacement per source at a time. */
         private val sourceScanLocks = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
+        private val EPISODE_SAVES = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "aurea-episode-save").apply { isDaemon = true } }
         private val stalkerDiscoveryLocks = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
     }
     private val stalkerLocks = mutableMapOf<Long,Mutex>()
@@ -832,12 +833,19 @@ class CatalogRepository(private val db: CatalogDatabase) {
     /** One Stalker series page for virtual episode-list slots. Saves only the
      * records actually returned by the provider; a declared total never creates
      * fabricated playback entries. */
+    /** Episodes are shown first and saved afterwards, in order, on one background thread:
+     *  saving waits its turn behind a running library refresh, and the list waited with it. */
+    fun saveLater(entries:List<MediaEntry>) {
+        val copy=entries.toList()
+        EPISODE_SAVES.execute { runCatching { db.putMedia(copy) } }
+    }
+
     suspend fun seriesEpisodePage(
         source:Source,item:MediaEntry,season:StalkerSeason,page:Int,moduleHint:String=""
     ):StalkerProvider.EpisodePageBatch? = withContext(Dispatchers.IO) {
         require(source.type==SourceType.STALKER && page>0)
         val batch=provider(source).episodePage(item,season,page,moduleHint)
-        if(batch?.entries?.isNotEmpty()==true) db.putMedia(batch.entries)
+        if(batch?.entries?.isNotEmpty()==true) saveLater(batch.entries)
         batch
     }
 
@@ -853,7 +861,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
     ):List<MediaEntry> = withContext(Dispatchers.IO) {
         when(source.type) {
             SourceType.STALKER -> provider(source).episodesWithPages(item,season) { batch ->
-                if(batch.entries.isNotEmpty()) db.putMedia(batch.entries)
+                if(batch.entries.isNotEmpty()) saveLater(batch.entries)
                 onPage(batch)
             }
             SourceType.XTREAM, SourceType.M3U -> {
@@ -867,7 +875,7 @@ class CatalogRepository(private val db: CatalogDatabase) {
                 val batchSize=50
                 all.chunked(batchSize).forEachIndexed { index,entries ->
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    db.putMedia(entries)
+                    saveLater(entries)
                     onPage(StalkerProvider.EpisodePageBatch(entries,index+1,all.size,batchSize))
                 }
                 all

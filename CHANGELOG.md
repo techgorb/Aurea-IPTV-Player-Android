@@ -2,6 +2,10 @@
 
 Release notes for Aurea IPTV Player, newest first. Each published APK uses its version's section.
 
+## 0.27.15
+
+- **Episode lists open at once.** A season's episodes were saved to the library before they were shown, and saving waits behind a running library refresh, so even 4–5 episodes could take a long time. They now show as soon as the portal sends them and are saved in the background (series page and the player's episode row).
+
 ## 0.27.14
 
 - **Changing episode works again** (player buttons and the episode list). Since films and episodes open in the regular player first (0.27.2), it looked each chosen episode up again in the saved library. Stalker episodes fetched from the portal often aren't saved there, so it stayed on the current episode. It now plays the episode it was given, as VLC does.
