@@ -133,8 +133,32 @@ class SubtitleSyncPill(
         typeface = Typeface.DEFAULT_BOLD
         contentDescription = if (small < 0) "Subtitles earlier" else "Subtitles later"
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x26FFFFFF) }
+        // Remote (OK) and accessibility: one step per click.
         setOnClickListener { change(small) }
-        setOnLongClickListener { change(big); true }
+        // Touch: one step on press; holding keeps stepping (as holding Up/Down on the remote does),
+        // 0.1 s steps at first, then 0.5 s steps after the first few.
+        var repeats = 0
+        val repeat = object : Runnable {
+            override fun run() {
+                repeats++
+                change(if (repeats > 4) big else small)
+                postDelayed(this, 110L)
+            }
+        }
+        @Suppress("ClickableViewAccessibility")
+        setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true; repeats = 0
+                    change(small)
+                    v.removeCallbacks(repeat); v.postDelayed(repeat, 450L)
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false; v.removeCallbacks(repeat)
+                }
+            }
+            true
+        }
     }
 
     private fun label(text: String, size: Float) = TextView(ctx).apply {
